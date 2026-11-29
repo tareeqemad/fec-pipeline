@@ -190,11 +190,12 @@ name or the one that donor files most at that street. Found:
   the review had gone to one spouse. They are held by name and address now (`hold_address`): ten rows became
   three, and a later filing is held too.
 
-**Not done.** A trial load needs a database of its own, and the loader's role may not create one (`fec_owner` has
-no CREATEDB; `earthdistance` needs a superuser). The checks that need no database pass (`read_load_input`), and
-the loader reads only `state_fips, code, name` of `us_states.csv`. As a PostgreSQL superuser:
-`CREATE DATABASE fec_trial OWNER fec_owner;` then, in it, `CREATE EXTENSION pg_trgm; CREATE EXTENSION cube;
-CREATE EXTENSION earthdistance;`, then `PG_DBNAME=fec_trial python loader.py --reset`.
+**The load.** The loader's role cannot make a database of its own for a trial (`fec_owner` has no CREATEDB, and
+`earthdistance` needs a superuser), so the owner said on 2026-11-29 to load the local `fec_db` itself. `loader.py
+--reset` committed in 1m 37s: 227,972 contributions, 20,401 donors, 10,457 employers, 56 states and territories.
+The chatbot's `python -m cli check` passed on it, and so did its 86 critical eval cases and the 33 cases whose
+checks hold figures from the data. One figure of the chatbot's evals moved with the five merges (the average AIPAC
+donor: $6,560.09). The load is one transaction; the data before it comes back with `loader.py --reset` from `main`.
 
 ## State on 2026-11-11
 
