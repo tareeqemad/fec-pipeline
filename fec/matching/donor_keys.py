@@ -70,7 +70,7 @@ def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series | None = 
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
     counts = counts.sort_values(["rows", "old", "new"], ascending=[False, True, True])
     rename, taken = {}, set()
-    for old, new in zip(counts["old"], counts["new"]):
+    for old, new in zip(counts["old"], counts["new"], strict=True):
         if new not in rename and old not in taken:
             rename[new] = old
             taken.add(old)

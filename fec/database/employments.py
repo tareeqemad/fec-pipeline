@@ -38,7 +38,7 @@ def load_employers(cur: Any, df: pd.DataFrame) -> dict:
 
     current_names = [
         current_employer_name(status, employer)
-        for status, employer in zip(df["employer_status"], df["contributor_employer"])
+        for status, employer in zip(df["employer_status"], df["contributor_employer"], strict=True)
     ]
     df["employer_id"] = pd.Series(current_names, index=df.index).map(employer_ids).astype("Int64")
     # The quality gates allow a previous employer only on a retired filing.

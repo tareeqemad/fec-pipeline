@@ -15,7 +15,7 @@ from fec.matching.phases import (
     score_same_names,
     score_surname_variants,
 )
-from fec.vocabulary.statuses import EMPLOYER_STATUS_VALUES
+from fec.vocabulary.statuses import SKIP_EMPLOYERS
 from fec.vocabulary.tables import words
 
 PHASES = (
@@ -91,7 +91,7 @@ def build_profiles(individuals: pd.DataFrame) -> dict:
             profile["streets"].add(street)
 
         employer = _clean_cell(row.get("contributor_employer")).upper()
-        if employer and employer not in EMPLOYER_STATUS_VALUES:
+        if employer and employer not in SKIP_EMPLOYERS:
             profile["norm_employers"].add(normalize_employer(employer))
 
         category = _clean_cell(row.get("occupation_category")).upper()

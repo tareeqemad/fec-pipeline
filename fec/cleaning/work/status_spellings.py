@@ -1,6 +1,6 @@
 """A status word filed with a slip (RETIERD, SE;F EMPLOYED, SELF-EMPLO) is read as that status.
 
-A different word for the same thing (MYSELF, JOBLESS) stays for employer_spellings.csv.
+A different word for the same thing (MYSELF, JOBLESS) stays for data/config/status_spellings.csv.
 """
 
 import re
@@ -10,12 +10,13 @@ import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.common.text import upper_single_spaced
-from fec.vocabulary.occupations import EMPLOYER_NORMALIZE, OCCUPATION_NORMALIZE
+from fec.vocabulary.occupations import OCCUPATION_SPELLINGS
+from fec.vocabulary.statuses import STATUS_SPELLINGS
 from fec.vocabulary.tables import ordered_words
 
 _LETTERS_RE = re.compile(r"[^A-Z]")
 # status word -> its letters alone; on a tie the earlier status wins
-_STATUSES = {status: _LETTERS_RE.sub("", status) for status in ordered_words("status_slip_targets")}
+_STATUSES = {status: _LETTERS_RE.sub("", status) for status in ordered_words("status_words")}
 _MIN_PREFIX = 7  # SELFEMP: a truncated SELF-EMPLOYED
 
 
@@ -51,10 +52,10 @@ def extend_spellings(df: pd.DataFrame) -> int:
         if not status:
             continue
         # The form the tables use: UNEMPLOYED -> NOT EMPLOYED.
-        status = EMPLOYER_NORMALIZE.get(status, status)
+        status = STATUS_SPELLINGS.get(status, status)
         if plain != status:
             learnt[plain] = status
     for text, status in learnt.items():
-        EMPLOYER_NORMALIZE.setdefault(text, status)
-        OCCUPATION_NORMALIZE.setdefault(text, status)
+        STATUS_SPELLINGS.setdefault(text, status)
+        OCCUPATION_SPELLINGS.setdefault(text, status)
     return len(learnt)

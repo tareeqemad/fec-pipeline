@@ -23,7 +23,7 @@ from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_ato
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address
-from fec.geocoding.providers import GeocoderUnavailable, census, nominatim
+from fec.geocoding.providers import GeocoderUnavailableError, census, nominatim
 
 logger = get_logger(__name__)
 
@@ -61,7 +61,7 @@ def _look_up(key: str) -> dict | None:
     for provider in (nominatim, census):
         try:
             entry = provider(street, city, state, zipcode)
-        except GeocoderUnavailable as error:
+        except GeocoderUnavailableError as error:
             unavailable = error
             continue
         if entry is not None and accepted_coordinates(key, entry) is not None:
@@ -74,7 +74,7 @@ def _look_up(key: str) -> dict | None:
 def _look_up_and_record(key: str, cache: dict) -> str:
     try:
         entry = _look_up(key)
-    except GeocoderUnavailable as error:
+    except GeocoderUnavailableError as error:
         logger.debug("Geocoding unavailable for %s: %s", key, error)
         entry, outcome = None, "transient_fail"
     else:

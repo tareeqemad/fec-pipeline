@@ -6,7 +6,8 @@ import time
 
 import requests
 
-from fec.geocoding.coordinate_checks import US_TERRITORIES, is_foreign_address
+from fec.geocoding.coordinate_checks import is_foreign_address
+from fec.vocabulary.geography import US_TERRITORIES
 from fec.vocabulary.tables import words
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
@@ -22,7 +23,7 @@ _HOUSE_NUMBER = re.compile(r"^\s*(\d+[A-Z]?(?:[-/]\d+[A-Z]?)?(?:\s+\d/\d)?)\b", 
 _last_nominatim_request = float("-inf")
 
 
-class GeocoderUnavailable(RuntimeError):
+class GeocoderUnavailableError(RuntimeError):
     """A provider failed temporarily; this is not an address miss."""
 
 
@@ -46,20 +47,20 @@ def _get_json(provider: str, url: str, params: dict, headers: dict | None = None
             if response.status_code == 429 or response.status_code >= 500:
                 last_error = f"{provider} HTTP {response.status_code}"
             elif not response.ok:
-                raise GeocoderUnavailable(f"{provider} HTTP {response.status_code}")
+                raise GeocoderUnavailableError(f"{provider} HTTP {response.status_code}")
             else:
                 return response.json()
         except requests.exceptions.RequestException as error:
             last_error = f"{provider} {type(error).__name__}"
         if attempt < RETRIES:
             time.sleep(2**attempt)
-    raise GeocoderUnavailable(last_error)
+    raise GeocoderUnavailableError(last_error)
 
 
 def _is_same_house_number(street: str, returned_number: str) -> bool:
     expected = _HOUSE_NUMBER.match(street)
     if expected is None:
-        first_word = street.split()[0] if street.strip() else ""
+        first_word = street.split(maxsplit=1)[0] if street.strip() else ""
         return not any(char.isdigit() for char in first_word) or first_word.upper() == returned_number.strip().upper()
     return expected.group(1).upper() == returned_number.strip().upper()
 
@@ -125,7 +126,7 @@ def nominatim(street: str, city: str, state: str, zipcode: str) -> dict | None:
     try:
         return _read_nominatim_results(results, street, state, zipcode)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
-        raise GeocoderUnavailable("Invalid Nominatim response") from error
+        raise GeocoderUnavailableError("Invalid Nominatim response") from error
 
 
 def _read_census_match(data: dict, street: str, state: str, zipcode: str) -> dict | None:
@@ -161,4 +162,4 @@ def census(street: str, city: str, state: str, zipcode: str) -> dict | None:
     try:
         return _read_census_match(data, street, state, zipcode)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
-        raise GeocoderUnavailable("Invalid Census response") from error
+        raise GeocoderUnavailableError("Invalid Census response") from error

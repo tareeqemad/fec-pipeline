@@ -129,6 +129,7 @@ After `clean.py`, read its warnings:
 | Warning | What to do |
 | --- | --- |
 | `New occupations: N` | Open `data/reports/new_occupations.csv`. A misspelled or shortened occupation goes to `data/config/occupation_corrections.csv`; any other gets its category in `data/rules/occupation_categories.csv` |
+| `Company names that may be one company: N groups` | Open `data/reports/employer_spellings.csv`: names apart only by THE, a legal form or, in one donor's filings, a typing slip, that the donor's own filings did not settle (`ARC` and `ARC LLC` filed by two unrelated donors). Read who files each one; when they are one firm, add a `spelling` row to `data/rules/employer_name_rules.csv`. Names that different organisations share (`COMPASS`, `LEGAL AID SOCIETY`) stay apart |
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
@@ -144,14 +145,16 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Give an occupation its category | `data/rules/occupation_categories.csv` | `DMD,MEDICAL / HEALTHCARE,why` |
 | Fix a misspelled or shortened occupation | `data/config/occupation_corrections.csv` | `ATTORNY,ATTORNEY,typo` |
 | Say a word names no field, so the donor's other filings at the employer give it | `data/config/word_lists.csv`, list `fieldless_occupations` | `fieldless_occupations,BROKER,` |
-| Join two spellings of one company | `data/rules/employer_name_rules.csv`, action `spelling` | `GOOGLE LLC,GOOGLE,why,spelling,,` |
-| Rename a company, and say the text is a company | the same file, action `rename` | `SPGI,S&P GLOBAL,why,rename,,` |
+| Join two spellings of one company | `data/rules/employer_name_rules.csv`, action `spelling` | `GOOGLE LLC,GOOGLE,why,spelling,` |
+| Rename a company, and say the text is a company | the same file, action `rename` | `SPGI,S&P GLOBAL,why,rename,` |
+| Join a spelling for one donor only, when the text can name several firms (`APOLLO`) | the same file, with the `sub_id` of one of the donor's filings last; it holds for all of that donor's filings | `APOLLO,APOLLO GLOBAL MANAGEMENT,why,spelling,4033120261434810952` |
 | Fix one filing (a title in the employer box, a wrong city) | `data/rules/filing_corrections.csv`, by `sub_id` | see the rows there |
 | Fix how a person's name is written | `data/rules/contributor_name_rules.csv` | see the rows there |
 | Fix an address | `data/rules/address_rules.csv` | see the rows there |
 | Join two donors, keep two apart, or hold a filing | `data/rules/donor_identity_rules.csv` | see the rows there |
 | Name a retired donor's previous employer | `data/rules/previous_employers.csv` | see the rows there |
-| Give a company its office address | `data/reference/employer_locations.csv` | see the rows there |
+| Give a company its office address | `data/reference/employer_locations.csv`. When a rule joins two spellings, the loader puts their offices under the reviewed name: no second edit | see the rows there |
+| Add a state or territory, or change its map bounds | `data/reference/us_states.csv`, the one list of states | see the rows there |
 
 How an occupation is read, in order: its spelling is corrected, an empty one takes the donor's one role at the
 employer, it gets its category from the table (else from its last listed word, else OTHER), and last a word that
@@ -163,10 +166,10 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | --- | --- |
 | `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC. Never edit it by hand |
 | `data/output/` | The cleaned file the database loads |
-| `data/reports/` | Lists to review after `clean.py`: `new_occupations.csv` |
+| `data/reports/` | Lists to review after `clean.py`: `new_occupations.csv`, `employer_spellings.csv` |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
-| `data/config/` | Spelling and word lists the code reads |
-| `data/reference/` | Committees, company offices, leaders and ZIP centres |
+| `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
+| `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: it saves lookups and keeps donor keys stable |
 | `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `geocoding`, `resolve`, `database` |
 

@@ -1,8 +1,8 @@
-occupation,employer,final_employer,note
-RETIRED,RETIRED,RETIRED,"employer: written while the work fields are read; final_employer: what donor consistency writes, keeping HOMEMAKER apart"
-NOT EMPLOYED,NOT EMPLOYED,NOT EMPLOYED,
-HOMEMAKER,NOT EMPLOYED,HOMEMAKER,
-SELF-EMPLOYED,SELF-EMPLOYED,SELF-EMPLOYED,
-STUDENT,STUDENT,STUDENT,
-HOUSEWIFE,,HOMEMAKER,
-UNEMPLOYED,,NOT EMPLOYED,
+occupation,employer,note
+RETIRED,RETIRED,the employer written for an occupation that is a status when the employer box names none
+NOT EMPLOYED,NOT EMPLOYED,
+HOMEMAKER,NOT EMPLOYED,"a homemaker has no employer: 84 of 157 homemaker filings already said NOT EMPLOYED on 2026-11-29, the rest said HOMEMAKER or SELF-EMPLOYED"
+SELF-EMPLOYED,SELF-EMPLOYED,
+STUDENT,STUDENT,
+HOUSEWIFE,NOT EMPLOYED,
+UNEMPLOYED,NOT EMPLOYED,

@@ -1,7 +1,7 @@
 """Exact, externally verified address corrections (address_rules.csv).
 
 A rule matches a filed street, state and ZIP, optionally one unit or one filing, and replaces the cells it fills;
-[CLEAR] empties the street or unit.
+[CLEAR] empties the street, the unit or the ZIP.
 """
 
 import pandas as pd

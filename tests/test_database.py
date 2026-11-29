@@ -12,6 +12,7 @@ from fec.database.addresses import load_addresses
 from fec.database.connection import load_transaction
 from fec.database.display_names import cased_name
 from fec.database.employments import load_employers, load_employments
+from fec.database.offices import offices_under_reviewed_names
 
 
 def _schema_unique_columns() -> tuple[str, ...]:
@@ -140,6 +141,47 @@ def test_each_retired_filing_keeps_its_own_previous_employer(db):
     assert linked["3"]["previous_employer_id"] == 1
 
 
+def _office(name, street, primary):
+    return {
+        "employer_name": name,
+        "employer_address": street,
+        "employer_city": "NEW YORK" if street else "",
+        "employer_state": "NY" if street else "",
+        "employer_zip": "",
+        "is_primary": primary,
+    }
+
+
+def test_offices_of_a_joined_spelling_go_under_the_reviewed_name():
+    # GOOGLE LLC is a reviewed spelling of GOOGLE (data/rules/employer_name_rules.csv).
+    locations = pd.DataFrame(
+        [
+            _office("GOOGLE LLC", "111 8TH AVE", "True"),
+            _office("GOOGLE LLC", "", "True"),
+            _office("GOOGLE", "76 9TH AVE", "True"),
+            _office("GOOGLE", "111 8TH AVE", "False"),
+            _office("ZORVAL TRADING", "", "True"),
+        ]
+    )
+    offices = offices_under_reviewed_names(locations)
+    google = offices[offices["employer_name"].eq("GOOGLE")]
+    # GOOGLE's own rows stay; the joined spelling adds no empty row and no address GOOGLE already has.
+    assert list(zip(google["employer_address"], google["is_primary"])) == [
+        ("76 9TH AVE", "True"),
+        ("111 8TH AVE", "False"),
+    ]
+    assert list(offices.loc[offices["employer_name"].eq("ZORVAL TRADING"), "is_primary"]) == ["True"]
+
+
+def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
+    locations = pd.DataFrame(
+        [_office("GOOGLE LLC", "111 8TH AVE", "True"), _office("GOOGLE INC", "76 9TH AVE", "True")]
+    )
+    offices = offices_under_reviewed_names(locations)
+    assert list(offices["employer_name"]) == ["GOOGLE", "GOOGLE"]
+    assert list(offices["is_primary"]) == ["True", "False"]
+
+
 class Connection:
     def __init__(self):
         self.commits = 0
@@ -197,7 +239,7 @@ def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatc
     assert (richard_card["contributor_first_name"], richard_card["card_committee"]) == ("RICHARD", "AIPAC")
 
     filings = pd.DataFrame({"donor_key": ["other"], "entity_type": ["INDIVIDUAL"]})
-    with pytest.raises(ValueError, match="Unknown donor_key for .*DOE, JANE"):
+    with pytest.raises(ValueError, match=r"Unknown donor_key for .*DOE, JANE"):
         rosters.read_roster_people(filings)
 
 

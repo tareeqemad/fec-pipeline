@@ -154,6 +154,16 @@ def test_a_donor_gets_one_surname_and_the_fullest_given_name():
     assert names([("MATT", "ENGEL")] * 3 + [("MATTHEW", "ENGEL")]) == ("ENGEL", ["MATTHEW"])
     assert names([("ZIPORA", "ARISON")] * 5 + [("ZIPORAH", "ARISON")], frozenset({"ZIPORAH"})) == ("ARISON", ["ZIPORA"])
     assert names([("STEVE", "FEIN")] * 3 + [("STEVEN", "FEIN")]) == ("FEIN", ["STEVEN"])  # a common name is no slip
+    # a name hardly anyone files, with letters added after the usual one, is a slip of it
+    assert names([("ALAN", "SCHWARTZ")] * 5 + [("ALANAN", "SCHWARTZ")], frozenset({"ALANAN"})) == ("SCHWARTZ", ["ALAN"])
+    assert names([("ROD", "LOEWENTHAL")] * 5 + [("RODDY", "LOEWENTHAL")], frozenset({"RODDY"})) == (
+        "LOEWENTHAL",
+        ["ROD"],
+    )
+    assert names([("HAL", "TARR")] * 5 + [("HALLEY", "TARR")], frozenset({"HALLEY"})) == ("TARR", ["HALLEY"])
+    # a rare name with letters added in front is still a slip
+    filed = [("ITZHAK", "EZRATTI")] * 8 + [("ITCHKO", "EZRATTI")] * 5 + [("ITITCHKO", "EZRATTI")]
+    assert "ITITCHKO" not in names(filed, frozenset({"ITITCHKO"}))[1]
     # a fuller form filed less often is no slip; letters added inside a name filed more often are
     assert names([("ELIE", "GORDIS")] * 2 + [("ELIHU", "GORDIS")]) == ("GORDIS", ["ELIHU"])
     assert names([("BASHEVA", "GOLDBERG")] * 29 + [("BASAHEVA", "GOLDBERG")] * 3) == ("GOLDBERG", ["BASHEVA"])

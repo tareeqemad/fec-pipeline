@@ -80,7 +80,7 @@ def settle_state_and_zip(df: pd.DataFrame) -> None:
     place = zips.map(zip_place)
     zip_state = place.str[0]
     conflict = zips.ne("") & states.ne("") & zip_state.ne("") & zip_state.ne(states)
-    city_fits = pd.Series([city in names for city, (_, names) in zip(cities, place)], index=df.index)
+    city_fits = pd.Series([city in names for city, (_, names) in zip(cities, place, strict=True)], index=df.index)
     df.loc[conflict & city_fits, "contributor_state"] = zip_state[conflict & city_fits]
     df.loc[conflict & ~city_fits, "contributor_zip"] = np.nan
 
@@ -153,12 +153,12 @@ def _set_city_most_filed(df: pd.DataFrame, key: pd.Series, eligible: pd.Series) 
     counts = pd.DataFrame({"key": key[named], "city": cities[named]}).value_counts()
     best = _find_most_filed(cities[named], key[named])
     top_city, top_count = key.map(best["value"]), key.map(best["n"])
-    filed = pd.Series([counts.get(pair, 0) for pair in zip(key, cities)], index=df.index)
+    filed = pd.Series([counts.get(pair, 0) for pair in zip(key, cities, strict=True)], index=df.index)
     fewer = eligible & top_city.notna() & cities.ne(top_city) & (cities.eq("") | (filed < top_count))
     # a city nobody else files with that ZIP is no better than the one filed: it stays
     pairs = pd.DataFrame({"key": key, "city": cities, "zip": zips})[cities.ne("") & zips.ne("")]
     everyone, own = pairs.groupby(["city", "zip"]).size(), pairs.groupby(["key", "city", "zip"]).size()
-    places = zip(key, top_city.fillna(""), zips)
+    places = zip(key, top_city.fillna(""), zips, strict=True)
     others = [everyone.get((city, zipcode), 0) - own.get((donor, city, zipcode), 0) for donor, city, zipcode in places]
     keep = cities.ne("") & zips.ne("") & pd.Series(others, index=df.index).eq(0)
     df.loc[fewer & ~keep, "contributor_city"] = top_city[fewer & ~keep]

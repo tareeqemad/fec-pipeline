@@ -25,6 +25,7 @@ from scourgify.address_constants import (
 from fec.cleaning.addresses.donor_addresses import zip_place
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
+from fec.vocabulary.geography import US_STATE_NAMES
 from fec.vocabulary.tables import CONFIG_DIR, read_rows, words
 
 
@@ -270,7 +271,8 @@ def _keep_letters(text: str) -> str:
 
 
 def _is_shortening(short: str, full: str) -> bool:
-    pairs = list(zip(short.split(), full.split()))
+    # The word counts are compared on the next line, so the two sides may differ here.
+    pairs = list(zip(short.split(), full.split(), strict=False))
     if len(short.split()) != len(full.split()) or short == full:
         return False
     for word, whole in pairs:
@@ -330,8 +332,9 @@ def standard_address(street_1: str, street_2: str, city: str, state: str, zipcod
             break
     city = _strip_punctuation(city)
     if state:
-        # BETHESDA MARYLAND 20817, BOCA RATON FL: the state and ZIP typed after the city
-        city = re.sub(rf"(?:\s+{re.escape(state)})?(?:\s+\d{{5}}(?:-?\d{{4}})?)?$", "", city)
+        # BETHESDA MARYLAND 20817, BOCA RATON FL: the state, by its name or its code, and the ZIP typed after the city
+        said = "|".join(re.escape(text) for text in (US_STATE_NAMES.get(state, state), state))
+        city = re.sub(rf"(?:\s+(?:{said}))?(?:\s+\d{{5}}(?:-?\d{{4}})?)?$", "", city)
     digits = re.sub(r"\D", "", zipcode)
     five = digits.zfill(5)[:5] if len(digits) <= 5 else digits.zfill(9)[:5]
     town = standard_city(city, five)

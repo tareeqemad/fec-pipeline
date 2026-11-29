@@ -43,7 +43,9 @@ def _strip_asides(first: str) -> str:
 
 def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed: Counter) -> str:
     # KARNEY GUREN beside GUREN: the same surname when the donor files KARNEY as a given name
-    given = {token for last, first in zip(lasts, firsts) if last != variant for token in _split_tokens(first)}
+    given = {
+        token for last, first in zip(lasts, firsts, strict=True) if last != variant for token in _split_tokens(first)
+    }
     for shorter in sorted(filed, key=len):
         head = variant[: -len(shorter)]
         ends_with_shorter = shorter != variant and variant.endswith(shorter) and head[-1:] in (" ", ".")
@@ -81,7 +83,10 @@ def _is_slip_of(word: str, other: str, filed: Counter, rare: frozenset, everywhe
         return False
     distance = OSA.distance(word, other)
     only_this_donor = everywhere[word] <= filed[word]
-    return (word in rare and distance == 1) or (distance <= 2 and only_this_donor and _adds_stray_letters(word, other))
+    # A name hardly anyone files: one letter away, or the other name with two letters after it (ALANAN, ALAN).
+    if word in rare and (distance == 1 or (distance == 2 and word.startswith(other))):
+        return True
+    return distance <= 2 and only_this_donor and _adds_stray_letters(word, other)
 
 
 def _adds_stray_letters(word: str, other: str) -> bool:

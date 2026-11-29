@@ -10,7 +10,7 @@ from fec.common.columns import check_loadable
 from fec.common.committees import read_committees
 from fec.common.files import read_pipeline_csv
 from fec.common.settings import CLEANED_CSV, EMPLOYER_LOCATIONS_CSV
-from fec.database.offices import ADDRESS_TRUST_VALUES, publishable_offices
+from fec.database.offices import ADDRESS_TRUST_VALUES, offices_under_reviewed_names, publishable_offices
 
 
 def _check_employer_locations(locations: pd.DataFrame) -> None:
@@ -50,7 +50,7 @@ def read_load_input() -> tuple[pd.DataFrame, list[dict]]:
     if not CLEANED_CSV.exists():
         raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
     df = read_pipeline_csv(CLEANED_CSV)
-    locations = pd.read_csv(EMPLOYER_LOCATIONS_CSV, dtype=str, keep_default_na=False)
+    locations = offices_under_reviewed_names(pd.read_csv(EMPLOYER_LOCATIONS_CSV, dtype=str, keep_default_na=False))
 
     check_loadable(df.columns)
     quality = run_quality_gates(df)

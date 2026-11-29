@@ -132,4 +132,4 @@ def run_quality_gates(df: pd.DataFrame) -> dict:
         limit = allowed * len(df) if isinstance(allowed, float) else allowed
         if count > limit:
             issues.append(f"{must_hold}: {count:,} filing(s) do not")
-    return {"passed": not issues, "rows": int(len(df)), "checks": checks, "issues": issues}
+    return {"passed": not issues, "rows": len(df), "checks": checks, "issues": issues}

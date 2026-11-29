@@ -19,16 +19,14 @@ def read_map(path: Path) -> dict:
     return {row[key]: row[value] for row in rows}
 
 
-def read_set(path: Path) -> frozenset:
-    """Read the word column of a CSV file into a set."""
-    return frozenset(row["word"] for row in read_rows(path))
-
-
 @cache
 def ordered_words(name: str) -> tuple:
-    """One named word list from word_lists.csv, in file order."""
+    """One named word list from word_lists.csv, in file order; a name the file lacks is an error."""
     rows = read_rows(CONFIG_DIR / "word_lists.csv")
-    return tuple(row["word"] for row in rows if row["list"] == name)
+    found = tuple(row["word"] for row in rows if row["list"] == name)
+    if not found:
+        raise KeyError(f"word_lists.csv has no list named {name}")
+    return found
 
 
 def words(name: str) -> frozenset:

@@ -17,6 +17,7 @@ Steps, in order (main):
     3. _save_if_gates_pass          the quality checks, then data/output/contributions_cleaned.csv
     4. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
     5. _write_new_occupations       data/reports/new_occupations.csv, texts not yet in the category table
+    6. _write_employer_spellings    data/reports/employer_spellings.csv, company names that may be one company
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from fec.cleaning.contributor_names import apply_name_corrections, clean_names, 
 from fec.cleaning.entity_types import SOURCE_COLUMNS, attach_source_fields, classify_entities, normalize_business_names
 from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.quality_gates import run_quality_gates
+from fec.cleaning.work.company_names import company_spelling_key, own_spelling_pairs
 from fec.cleaning.work.status_spellings import extend_spellings
 from fec.cleaning.work.text_cleanup import clean_box_text
 from fec.cleaning.work.work_fields import read_work
@@ -50,7 +52,7 @@ from fec.vocabulary.occupations import OCCUPATION_CATEGORIES
 logger = get_logger(__name__)
 
 # Read while cleaning and matching, never written: FEC's own type and id, and what the filed name and work said.
-_WORKING_COLUMNS = (*SOURCE_COLUMNS, "_generational_suffix", "_retired_marker")
+_WORKING_COLUMNS = (*SOURCE_COLUMNS, "_generational_suffix", "_retired_marker", "_short_employer")
 
 
 def clean_and_match(df: pd.DataFrame, earlier_keys: dict | None = None) -> pd.DataFrame:
@@ -135,6 +137,7 @@ def main() -> pd.DataFrame:
     _save_if_gates_pass(output, out_dir)
     _save_donor_keys(cleaned)
     _write_new_occupations(output, out_dir)
+    _write_employer_spellings(output, out_dir)
     _print_summary(output, out_dir, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
     return output
@@ -157,7 +160,7 @@ def _read_earlier_donor_keys() -> dict:
     if not DONOR_KEYS_CSV.exists():
         return {}
     keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
-    return dict(zip(keys["sub_id"], keys["donor_key"]))
+    return dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
 
 
 def _save_donor_keys(cleaned: pd.DataFrame) -> None:
@@ -172,6 +175,30 @@ def _write_new_occupations(df: pd.DataFrame, out_dir: str) -> None:
     write_csv_atomic(report, os.path.join(out_dir, "new_occupations.csv"), index=False)
     if len(report):
         logger.info("New occupations: %s (data/reports/new_occupations.csv)", f"{len(report):,}")
+
+
+def _write_employer_spellings(df: pd.DataFrame, out_dir: str) -> None:
+    # Code cannot tell whether COMPASS and COMPASS INC are one company: it lists them, a reviewed row decides.
+    people = df[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna()]
+    report = people.groupby("contributor_employer").agg(filings=("sub_id", "size"), donors=("donor_key", "nunique"))
+    report = report.reset_index().rename(columns={"contributor_employer": "employer"})
+    report.insert(0, "maybe_one_company", report["employer"].map(company_spelling_key))
+    by_form = report[report["maybe_one_company"].duplicated(keep=False)].assign(apart_by="legal form or THE")
+    # One donor's two spellings a typing slip apart that the donor's own filings did not decide.
+    slips = [
+        (company_spelling_key(more), name)
+        for _donor, more, _count, less, _other, apart in own_spelling_pairs(df)
+        if apart == "slip"
+        for name in (more, less)
+    ]
+    by_slip = pd.DataFrame(slips, columns=["maybe_one_company", "employer"]).drop_duplicates()
+    by_slip = by_slip.merge(report[["employer", "filings", "donors"]], on="employer")
+    report = pd.concat([by_form, by_slip.assign(apart_by="a slip in one donor's filings")], ignore_index=True)
+    report = report.sort_values(["maybe_one_company", "filings", "employer"], ascending=[True, False, True])
+    write_csv_atomic(report, os.path.join(out_dir, "employer_spellings.csv"), index=False)
+    if len(report):
+        groups = report["maybe_one_company"].nunique()
+        logger.info("Company names that may be one company: %s groups (data/reports/employer_spellings.csv)", groups)
 
 
 def _print_summary(df: pd.DataFrame, out_dir: str, elapsed: float) -> None:

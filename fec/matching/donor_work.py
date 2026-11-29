@@ -18,7 +18,7 @@ from fec.cleaning.work.employer_key import employer_text_key
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.text import upper_text
-from fec.vocabulary.occupations import EMPLOYER_FROM_CATEGORY, FINAL_EMPLOYER_FROM_OCCUPATION
+from fec.vocabulary.occupations import EMPLOYER_FROM_CATEGORY, EMPLOYER_FROM_OCCUPATION
 from fec.vocabulary.statuses import SKIP_EMPLOYERS, SKIP_OCCUPATIONS
 from fec.vocabulary.tables import words
 
@@ -38,7 +38,7 @@ def _take_from_the_job(people: pd.DataFrame, known: pd.Series, vague: pd.Series,
     """For each vague filing, the value its job's known filings all give in this column; none if they differ."""
     values_per_job = people[known].groupby(_JOB)[column].unique()
     agreed = values_per_job[values_per_job.map(len).eq(1)].str[0].to_dict()
-    jobs = list(zip(people.loc[vague, _JOB[0]], people.loc[vague, _JOB[1]]))
+    jobs = list(zip(people.loc[vague, _JOB[0]], people.loc[vague, _JOB[1]], strict=True))
     return pd.Series(jobs, index=people.index[vague], dtype=object).map(agreed).dropna()
 
 
@@ -57,9 +57,12 @@ def fill_occupation_from_donor(df: pd.DataFrame) -> None:
 
 def fill_status_employer(df: pd.DataFrame) -> None:
     """Write a status with no employer (RETIRED, HOMEMAKER) as the employer too; no company is inferred."""
-    status = df["contributor_occupation"].map(FINAL_EMPLOYER_FROM_OCCUPATION)
+    status = df["contributor_occupation"].map(EMPLOYER_FROM_OCCUPATION)
     status = status.fillna(df["occupation_category"].map(EMPLOYER_FROM_CATEGORY))
-    fill = df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].fillna("").eq("") & status.notna()
+    # A homemaker or a student who wrote SELF or HOMEMAKER as the employer has no employer either.
+    employer = df["contributor_employer"].fillna("")
+    no_work = df["occupation_category"].isin(("HOMEMAKER", "STUDENT")) & employer.isin(("SELF-EMPLOYED", "HOMEMAKER"))
+    fill = df["entity_type"].eq("INDIVIDUAL") & (employer.eq("") | no_work) & status.notna()
     df.loc[fill, "contributor_employer"] = status[fill]
 
 

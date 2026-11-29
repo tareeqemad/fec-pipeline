@@ -92,7 +92,7 @@ def test_po_box_is_not_sent_to_a_provider(monkeypatch):
 
 
 def _unavailable(*_args):
-    raise providers.GeocoderUnavailable("Nominatim HTTP 503")
+    raise providers.GeocoderUnavailableError("Nominatim HTTP 503")
 
 
 def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
@@ -231,15 +231,15 @@ def test_nominatim_requests_are_15_seconds_apart(web, monkeypatch):
 
 def test_a_busy_provider_is_retried_twice_then_reported_unavailable(web):
     web["responses"] = [Response(503), requests.exceptions.Timeout("slow"), Response(429)]
-    with pytest.raises(providers.GeocoderUnavailable, match="Census HTTP 429"):
+    with pytest.raises(providers.GeocoderUnavailableError, match="Census HTTP 429"):
         providers.census("10 MAIN ST", "AUSTIN", "TX", "78701")
     assert web["sleeps"] == [1, 2]
 
     web["responses"] = [Response(403)]
-    with pytest.raises(providers.GeocoderUnavailable, match="Census HTTP 403"):
+    with pytest.raises(providers.GeocoderUnavailableError, match="Census HTTP 403"):
         providers.census("10 MAIN ST", "AUSTIN", "TX", "78701")
     web["responses"] = [Response(200, {"unexpected": "shape"})]
-    with pytest.raises(providers.GeocoderUnavailable, match="Invalid Census response"):
+    with pytest.raises(providers.GeocoderUnavailableError, match="Invalid Census response"):
         providers.census("10 MAIN ST", "AUSTIN", "TX", "78701")
     assert web["responses"] == []
 

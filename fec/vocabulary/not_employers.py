@@ -1,40 +1,31 @@
-"""Occupations, roles, sectors and titles that are not employers."""
+"""The words that name a job, a role or a field: none of them is an employer."""
 
-import re
+from fec.vocabulary.statuses import REFUSAL_EMPLOYERS, SKIP_EMPLOYERS, STATUS_SPELLINGS
+from fec.vocabulary.tables import words
 
-from fec.vocabulary.statuses import REFUSAL_EMPLOYERS, SKIP_EMPLOYERS, STATUS_SLIPS_BEYOND_RULE
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_set, words
-
-# Occupation words as employer: probably self-employed.
-OCCUPATION_AS_EMPLOYER = words("occupation_as_employer")
+# A job filed as the employer: an occupation (ATTORNEY), a field (REAL ESTATE), a trade (CATERER), a profession
+# (CHIROPRACTOR). It goes to the occupation; no company is named.
+JOBS_AS_EMPLOYER = words("jobs_as_employer")
 # Role words as employer; the company is often in occupation.
-ROLE_AS_EMPLOYER = read_set(CONFIG_DIR / "roles.csv")
+ROLE_AS_EMPLOYER = words("roles")
 # Industry words instead of a company: employer nulled.
-SECTOR_AS_EMPLOYER = read_set(CONFIG_DIR / "sectors.csv")
-# Job titles that appear as employer (swap candidates).
-JOB_TITLE_AS_EMPLOYER = words("job_title_as_employer")
-# Self-employed occupation words found in the employer field.
-SELF_EMPLOYED_OCC_AS_EMP = words("self_employed_occ_as_emp")
+SECTOR_AS_EMPLOYER = words("sectors")
 # Employer words that themselves say the filer works for themselves.
 SELF_EMPLOYMENT_WORDS = words("self_employment_words")
-# Legal suffixes stripped from employer names for matching; the word boundary keeps them whole words.
-LEGAL_SUFFIX_RE = re.compile(
-    r",?\s*\b(" + "|".join(ordered_words("legal_suffix_patterns")) + r")\s*\.?\s*$", re.IGNORECASE
-)
-# Professions in employer boxes, each checked: none names a company.
-OCCUPATION_TITLE_EMPLOYERS = read_set(CONFIG_DIR / "job_titles.csv")
 # The shared answer to "is this string a company?".
-NOT_REAL_EMPLOYER = words("not_real_employer_own") | (
-    SKIP_EMPLOYERS
+NOT_REAL_EMPLOYER = (
+    words("not_real_employer_own")
+    | SKIP_EMPLOYERS
     | REFUSAL_EMPLOYERS
-    | STATUS_SLIPS_BEYOND_RULE
-    | OCCUPATION_TITLE_EMPLOYERS
-    | OCCUPATION_AS_EMPLOYER
+    # A text that only spells a status (SLEF, UCLA RETIRED, RETIREFT) names no company.
+    | frozenset(STATUS_SPELLINGS)
+    | words("retired_words")
+    | JOBS_AS_EMPLOYER
     | ROLE_AS_EMPLOYER
     | SECTOR_AS_EMPLOYER
-    | JOB_TITLE_AS_EMPLOYER
-    | SELF_EMPLOYED_OCC_AS_EMP
 )
-# A job title replacing a company: only title words.
-JOB_TITLE_HEADS = read_set(CONFIG_DIR / "job_title_main_words.csv")
-JOB_TITLE_MODIFIERS = read_set(CONFIG_DIR / "job_title_extra_words.csv")
+# The last word of a job title names the job (MANAGER, ATTORNEY); the words before it only qualify it (SENIOR).
+# A company name one letter from a head is read as a slip of it, so this list stays short: with PARTNER in it,
+# GARTNER was no employer.
+JOB_TITLE_HEADS = words("job_title_main_words")
+JOB_TITLE_MODIFIERS = words("job_title_extra_words")

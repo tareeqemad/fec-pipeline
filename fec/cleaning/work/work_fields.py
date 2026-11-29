@@ -18,34 +18,33 @@ from fec.cleaning.work.self_employed import firm_after_self_marker, split_self_m
 from fec.cleaning.work.status_spellings import status_word
 from fec.cleaning.work.text_cleanup import clean_box_text
 from fec.common.text import name_words_without_initials, upper_text
-from fec.vocabulary.names import MISSING_VALUES
-from fec.vocabulary.not_employers import (
-    JOB_TITLE_AS_EMPLOYER,
-    LEGAL_SUFFIX_RE,
-    OCCUPATION_AS_EMPLOYER,
-    ROLE_AS_EMPLOYER,
-    SECTOR_AS_EMPLOYER,
-    SELF_EMPLOYED_OCC_AS_EMP,
-    SELF_EMPLOYMENT_WORDS,
-)
+from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
+from fec.vocabulary.not_employers import JOBS_AS_EMPLOYER, ROLE_AS_EMPLOYER, SECTOR_AS_EMPLOYER, SELF_EMPLOYMENT_WORDS
 from fec.vocabulary.occupations import (
     EMPLOYER_FROM_OCCUPATION,
     FINAL_SHORT_OCCUPATIONS,
     HOMEMAKER_EMPLOYER_VALUES,
     OCCUPATION_CATEGORIES,
-    PLACEHOLDER_EMPLOYERS,
     SWAP_JOB_TITLES,
     TEXT_CORRECTIONS,
     WEB_ARTIFACT_OCCUPATIONS,
 )
-from fec.vocabulary.statuses import JUNK_EMPLOYER_RE, OK_SHORT_EMPLOYERS, SKIP_EMPLOYERS, STATUS_WORDS
+from fec.vocabulary.statuses import (
+    ADMIN_NOTE_EMPLOYER_RE,
+    JUNK_EMPLOYER_RE,
+    MISSING_VALUES,
+    OK_SHORT_EMPLOYERS,
+    REFUSAL_EMPLOYERS,
+    SKIP_EMPLOYERS,
+    STATUS_WORDS,
+)
 from fec.vocabulary.tables import words
 
-_JOBS = OCCUPATION_AS_EMPLOYER | ROLE_AS_EMPLOYER | JOB_TITLE_AS_EMPLOYER | SELF_EMPLOYED_OCC_AS_EMP
+_JOBS = JOBS_AS_EMPLOYER | ROLE_AS_EMPLOYER
 _SWAP_JOBS = SWAP_JOB_TITLES | _JOBS
-_JOB_WORDS = words("job_words")
 _GENERIC_SELF_TAILS = words("generic_self_tails")
 _JUNK_RE = re.compile(JUNK_EMPLOYER_RE)
+_ADMIN_NOTE_RE = re.compile(ADMIN_NOTE_EMPLOYER_RE)
 # A role, then the company: "PRESIDENT, ACME INC", "CEO AT ACME LLC".
 _ROLE_THEN_COMPANY_RE = re.compile(r"^(?P<role>[A-Z][A-Z .&-]*?)\s*(?:,|/|\bAT\b|\bOF\b| - )\s*(?P<company>.+)$")
 
@@ -56,8 +55,9 @@ def names_no_employer(text: str) -> bool:
         "@" in text
         or bool(re.fullmatch(r"X+", text))
         or bool(_JUNK_RE.match(text))
+        or bool(_ADMIN_NOTE_RE.match(text))
         or (len(text) <= 2 and text not in OK_SHORT_EMPLOYERS and text not in MISSING_VALUES)
-        or " ".join(text.split()) in PLACEHOLDER_EMPLOYERS
+        or " ".join(text.split()) in REFUSAL_EMPLOYERS
     )
 
 
@@ -106,9 +106,10 @@ def _settle_same_text(employer: str, occupation: str, first: str, last: str) -> 
     same_text = employer_rule_key(employer) == employer_rule_key(occupation)
     if not employer or employer in SKIP_EMPLOYERS or employer == "EMPLOYED" or not same_text:
         return employer, occupation
-    if occupation in _JOB_WORDS or is_job_title(occupation):
+    if occupation in _JOBS or occupation in SECTOR_AS_EMPLOYER or is_job_title(occupation):
         return "", occupation
-    if first and last and (first in occupation or last in occupation):
+    # The donor's own name as a whole word: MESSER in MESSER REAL ESTATE VENTURES, not AL in ALLENCOMM.
+    if first and last and name_words_without_initials(first, last) & name_words_without_initials(occupation):
         return employer, "SELF-EMPLOYED"
     return employer, ""
 
@@ -173,6 +174,9 @@ def _move_company_out_of_occupation(employer: str, occupation: str, name: str, f
         role, company = "", occupation
     if employer in ("", "SELF-EMPLOYED"):
         employer = company
+    elif not role and company_evidence_level(employer) == "job":
+        # The boxes are swapped: REAL ESTATE MANAGEMENT | SKY MANAGEMENT CORPORATION.
+        return company, employer
     elif role and is_real_employer(employer) and employer_rule_key(company) != employer_rule_key(employer):
         # The employer box names another company: the occupation keeps both the role and its company.
         return employer, occupation
@@ -214,7 +218,7 @@ def companies_named(texts: pd.Series) -> pd.Series:
     spelled = clean_box_text(filed, employer=True).fillna("")
     alone = Filings(pd.Series(dtype=str), pd.Series(dtype=str))
     read = (settle_work_pair(text, "", "", "", "", alone)[0] for text in spelled)
-    named = {text: (company if is_real_employer(company) else "") for text, company in zip(filed, read)}
+    named = {text: (company if is_real_employer(company) else "") for text, company in zip(filed, read, strict=True)}
     return texts.map(named).fillna("")
 
 
@@ -229,14 +233,14 @@ def read_work(df: pd.DataFrame, people: pd.Series, filed_employers: pd.Series, f
     employers = clean_box_text(filed_employers.loc[rows], employer=True)
     occupations = clean_box_text(filed_occupations.loc[rows], employer=False)
     # RETIRED, read in both boxes (see fec.cleaning.work.retired).
-    filed = list(zip(employers.fillna("").astype(str), occupations.fillna("").astype(str)))
+    filed = list(zip(employers.fillna("").astype(str), occupations.fillna("").astype(str), strict=True))
     retired = {pair: read_retired(*pair) for pair in set(filed)}
     work = pd.DataFrame([retired[pair] for pair in filed], index=rows, columns=["e", "o", "previous", "said_retired"])
     names = upper_text(df.loc[rows, "contributor_name"])
     filings = Filings(names, work["e"])
     first = upper_text(df.loc[rows, "contributor_first_name"])
     last = upper_text(df.loc[rows, "contributor_last_name"])
-    keys = list(zip(work["e"], work["o"], names, first, last))
+    keys = list(zip(work["e"], work["o"], names, first, last, strict=True))
     read = {key: settle_work_pair(*key, filings) for key in set(keys)}
     df.loc[rows, "contributor_employer"] = pd.Series([read[key][0] or np.nan for key in keys], index=rows, dtype=object)
     occupation = pd.Series([read[key][1] or np.nan for key in keys], index=rows, dtype=object)
@@ -244,3 +248,8 @@ def read_work(df: pd.DataFrame, people: pd.Series, filed_employers: pd.Series, f
     df.loc[rows, "occupation_category"] = lookup_categories(occupation)
     df.loc[rows, "previous_employer"] = work["previous"].replace("", np.nan).astype(object)
     df["_retired_marker"] = work["said_retired"].reindex(df.index, fill_value=False)
+    # A one- or two-letter employer names nothing, unless a reviewed rule of this donor says what it is (NM, TH):
+    # the text is kept aside until the donors are known (canonicalize_current_employers).
+    short = employers.fillna("").astype(str)
+    dropped = short.str.len().between(1, 2) & df.loc[rows, "contributor_employer"].isna()
+    df["_short_employer"] = short.where(dropped).reindex(df.index)
