@@ -24,10 +24,10 @@ def load_env(env_path: Path | None = None) -> None:
 
     with open(path) as handle:
         for line in handle:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
+            setting = line.strip()
+            if not setting or setting.startswith("#") or "=" not in setting:
                 continue
-            key, _, value = line.partition("=")
+            key, _, value = setting.partition("=")
             key = key.strip()
             value = value.strip().strip("'\"")
             if key and key not in os.environ:  # don't override existing env vars

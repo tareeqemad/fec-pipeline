@@ -11,7 +11,7 @@ from fec.cleaning.work.employer_status import is_job_title, is_real_employer
 from fec.cleaning.work.status_spellings import status_word
 from fec.common.text import upper_dots_as_spaces
 from fec.vocabulary.statuses import STATUS_WORDS
-from fec.vocabulary.tables import words
+from fec.vocabulary.tables import ordered_words, words
 
 _RETIRED_WORDS = words("retired_words")
 _WORD_RE = re.compile(r"[A-Z][A-Z']*")
@@ -19,7 +19,7 @@ _WORD_RE = re.compile(r"[A-Z][A-Z']*")
 _GLUED_RE = re.compile(r"^RETIRED([A-Z]{4,})$")
 
 # SEMI-RETIRED, MOSTLY RETIRED, NOW RETIRED: an optional word before the marker.
-_PARTLY = r"(?:(?:SEMI|MOSTLY|PARTIALLY|PARTLY|NOW)[\s-]?)?"
+_PARTLY = r"(?:(?:" + "|".join(ordered_words("partly_retired_words")) + r")[\s-]?)?"
 
 # The marker at the start, maybe in brackets, then FROM and the separators: "RETIRED FROM ACME", "(RETIRED) ACME",
 # "RETIRED - ACME". The word group is the word tested: RETIRED, a variant or a slip.

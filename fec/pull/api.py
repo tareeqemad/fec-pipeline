@@ -4,7 +4,8 @@ from collections.abc import Iterator
 from time import monotonic, sleep
 
 import requests
-from requests.exceptions import ConnectionError, ConnectTimeout, ReadTimeout
+from requests.exceptions import ConnectionError as RequestsConnectionError
+from requests.exceptions import ConnectTimeout, ReadTimeout
 
 from fec.common.log import get_logger
 
@@ -76,7 +77,7 @@ def fetch_page(session: requests.Session, params: dict, limiter: RateLimiter) ->
         limiter.wait()
         try:
             response = session.get(BASE_URL, params=params, timeout=(10, 180))
-        except (ReadTimeout, ConnectTimeout, ConnectionError) as error:
+        except (ReadTimeout, ConnectTimeout, RequestsConnectionError) as error:
             failures += 1
             if failures == MAX_ATTEMPTS:
                 raise PullError(f"FEC API unavailable after {failures} attempts") from error

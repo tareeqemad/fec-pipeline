@@ -8,7 +8,7 @@ from rapidfuzz.distance import Levenshtein
 
 from fec.cleaning.work.status_spellings import status_word
 from fec.vocabulary.not_employers import JOB_TITLE_HEADS, JOB_TITLE_MODIFIERS, NOT_REAL_EMPLOYER
-from fec.vocabulary.statuses import ADMIN_NOTE_EMPLOYER_RE, EMPLOYER_STATUS_VALUES, JUNK_EMPLOYER_RE
+from fec.vocabulary.statuses import ADMIN_NOTE_EMPLOYER_RE, JUNK_EMPLOYER_RE, SKIP_EMPLOYERS
 
 _NO_WORK_CATEGORIES = frozenset({"STUDENT", "HOMEMAKER", "NOT EMPLOYED"})
 _NO_WORK_OCCUPATIONS = _NO_WORK_CATEGORIES | {"HOUSEWIFE", "UNEMPLOYED"}
@@ -65,7 +65,7 @@ def _names_no_company(upper: str) -> bool:
         or bool(_STRUCTURAL_JUNK_RE.fullmatch(upper) or _EMAIL_RE.fullmatch(upper))
         or is_job_title(canonical)
         or bool(status_word(canonical))
-        or collapse_doubled_letters(canonical) in EMPLOYER_STATUS_VALUES
+        or collapse_doubled_letters(canonical) in SKIP_EMPLOYERS
     )
 
 
@@ -91,7 +91,7 @@ def classify_employer_status(employer: object, occupation: object = "", category
 
 def classify_employer_statuses(df: pd.DataFrame) -> pd.Series:
     """Classify every row in a frame."""
-    work = zip(df["contributor_employer"], df["contributor_occupation"], df["occupation_category"])
+    work = zip(df["contributor_employer"], df["contributor_occupation"], df["occupation_category"], strict=True)
     statuses = [classify_employer_status(*fields) for fields in work]
     return pd.Series(statuses, index=df.index)
 

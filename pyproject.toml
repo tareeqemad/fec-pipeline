@@ -23,6 +23,13 @@ select = [
     "PIE",  # no needless statements
     "PERF", # no slow loops where a plain form exists
     "PLR0913", # at most 6 arguments
+    "B",    # likely bugs (flake8-bugbear): zip() says whether its sides must match (PEP 618)
+    "N",    # PEP 8 names: an exception that is an error ends in Error
+    "A",    # no name hides a built-in
+    "RUF",  # ruff's own checks: no needless cast, unpacking instead of concatenation
+    "PLW2901", # a loop keeps its own variable
+    "PLC0206", # a dict is walked with .items() when both key and value are read
+    "PLC0207", # a text is split no more than needed
 ]
 ignore = [
     "D203", "D213",          # one docstring layout: summary on the first line
@@ -32,7 +39,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["D", "ANN", "PLR0913"]  # test row builders take one argument per column
+"tests/*" = ["D", "ANN", "PLR0913", "B905"]  # test row builders take one argument per column
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

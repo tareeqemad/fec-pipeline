@@ -102,7 +102,7 @@ COMMERICAL REAL ESTATE LANDLORD,COMMERCIAL REAL ESTATE,standard title
 COMMUNICATIONS PR,COMMUNICATIONS/PR,typo
 COMSUJTANT,CONSULTANT,spelling
 CONCIL MEMBER,COUNCILMEMBER,"LITT, RACHELLE - correct CONCIL MEMBER; same donor and CITY OF PALM BEACH GARDENS employer file COUNCILMEMBER. Exact filing override only."
-CONFIDENTIAL,NOT DISCLOSED,filed abbreviation or placeholder
+CONFIDENTIAL,[CLEAR],filed abbreviation or placeholder
 CONSLTANT,CONSULTANT,spelling
 CONSUTLANT,CONSULTANT,spelling
 CORP EXEC,CORPORATE EXECUTIVE,spelling
@@ -118,7 +118,7 @@ CX,[CLEAR],filed abbreviation or placeholder
 DBA,DATABASE ADMINISTRATOR,other known
 DDS,DENTIST,spelling
 DEAL ESTATE,REAL ESTATE,spelling
-DECLINED TO ANSWER,NOT DISCLOSED,filed abbreviation or placeholder
+DECLINED TO ANSWER,[CLEAR],filed abbreviation or placeholder
 DEV,SOFTWARE DEVELOPER,filed abbreviation or placeholder
 DIR,DIRECTOR,filed abbreviation or placeholder
 DIR OF ADVANCEMENT,DIRECTOR OF ADVANCEMENT,spelling
@@ -210,7 +210,6 @@ INVESTMENT MGR,INVESTMENT MANAGER,typo
 INVESTMENT PORTFOLIO MGR,INVESTMENT PORTFOLIO MANAGER,typo
 JA.,[CLEAR],filed abbreviation or placeholder
 JEWLERY,JEWELRY,spelling
-LAW,LAWYER,filed abbreviation or placeholder
 LOADING...,[CLEAR],filed abbreviation or placeholder
 LUMBER BIZ,LUMBER BUSINESS,spelling
 M&A,MERGERS & ACQUISITIONS,filed abbreviation or placeholder
@@ -228,7 +227,6 @@ MC,MANAGEMENT CONSULTANT,filed abbreviation or placeholder
 MD,MEDICAL DOCTOR,medical
 MD RADIOLOGIST,RADIOLOGIST,typo
 MD/RADIOLOGIST,RADIOLOGIST,typo
-MED,MEDICAL DOCTOR,filed abbreviation or placeholder
 MGMT,MANAGEMENT,filed abbreviation or placeholder
 MGMT CONSULTANT,MANAGEMENT CONSULTANT,standard title
 MGR,MANAGER,management
@@ -239,7 +237,7 @@ MOM,HOMEMAKER,a status in everyday words
 MONEY MGMT,MONEY MANAGEMENT,filed abbreviation or placeholder
 MOSTLY TRTIRED,RETIRED,raw employer MOSTLY RETIRED; SEMI RETIRED also collapses
 MP,MILITARY POLICE,filed abbreviation or placeholder
-MYOB,NOT DISCLOSED,filed abbreviation or placeholder
+MYOB,[CLEAR],filed abbreviation or placeholder
 N,[CLEAR],filed abbreviation or placeholder
 NB,[CLEAR],filed abbreviation or placeholder
 NED,NON-EXECUTIVE DIRECTOR,filed abbreviation or placeholder
@@ -284,14 +282,14 @@ PODIATRIC PHYSICIAN,PODIATRIST,standard title
 PR,PUBLIC RELATIONS,filed abbreviation or placeholder
 PR EXEC,PR EXECUTIVE,spelling
 PR/EXEC,PR EXECUTIVE,filed abbreviation or placeholder
-PREFER NOT TO ANSWER,NOT DISCLOSED,filed abbreviation or placeholder
+PREFER NOT TO ANSWER,[CLEAR],filed abbreviation or placeholder
 PRES,PRESIDENT,filed abbreviation or placeholder
 PRESIDENT M,PRESIDENT,typo
 PREZ,PRESIDENT,spelling
 PRGRMR,PROGRAMMER,spelling
 PRINCIPLE,PRINCIPAL,filed abbreviation or placeholder
 PRINCIPLE SOFTWARE ENGINEER,PRINCIPAL SOFTWARE ENGINEER,typo
-PRIVATE,NOT DISCLOSED,explicit refusals
+PRIVATE,[CLEAR],explicit refusals
 PRODUCT MGMT,PRODUCT MANAGEMENT,spelling
 PRODUCT MMAGER,PRODUCT MANAGER,spelling
 PROF,PROFESSOR,filed abbreviation or placeholder
@@ -421,7 +419,7 @@ TECH,TECHNOLOGY,filed abbreviation or placeholder
 THEATER PRODUCING,THEATER PRODUCER,"same job, one wording"
 THEATRE PRODUCING,THEATER PRODUCER,the donor files THEATER PRODUCING too
 TKHOME,[CLEAR],filed abbreviation or placeholder
-TMI,NOT DISCLOSED,filed abbreviation or placeholder
+TMI,[CLEAR],filed abbreviation or placeholder
 TV DEVELOPMENT EXEC,TV DEVELOPMENT EXECUTIVE,spelling
 UGH,[CLEAR],filed abbreviation or placeholder
 V,[CLEAR],filed abbreviation or placeholder

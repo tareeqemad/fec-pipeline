@@ -112,7 +112,8 @@ def drop_replaced_filings(committee_id: str, period: int, current_ids: set[str])
     if not replaced:
         return
 
-    kept = [lines[0]] + [line for row, line in zip(saved, lines[1:]) if row["sub_id"] not in replaced]
+    # The file ends with an empty line that has no filing: the two sides differ by it.
+    kept = [lines[0]] + [line for row, line in zip(saved, lines[1:], strict=False) if row["sub_id"] not in replaced]
     RAW_CSV.write_text(newline.join(kept) + newline, encoding=encoding, newline="")
     _record_replaced(committee_id, period, replaced, in_period)
     _follow_new_ids({old: new for old, new in replaced.items() if new})

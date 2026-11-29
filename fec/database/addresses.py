@@ -71,7 +71,7 @@ def load_donor_addresses(cur: Any, df: pd.DataFrame) -> None:
         fetch=True,
     )
     donor_address_ids = {tuple(row[1:]): row[0] for row in inserted}
-    df["donor_address_id"] = [donor_address_ids[link] for link in zip(df["donor_id"], df["address_id"])]
+    df["donor_address_id"] = [donor_address_ids[link] for link in zip(df["donor_id"], df["address_id"], strict=True)]
 
 
 def link_employer_offices(cur: Any, offices: list[dict], employer_ids: dict, address_ids: dict) -> None:

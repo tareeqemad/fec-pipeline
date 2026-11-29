@@ -166,7 +166,7 @@ def clean_names(df: pd.DataFrame) -> None:
     people = df.index[df["entity_type"].eq("INDIVIDUAL")]
     columns = ("contributor_name", "contributor_first_name", "contributor_last_name")
     boxes = [df.loc[people, column].fillna("").astype(str).str.upper() for column in columns]
-    filed = list(zip(*boxes))
+    filed = list(zip(*boxes, strict=True))
     read = {key: read_name(*key) for key in set(filed)}
     for position, column in enumerate(columns):
         df.loc[people, column] = pd.Series([read[key][position] or np.nan for key in filed], index=people, dtype=object)

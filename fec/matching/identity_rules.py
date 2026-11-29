@@ -115,7 +115,7 @@ for _row in _RULES["merge_names"]:
     _name = upper_single_spaced(_row["name_a"])
     _group = (_row.get("group") or _name).strip()
     _states = frozenset(upper_single_spaced(_row["state_a"]).split())
-    NAME_MERGES[_group] = NAME_MERGES.get(_group, ()) + ((_name, _states),)
+    NAME_MERGES[_group] = (*NAME_MERGES.get(_group, ()), (_name, _states))
 
 
 def held_groups(df: pd.DataFrame) -> pd.Series:
@@ -125,6 +125,7 @@ def held_groups(df: pd.DataFrame) -> pd.Series:
         df["contributor_name"].map(upper_single_spaced),
         df["contributor_street_1"].map(upper_single_spaced),
         df["contributor_zip"].map(upper_single_spaced).str[:5],
+        strict=True,
     )
     by_place = pd.Series([HELD_ADDRESSES.get(place, "") for place in places], index=df.index)
     return groups.where(groups != "", by_place)

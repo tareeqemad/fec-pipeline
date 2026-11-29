@@ -34,7 +34,7 @@ SOURCE_FIELDS = {
 FIELDS = RAW_FIELDS + list(SOURCE_FIELDS.values())
 
 # The raw CSV columns: the API fields, with the year of the receipt date before the amount.
-COLUMNS = RAW_FIELDS[:-1] + ["contributor_year"] + RAW_FIELDS[-1:]
+COLUMNS = [*RAW_FIELDS[:-1], "contributor_year", *RAW_FIELDS[-1:]]
 
 # matched_by is the match method; fec_sub_id an amendment's ID.
 SOURCE_COLUMNS = ["sub_id", *SOURCE_FIELDS, "matched_by", "fec_sub_id"]

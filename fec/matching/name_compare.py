@@ -4,9 +4,9 @@ import re
 
 from rapidfuzz.distance import Levenshtein
 
-from fec.cleaning.work.company_names import employer_rule_key
+from fec.cleaning.work.company_names import company_spelling_key
 from fec.common.text import WORD_TOKEN_RE
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, read_rows, words
+from fec.vocabulary.tables import CONFIG_DIR, read_map, read_rows, words
 
 GENERATION_SUFFIXES = words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | words("credential_suffixes")
@@ -15,8 +15,6 @@ NICKNAME_MAP = read_map(CONFIG_DIR / "nicknames.csv")
 _BLOCKED_FIRST_PAIRS = {
     frozenset((row["name_a"], row["name_b"])) for row in read_rows(CONFIG_DIR / "different_first_names.csv")
 }
-# Keep replacement order: donor keys depend on these comparisons.
-_EMPLOYER_STRIP = ordered_words("matching_employer_strip")
 # A trailing title at the end of a name.
 _COMM_SUFFIXES_RE = re.compile(r"\b(?:REP|SEN|MR|MRS|MS|DR|JR|SR|HON|HONORABLE)\.?\s*$", re.IGNORECASE)
 
@@ -64,11 +62,8 @@ def extract_middle(name: str) -> str:
 
 
 def normalize_employer(employer: str) -> str:
-    """Normalize employer name for comparison."""
-    employer = employer_rule_key(str(employer or ""))
-    for suffix in _EMPLOYER_STRIP:
-        employer = employer.replace(suffix, "")
-    return employer.strip()
+    """Return the employer as donor matching compares it: without THE, a closing legal form and apostrophes."""
+    return company_spelling_key(str(employer or "").replace("'", ""))
 
 
 def normalize_committee_name(name: str) -> str:

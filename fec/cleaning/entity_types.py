@@ -10,8 +10,8 @@ from fec.cleaning.work.company_evidence import COMPANY_LEVELS, ORGANISATION_WORD
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
 from fec.common.settings import FEC_SOURCE_CSV, RULES_DIR
 from fec.vocabulary.geography import US_STATES
+from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
 from fec.vocabulary.names import INDIV_NAME_RE
-from fec.vocabulary.not_employers import LEGAL_SUFFIX_RE
 from fec.vocabulary.tables import CONFIG_DIR, read_map, words
 
 SOURCE_COLUMNS = ("fec_entity_type", "fec_contributor_id", "fec_image_number")
@@ -94,7 +94,9 @@ def _set_types(df: pd.DataFrame, kind: pd.Series) -> None:
 def read_entity_overrides() -> dict[str, str]:
     """Reviewed contributor name -> entity type (entity_overrides.csv)."""
     rows = pd.read_csv(RULES_DIR / "entity_overrides.csv", dtype=str, keep_default_na=False)
-    return dict(zip(rows["contributor_name"].str.strip().str.upper(), rows["entity_type"].str.strip().str.upper()))
+    return dict(
+        zip(rows["contributor_name"].str.strip().str.upper(), rows["entity_type"].str.strip().str.upper(), strict=True)
+    )
 
 
 def apply_entity_overrides(df: pd.DataFrame) -> None:

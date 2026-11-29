@@ -2,13 +2,11 @@
 
 import re
 
-from fec.vocabulary.geography import US_STATE_BBOX, US_STATES
+from fec.vocabulary.geography import US_STATE_BBOX, US_STATES, US_TERRITORIES
 from fec.vocabulary.tables import words
 
 # Cache sources that place a point at the street address itself.
 STREET_LEVEL_SOURCES = words("street_level_geocode_sources")
-
-US_TERRITORIES = words("us_territories")
 
 # A Canadian or British postcode.
 _FOREIGN_POSTCODE = re.compile(r"[ABCEGHJ-NPRSTVXY]\d[A-Z]\s?\d[A-Z]\d|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}")

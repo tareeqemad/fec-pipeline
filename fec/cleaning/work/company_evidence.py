@@ -11,21 +11,21 @@ import pandas as pd
 
 from fec.cleaning.work.company_names import employer_rule_key, read_company_name_rules
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
+from fec.vocabulary.legal_forms import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS
 from fec.vocabulary.not_employers import JOB_TITLE_HEADS, JOB_TITLE_MODIFIERS, NOT_REAL_EMPLOYER, ROLE_AS_EMPLOYER
 from fec.vocabulary.occupations import KNOWN_COMPANY_OCCUPATIONS, OCCUPATION_CATEGORIES
 from fec.vocabulary.statuses import STATUS_WORDS
-from fec.vocabulary.tables import ordered_words, words
+from fec.vocabulary.tables import words
 
 COMPANY_LEVELS = frozenset(("legal_form", "reviewed", "frequent", "named_org"))
 # Legal forms, after punctuation is removed: "L.L.C." -> "LLC".
-_LEGAL_FORM_END_RE = re.compile(r"\b(?:" + "|".join(ordered_words("legal_form_endings")) + r")$")
+_LEGAL_FORM_END_RE = re.compile(r"\b(?:" + "|".join(LEGAL_FORMS) + r")$")
 # "CO" alone is a word (COMPANY) only at the end: "TRADING CO".
 _CO_AFTER_WORD_RE = re.compile(r"\b[A-Z0-9]{2,}\s+CO$")
 # Words that mark an organisation when a proper name stands beside them.
 ORGANISATION_WORDS = words("organisation_words")
 # Common words that name no company on their own.
 _FILLER_WORDS = words("filler_words")
-_LEGAL_TOKENS = words("legal_tokens")
 _WORDS_RE = re.compile(r"[A-Z0-9][A-Z0-9'&-]*")
 _PART_SPLIT_RE = re.compile(r"\s*(?:/|,|;| AND | & )\s*")
 
@@ -38,7 +38,7 @@ _JOB_WORDS = frozenset(
 def _read_reviewed_names() -> frozenset[str]:
     aliases, scoped = read_company_name_rules(with_spellings=False)
     names = set(aliases) | set(aliases.values()) | set(KNOWN_COMPANY_OCCUPATIONS)
-    names |= {name for _anchor, _cycle, variant, canonical in scoped for name in (variant, canonical)}
+    names |= {name for _anchor, variant, canonical in scoped for name in (variant, canonical)}
     names |= {employer_rule_key(name) for name in names}
     return frozenset(names - _JOB_WORDS)
 
@@ -128,7 +128,7 @@ class Filings:
         keys = employers.map(employer_rule_key)
         filed = keys.ne("")
         self.filers = names[filed].groupby(keys[filed].to_numpy()).nunique().to_dict()
-        self.own = set(zip(names[filed], keys[filed]))
+        self.own = set(zip(names[filed], keys[filed], strict=True))
 
     def level(self, text: str, min_filers: int = 3) -> str:
         """Return the evidence level of a text; 'frequent' when enough different filers name it."""
@@ -147,4 +147,4 @@ class Filings:
 
 def has_legal_form_token(values: pd.Series) -> pd.Series:
     """Find a legal form anywhere in the text, as a name filed LAST, FIRST may carry one."""
-    return values.map(lambda value: any(word in _LEGAL_TOKENS for word in employer_rule_key(value).split()))
+    return values.map(lambda value: any(word in LEGAL_FORMS_NEVER_WORDS for word in employer_rule_key(value).split()))

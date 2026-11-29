@@ -45,6 +45,156 @@ cleaning step. A name starting with `_` stays inside its file.
   internal IDs: the IDs change whenever rows are inserted in another order.
 - Before a real `clean.py` run that will be compared, keep `data/cache/donor_keys.csv` as it is on `main`; it
   keeps donor keys stable between runs.
+- The same output as before proves only that nothing changed, not that the output is right (the owner,
+  2026-11-29). Judge a difference by what the donor filed: `data/raw/contributions.csv` beside the cleaned file.
+- Compare after all of steps 2 to 4. `employer_status` is written by `resolve.py`: a merge of two word lists gave
+  the same file after `clean.py` and still turned GARTNER into no employer after `resolve.py`.
+
+## Where each rule of style comes from (2026-11-29)
+
+The owner asked that every decision have a source. The style is what `pyproject.toml` checks; each rule set there
+has its reason beside it.
+
+| Rule | Source |
+| --- | --- |
+| Layout, names, imports, line breaks (`E`, `W`, `I`, `N`) | PEP 8: https://peps.python.org/pep-0008/ (an exception that is an error ends in `Error`: section "Exception Names") |
+| Docstrings (`D`, convention `pep257`) | PEP 257: https://peps.python.org/pep-0257/ |
+| Every `zip()` says `strict=` (`B905`) | PEP 618: https://peps.python.org/pep-0618/ . `strict=True` where both sides come from one frame; `strict=False` with its reason in the two places that pair unequal sides on purpose |
+| Likely bugs, hidden built-ins, loop variables (`B`, `A`, `PLW2901`, `RUF`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ |
+| One thing is written once | The owner's rule in this file ("no word list inside the code") and the rule of 2026-11-29: one CSV for one purpose |
+
+Left out on purpose: `PD008` (pandas documents `.at` for one cell), `FBT` (boolean arguments) and `PLW0603` (two
+module-level states: the log set up once, the time of the last map request).
+
+## How the word lists are kept (2026-11-29)
+
+- Every word list is a list of `data/config/word_lists.csv` (59 lists, 1,436 rows) and is read with `words()` or
+  `ordered_words()`. Six one-column files (roles, sectors, job titles, their main and extra words, category
+  names) were folded into it, and `read_set` went. A test checks that the file has three fields on every row and
+  no word twice in a list. A list name the file lacks stops the run: it used to give an empty list, which
+  switched a rule off without a word.
+- A legal form is written once, in the list `legal_forms`, with its source in the note: the corporate forms from
+  the Model Business Corporation Act 4.01 as Vermont enacted it, LLC, LP and LLP from the Delaware Code, PLLC and
+  PC from New York law, PA from the Florida Statutes; APC, APLC and PLC have no statute read and are there
+  because filings end in them. `fec/vocabulary/legal_forms.py` builds the rest from it. Before, seven lists
+  named the same forms in 95 rows; now five lists hold 40 rows.
+- The loose key that compares two employer texts drops a closing legal form as a whole word. The old one cut the
+  form from the glued text: SAN FRANCISCO lost its CO, CPA its PA, UNLIMITED its LIMITED. On all 227,972 filings
+  the answer it gives (does the occupation repeat the employer?) is the same.
+- A text that only spells a status (`status_spellings.csv`, `retired_words`) names no company: the list
+  `status_slips_beyond_rule`, which repeated five of them, went.
+- The words that are no answer: `missing_values` (a box emptied when it is first read), `refusal_employers` (an
+  employer box that names nothing; `placeholder_employers` and thirteen refusals of `not_real_employer_own`
+  joined it), `skip_employers_own` (`employer_status_values_own` joined it). A word of `missing_values` is
+  written in no other list: the sets built in `fec/vocabulary/statuses.py` include it.
+- The job words: `jobs_as_employer` is one list for what were `occupation_as_employer`, `job_title_as_employer`,
+  `self_employed_occ_as_emp`, `job_titles` and `job_words`. Kept apart, each for a measured reason: `roles` (its
+  words are also read as the first word of a described role: merged, a company named MANAGEMENT ... became a
+  committee), `sectors` (a field empties the employer, a job moves to the occupation), `job_title_main_words` and
+  `role_nouns` (a company one letter from a title head is read as a slip of it: with PARTNER among the heads,
+  GARTNER was no employer), and the three style lists of `occupation_style.py`.
+- Donor matching compares two employers by whole words: `normalize_employer` is the company's name without THE
+  and a closing legal form (`company_spelling_key`). The old one cut " CO", " INC" and " LP" out of the middle of
+  a name (ACME CORP was ACMERP) from a list of its own, which went. Measured on a copy on 2026-11-29: no donor's
+  filings are grouped differently and no cell of the cleaned file changes.
+
+## The audit of the cleaned file (2026-11-29)
+
+Every individual filing was read beside what the donor filed. Of 121,393 filings, 93,254 keep both work boxes as
+filed; most changes are SELF written out, a reviewed company name, a typo or an abbreviation. Wrong results
+found, each fixed where it started (with the second pass below, 1,171 cells differ from `main`: 614 employers,
+185 employer statuses, 105 names, 83 occupations, 26 donor keys):
+
+| Wrong result | Filings | Cause and fix |
+| --- | --- | --- |
+| SCHWARTZ, ALAN shown as ALANAN; LOEWENTHAL, ROD as RODDY | 98 | The longest given name won, even one filed once. A name hardly anyone files that is the usual one plus two letters is a slip (`_is_slip_of`) |
+| A field as the employer and the company lost (REAL ESTATE MANAGEMENT, SKY MANAGEMENT CORPORATION) | 7 | A company in the occupation box replaced only an empty employer. A job in the employer box is swapped with it |
+| MEDICAL in both boxes kept as nothing | 1 | The same text in both boxes was a job only if a short list held it. The job lists and the sectors decide |
+| NOT PROVIDING, NOT SAYING kept as employers | 2 | The refusal pattern knew NOT PROVIDED only; and a refusal read by a pattern now empties the box as one read from the list does |
+| A homemaker's employer was NOT EMPLOYED, HOMEMAKER or SELF-EMPLOYED | 60 | Two tables gave a status its employer at two steps. One table, one answer: NOT EMPLOYED |
+| PRIVATE, CONFIDENTIAL kept as the occupation NOT DISCLOSED while N/A left none | 16 | Six rows of `occupation_corrections.csv` now clear the box |
+
+Also made whole-word: the donor's own name inside a text (AL was found in ALLENCOMM; no filing was wrong yet).
+
+What the filing itself does not say was put to the owner, who decided on 2026-11-29:
+
+- LAW and MED stay as filed. They were written out as LAWYER and MEDICAL DOCTOR, jobs the filings do not name; one
+  donor who files MED is a mediator (her four filings are corrected to MEDIATION, as her other ten say).
+- A one- or two-letter employer still names nothing, unless a reviewed rule of that donor says what it is: the
+  text is kept aside while the work fields are read (`_short_employer`) and named once donors are known
+  (`_name_short_employers`). Seven donors file the full name themselves (NM and NORTHWESTERN, TH and TEAMHEALTH,
+  AN, TO, KO, CG): 169 filings have their employer back. The same two letters can be two firms: AN is AMERICAN
+  NITRILE for one donor and ADVANCE NUTRITION for another, so such a row is never written for everyone.
+  Not named, for want of proof: GB (12 filings of one attorney; a firm with those initials exists, nothing ties
+  him to it) and TO of one other donor.
+- INDUSTRY, DATA, FOUNDATION and DEVELOPMENT alone name a kind of workplace: they joined `sectors`. FEDERAL is
+  FEDERAL INDUSTRIES INC for the donor who files both; STATE is the US State Department for the Foreign Service
+  Officer who files it.
+- Left as they are: the 35 filings with a short occupation (OT, ED, BD, FDE), each open to more than one reading;
+  and the 192 filings of 42 donors who say SELF EMPLOYED beside their own company and are `active` because their
+  job was found in their other filings, while 467 like them whose job is unknown are `self_employed`. Both
+  descriptions are true; one label for both needs a column carried through clean, resolve, the loader and the
+  site. Decide again if a count of self-employed donors becomes a figure the site shows.
+
+### Second pass: company names, addresses, donor identity (2026-11-29)
+
+The owner asked for what was left to be decided for him. What was read, what was found, what was done:
+
+**Company names.** One donor filing two spellings of one employer is the proof that they are one company. It is a
+rule, not a row per case: `_join_own_spellings` in `fec/cleaning/work/company_names.py`, run after donors are
+matched, so it never changes who a donor is.
+
+- Within one confirmed donor, a name that is THE, a legal form or a typing slip away from another takes the
+  other's spelling: the reviewed one, else the one that donor files more, else the one more donors file.
+- A slip is the spacing, or one letter (two in a name of twelve letters or more, none under seven). A number is
+  never a slip. A name other donors file too is a name of its own.
+- Nobody else's filing changes. On 2026-11-29 the rule joined 71 filings of 44 donors a slip apart (ACUTIY CAPITAL,
+  STIFLE NICOLAUS, JAYNE ANDERSON RUDNICK) and 79 filings of 28 donors a legal form apart (CROSSLAND, CROSSLAND LLC).
+- What one donor's filings cannot decide stays apart and is listed, with what parts the names (`apart_by`), in
+  `data/reports/employer_spellings.csv` (17 groups on 2026-11-29). A reviewed row decides: 39 rows were
+  written in this pass, each with the filings that prove it. Two donors of one family at one firm (VITERBI GROUP, RMS
+  INVESTMENT GROUP, ADVOCATE BROKERAGE), a short name one donor uses for the firm that donor also files in full
+  (BBR, SABAN GROUP, RIDA, MORGAN: for that donor only), a name cut short by the form, a name filed as often
+  each way (the fuller one is kept).
+- Kept apart, because nothing ties the filers: ARC, BOLD, COMPASS, COMPASS BUSINESS SOLUTIONS, IDT, JBS, JNS, KCC,
+  LEX, MCR, USG, ADAMS AND COMPANY REAL ESTATE, LEGAL AID SOCIETY (two societies in two states); GOLDMAN is the
+  Goldman family's own firm, not GOLDMAN SACHS; and four pairs filed once or twice each way by one donor (GOLDEN
+  PET, IRA KATZ CONSULTING, KOOLAU LIVING, REGENCY GROUP).
+- ADVOCATE BROKERAGE and R-PAC: donor matching still reads their legal forms as filed, as the identity review of
+  2026-10-24 found them; the one name shown for Ronald Binday is joined after matching, from his own filings.
+- Joining spellings can change the job shown. A donor who files SELF EMPLOYED beside his own company took the one
+  job filed at that exact spelling; once the spellings are one company with several jobs, SELF EMPLOYED stays as
+  filed (8 filings of two donors).
+
+**Addresses.** Every filing whose state (56), ZIP beyond its first five digits (300) or city (6,113 filings, 320
+different changes) differs from what was filed was read beside the filing. Every state and ZIP change rests on a
+reviewed row of `address_rules.csv` or on the same donor's other filings at that street; a city is the USPS full
+name or the one that donor files most at that street. Found:
+
+- A state typed after the city by its name (BETHESDA, MARYLAND 20817) was dropped only when typed by its code.
+- Twelve reviewed address rules matched no filing: the filings they were written for are now filed in the
+  corrected form. They went, so the warning means something when it shows.
+- Three addresses got a reviewed row (2302 DUXBURY CURCLE with ZIP 00034, KCMO, JAX BCH). `[CLEAR]` also empties
+  a ZIP: a rule can say that the ZIP filed belongs to another home.
+
+**Donor identity.** 617 names are held by more than one donor key. Only eight pairs share a home or an employer:
+
+- Five are one person and were merged, each with its filings as proof (`donor_identity_rules.csv`): a founder who
+  moved (MY YOGA PRACTICE, METROPOLITAN MANAGEMENT), an owner filing from home and from the firm (WEBSTER LOCK
+  CO, JMBM), the head of one small firm (AFFILIATE.COM).
+- Three stay apart: SMALL, ALBERT (a family firm, one filing says JR), ROSEN, DAVID (AMI names too many firms),
+  and the Meyers couple.
+- 62 keys hold more than one cleaned name: each is one person with and without a middle name, or a reviewed
+  merge.
+- The joint filings of one household (MEYERS, STUART SARA) were held one filing at a time, and four filed after
+  the review had gone to one spouse. They are held by name and address now (`hold_address`): ten rows became
+  three, and a later filing is held too.
+
+**Not done.** A trial load needs a database of its own, and the loader's role may not create one (`fec_owner` has
+no CREATEDB; `earthdistance` needs a superuser). The checks that need no database pass (`read_load_input`), and
+the loader reads only `state_fips, code, name` of `us_states.csv`. As a PostgreSQL superuser:
+`CREATE DATABASE fec_trial OWNER fec_owner;` then, in it, `CREATE EXTENSION pg_trgm; CREATE EXTENSION cube;
+CREATE EXTENSION earthdistance;`, then `PG_DBNAME=fec_trial python loader.py --reset`.
 
 ## State on 2026-11-11
 
@@ -115,17 +265,30 @@ official pages.
 - An `&` in a company name is written `AND`, in filed names and in reviewed names alike, so one firm has one
   spelling (KIRKLAND AND ELLIS LLP). A reviewed name with a glued `&` keeps it (S&P GLOBAL). The website and the
   chatbot treat `&` and `AND` as the same word when they search.
+- Across donors, code never decides that two names are one company: it tidies punctuation, and after every
+  `clean.py` it lists in `data/reports/employer_spellings.csv` the names that may be one company. A reviewed row
+  decides. A blanket rule was measured and refused on 2026-11-29: it would have joined COMPASS and LEGAL AID
+  SOCIETY, which different organisations share. Within one donor the donor's own filings decide (the second pass
+  of 2026-11-29, above).
+- One decision is one row. A row with `anchor_sub_id` holds for that donor in all their filings (the `cycle`
+  column and its 114 repeated rows went on 2026-11-29; the same donor writing the same text means the same firm).
+  CAPITAL GROUP is one row for every filer: all six donors who file it are at the Capital Group Companies.
 - `employer_name_rules.csv` has two actions. `rename` (the older rows) also says the text is a company.
   `spelling` (937 rows added 2026-11-13) only joins spellings of one firm that differ by a legal form, spacing,
   punctuation, a short form or a typo (GOOGLE LLC, GOOGLE; NYULANGONE, NYU LANGONE; RAYMKND JAMES, RAYMOND JAMES).
   Names one letter apart that can be two organisations stay apart (AES and ARES MANAGEMENT, STAMFORD and STANFORD). Spelling rows are not evidence that
   a text names a company, so they do not change how the work fields are read.
 - Kept apart on purpose: generic names that different organisations share (LEGAL AID SOCIETY, EAR NOSE THROAT
-  CENTER, COMPASS, BAIN, FORBES, HEALTH FIRST and 50 more), and R-PAC and ADVOCATE BROKERAGE, whose legal forms
-  the donor identity review of 2026-10-24 kept separate. The list of the 56 names still waiting is not in the
-  repository; add a `spelling` row only after reading who files each spelling.
-- `data/reference/employer_locations.csv` follows the reviewed names: when spellings join, their office rows join,
-  one row per address, and the most trusted address is the primary one.
+  CENTER, COMPASS, BAIN, FORBES, HEALTH FIRST and 50 more). R-PAC and ADVOCATE BROKERAGE have no global row for
+  their legal forms: the donor identity review of 2026-10-24 read them as filed. Add a `spelling` row only after
+  reading who files each spelling.
+- Offices follow the reviewed names in code (`offices_under_reviewed_names`, at load): when spellings join, their
+  office rows join, one row per address, and the reviewed name's own primary office stays primary.
+  `data/reference/employer_locations.csv` needs no edit for a join.
+- `data/reference/us_states.csv` is the one list of states: code, name, territory mark and map bounds. The
+  database loads its first three columns. It replaced two word lists and `state_bounds.csv` on 2026-11-29, when
+  the five territories were added (filings come from PR and VI). Their codes are the Census Bureau's:
+  https://www.census.gov/library/reference/code-lists/ansi/ansi-codes-for-states.html
 - Effect on the output, measured against `main`: 6,261 employer and 374 previous-employer values take the joined
   spelling (11,004 distinct employers become 10,201). 35 occupations of 7 donors change through
   `fill_occupation_from_donor`, which fills an empty or SELF-EMPLOYED occupation only when the donor has one role at
