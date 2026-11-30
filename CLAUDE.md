@@ -197,16 +197,23 @@ The chatbot's `python -m cli check` passed on it, and so did its 86 critical eva
 checks hold figures from the data. One figure of the chatbot's evals moved with the five merges (the average AIPAC
 donor: $6,560.09). The load is one transaction; the data before it comes back with `loader.py --reset` from `main`.
 
-## State on 2026-11-11
+## State on 2026-11-30
 
-Lines of Python on 2026-11-15: cleaning stage (`fec/cleaning`, `fec/matching`, `fec/vocabulary`) 3,981, under
-the owner's target of 4,000; database 928; geocoding 378; common 335; pull 328; resolve 139. The cut from 5,623
-changed no output: word lists moved to `data/config`, the duplicate review report (read by nothing) was removed.
-Option still measured but not done: turn nine small steps into rows of `filing_corrections.csv` (about 170
-lines); it stops fixing new filings automatically.
+Lines of Python: cleaning stage (`fec/cleaning`, `fec/matching`, `fec/vocabulary`) 4,148; database 1,049;
+pull 411; geocoding 377; common 354; resolve 139; 6,479 in all (9,912 on 2026-11-10). The owner's target for the
+cleaning stage is 4,000. It was 3,981 on 2026-11-15; the 167 lines since are the join of one donor's own spellings
+of an employer and its report (`_join_own_spellings`, `employer_spellings.csv`, 2026-11-29) and the name merges
+tied to their states (2026-11-19). Option still measured but not done: turn nine small steps into rows of
+`filing_corrections.csv` (about 170 lines); it stops fixing new filings automatically.
 
-A fresh clone of `main` runs steps 2 to 5 and reproduces the committed output exactly (222,603 filings, 20,013
-donor groups, 67 tests).
+A fresh clone of `main` runs steps 2 to 4 and reproduces the committed output byte for byte (227,972 filings,
+20,339 donor groups, 121 tests; checked 2026-11-30).
+
+The join of one donor's own employer spellings was read pair by pair on 2026-11-30: it changes 147 filings of 70
+donors, 28 pairs apart only by THE or a legal form and 46 by a typing slip (ACUTIY, ACUITY CAPITAL). Every pair is
+one company. Where a donor filed two spellings twice and once (PRINCETON ENTERPRISE and ENTERPRISES, SIGMA
+INVESTMENT and INVESTMENTS, TK and TKB CAPITAL), the one filed more is kept, which is not always the firm's own
+spelling; a reviewed `rename` row settles it when it matters.
 
 ### First real run on the owner's machine: what to watch
 
@@ -226,14 +233,15 @@ donor groups, 67 tests).
    schema needs PostgreSQL 15 or later (`UNIQUE NULLS NOT DISTINCT`).
 6. Internal database IDs change on every load. Anything that points at a donor must use `donor_key`.
 
-### The 51 open filings
+### The 55 open filings
 
-49 filings are held and 2 are unresolved, on purpose. They were researched again on 2026-11-11 and nothing
+53 filings are held and 2 are unresolved (counted 2026-11-30; the September pull brought four more joint MEYERS
+filings), on purpose. They were researched again on 2026-11-11 and nothing
 proves an owner, so nothing was changed. The rows are in `data/rules/donor_identity_rules.csv` (`hold`).
 
 | Case | Filings | Why it is open |
 | --- | --- | --- |
-| Joint filings naming two people: MEYERS, MORRIS, BRAVERMAN, ZELDIN, SPELLMAN, SANDERSON, TAUBER, TISHKOFF | 34 | The filing does not say whose money it is. The full FEC record does not either: these are earmarked gifts and FEC carries no running total for them. Earlier decisions by "first-named person" were withdrawn at the owner's request (commit 316767d) |
+| Joint filings naming two people: MEYERS (14), MORRIS (14), BRAVERMAN, ZELDIN, SPELLMAN, SANDERSON, TAUBER, TISHKOFF | 38 | The filing does not say whose money it is. The full FEC record does not either: these are earmarked gifts and FEC carries no running total for them. Earlier decisions by "first-named person" were withdrawn at the owner's request (commit 316767d) |
 | GOLDSTEIN, RICHARD, retired, 200 SE Mizner Blvd, Boca Raton | 12 | Probably the Nixon Peabody attorney: his Boca filings stop in 2024-01 and these start in 2024-10 in the same ZIP, three of the same candidate committees, and he files as retired from Chevy Chase in 2025. Not proven: the name is common in Boca Raton. The closest case to proof, if the owner wants to restore one |
 | HEALTH, GOOD (Good Health Inc address) | 2 | A company name filed as a person. Eight payments of $1,875 came from that address in 2022 under several names, which suggests one pledge of the CEO, without proof |
 | VIOLIN, JON | 1 | Filed once from the address of Joan and George Violin; maybe a slip for JOAN, not proven |
@@ -244,7 +252,7 @@ official pages.
 
 ### Decisions worth knowing
 
-- Occupation categories: `data/rules/occupation_categories.csv` (3,019 texts; 2,976 read by hand on 2026-11-11, the
+- Occupation categories: `data/rules/occupation_categories.csv` (3,021 texts; 2,976 read by hand on 2026-11-11, the
   rest in the September 2026 pull). A text not in it takes the category of its last word listed in
   `data/config/occupation_category_words.csv`, else OTHER, and is listed in the new-occupations report.
 - Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15); the code no longer
