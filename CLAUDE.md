@@ -211,9 +211,10 @@ A fresh clone of `main` runs steps 2 to 4 and reproduces the committed output by
 
 The join of one donor's own employer spellings was read pair by pair on 2026-11-30: it changes 147 filings of 70
 donors, 28 pairs apart only by THE or a legal form and 46 by a typing slip (ACUTIY, ACUITY CAPITAL). Every pair is
-one company. Where a donor filed two spellings twice and once (PRINCETON ENTERPRISE and ENTERPRISES, SIGMA
-INVESTMENT and INVESTMENTS, TK and TKB CAPITAL), the one filed more is kept, which is not always the firm's own
-spelling; a reviewed `rename` row settles it when it matters.
+one company. Fifteen joins were decided by a margin of one filing; in thirteen the two spellings are a legal form
+or an evident typo apart, so either is right. In two the spelling kept was not the firm's own, and each got a
+reviewed row for that donor (2026-11-30): PRINCETON ENTERPRISES for Matt Lester, SIGMA INVESTMENT COUNSELORS for
+Denise Farkas, who files the full name nine times herself. Six employer cells changed, nothing else.
 
 ### First real run on the owner's machine: what to watch
 
