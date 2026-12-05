@@ -241,6 +241,40 @@ CREATE INDEX idx_profiles_city ON mv_donor_profile (upper(current_city));
 CREATE INDEX idx_profiles_job ON mv_donor_profile (upper(current_occupation));
 CREATE INDEX idx_profiles_location ON mv_donor_profile USING gist (ll_to_earth(current_lat, current_lng));
 
+-- One row per contribution with its donor, committee, address and job: what the chatbot's analyses read
+CREATE OR REPLACE VIEW giving AS
+SELECT
+    c.sub_id            AS receipt_id,
+    d.donor_key,
+    concat_ws(' ', d.first_name, d.last_name) AS donor_name,
+    d.first_name,
+    d.last_name,
+    d.entity_type,
+    cm.committee_short  AS committee,
+    c.amount,
+    c.receipt_date,
+    c.election_cycle,
+    a.state_code        AS state,
+    a.city,
+    a.zip_code          AS zip,
+    a.street_1          AS street,
+    e.name              AS employer,
+    -- The employer in capitals as space-padded words, & written AND: LIKE '% UBS %' matches whole words.
+    ' ' || regexp_replace(replace(upper(e.name), '&', ' AND '), '[^A-Z0-9]+', ' ', 'g') || ' ' AS employer_words,
+    de.occupation,
+    oc.name             AS occupation_category,
+    de.employer_status,
+    pe.name             AS previous_employer
+FROM contributions c
+JOIN donors                     d  ON d.donor_id   = c.donor_id
+JOIN committees                 cm ON cm.committee_id = c.committee_id
+JOIN donor_addresses            da ON da.donor_address_id = c.donor_address_id
+JOIN addresses                  a  ON a.address_id = da.address_id
+LEFT JOIN donor_employments     de ON de.donor_employment_id = c.donor_employment_id
+LEFT JOIN employers             e  ON e.employer_id  = de.employer_id
+LEFT JOIN employers             pe ON pe.employer_id = de.previous_employer_id
+LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id;
+
 -- Reference tables
 CREATE TABLE us_states (
     state_fips  TEXT    NOT NULL PRIMARY KEY,
@@ -301,6 +335,7 @@ COMMENT ON TABLE leader_committees     IS 'Leader committee memberships.';
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
 COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and state FIPS codes.';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
+COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; the chatbot''s analyses read only this view.';
 
 COMMENT ON COLUMN contributions.sub_id IS 'FEC record identifier.';
 COMMENT ON COLUMN committees.committee_id IS 'Internal committee identifier.';
