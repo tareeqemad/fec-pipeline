@@ -216,6 +216,42 @@ or an evident typo apart, so either is right. In two the spelling kept was not t
 reviewed row for that donor (2026-11-30): PRINCETON ENTERPRISES for Matt Lester, SIGMA INVESTMENT COUNSELORS for
 Denise Farkas, who files the full name nine times herself. Six employer cells changed, nothing else.
 
+## Pull and identity check of 2026-12-06
+
+**Pull.** UDP: 59 new filings of September 2026 ($1,383,137.48 net; two are negative lines from committees).
+AIPAC and DMFI: none, and no amended report since 2026-11-14. The three committees' pre-general and post-general
+reports (to 2026-11-23) are received but not yet in the processed data `pull.py` reads; in 2026 that took 25 to
+47 days. To see whether anything is new without changing a file: the count and newest date per committee and
+period (`/schedules/schedule_a/` with `per_page=1`) beside the raw file, and the reports received (`/filings/`).
+After the pull: 228,031 filings, 19,654 individual donors, 20,348 donor groups loaded.
+
+Kerry Vickar's eleven earlier retired filings took the previous employer LKV MANAGEMENT LLC: his latest filing
+now says retired.
+
+**Is any donor two people?** The owner asked. Every confirmed individual donor (19,638) was sorted by what its
+filings share: 17,776 one street, 1,132 a real employer, 70 one street typed two ways, 56 a reviewed rule, and
+604 the name and the place alone. The matcher joins those 604 in two ways: the same cleaned name in one city and
+state is one profile before any score; and a name with at most two profiles joins across two cities of one state
+on the rare-name bonus (LANDAU: state 10, rare name 35, one side retired 10; the threshold is 50).
+
+The pipeline's own filings cannot tell a move from a namesake. The FEC's filings to every committee can: for a
+name and a ZIP, `/schedules/schedule_a/` with `contributor_name` and `contributor_zip`, one period at a time.
+Two addresses filing in the same years, each with its own work, are two people. One address ending as the other
+begins is a move.
+
+- Read here: the 32 donors whose work conflicts between two addresses, and the 75 most common names. Read
+  against the FEC: 18 donors.
+- Five are two people and got a `separate` row; 12 filings moved to a donor of their own: COHEN, RICHARD (New
+  York), LANDAU, DAVID, FRIEDMAN, JONATHAN, WEINSTEIN, DAVID, JACOBSON, STANLEY.
+- Left joined, because the FEC shows the same work at both addresses or one address ending as the other begins:
+  EPSTEIN, ROBERT (Austin; PCM at both, retired from both on one day), COHEN, MARK (Miami Beach), SCHWARTZ,
+  MICHAEL (Glenview), COHEN, ROBERT (Boca Raton), DAVIS, LAURA, GROSS, LAUREN, COHEN, CHERYL, FRIEDMAN, JERRY,
+  EISENBERG, RUTH, GOLDMAN, STUART, FINKELSTEIN, HARVEY, STONE, SUSAN, KASS, MICHAEL.
+- Not read against the FEC: about 500 of the 604, with rarer names. Four of the five wrong joins were across two
+  cities; those are the ones to read first.
+- 351 donors hold two different filed first names. The 34 that could be two people were read; each is one.
+- Seen and left: GROSSMAN at 10516 Starling Way is shown as GABRIELLE while 19 of his 21 filings say GABRIEL.
+
 ### First real run on the owner's machine: what to watch
 
 1. **First real pull, 2026-11-14 (September 2026).** AIPAC: 5,369 new filings ($3,028,232). DMFI and UDP: none yet.

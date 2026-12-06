@@ -1,6 +1,6 @@
 {
   "passed": true,
-  "rows": 227972,
+  "rows": 228031,
   "checks": {
     "no text column holds the word NAN": 0,
     "every contribution has a readable amount": 0,
