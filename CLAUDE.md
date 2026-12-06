@@ -247,8 +247,22 @@ begins is a move.
   EPSTEIN, ROBERT (Austin; PCM at both, retired from both on one day), COHEN, MARK (Miami Beach), SCHWARTZ,
   MICHAEL (Glenview), COHEN, ROBERT (Boca Raton), DAVIS, LAURA, GROSS, LAUREN, COHEN, CHERYL, FRIEDMAN, JERRY,
   EISENBERG, RUTH, GOLDMAN, STUART, FINKELSTEIN, HARVEY, STONE, SUSAN, KASS, MICHAEL.
-- Not read against the FEC: about 500 of the 604, with rarer names. Four of the five wrong joins were across two
-  cities; those are the ones to read first.
+- The other 599 were then read against the FEC as well: 1,100 lookups of a name at a ZIP, the four periods in
+  one request, 137 minutes at 15 requests a minute. For 454 donors no two addresses file in the same years (one
+  ends as the other begins, the same employer is filed from both, or it is one street typed two ways). For 145
+  two addresses do; each was read.
+- One of the 145 is two people: HABER, JIMMY (New York). 252 E 78th St and 145 E 57th St file BLT Restaurant
+  Group and Juno Investments; 30 E 71st St files Point72 Asset Management in the same years. Both men file as
+  James and as Jimmy, so four `separate` rows keep 30 E 71st St (six filings) as its own donor.
+- The second man moved to 133 E 80th St in 2024: one gift of 2025-10-20 is filed from both of his addresses.
+  That street is in the first man's ZIP, and a name is split by ZIP at the finest, so his seven filings from
+  there are held (`hold_address`) rather than counted for the wrong man. Counting them for him needs a split by
+  street. 60 filings are held now.
+- The other 144 are one person each: a home and an office, a PO box, a second home, or a move while one
+  committee still files the old address. Joined with no proof either way: KAPLAN, ALAN (Greensboro and Roswell,
+  Georgia), NEUMAN, CHARLES (Elgin and St Charles, Illinois), FISHER, ISAAC (Miami and Coral Gables), ABRAMS,
+  GREG (Calabasas), ANSTEY, JOSEPH (Westport).
+- The FEC timed out or held more filings than were read for STONE, SUSAN, LEVINSKY, STEVEN and KRETZMER, PETER.
 - 351 donors hold two different filed first names. The 34 that could be two people were read; each is one.
 - Seen and left: GROSSMAN at 10516 Starling Way is shown as GABRIELLE while 19 of his 21 filings say GABRIEL.
 
