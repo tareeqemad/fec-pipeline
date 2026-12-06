@@ -134,10 +134,11 @@ CREATE TABLE zip_centroids (
     source      TEXT                NOT NULL
 );
 
--- Latest donor address
+-- Latest address of every person: the one filed with their latest contribution.
+-- A person who never gave (a listed leader) takes the newest address linked to them.
 CREATE OR REPLACE VIEW v_donor_current_address AS
-SELECT DISTINCT ON (c.donor_id)
-    c.donor_id,
+SELECT DISTINCT ON (da.donor_id)
+    da.donor_id,
     addr.address_id,
     addr.street_1,
     addr.street_2,
@@ -146,18 +147,25 @@ SELECT DISTINCT ON (c.donor_id)
     addr.zip_code,
     addr.latitude,
     addr.longitude
-FROM contributions c
-JOIN donor_addresses da   ON da.donor_address_id = c.donor_address_id
-JOIN addresses       addr ON addr.address_id     = da.address_id
+FROM donor_addresses da
+JOIN addresses addr ON addr.address_id = da.address_id
+LEFT JOIN LATERAL (
+    SELECT c.receipt_date, c.sub_id
+    FROM contributions c
+    WHERE c.donor_address_id = da.donor_address_id
+    ORDER BY c.receipt_date DESC, c.sub_id DESC
+    LIMIT 1
+) latest ON true
 ORDER BY
-    c.donor_id,
-    c.receipt_date DESC,
-    c.sub_id       DESC;
+    da.donor_id,
+    latest.receipt_date DESC NULLS LAST,
+    latest.sub_id       DESC NULLS LAST,
+    da.donor_address_id DESC;
 
--- Latest donor employment
+-- Latest employment of every person, chosen the same way as the address.
 CREATE OR REPLACE VIEW v_donor_current_employment AS
-SELECT DISTINCT ON (c.donor_id)
-    c.donor_id,
+SELECT DISTINCT ON (e.donor_id)
+    e.donor_id,
     e.donor_employment_id,
     e.employer_id,
     e.occupation,
@@ -166,12 +174,19 @@ SELECT DISTINCT ON (c.donor_id)
     e.previous_employer_id,
     e.previous_self_employed,
     e.address_id
-FROM contributions c
-JOIN donor_employments e ON e.donor_employment_id = c.donor_employment_id
+FROM donor_employments e
+LEFT JOIN LATERAL (
+    SELECT c.receipt_date, c.sub_id
+    FROM contributions c
+    WHERE c.donor_employment_id = e.donor_employment_id
+    ORDER BY c.receipt_date DESC, c.sub_id DESC
+    LIMIT 1
+) latest ON true
 ORDER BY
-    c.donor_id,
-    c.receipt_date DESC,
-    c.sub_id       DESC;
+    e.donor_id,
+    latest.receipt_date DESC NULLS LAST,
+    latest.sub_id       DESC NULLS LAST,
+    e.donor_employment_id DESC;
 
 -- Donor totals
 CREATE OR REPLACE VIEW v_donor_stats AS
