@@ -13,7 +13,10 @@ The owner writes in Arabic. Read this file before changing anything.
 - **Never change the job a donor filed.** The occupation is given a category. A reviewed row in
   `data/config/occupation_corrections.csv` may fix its spelling, write out an abbreviation, or give one wording to
   the same job (REAL ESTATE INVESTMENTS, REAL ESTATE INVESTOR). No row may guess a job the filing does not name.
-- Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column.
+- Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column. A link to
+  the FEC's individual-contributions page names its periods (`two_year_transaction_period`, 2020 to 2026 for all
+  the data, and an earlier one when the filing it shows is older): with none the page searches every year and can
+  time out (2 of 23 links tried on 2026-12-06 did).
 - No word list and no table of patterns inside the code. They belong in `data/config/` or `data/rules/`.
 - Simple code: no clever tricks, no added layers, no dense one-liners. Clear function and variable names.
 - No AI model in the pipeline. Occupation categories come from a reviewed table.
@@ -265,6 +268,18 @@ begins is a move.
 - The FEC timed out or held more filings than were read for STONE, SUSAN, LEVINSKY, STEVEN and KRETZMER, PETER.
 - 351 donors hold two different filed first names. The 34 that could be two people were read; each is one.
 - Seen and left: GROSSMAN at 10516 Starling Way is shown as GABRIELLE while 19 of his 21 filings say GABRIEL.
+
+**Source links.** A link to the FEC's individual-contributions page with no period makes the page search every
+year. All 539 such links in `data/rules/` now name their periods, and each was asked of the FEC as the page asks
+it: 517 return filings (23 only on a second or third try: the FEC answers slowly). Two got an earlier period too,
+for the one filing they show (HELD, JONATHON 2016; WEINBERG, GLENN in Baltimore 2007). Left as they are:
+
+- 7 show nothing with or without periods, because the link names a joint or misspelled filed name the FEC's
+  search does not find: BLECHER, LEEMIA; DAITCH, LOREN STUART; GOLDBERG, AMIRAADAM; IRIS, KERRY; MARTUS, JAY;
+  MORRIS, ELLENSTU; SPELLMAN, MARC MELISSA.
+- 15 time out with or without periods, a search by an initial or by a common name at a ZIP: ERICKSON, S. OSBORN;
+  FRIEDMAN, EL; GOLDFEDER, A; HUTSON, L ROGER; JULIS; KLEIN, DANIEL; KREISMAN, DAVID S; LEVINE, J.; MILLER,
+  DAVID; NEWMAN, J.P.; OSHER, L.; RICH, ALAN; ROSE, P; SHAPIRO, DAVID; WOLF, A.
 
 ### First real run on the owner's machine: what to watch
 
