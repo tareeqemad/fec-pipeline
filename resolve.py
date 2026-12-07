@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Resolve employer status and previous employers.
 
-Run: python resolve.py --apply
+Run: python resolve.py
 """
 
 from fec.resolve.pipeline import main

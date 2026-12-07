@@ -6,14 +6,7 @@ from itertools import combinations
 import pandas as pd
 
 from fec.common.log import get_logger
-from fec.matching.identity_rules import (
-    HELD_FILINGS,
-    KEY_MERGES,
-    held_groups,
-    identities_must_stay_separate,
-    resolve_donor_key,
-    split_zip,
-)
+from fec.matching.identity_rules import HELD_FILINGS, KEY_MERGES, identities_must_stay_separate, resolve_donor_key
 from fec.matching.name_compare import normalize_committee_name
 
 logger = get_logger(__name__)
@@ -23,10 +16,8 @@ def _short_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-def individual_record_id(name: object, city: object, state: object, suffix: object, zip5: str) -> str:
-    """Individual record ID for matching; ZIP5 only for split names."""
-    # Missing cells must not become literal "nan".
-    name, city, state, suffix = ("" if pd.isna(value) else value for value in (name, city, state, suffix))
+def individual_record_id(name: str, city: str, state: str, suffix: str, zip5: str) -> str:
+    """Individual record ID for matching, from cleaned cells; ZIP5 only for split names."""
     base = f"{name}|{city}|{state}"
     if zip5:
         base = f"{base}|@{zip5}"
@@ -46,24 +37,17 @@ def keys_for_groups(components: dict) -> dict:
     return profile_keys
 
 
-def _find_row_donor_key(row: pd.Series, profile_keys: dict) -> str:
-    if row["entity_type"] != "INDIVIDUAL":
-        return non_individual_donor_key(row.get("contributor_name"))
-    name = row["contributor_name"]
-    suffix = row.get("_generational_suffix", "")
-    zip5 = split_zip(name, row.get("contributor_zip", ""))
-    profile_id = individual_record_id(name, row["contributor_city"], row["contributor_state"], suffix, zip5)
-    return profile_keys.get(profile_id, _short_hash(profile_id))
+def apply_donor_key(df: pd.DataFrame, matched_keys: pd.Series) -> None:
+    """Write the key of each matched filing; a committee or an organisation hashes its normalized name."""
+    # A held individual was not matched: hold_unproven_filings gives that filing its key.
+    df["donor_key"] = matched_keys
+    others = df["entity_type"].ne("INDIVIDUAL")
+    df.loc[others, "donor_key"] = df.loc[others, "contributor_name"].map(non_individual_donor_key)
 
 
-def apply_donor_key(df: pd.DataFrame, profile_keys: dict) -> None:
-    """Apply scored donor keys; committees hash their normalized name."""
-    df["donor_key"] = df.apply(_find_row_donor_key, axis=1, args=(profile_keys,))
-
-
-def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series | None = None) -> list[str]:
+def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[str]:
     """Give new keys their earlier names (skip: held filings claim none); return earlier keys left unused."""
-    people = df["entity_type"].eq("INDIVIDUAL") & ~(False if skip is None else skip)
+    people = df["entity_type"].eq("INDIVIDUAL") & ~skip
     new_keys = df.loc[people, "donor_key"]
     old_keys = df.loc[people, "sub_id"].astype(str).map(earlier)
     pairs = pd.DataFrame({"new": new_keys, "old": old_keys}).dropna()
@@ -93,9 +77,8 @@ def apply_curated_key_merges(df: pd.DataFrame) -> None:
     df.loc[merged, "donor_key"] = df.loc[merged, "donor_key"].map(resolve_donor_key)
 
 
-def hold_unproven_filings(df: pd.DataFrame) -> None:
-    """Unresolved filing groups get separate keys, away from totals."""
-    groups = held_groups(df)
+def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series) -> None:
+    """Unresolved filing groups (held_groups) get separate keys, away from totals."""
     held = groups != ""
     missing = len(set(HELD_FILINGS) - set(df.loc[held, "sub_id"].astype(str)))
     if missing:

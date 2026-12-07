@@ -239,9 +239,6 @@ legal_forms_also_words,CO,"also Colorado, and COMPANY cut short inside a name: n
 legal_forms_also_words,PA,also Pennsylvania and a physician assistant
 legal_forms_also_words,PC,also a personal computer
 legal_forms_also_words,LIMITED,also an ordinary word
-employer_key_suffix_words,COMPANY,"ignored at the end of an employer when two texts are compared, as a legal form is"
-employer_key_suffix_words,ENTERPRISES,
-employer_key_suffix_words,GROUP,
 occupation_titles,VICE PRESIDENT,a title joined to another by / (occupation style)
 occupation_titles,MANAGING PARTNER,
 occupation_titles,MANAGING DIRECTOR,
@@ -903,7 +900,6 @@ street_level_geocode_sources,census,
 street_level_geocode_sources,google,
 street_level_geocode_sources,manual_census,
 street_level_geocode_sources,manual_verified,
-street_level_geocode_sources,nominatim_intl,
 name_words_read_as_types,BEACH,Beach 137th St in Queens: the parser reads BEACH as a street type before the name
 name_words_read_as_types,MISSION,Mission Hill Dr: the parser reads MISSION as a street type before the name
 name_words_read_as_types,LA,La Plata: Spanish article the parser reads as LANE before the name
@@ -1422,7 +1418,7 @@ sectors,INDUSTRY,"alone in the employer box it names no workplace: filed by one 
 sectors,DATA,
 sectors,FOUNDATION,
 sectors,DEVELOPMENT,
-web_endings,COM,"a web address ending inside a company name (AMAZON.COM): its dot stays, and it is dropped when two employer texts are compared"
+web_endings,COM,a web address ending inside a company name (AMAZON.COM): its dot stays
 web_endings,ORG,
 web_endings,NET,
 web_endings,IO,

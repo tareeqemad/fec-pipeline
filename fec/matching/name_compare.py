@@ -1,7 +1,5 @@
 """Normalize fields and compare name variants for donor matching."""
 
-import re
-
 from rapidfuzz.distance import Levenshtein
 
 from fec.cleaning.work.company_names import company_spelling_key
@@ -15,8 +13,6 @@ NICKNAME_MAP = read_map(CONFIG_DIR / "nicknames.csv")
 _BLOCKED_FIRST_PAIRS = {
     frozenset((row["name_a"], row["name_b"])) for row in read_rows(CONFIG_DIR / "different_first_names.csv")
 }
-# A trailing title at the end of a name.
-_COMM_SUFFIXES_RE = re.compile(r"\b(?:REP|SEN|MR|MRS|MS|DR|JR|SR|HON|HONORABLE)\.?\s*$", re.IGNORECASE)
 
 
 def extract_generational_suffix(name: str) -> str:
@@ -46,8 +42,6 @@ def normalize_name(name: str) -> str:
     last = " ".join(last_words).replace(".", "").replace("'", "").strip()
     first_parts = [part for part in first_raw.replace(".", " ").split() if part not in NAME_SUFFIXES]
     first = first_parts[0] if first_parts else ""
-    if first.startswith("("):
-        first = first_parts[1] if len(first_parts) > 1 else ""
     return f"{last}|{first}"
 
 
@@ -67,14 +61,8 @@ def normalize_employer(employer: str) -> str:
 
 
 def normalize_committee_name(name: str) -> str:
-    """Normalize a committee contributor name to ORG|FIRST for deduplication."""
-    org, comma, person = str(name or "").strip().upper().partition(",")
-    org = org.replace(".", "").replace(" ", "").strip()
-    if not comma:
-        return org
-    person_words = _COMM_SUFFIXES_RE.sub("", person).replace(".", "").split()
-    first = person_words[0] if person_words else ""
-    return f"{org}|{first}"
+    """Return a committee's or an organisation's name without dots and spaces; cleaning already cut its tail."""
+    return str(name or "").upper().replace(".", "").replace(" ", "").strip()
 
 
 def first_names_may_match(norm_name_a: str, norm_name_b: str, surname_firsts: set[str]) -> bool:

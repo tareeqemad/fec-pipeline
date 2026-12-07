@@ -102,7 +102,7 @@ def _choose_fullest_spelling(spellings: list[str], asides: set, rare: frozenset,
     slips = {
         word
         for word in words
-        if len(word) >= 4 and any(_is_slip_of(word, other, words, rare, everywhere or words) for other in words)
+        if len(word) >= 4 and any(_is_slip_of(word, other, words, rare, everywhere) for other in words)
     }
     kept = [spelling for spelling in spellings if _split_tokens(spelling)[0] not in slips] or spellings
     filed = Counter(kept)
@@ -155,9 +155,7 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
     return groups
 
 
-def donor_names(
-    lasts: list[str], firsts: list[str], rare: frozenset = frozenset(), everywhere: Counter | None = None
-) -> tuple[str, list]:
+def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere: Counter) -> tuple[str, list]:
     """Return the donor's surname and, for each filing, the given name to show; everywhere counts all donors' names."""
     surname, initial = _choose_surname(lasts, firsts)
     surname_words = surname.split()

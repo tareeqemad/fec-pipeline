@@ -26,6 +26,7 @@ def _row(sub_id, name, first, last, city, state, zip5, street, employer="ACME LL
         "committee_type": None,
         "contribution_receipt_date": "2024-03-05",
         "contribution_receipt_amount": 100.0,
+        "_generational_suffix": "",
     }
 
 
@@ -80,7 +81,8 @@ def test_keys_stay_with_their_filings_across_runs():
         }
     )
     # 1-3 were one donor, 4-5 another; 6 is new; the old donor split from 3.
-    lost = keep_earlier_keys(df, {"1": "old-a", "2": "old-a", "3": "old-x", "4": "old-b", "5": "old-a"})
+    earlier = {"1": "old-a", "2": "old-a", "3": "old-x", "4": "old-b", "5": "old-a"}
+    lost = keep_earlier_keys(df, earlier, skip=pd.Series(False, index=df.index))
     assert df["donor_key"].tolist() == ["old-a", "old-a", "old-a", "old-b", "old-b", "new-c"]
     assert lost == ["old-x"]
 
@@ -143,11 +145,15 @@ def test_held_filing_takes_no_part_in_matching(monkeypatch):
 
 
 def test_a_donor_gets_one_surname_and_the_fullest_given_name():
+    from collections import Counter
+
     from fec.matching.donor_names import donor_names
 
     def names(filed, rare=frozenset()):
         firsts, lasts = [f for f, _ in filed], [last for _, last in filed]
-        surname, given = donor_names(lasts, firsts, rare)
+        # No other donor files these first names: everyone's count is this donor's own.
+        everywhere = Counter(first.split()[0] for first in firsts)
+        surname, given = donor_names(lasts, firsts, rare, everywhere)
         return surname, sorted({given_name or "" for given_name in given})
 
     # the full name over the nickname, then a rare slip

@@ -4,7 +4,7 @@ import re
 
 import pandas as pd
 
-from fec.vocabulary.occupations import OCCUPATION_CATEGORIES, OCCUPATION_CATEGORY_WORDS
+from fec.vocabulary.work_words import OCCUPATION_CATEGORIES, OCCUPATION_CATEGORY_WORDS
 
 
 def category_of(occupation: str) -> str:
@@ -17,13 +17,8 @@ def category_of(occupation: str) -> str:
     return "OTHER"
 
 
-def lookup_categories(occupation_series: pd.Series) -> pd.Series:
-    """Return the category of each occupation; an empty occupation has none."""
-    texts = occupation_series.dropna().astype(str).unique()
-    categories = {text: category_of(text) for text in texts}
-    return occupation_series.map(categories).astype(object).where(occupation_series.notna(), pd.NA)
-
-
 def categorize_occupations(occupation_series: pd.Series) -> pd.Series:
-    """Return the category of final cleaned occupations."""
-    return lookup_categories(occupation_series.fillna("").astype(str).str.strip().str.upper())
+    """Return the category of each cleaned occupation; an empty one is read as the text ''."""
+    occupations = occupation_series.fillna("").astype(str).str.strip().str.upper()
+    categories = {text: category_of(text) for text in occupations.unique()}
+    return occupations.map(categories).astype(object)

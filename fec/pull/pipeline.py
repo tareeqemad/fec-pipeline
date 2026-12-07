@@ -34,7 +34,7 @@ from fec.common.settings import (
     RULES_DIR,
     load_env,
 )
-from fec.pull.api import PullError, RateLimiter, iter_pages
+from fec.pull.api import PullError, iter_pages
 from fec.pull.rows import COLUMNS, FIELDS, SOURCE_COLUMNS, build_row, build_source_row
 
 logger = get_logger(__name__)
@@ -164,7 +164,7 @@ def pull_committee(committee_id: str, period: int) -> None:
     }
     session = requests.Session()
     session.headers.update({"User-Agent": "fec-pull/1.0", "Accept-Encoding": "gzip, deflate"})
-    limiter = RateLimiter(int(os.getenv("FEC_RPM", "15")))
+    seconds_between_requests = 60.0 / max(1, int(os.getenv("FEC_RPM", "15")))
     counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
     current_ids, filings_in_period = set(), None
 
@@ -174,7 +174,7 @@ def pull_committee(committee_id: str, period: int) -> None:
         writer = csv.writer(handle)
         if handle.tell() == 0:
             writer.writerow(COLUMNS)
-        for page in iter_pages(session, params, limiter):
+        for page in iter_pages(session, params, seconds_between_requests):
             filings_in_period = (page.get("pagination") or {}).get("count") or filings_in_period
             if filings_in_period:
                 progress.total = math.ceil(filings_in_period / PER_PAGE)

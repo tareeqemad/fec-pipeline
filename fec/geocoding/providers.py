@@ -6,7 +6,6 @@ import time
 
 import requests
 
-from fec.geocoding.coordinate_checks import is_foreign_address
 from fec.vocabulary.geography import US_TERRITORIES
 from fec.vocabulary.tables import words
 
@@ -102,24 +101,22 @@ def _read_nominatim_results(results: object, street: str, state: str, zipcode: s
     result = results[0]
     address = result.get("address") or {}
     returned_state = address.get("ISO3166-2-lvl4") or address.get("state_code")
-    foreign = is_foreign_address(state, zipcode)
-    if not foreign and not _is_same_us_place(state, zipcode, returned_state, address.get("postcode")):
+    if not _is_same_us_place(state, zipcode, returned_state, address.get("postcode")):
         return None
     country = str(address.get("country_code") or "").upper() or None
     return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": "nominatim", "country": country}
 
 
 def nominatim(street: str, city: str, state: str, zipcode: str) -> dict | None:
-    """Look up the address in OpenStreetMap; no US filter for foreign addresses."""
+    """Look up a US address in OpenStreetMap; a territory is also asked under its own country code."""
+    state_code = state.strip().upper()
     params = {
         "q": ", ".join(part for part in (street, city, state, zipcode) if part),
         "format": "jsonv2",
         "limit": 1,
         "addressdetails": 1,
+        "countrycodes": f"us,{state_code.lower()}" if state_code in US_TERRITORIES else "us",
     }
-    if not is_foreign_address(state, zipcode):
-        state_code = state.strip().upper()
-        params["countrycodes"] = f"us,{state_code.lower()}" if state_code in US_TERRITORIES else "us"
     url = os.environ.get("NOMINATIM_URL", NOMINATIM_URL)
     headers = {"User-Agent": os.environ.get("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT)}
     results = _get_json("Nominatim", url, params, headers)
@@ -151,8 +148,6 @@ def _read_census_match(data: dict, street: str, state: str, zipcode: str) -> dic
 
 def census(street: str, city: str, state: str, zipcode: str) -> dict | None:
     """Match a US address with the Census geocoder."""
-    if is_foreign_address(state, zipcode):
-        return None
     params = {
         "address": ", ".join(part for part in (street, city, state, zipcode) if part),
         "benchmark": "Public_AR_Current",

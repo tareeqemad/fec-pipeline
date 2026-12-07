@@ -1,7 +1,5 @@
 """Company offices: read the publishable ones and choose the office a donor most likely works at."""
 
-from __future__ import annotations
-
 import math
 from functools import lru_cache
 

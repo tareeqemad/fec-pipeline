@@ -1,7 +1,5 @@
 """Load occupation categories, committees and the state and ZIP reference tables."""
 
-from __future__ import annotations
-
 from typing import Any
 
 import pandas as pd
@@ -9,7 +7,7 @@ from psycopg2.extras import execute_values
 
 from fec.common.committees import read_committees
 from fec.common.settings import REFERENCE_DIR
-from fec.database.connection import to_rows
+from fec.database.filing_tables import to_rows
 
 COMMITTEE_COLUMNS = [
     "committee_number",

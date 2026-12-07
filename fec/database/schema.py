@@ -1,7 +1,5 @@
 """Prepare the database: check roles and extensions, drop the old tables, create the schema, grant read access."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from psycopg2.extensions import quote_ident
@@ -81,7 +79,7 @@ def create_schema(cur: Any) -> None:
 def refresh_donor_profiles(cur: Any) -> None:
     """Update the table statistics and fill the cached donor profiles."""
     cur.execute("ANALYZE")
-    cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_donor_profile")
+    cur.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
     cur.execute("ANALYZE mv_donor_profile")
 
 

@@ -31,7 +31,7 @@ order, in its docstring: start reading there.
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv`, `data/cache/donor_keys.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns |
-| 4 | `python resolve.py --apply` | `fec/resolve` | the cleaned file | `employer_status`, previous employers |
+| 4 | `python resolve.py` | `fec/resolve` | the cleaned file | `employer_status`, previous employers |
 | 5 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 `resolve.py` refuses a file it already resolved: run `clean.py` again first.
@@ -66,12 +66,12 @@ has its reason beside it.
 | Likely bugs, hidden built-ins, loop variables (`B`, `A`, `PLW2901`, `RUF`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ |
 | One thing is written once | The owner's rule in this file ("no word list inside the code") and the rule of 2026-11-29: one CSV for one purpose |
 
-Left out on purpose: `PD008` (pandas documents `.at` for one cell), `FBT` (boolean arguments) and `PLW0603` (two
-module-level states: the log set up once, the time of the last map request).
+Left out on purpose: `PD008` (pandas documents `.at` for one cell), `FBT` (boolean arguments) and `PLW0603` (three
+module-level states: the log set up once, the time of the last map request, the time of the last FEC request).
 
 ## How the word lists are kept (2026-11-29)
 
-- Every word list is a list of `data/config/word_lists.csv` (59 lists, 1,436 rows) and is read with `words()` or
+- Every word list is a list of `data/config/word_lists.csv` (58 lists, 1,432 rows) and is read with `words()` or
   `ordered_words()`. Six one-column files (roles, sectors, job titles, their main and extra words, category
   names) were folded into it, and `read_set` went. A test checks that the file has three fields on every row and
   no word twice in a list. A list name the file lacks stops the run: it used to give an empty list, which
@@ -80,22 +80,25 @@ module-level states: the log set up once, the time of the last map request).
   the Model Business Corporation Act 4.01 as Vermont enacted it, LLC, LP and LLP from the Delaware Code, PLLC and
   PC from New York law, PA from the Florida Statutes; APC, APLC and PLC have no statute read and are there
   because filings end in them. `fec/vocabulary/legal_forms.py` builds the rest from it. Before, seven lists
-  named the same forms in 95 rows; now five lists hold 40 rows.
-- The loose key that compares two employer texts drops a closing legal form as a whole word. The old one cut the
-  form from the glued text: SAN FRANCISCO lost its CO, CPA its PA, UNLIMITED its LIMITED. On all 227,972 filings
-  the answer it gives (does the occupation repeat the employer?) is the same.
+  named the same forms in 95 rows; now five lists hold 40 rows. `employer_key_suffix_words` (3 rows), a list
+  `legal_forms.py` read, went with the loose key on 2026-12-07.
+- The loose key that compared two employer texts (`employer_text_key`) went on 2026-12-07, with its table of
+  abbreviations. It answered one question, in `fill_occupation_from_donor`: does the occupation repeat the
+  employer? Of the 62,630 filings it was asked of, none does, with that key or with `company_spelling_key`, which
+  asks it now: `_settle_same_text` has already settled such pairs.
 - A text that only spells a status (`status_spellings.csv`, `retired_words`) names no company: the list
   `status_slips_beyond_rule`, which repeated five of them, went.
 - The words that are no answer: `missing_values` (a box emptied when it is first read), `refusal_employers` (an
   employer box that names nothing; `placeholder_employers` and thirteen refusals of `not_real_employer_own`
   joined it), `skip_employers_own` (`employer_status_values_own` joined it). A word of `missing_values` is
-  written in no other list: the sets built in `fec/vocabulary/statuses.py` include it.
+  written in no other list: the sets built in `fec/vocabulary/work_words.py` include it.
 - The job words: `jobs_as_employer` is one list for what were `occupation_as_employer`, `job_title_as_employer`,
   `self_employed_occ_as_emp`, `job_titles` and `job_words`. Kept apart, each for a measured reason: `roles` (its
   words are also read as the first word of a described role: merged, a company named MANAGEMENT ... became a
   committee), `sectors` (a field empties the employer, a job moves to the occupation), `job_title_main_words` and
-  `role_nouns` (a company one letter from a title head is read as a slip of it: with PARTNER among the heads,
-  GARTNER was no employer), and the three style lists of `occupation_style.py`.
+  `role_nouns` (a company one letter from a title head was read as a slip of it: with PARTNER among the heads,
+  GARTNER was no employer; that one-letter rule went on 2026-12-07, it read no text of any filing, and the two
+  lists have not been measured as one since), and the three style lists of `occupation_style.py`.
 - Donor matching compares two employers by whole words: `normalize_employer` is the company's name without THE
   and a closing legal form (`company_spelling_key`). The old one cut " CO", " INC" and " LP" out of the middle of
   a name (ACME CORP was ACMERP) from a list of its own, which went. Measured on a copy on 2026-11-29: no donor's
@@ -218,6 +221,32 @@ one company. Fifteen joins were decided by a margin of one filing; in thirteen t
 or an evident typo apart, so either is right. In two the spelling kept was not the firm's own, and each got a
 reviewed row for that donor (2026-11-30): PRINCETON ENTERPRISES for Matt Lester, SIGMA INVESTMENT COUNSELORS for
 Denise Farkas, who files the full name nine times herself. Six employer cells changed, nothing else.
+
+## Simplification of 2026-12-07
+
+The owner asked what in the code is more than it needs to be, and which data file is doubled or not needed. No
+function or constant was unused (650 checked) and every data file had a reader. What went changes no output: a
+real run of steps 2 to 4 gives the cleaned file byte for byte, and a second run on the smaller keys file gives it
+again. Lines of Python now: cleaning stage 3,999; database 978; pull 401; geocoding 361; common 329; resolve 135;
+6,204 in all (6,479 before). 118 tests.
+
+- Cleaning: the work boxes are no longer emptied by the raw person flag and put back from a copy (the flag is
+  wrong for 73,754 of 121,446 people); the status slips are read inside `clean_box_text`; the rule type for a
+  garbled first name became three `sub_id` rows; the one-letter job-title rule, which never fired, went.
+- Matching: the profile id and the hold group are worked out once per filing; the committee key is one line.
+- Database: the four loaders are one file, `filing_tables.py`; `with conn:` does the commit and the rollback.
+- Geocoding: one rule for an address abroad (no US state, no map point). Pull: the pace is four plain lines.
+- `fec/vocabulary` is four files, `fec/database` nine. `resolve.py` takes no `--apply` (it is ignored if given).
+- Data: `employer_key_expansions.csv` and `cyrillic_lookalikes.csv` went (no filing has a Cyrillic letter);
+  `fec_source_fields.csv` lost two columns that held one value; `data/reports/` is written by each run and is no
+  longer in git; `data/cache/donor_keys.csv` holds only the rows the next run reads (121,392 of 228,031). That
+  file is not a cache: without it 177 donors change key and three reviewed merges come apart.
+
+Left on purpose: about 50 lines of branches no filing reaches yet (they guard texts to come); the scores of the
+matcher; reviewed rows that match no filing today. Found and not changed, because each changes the output and is
+the owner's to decide: two `sub_ids` lists of committee merges are out of date (8 filings keep an old name or
+key: ANDY BARR FOR SENATE, SUN POLITICAL ACTION COMMITTEE); two `separate` rows name GINDI, ISAAC S while the
+filing reads `S.`; `source` is empty in 48 rows of `filing_corrections.csv` and 77 of `previous_employers.csv`.
 
 ## Pull and identity check of 2026-12-06
 

@@ -1,56 +1,56 @@
-rule_type,raw_value,corrected_value,source,zip5
-exact_name,"DE TOLEDO, PHILLIP","DE TOLEDO, PHILIP",https://harrt.ucla.edu/wp-content/uploads/2015/12/Philip-de-Toledo-Bio-Capital-Group-Final.pdf,
-exact_name,"GOLDHABER, MARKTHE WALL TILE","GOLDHABER, MARK","same donor files GOLDHABER, MARK 25 times (checked 2026-09-28)",
-exact_name,"OVES, LYNNOVES","OVES, LYNN","same donor files OVES, LYNN 12 times (checked 2026-09-28)",
-sub_id,4080120261540163966,"WEINBACH, JON","filed as WEINBACH, JONATHAN: same street and ZIP, SKYDANCE SPORTS, PRESIDENT as WEINBACH, JON's own filings (checked 2026-09-28); the Larchmont JONATHAN is another filer",
-exact_name,"KARP, ROBERTRKARP","KARP, ROBERT","same donor files KARP, ROBERT 6 times (checked 2026-09-28)",
-exact_name,"CHENEY, D AVID","CHENEY, DAVID","same donor files CHENEY, DAVID 1 times (checked 2026-09-28)",
-exact_name,"BANK, FIRST CENTRAL",FIRST CENTRAL SAVINGS BANK,"filed with the words reversed; First Central Savings Bank, Glen Cove NY 11542 (checked 2026-09-28)",
-exact_name,"CAPITAL, WHITE",WHITE LAKE REAL ESTATE CAPITAL LLC,"filed as a truncated name; White Lake Real Estate Capital LLC, Greenwich CT 06831 (checked 2026-09-28)",
-exact_name,"KAHAN TRUST, DAVID",DAVID KAHAN TRUST,a trust filed in person-name order (checked 2026-09-28),
-exact_name,"LEHMAN TRUST, LISA",LISA LEHMAN TRUST,a trust filed in person-name order (checked 2026-09-28),
-first_name,"GAFFEN, YEHDUI",YEHUDI,same surname and ZIP file YEHUDI 6 times (checked 2026-09-28),92131
-first_name,"DIAMOND, JOIN",JON,same surname and ZIP file JON 11 times (checked 2026-09-28),33154
-first_name,"GINDI, ISSAC",ISAAC,same surname and ZIP file ISAAC 10 times (checked 2026-09-28),10280
-committee_name,BELLFORMISSOURI,BELL FOR MISSOURI,committee name as registered with the FEC (checked 2026-09-28),
-committee_name,RAUL RUIZ FOR CONGRESS,DR RAUL RUIZ FOR CONGRESS,committee name as registered with the FEC (checked 2026-09-28),
-sub_id,4060420241953435334,"HYMAN, DANIEL",https://mpirealestate.com/agent/elliot-dvorin/ | https://chicagorealtor.com/team/daniel-hyman/,
-sub_id,4033120261434804951,"DAITCH, MATTHEW","filed as U, MATTHEW: same street and ZIP, SCOR, COO as DAITCH, MATTHEW's own filings (checked 2026-09-28)",
-sub_id,4033120261434812166,"EISENBERG, JAY","filed as E, JAY: same street and ZIP, EISENBERG GROUP, EXECUTIVE as EISENBERG, JAY's own filings (checked 2026-09-28)",
-sub_id,4082220242014750071,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)",
-sub_id,4082220242014749666,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)",
-sub_id,4092320242041364993,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)",
-sub_id,4092320242041364985,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)",
-sub_id,4080620251215492350,"SCHLAGER, IVAN","filed as Y, IVAN: same street and ZIP, KIRKLAND AND ELLIS, PARTNER as SCHLAGER, IVAN's own filings (checked 2026-09-28)",
-sub_id,4072420241978924208,"SILVERMAN, BERNARD","filed as Y, BERNARD: same street and ZIP, RETIRED as his other filings as SILVERMAN, BERNARD's own filings (checked 2026-09-28)",
-sub_id,4062320251206917421,"SCHAFER, WILLIAM","filed as Y, WILLIAM: same street and ZIP, RETIRED as his other filings as SCHAFER, WILLIAM's own filings (checked 2026-09-28)",
-sub_id,4110720231809900650,"DAVIDSON, ROBERT","filed as Y, ROBERT: same street and ZIP, RETIRED as his other filings as DAVIDSON, ROBERT's own filings (checked 2026-09-28)",
-sub_id,4072420241978922434,"PECK, MICHAEL","filed as PECK, MD: same street and ZIP, lawyer as his other filings as PECK, MICHAEL's own filings (checked 2026-09-28)",
-sub_id,4102420231807054797,"HELLER, HOWARD","filed as HOWARD, HOWARD: same street and ZIP, RETIRED as his other filings as HELLER, HOWARD's own filings (checked 2026-09-28)",
-sub_id,4110120231808001321,"HELLER, HOWARD","filed as HOWARD, HOWARD: same street and ZIP, RETIRED as his other filings as HELLER, HOWARD's own filings (checked 2026-09-28)",
-sub_id,4072420241978925767,"MIZEL, COURTNEY","filed as COURTNEY, COURTNEY: same street and ZIP, CVENTURES, managing director as MIZEL, COURTNEY's own filings (checked 2026-09-28)",
-sub_id,4092420251292198924,"MINTZ, MORRIS","filed as MORRIS, MORRIS: same street and ZIP, STRAUSS INTERESTS, BUSINESS EXECUTIVE as MINTZ, MORRIS's own filings (checked 2026-09-28)",
-sub_id,4011320231697775720,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)",
-sub_id,4122920221645236470,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)",
-sub_id,4011320231697775722,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)",
-sub_id,4033120261434811353,"SELIG, STEVE","filed as SELIG, SELIG: same street and ZIP, SELIG ENTERPRISES, PRESIDENT AND OWNER as SELIG, STEVE's own filings (checked 2026-09-28)",
-sub_id,4122920221645227527,"EPSTEIN, DAVID A.","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)",
-sub_id,4122920221645227534,"EPSTEIN, DAVID A.","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)",
-sub_id,4030120241877880670,"LERMAN, STEVEN","filed as STEVENELERMAN@GMAIL., STEVEN: his email typed as the surname; same 11 BARRISTER CT, FAIR LAWN NJ 07410 and PHYSICIAN as LERMAN, STEVEN's own filings",
-sub_id,4092220261599305265,"JAFFE, DOUG","filed as DOUG, DOUG: the surname box repeats the first name; same 1304 36TH ST, SACRAMENTO CA 95816 and SELF / LAWYER as JAFFE, DOUG's own filings, the only Doug at that address",
-sub_id,4092220261599306215,"LEVENSHON, IRA M","filed as IRA M LEVENSHON, IRA: the whole name typed in the surname box",
-exact_name,"FOUNDATION, WEINER MARC",WEINER MARC FOUNDATION,"a foundation filed as LAST, FIRST (checked 2026-11-10)",
-sub_id,4072420241978928304,"WINN, TAMARA",FEC's own first-name box holds TAMARA alone (decided 2026-11-10),
-sub_id,4112020241071383819,"STEIN, BERNARDO","the filing's employer and occupation (CLEARWATER CARDIOVASC CONSULTANTS, PHYSICIAN) are those of STEIN, BERNARDO's own 6 filings at this address; Stephanie never files (decided 2026-11-10)",
-sub_id,4060420241953433739,"WINN, TAMARA",FEC's own first-name box holds TAMMY alone; TAMMY is TAMARA by the reviewed merge of the two (decided 2026-11-10),
-sub_id,4062420241962023287,"BOSCHAN, SHIRA","the filing's employer and occupation (RAYMOUR & FLANIGAN, VP) are those of BOSCHAN, SHIRA's own filings at this address; Jared never files (decided 2026-11-10)",
-sub_id,4052120241949843793,"WINN, TAMARA",FEC's own first-name box holds TAMMY alone; TAMMY is TAMARA by the reviewed merge of the two (decided 2026-11-10),
-sub_id,4052620261511335536,"MARGOLIS, SARAH KIM","one person: Sarah K. Margolis, MD, allergist (https://www.mercy.net/1316029085/), listed as Margolis Sarah Kim MD at Central Allergy Care (https://startpage.mapquest.com/us/missouri/margolis-sarah-kim-md-23138476); same street, CENTRAL ALLERGY in all three filings (decided 2026-11-10)",
-sub_id,4092220261599306390,"MARGOLIS, SARAH KIM","one person: Sarah K. Margolis, MD, allergist (https://www.mercy.net/1316029085/), listed as Margolis Sarah Kim MD at Central Allergy Care (https://startpage.mapquest.com/us/missouri/margolis-sarah-kim-md-23138476); same street, CENTRAL ALLERGY in all three filings (decided 2026-11-10)",
-sub_id,4033120261434811269,"DE TOLEDO, PHILIP","filed under the network's name from 3611 Longridge Ave with CAPITAL GROUP, MANAGER: the street, employer and occupation of DE TOLEDO, PHILIP's own 116 filings; Philip de Toledo of Capital Group (https://harrt.ucla.edu/wp-content/uploads/2015/12/Philip-de-Toledo-Bio-Capital-Group-Final.pdf | https://labusinessjournal.com/news/2019/may/20/philip-de-toledo/) (decided 2026-11-10)",
-sub_id,4042420261483445748,"COMANOR, WILLIAM","filed under the network's name from 14701 Valley Vista Blvd with UCLA, PROFESSOR: the street, employer and occupation of COMANOR, WILLIAM's own 30 filings; William Comanor is a UCLA professor (https://ph.ucla.edu/about/faculty-staff-directory/william-comanor) (decided 2026-11-10)",
-sub_id,4092220261599306352,"COMANOR, WILLIAM","filed under the network's name from 14701 Valley Vista Blvd with UCLA, PROFESSOR: the street, employer and occupation of COMANOR, WILLIAM's own 30 filings; William Comanor is a UCLA professor (https://ph.ucla.edu/about/faculty-staff-directory/william-comanor) (decided 2026-11-10)",
-sub_id,4033120261434804262,"FISHBEIN, KALMAN","the amended report (FEC page 202603309856886794) cut the name to FI, KALMAN; same street 28 MAYHEW DR, LIVINGSTON as FISHBEIN, KALMAN's own filings (checked 2026-11-14)",
+rule_type,raw_value,corrected_value,source
+exact_name,"DE TOLEDO, PHILLIP","DE TOLEDO, PHILIP",https://harrt.ucla.edu/wp-content/uploads/2015/12/Philip-de-Toledo-Bio-Capital-Group-Final.pdf
+exact_name,"GOLDHABER, MARKTHE WALL TILE","GOLDHABER, MARK","same donor files GOLDHABER, MARK 25 times (checked 2026-09-28)"
+exact_name,"OVES, LYNNOVES","OVES, LYNN","same donor files OVES, LYNN 12 times (checked 2026-09-28)"
+sub_id,4080120261540163966,"WEINBACH, JON","filed as WEINBACH, JONATHAN: same street and ZIP, SKYDANCE SPORTS, PRESIDENT as WEINBACH, JON's own filings (checked 2026-09-28); the Larchmont JONATHAN is another filer"
+exact_name,"KARP, ROBERTRKARP","KARP, ROBERT","same donor files KARP, ROBERT 6 times (checked 2026-09-28)"
+exact_name,"CHENEY, D AVID","CHENEY, DAVID","same donor files CHENEY, DAVID 1 times (checked 2026-09-28)"
+exact_name,"BANK, FIRST CENTRAL",FIRST CENTRAL SAVINGS BANK,"filed with the words reversed; First Central Savings Bank, Glen Cove NY 11542 (checked 2026-09-28)"
+exact_name,"CAPITAL, WHITE",WHITE LAKE REAL ESTATE CAPITAL LLC,"filed as a truncated name; White Lake Real Estate Capital LLC, Greenwich CT 06831 (checked 2026-09-28)"
+exact_name,"KAHAN TRUST, DAVID",DAVID KAHAN TRUST,a trust filed in person-name order (checked 2026-09-28)
+exact_name,"LEHMAN TRUST, LISA",LISA LEHMAN TRUST,a trust filed in person-name order (checked 2026-09-28)
+sub_id,4042820231745858013,"GAFFEN, YEHUDI","filed as GAFFEN, YEHDUI at ZIP 92131: same surname and ZIP file YEHUDI 6 times (checked 2026-09-28)"
+sub_id,4052120241949844123,"DIAMOND, JON E","filed as DIAMOND, JOIN E at ZIP 33154: same surname and ZIP file JON 11 times (checked 2026-09-28)"
+sub_id,4062720221536932249,"GINDI, ISAAC S.","filed as GINDI, ISSAC S. at ZIP 10280: same surname and ZIP file ISAAC 10 times (checked 2026-09-28)"
+committee_name,BELLFORMISSOURI,BELL FOR MISSOURI,committee name as registered with the FEC (checked 2026-09-28)
+committee_name,RAUL RUIZ FOR CONGRESS,DR RAUL RUIZ FOR CONGRESS,committee name as registered with the FEC (checked 2026-09-28)
+sub_id,4060420241953435334,"HYMAN, DANIEL",https://mpirealestate.com/agent/elliot-dvorin/ | https://chicagorealtor.com/team/daniel-hyman/
+sub_id,4033120261434804951,"DAITCH, MATTHEW","filed as U, MATTHEW: same street and ZIP, SCOR, COO as DAITCH, MATTHEW's own filings (checked 2026-09-28)"
+sub_id,4033120261434812166,"EISENBERG, JAY","filed as E, JAY: same street and ZIP, EISENBERG GROUP, EXECUTIVE as EISENBERG, JAY's own filings (checked 2026-09-28)"
+sub_id,4082220242014750071,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)"
+sub_id,4082220242014749666,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)"
+sub_id,4092320242041364993,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)"
+sub_id,4092320242041364985,"SIEGEL, BONNIE","filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)"
+sub_id,4080620251215492350,"SCHLAGER, IVAN","filed as Y, IVAN: same street and ZIP, KIRKLAND AND ELLIS, PARTNER as SCHLAGER, IVAN's own filings (checked 2026-09-28)"
+sub_id,4072420241978924208,"SILVERMAN, BERNARD","filed as Y, BERNARD: same street and ZIP, RETIRED as his other filings as SILVERMAN, BERNARD's own filings (checked 2026-09-28)"
+sub_id,4062320251206917421,"SCHAFER, WILLIAM","filed as Y, WILLIAM: same street and ZIP, RETIRED as his other filings as SCHAFER, WILLIAM's own filings (checked 2026-09-28)"
+sub_id,4110720231809900650,"DAVIDSON, ROBERT","filed as Y, ROBERT: same street and ZIP, RETIRED as his other filings as DAVIDSON, ROBERT's own filings (checked 2026-09-28)"
+sub_id,4072420241978922434,"PECK, MICHAEL","filed as PECK, MD: same street and ZIP, lawyer as his other filings as PECK, MICHAEL's own filings (checked 2026-09-28)"
+sub_id,4102420231807054797,"HELLER, HOWARD","filed as HOWARD, HOWARD: same street and ZIP, RETIRED as his other filings as HELLER, HOWARD's own filings (checked 2026-09-28)"
+sub_id,4110120231808001321,"HELLER, HOWARD","filed as HOWARD, HOWARD: same street and ZIP, RETIRED as his other filings as HELLER, HOWARD's own filings (checked 2026-09-28)"
+sub_id,4072420241978925767,"MIZEL, COURTNEY","filed as COURTNEY, COURTNEY: same street and ZIP, CVENTURES, managing director as MIZEL, COURTNEY's own filings (checked 2026-09-28)"
+sub_id,4092420251292198924,"MINTZ, MORRIS","filed as MORRIS, MORRIS: same street and ZIP, STRAUSS INTERESTS, BUSINESS EXECUTIVE as MINTZ, MORRIS's own filings (checked 2026-09-28)"
+sub_id,4011320231697775720,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)"
+sub_id,4122920221645236470,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)"
+sub_id,4011320231697775722,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)"
+sub_id,4033120261434811353,"SELIG, STEVE","filed as SELIG, SELIG: same street and ZIP, SELIG ENTERPRISES, PRESIDENT AND OWNER as SELIG, STEVE's own filings (checked 2026-09-28)"
+sub_id,4122920221645227527,"EPSTEIN, DAVID A.","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)"
+sub_id,4122920221645227534,"EPSTEIN, DAVID A.","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)"
+sub_id,4030120241877880670,"LERMAN, STEVEN","filed as STEVENELERMAN@GMAIL., STEVEN: his email typed as the surname; same 11 BARRISTER CT, FAIR LAWN NJ 07410 and PHYSICIAN as LERMAN, STEVEN's own filings"
+sub_id,4092220261599305265,"JAFFE, DOUG","filed as DOUG, DOUG: the surname box repeats the first name; same 1304 36TH ST, SACRAMENTO CA 95816 and SELF / LAWYER as JAFFE, DOUG's own filings, the only Doug at that address"
+sub_id,4092220261599306215,"LEVENSHON, IRA M","filed as IRA M LEVENSHON, IRA: the whole name typed in the surname box"
+exact_name,"FOUNDATION, WEINER MARC",WEINER MARC FOUNDATION,"a foundation filed as LAST, FIRST (checked 2026-11-10)"
+sub_id,4072420241978928304,"WINN, TAMARA",FEC's own first-name box holds TAMARA alone (decided 2026-11-10)
+sub_id,4112020241071383819,"STEIN, BERNARDO","the filing's employer and occupation (CLEARWATER CARDIOVASC CONSULTANTS, PHYSICIAN) are those of STEIN, BERNARDO's own 6 filings at this address; Stephanie never files (decided 2026-11-10)"
+sub_id,4060420241953433739,"WINN, TAMARA",FEC's own first-name box holds TAMMY alone; TAMMY is TAMARA by the reviewed merge of the two (decided 2026-11-10)
+sub_id,4062420241962023287,"BOSCHAN, SHIRA","the filing's employer and occupation (RAYMOUR & FLANIGAN, VP) are those of BOSCHAN, SHIRA's own filings at this address; Jared never files (decided 2026-11-10)"
+sub_id,4052120241949843793,"WINN, TAMARA",FEC's own first-name box holds TAMMY alone; TAMMY is TAMARA by the reviewed merge of the two (decided 2026-11-10)
+sub_id,4052620261511335536,"MARGOLIS, SARAH KIM","one person: Sarah K. Margolis, MD, allergist (https://www.mercy.net/1316029085/), listed as Margolis Sarah Kim MD at Central Allergy Care (https://startpage.mapquest.com/us/missouri/margolis-sarah-kim-md-23138476); same street, CENTRAL ALLERGY in all three filings (decided 2026-11-10)"
+sub_id,4092220261599306390,"MARGOLIS, SARAH KIM","one person: Sarah K. Margolis, MD, allergist (https://www.mercy.net/1316029085/), listed as Margolis Sarah Kim MD at Central Allergy Care (https://startpage.mapquest.com/us/missouri/margolis-sarah-kim-md-23138476); same street, CENTRAL ALLERGY in all three filings (decided 2026-11-10)"
+sub_id,4033120261434811269,"DE TOLEDO, PHILIP","filed under the network's name from 3611 Longridge Ave with CAPITAL GROUP, MANAGER: the street, employer and occupation of DE TOLEDO, PHILIP's own 116 filings; Philip de Toledo of Capital Group (https://harrt.ucla.edu/wp-content/uploads/2015/12/Philip-de-Toledo-Bio-Capital-Group-Final.pdf | https://labusinessjournal.com/news/2019/may/20/philip-de-toledo/) (decided 2026-11-10)"
+sub_id,4042420261483445748,"COMANOR, WILLIAM","filed under the network's name from 14701 Valley Vista Blvd with UCLA, PROFESSOR: the street, employer and occupation of COMANOR, WILLIAM's own 30 filings; William Comanor is a UCLA professor (https://ph.ucla.edu/about/faculty-staff-directory/william-comanor) (decided 2026-11-10)"
+sub_id,4092220261599306352,"COMANOR, WILLIAM","filed under the network's name from 14701 Valley Vista Blvd with UCLA, PROFESSOR: the street, employer and occupation of COMANOR, WILLIAM's own 30 filings; William Comanor is a UCLA professor (https://ph.ucla.edu/about/faculty-staff-directory/william-comanor) (decided 2026-11-10)"
+sub_id,4033120261434804262,"FISHBEIN, KALMAN","the amended report (FEC page 202603309856886794) cut the name to FI, KALMAN; same street 28 MAYHEW DR, LIVINGSTON as FISHBEIN, KALMAN's own filings (checked 2026-11-14)"
 
-sub_id,4122920221645225034,"COHEN, NATHAN","filed as COHEN, COHEN from 6217 WATERMAN AVE, SAINT LOUIS with SELF-EMPLOYED and ATTORNEY: the street, status and occupation of COHEN, NATHAN's own 17 filings; the other filer there, COHEN, LINDA, files as a homemaker (checked 2026-11-15)",
-exact_name,"STEINBERG, LARRY STEINBEERG","STEINBERG, LARRY","the family name typed again, misspelled, after the given name; the same donor files STEINBERG, LAWRENCE 20 times from the same PO box (checked 2026-11-29)",
+sub_id,4122920221645225034,"COHEN, NATHAN","filed as COHEN, COHEN from 6217 WATERMAN AVE, SAINT LOUIS with SELF-EMPLOYED and ATTORNEY: the street, status and occupation of COHEN, NATHAN's own 17 filings; the other filer there, COHEN, LINDA, files as a homemaker (checked 2026-11-15)"
+exact_name,"STEINBERG, LARRY STEINBEERG","STEINBERG, LARRY","the family name typed again, misspelled, after the given name; the same donor files STEINBERG, LAWRENCE 20 times from the same PO box (checked 2026-11-29)"

@@ -1,7 +1,5 @@
 """Read the loader's input files and check them before the database is touched."""
 
-from __future__ import annotations
-
 import pandas as pd
 
 from fec.cleaning.quality_gates import run_quality_gates

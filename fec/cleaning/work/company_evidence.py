@@ -12,10 +12,15 @@ import pandas as pd
 from fec.cleaning.work.company_names import employer_rule_key, read_company_name_rules
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
 from fec.vocabulary.legal_forms import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS
-from fec.vocabulary.not_employers import JOB_TITLE_HEADS, JOB_TITLE_MODIFIERS, NOT_REAL_EMPLOYER, ROLE_AS_EMPLOYER
-from fec.vocabulary.occupations import KNOWN_COMPANY_OCCUPATIONS, OCCUPATION_CATEGORIES
-from fec.vocabulary.statuses import STATUS_WORDS
 from fec.vocabulary.tables import words
+from fec.vocabulary.work_words import (
+    JOB_TITLE_HEADS,
+    JOB_TITLE_MODIFIERS,
+    NOT_REAL_EMPLOYER,
+    OCCUPATION_CATEGORIES,
+    ROLE_AS_EMPLOYER,
+    STATUS_WORDS,
+)
 
 COMPANY_LEVELS = frozenset(("legal_form", "reviewed", "frequent", "named_org"))
 # Legal forms, after punctuation is removed: "L.L.C." -> "LLC".
@@ -37,7 +42,7 @@ _JOB_WORDS = frozenset(
 
 def _read_reviewed_names() -> frozenset[str]:
     aliases, scoped = read_company_name_rules(with_spellings=False)
-    names = set(aliases) | set(aliases.values()) | set(KNOWN_COMPANY_OCCUPATIONS)
+    names = set(aliases) | set(aliases.values()) | words("known_company_occupations")
     names |= {name for _anchor, variant, canonical in scoped for name in (variant, canonical)}
     names |= {employer_rule_key(name) for name in names}
     return frozenset(names - _JOB_WORDS)
@@ -130,7 +135,7 @@ class Filings:
         self.filers = names[filed].groupby(keys[filed].to_numpy()).nunique().to_dict()
         self.own = set(zip(names[filed], keys[filed], strict=True))
 
-    def level(self, text: str, min_filers: int = 3) -> str:
+    def level(self, text: str, min_filers: int) -> str:
         """Return the evidence level of a text; 'frequent' when enough different filers name it."""
         key = employer_rule_key(text)
         level = company_evidence_level(text)

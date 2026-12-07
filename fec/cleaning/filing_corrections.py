@@ -12,7 +12,7 @@ import pandas as pd
 from fec.cleaning.work.company_names import reviewed_employer_name
 from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.settings import FILING_CORRECTIONS_CSV
-from fec.vocabulary.occupations import VALID_CATEGORIES
+from fec.vocabulary.work_words import VALID_CATEGORIES
 
 CLEAR = "[CLEAR]"
 # Columns of the file that say about the row, not about the filing.

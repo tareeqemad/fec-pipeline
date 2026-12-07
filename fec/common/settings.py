@@ -15,9 +15,9 @@ DATABASE_OWNER = "fec_owner"
 DATABASE_READER = "fec_app"
 
 
-def load_env(env_path: Path | None = None) -> None:
+def load_env() -> None:
     """Load .env without replacing existing environment variables."""
-    path = env_path or PROJECT_ROOT / ".env"
+    path = PROJECT_ROOT / ".env"
     if not path.exists():
         logger.warning(".env not found at %s - using environment variables only", path)
         return
@@ -83,6 +83,6 @@ FILING_CORRECTIONS_CSV = RULES_DIR / "filing_corrections.csv"
 PREVIOUS_EMPLOYERS_CSV = RULES_DIR / "previous_employers.csv"
 OCCUPATION_CATEGORIES_CSV = RULES_DIR / "occupation_categories.csv"
 
-# Kept between runs: map points already looked up, and each filing's donor key so keys stay stable.
+# Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"
 DONOR_KEYS_CSV = CACHE_DIR / "donor_keys.csv"

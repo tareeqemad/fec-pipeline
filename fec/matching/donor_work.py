@@ -14,13 +14,12 @@ other filings of that job only when they all agree on it.
 import pandas as pd
 
 from fec.cleaning.filing_corrections import categorize_with_corrections
-from fec.cleaning.work.employer_key import employer_text_key
+from fec.cleaning.work.company_names import company_spelling_key
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.text import upper_text
-from fec.vocabulary.occupations import EMPLOYER_FROM_CATEGORY, EMPLOYER_FROM_OCCUPATION
-from fec.vocabulary.statuses import SKIP_EMPLOYERS, SKIP_OCCUPATIONS
 from fec.vocabulary.tables import words
+from fec.vocabulary.work_words import EMPLOYER_FROM_CATEGORY, EMPLOYER_FROM_OCCUPATION, SKIP_EMPLOYERS, SKIP_OCCUPATIONS
 
 # Occupations that name no field (BROKER), and the categories that are a rank or a status, not a field.
 _FIELDLESS_OCCUPATIONS = words("fieldless_occupations")
@@ -47,8 +46,9 @@ def fill_occupation_from_donor(df: pd.DataFrame) -> None:
     people = _find_people_with_an_employer(df)
     occupation = people["contributor_occupation"].fillna("").astype(str).str.strip()
     vague = occupation.isin(("", "SELF-EMPLOYED"))
-    # A role is a real occupation: not a status, and not the employer's own name.
-    names_the_employer = occupation.map(employer_text_key).eq(people["contributor_employer"].map(employer_text_key))
+    # A role is a real occupation: not a status, and not the employer's own name (with or without THE, a legal form).
+    employer = people["contributor_employer"].map(company_spelling_key)
+    names_the_employer = occupation.map(company_spelling_key).eq(employer)
     known = ~vague & ~occupation.isin(SKIP_OCCUPATIONS) & ~names_the_employer
     found = _take_from_the_job(people, known, vague, "contributor_occupation")
     df.loc[found.index, "contributor_occupation"] = found

@@ -2,6 +2,7 @@
 
 Each step takes the filings that agree on a key (the donor and where they are) and gives the fewer ones the
 spelling the donor files most. The key always holds what makes the place the same: two real addresses never merge.
+clean_addresses (pipeline.py) runs the steps in their order.
 """
 
 from __future__ import annotations
@@ -65,6 +66,14 @@ def zip_place(zipcode: str) -> tuple[str, tuple[str, ...]]:
     found = zipcodes.matching(zipcode) if len(zipcode) == 5 and zipcode.isdigit() else []
     names = [name.upper() for record in found for name in (record["city"], *record.get("acceptable_cities", []))]
     return (found[0]["state"] if found else ""), tuple(dict.fromkeys(names))
+
+
+def five_digit_zip(zipcode: str) -> str:
+    """Return the first five digits of a filed ZIP or ZIP+4, with the leading zeros it lost put back."""
+    digits = re.sub(r"\D", "", zipcode)
+    if len(digits) <= 5:
+        return digits.zfill(5)
+    return digits.zfill(9)[:5]
 
 
 def unify_state(df: pd.DataFrame) -> None:
@@ -175,7 +184,3 @@ def _fill_blank(df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Seri
     choices = choices[~choices["key"].duplicated(keep=False)].set_index("key")["value"]
     fill = eligible & values.eq("") & key.map(choices).notna() & whole_key
     df.loc[fill, column] = key.map(choices)[fill]
-
-
-# In order.
-ALIGN_STEPS = (unify_state, settle_state_and_zip, unify_street_types, unify_street_spacing, align_place, unify_units)

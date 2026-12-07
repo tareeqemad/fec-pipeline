@@ -6,7 +6,7 @@ Steps, in order (main):
     1. read_pipeline_csv            data/raw/contributions.csv
     2. clean_and_match              the filed foreign addresses are kept aside, then put back at the end
        a. clean_records             one record at a time:
-          _prepare_records          drop duplicate IDs, read dates, attach FEC source fields
+          _prepare_records          drop duplicate IDs, read dates, attach FEC's own entity type
           _clean_people             names and entity types (classify_entities)
           clean_addresses           USPS form and reviewed address rules (cleaning/addresses)
           recipient_committee       committee names; only the cleaned and working columns stay
@@ -25,18 +25,15 @@ from __future__ import annotations
 import os
 import time
 
-import numpy as np
 import pandas as pd
 
 from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, snapshot_foreign_addresses
 from fec.cleaning.addresses.pipeline import clean_addresses
 from fec.cleaning.contributor_names import apply_name_corrections, clean_names, preclean_name_punctuation
-from fec.cleaning.entity_types import SOURCE_COLUMNS, attach_source_fields, classify_entities, normalize_business_names
+from fec.cleaning.entity_types import attach_fec_entity_type, classify_entities, normalize_business_names
 from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.work.company_names import company_spelling_key, own_spelling_pairs
-from fec.cleaning.work.status_spellings import extend_spellings
-from fec.cleaning.work.text_cleanup import clean_box_text
 from fec.cleaning.work.work_fields import read_work
 from fec.common import settings as env
 from fec.common.columns import CLEAN_COLUMNS
@@ -47,12 +44,12 @@ from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, REPORTS_DI
 from fec.matching.donor_work import recategorize_occupations
 from fec.matching.name_compare import extract_generational_suffix
 from fec.matching.pipeline import identify_donors, standardize_donors
-from fec.vocabulary.occupations import OCCUPATION_CATEGORIES
+from fec.vocabulary.work_words import OCCUPATION_CATEGORIES
 
 logger = get_logger(__name__)
 
-# Read while cleaning and matching, never written: FEC's own type and id, and what the filed name and work said.
-_WORKING_COLUMNS = (*SOURCE_COLUMNS, "_generational_suffix", "_retired_marker", "_short_employer")
+# Read while cleaning and matching, never written: FEC's own entity type, and what the filed name and work said.
+_WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix", "_retired_marker", "_short_employer")
 
 
 def clean_and_match(df: pd.DataFrame, earlier_keys: dict | None = None) -> pd.DataFrame:
@@ -72,7 +69,6 @@ def clean_records(df: pd.DataFrame) -> pd.DataFrame:
     """Clean fields, apply record rules, then apply curated overrides."""
     logger.info("[1/5] Cleaning names and work")
     df = _prepare_records(df)
-    filed_employers, filed_occupations = df["contributor_employer"].copy(), df["contributor_occupation"].copy()
     df = _clean_people(df)
     logger.info("[2/5] Cleaning addresses")
     df = clean_addresses(df)
@@ -80,9 +76,8 @@ def clean_records(df: pd.DataFrame) -> pd.DataFrame:
     # The cleaned columns, and the working columns donor matching still reads.
     df = df[[column for column in df.columns if column in CLEAN_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[3/5] Applying corrections")
-    df["is_individual"] = df["entity_type"].eq("INDIVIDUAL")
     normalize_business_names(df)
-    read_work(df, df["is_individual"], filed_employers, filed_occupations)
+    read_work(df)
     apply_filing_corrections(df)
     # Donors are matched on the category of the occupation as it now reads.
     recategorize_occupations(df)
@@ -103,21 +98,16 @@ def _prepare_records(df: pd.DataFrame) -> pd.DataFrame:
     n_future, n_unread = int((dates > pd.Timestamp.now() + pd.Timedelta(days=30)).sum()), int(dates.isna().sum())
     if n_future or n_unread:
         logger.warning("WARNING: future dates (>30 days ahead): %s; unparseable dates: %s", n_future, n_unread)
+    # The raw file's own flag, written t or True: classify_entities reads it, then entity_type says who is a person.
     raw = df["is_individual"].astype("string").fillna("").str.strip().str.lower()
-    df["is_individual"] = raw.isin(("true", "t", "1", "yes"))
-    attach_source_fields(df)
-    slips = extend_spellings(df)
-    if slips:
-        logger.info("Status words read through a slip: %s", f"{slips:,}")
+    df["is_individual"] = raw.isin(("true", "t"))
+    attach_fec_entity_type(df)
     return df
 
 
 def _clean_people(df: pd.DataFrame) -> pd.DataFrame:
     preclean_name_punctuation(df)
-    people = df["is_individual"].astype(bool)
-    # The type is read from the employer as spelled; the work fields are read once the type is known.
-    df.loc[people, "contributor_employer"] = clean_box_text(df.loc[people, "contributor_employer"], employer=True)
-    df.loc[~people, ["contributor_occupation", "occupation_category"]] = [np.nan, "POLITICAL COMMITTEE"]
+    # The type is read from the name and the employer as filed; the work fields are read once the type is known.
     classify_entities(df)
     clean_names(df)
     apply_name_corrections(df)
@@ -128,17 +118,16 @@ def main() -> pd.DataFrame:
     """Read the raw filings, clean them, run the checks and save the cleaned CSV."""
     start = time.perf_counter()
     env.load_env()
-    out_dir = str(REPORTS_DIR)
     df = read_pipeline_csv(RAW_CSV)
     logger.info("Reading: %s (%s rows)", os.path.relpath(RAW_CSV, env.PROJECT_ROOT), f"{len(df):,}")
     cleaned = clean_and_match(df, earlier_keys=_read_earlier_donor_keys())
     output = cleaned[list(CLEAN_COLUMNS)].copy()
     _assert_known_committees(output)
-    _save_if_gates_pass(output, out_dir)
+    _save_if_gates_pass(output)
     _save_donor_keys(cleaned)
-    _write_new_occupations(output, out_dir)
-    _write_employer_spellings(output, out_dir)
-    _print_summary(output, out_dir, time.perf_counter() - start)
+    _write_new_occupations(output)
+    _write_employer_spellings(output)
+    _print_summary(output, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
     return output
 
@@ -164,20 +153,21 @@ def _read_earlier_donor_keys() -> dict:
 
 
 def _save_donor_keys(cleaned: pd.DataFrame) -> None:
-    keys = cleaned[["sub_id", "_matched_key"]].rename(columns={"_matched_key": "donor_key"})
-    write_csv_atomic(keys, str(DONOR_KEYS_CSV), index=False)
+    # Only a matched filing (an individual who is not held) has a matched key: the next run reads no other.
+    keys = cleaned.loc[cleaned["_matched_key"].notna(), ["sub_id", "_matched_key"]]
+    write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), str(DONOR_KEYS_CSV))
 
 
-def _write_new_occupations(df: pd.DataFrame, out_dir: str) -> None:
+def _write_new_occupations(df: pd.DataFrame) -> None:
     occupation = df["contributor_occupation"].fillna("")
     new = df[df["entity_type"].eq("INDIVIDUAL") & occupation.ne("") & ~occupation.isin(OCCUPATION_CATEGORIES)]
     report = new.groupby(["contributor_occupation", "occupation_category"]).size().reset_index(name="rows")
-    write_csv_atomic(report, os.path.join(out_dir, "new_occupations.csv"), index=False)
+    write_csv_atomic(report, REPORTS_DIR / "new_occupations.csv")
     if len(report):
         logger.info("New occupations: %s (data/reports/new_occupations.csv)", f"{len(report):,}")
 
 
-def _write_employer_spellings(df: pd.DataFrame, out_dir: str) -> None:
+def _write_employer_spellings(df: pd.DataFrame) -> None:
     # Code cannot tell whether COMPASS and COMPASS INC are one company: it lists them, a reviewed row decides.
     people = df[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna()]
     report = people.groupby("contributor_employer").agg(filings=("sub_id", "size"), donors=("donor_key", "nunique"))
@@ -195,29 +185,29 @@ def _write_employer_spellings(df: pd.DataFrame, out_dir: str) -> None:
     by_slip = by_slip.merge(report[["employer", "filings", "donors"]], on="employer")
     report = pd.concat([by_form, by_slip.assign(apart_by="a slip in one donor's filings")], ignore_index=True)
     report = report.sort_values(["maybe_one_company", "filings", "employer"], ascending=[True, False, True])
-    write_csv_atomic(report, os.path.join(out_dir, "employer_spellings.csv"), index=False)
+    write_csv_atomic(report, REPORTS_DIR / "employer_spellings.csv")
     if len(report):
         groups = report["maybe_one_company"].nunique()
         logger.info("Company names that may be one company: %s groups (data/reports/employer_spellings.csv)", groups)
 
 
-def _print_summary(df: pd.DataFrame, out_dir: str, elapsed: float) -> None:
+def _print_summary(df: pd.DataFrame, elapsed: float) -> None:
     donors = df.loc[df["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
     minutes, seconds = divmod(round(elapsed), 60)
     logger.info("Clean checks passed.")
     logger.info("Rows: %s | Individual donors: %s", f"{len(df):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(CLEANED_CSV, env.PROJECT_ROOT))
-    logger.info("Reports: %s", os.path.relpath(out_dir, env.PROJECT_ROOT))
+    logger.info("Reports: %s", os.path.relpath(REPORTS_DIR, env.PROJECT_ROOT))
     logger.info("Completed in %dm %02ds.", minutes, seconds)
 
 
-def _save_if_gates_pass(output: pd.DataFrame, out_dir: str) -> None:
+def _save_if_gates_pass(output: pd.DataFrame) -> None:
     # Resolve reruns the checks that need employer_status.
     quality = run_quality_gates(output)
-    write_json_atomic(os.path.join(out_dir, "quality_gates.json"), {**quality, "stage": "clean"}, indent=2)
+    write_json_atomic(REPORTS_DIR / "quality_gates.json", {**quality, "stage": "clean"}, indent=2)
     if not quality["passed"]:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", CLEANED_CSV)
         for issue in quality["issues"]:
             logger.error("    %s", issue)
         raise SystemExit(1)
-    write_csv_atomic(output, str(CLEANED_CSV), index=False)
+    write_csv_atomic(output, str(CLEANED_CSV))
