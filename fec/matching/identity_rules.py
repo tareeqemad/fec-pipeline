@@ -88,14 +88,15 @@ def _load_separations(rows: list[dict]) -> tuple[set[frozenset[str]], set[frozen
 
 _RULES = _read_identity_rules()
 SEPARATE_NAMES, SEPARATE_IDENTITIES, ZIP_SPLIT_NAMES = _load_separations(_RULES["separate"])
-# donor key to drop -> key to keep; a rule scoped to sub_ids renames a committee only.
+# donor key to drop -> key to keep
 KEY_MERGES = {
     row["donor_key_b"].strip(): row["donor_key_a"].strip()
     for row in _RULES["merge_keys"]
-    if not row.get("sub_ids") and row["donor_key_a"].strip() != row["donor_key_b"].strip()
+    if row["donor_key_a"].strip() != row["donor_key_b"].strip()
 }
+# A committee the FEC registers under one number keeps one key and one name, whichever name a filing carries.
 COMMITTEE_NAMES = tuple(
-    (row["donor_key_a"], row["donor_key_b"], row["canonical_name"], frozenset((row.get("sub_ids") or "").split()))
+    (row["donor_key_a"], row["donor_key_b"], row["canonical_name"])
     for row in _RULES["merge_keys"]
     if row.get("canonical_name")
 )

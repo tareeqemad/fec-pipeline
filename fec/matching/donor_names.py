@@ -23,11 +23,8 @@ _ASIDE = re.compile(r"\([^()]*\)?")
 def canonicalize_committee_names(df: pd.DataFrame) -> None:
     """Apply reviewed committee names and keys after the cleaning steps."""
     committees = df["entity_type"].eq("COMMITTEE/PAC") & df["identity_status"].eq("confirmed")
-    filings = df["sub_id"].astype(str)
-    for keep, drop, name, sub_ids in COMMITTEE_NAMES:
+    for keep, drop, name in COMMITTEE_NAMES:
         selected = committees & df["donor_key"].isin((keep, drop))
-        if sub_ids:
-            selected &= filings.isin(sub_ids)
         df.loc[selected, "donor_key"] = keep
         df.loc[selected, "contributor_name"] = name
 
