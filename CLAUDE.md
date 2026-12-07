@@ -270,10 +270,15 @@ The owner asked for a second look at three gaps, each proved from a source. 120 
   which is his street), DASKAL (LEGACY HEALTH SERVICES), MARGOLIN and COHEN, LEONARD (self-employed), BORSUK
   (MIDSTATE RADIOLOGY ASSOCIATES), RICH, MARTIN (cleared: the employer was Richard Martinson's, whom the FEC's
   name search returns for RICH, MARTIN) and ROBERTS, ALEXANDER (cleared: another man files TIGER MGMT).
-- **Not proven, left as they were, with no source:** AVIDAN, AVI; BERGER, DAVID; LAHR, LANNY; MEYERS, ROBERT;
-  MILLER, KENNETH; SNOW, JEFFREY; SNYDER, JEFFREY; SORBARO, SHERYL; STIER, SETH; WEINER, MICHELLE. No filing
-  from the donor's address and no page that can be opened names the employer. Shown only in part: EICHEL,
-  ENGEL (Belo), MILSTEIN, SHERMAN (he is the name for service of process, not the CEO).
+- **Not proven, left as they were, with no source:** SNYDER, JEFFREY (CRT MANAGEMENT); SORBARO, SHERYL; STIER,
+  SETH; WEINER, MICHELLE (no trace of a Lein Management anywhere). No FEC filing in any state since 2004 and no
+  page that can be opened names the employer. Shown only in part: EICHEL, ENGEL (Belo), LAHR (he built
+  pharmaceutical companies; the name is not given), MILSTEIN, SHERMAN (he is the name for service of process,
+  not the CEO).
+- A second search the same day settled six more: MILLER, KENNETH is proved by an SEC exhibit (co-founder of
+  Long, Miller and Associates, Greensboro); AVIDAN was corrected to THE AVIDAN GROUP, his own firm (BAG
+  INVESTMENTS is named nowhere); BERGER, DAVID, MEYERS, ROBERT and SNOW, JEFFREY were cleared, because the
+  employer is filed by another man of the name from another place. Four filings lost a previous employer.
 - The FEC's name search is full text: RICH, MARTIN returns MARTINSON, RICHARD. Check the name and the street of
   a filing before it is taken as the donor's. A filing from another street in the same ZIP is not proof (TALLES).
 
