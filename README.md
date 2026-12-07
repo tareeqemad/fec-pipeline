@@ -160,7 +160,30 @@ How an occupation is read, in order: its spelling is corrected, an empty one tak
 employer, it gets its category from the table (else from its last listed word, else OTHER), and last a word that
 names no field takes the donor's field at the employer. The job a donor filed is never replaced by another one.
 
-## 7. Where things are
+## 7. Review what the cleaning could not decide
+
+After `clean.py`, some things need a person: an occupation with no category yet, two company names that may be
+one company. The review app shows them on one page and writes your decision into the rules files.
+
+```bash
+python review.py
+```
+
+Then open http://127.0.0.1:8000 in your browser.
+
+| Tab | What you do there | What it writes |
+| --- | --- | --- |
+| Summary | See how much waits, whether the checks passed, and which rule files you changed | nothing |
+| New occupations | Choose the category of each new occupation | `data/rules/occupation_categories.csv` |
+| Company spellings | Read who files each name, then say "one company" or "different companies" | `data/rules/employer_name_rules.csv` or `data/rules/employer_names_kept_apart.csv` |
+| Held filings | Read the filings that count toward nobody, and why | nothing |
+
+Every decision needs its source: what you read that proves it. A decision changes a rules file only. To make the
+data follow, run `clean.py`, `geocode.py` and `resolve.py --apply` again, then commit the rules files.
+
+The app has no login and listens on your own machine only. Do not put it on a server as it is.
+
+## 8. Where things are
 
 | Folder | What is in it |
 | --- | --- |
@@ -175,16 +198,17 @@ names no field takes the donor's field at the employer. The job a donor filed is
 
 Each folder's `pipeline.py` lists its steps in order at the top; start reading there.
 
-## 8. Optional settings
+## 9. Optional settings
 
 In `.env`, only if you need them:
 
 | Setting | Use |
 | --- | --- |
 | `FEC_RPM` | FEC requests per minute (15 is safe) |
+| `REVIEW_PORT` | The port of the review app (8000) |
 | `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS` | Use your own map server instead of the public one, name your project to it, or wait longer between requests |
 
-## 9. Update the code and run the tests
+## 10. Update the code and run the tests
 
 ```bash
 git pull --ff-only origin main

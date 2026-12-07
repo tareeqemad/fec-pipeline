@@ -434,3 +434,20 @@ official pages.
   that employer: joined spellings can add or remove that one role. Three organisations whose own name was joined
   get a new donor key. No person was merged or split; OCHSTEIN's two keys, already joined by a reviewed
   `merge_keys` row, are now joined by matching itself.
+
+## The review app (2026-12-07)
+
+`python review.py` opens one page (`fec/review`, FastAPI and a static page, no build step) that shows what the
+last `clean.py` run left to decide and writes each decision as a row of its rules file, with a dated source.
+
+- `queues.py` reads: `data/reports/new_occupations.csv`, `data/reports/employer_spellings.csv`, the held filings
+  of the cleaned file, the quality checks. `decisions.py` writes, checked first and through a temporary file:
+  `occupation_categories.csv`, `employer_name_rules.csv` (a `spelling` row), `employer_names_kept_apart.csv`.
+- `employer_names_kept_apart.csv` is new: names read together and found to be different companies. Only the app
+  reads it, to stop showing a group that was decided; `clean.py` still lists such a group in its report.
+- The store is the rules files and git, not a database: a decision is kept when its file is committed. The page
+  lists the rule files changed since the last commit.
+- Held filings are read only. Who a filing belongs to is decided in `donor_identity_rules.csv`, by hand, with proof.
+- No login, and it listens on 127.0.0.1 only. Before it is ever put on a server it needs a login, one writer at a
+  time, and a store that is not the working copy of the repository.
+- The app changes no cleaning code and no cleaned data.

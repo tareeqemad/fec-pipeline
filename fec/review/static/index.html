@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مراجعة التنظيف</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>مراجعة التنظيف</h1>
+    <p class="sub">اللي تركه آخر تشغيل لـ <code>clean.py</code> وبيحتاج قرار منك</p>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-view="summary" aria-selected="true">الملخص</button>
+    <button class="tab" role="tab" data-view="occupations">المهن الجديدة <span class="count" id="count-occupations"></span></button>
+    <button class="tab" role="tab" data-view="employers">تهجئات الشركات <span class="count" id="count-employers"></span></button>
+    <button class="tab" role="tab" data-view="held">السجلات المعلّقة <span class="count" id="count-held"></span></button>
+  </nav>
+
+  <p id="message" class="message" role="status" hidden></p>
+
+  <main>
+    <section id="view-summary" class="view"></section>
+    <section id="view-occupations" class="view" hidden></section>
+    <section id="view-employers" class="view" hidden></section>
+    <section id="view-held" class="view" hidden></section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

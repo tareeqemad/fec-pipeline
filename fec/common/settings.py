@@ -82,6 +82,8 @@ ADDRESS_RULES_CSV = RULES_DIR / "address_rules.csv"
 FILING_CORRECTIONS_CSV = RULES_DIR / "filing_corrections.csv"
 PREVIOUS_EMPLOYERS_CSV = RULES_DIR / "previous_employers.csv"
 OCCUPATION_CATEGORIES_CSV = RULES_DIR / "occupation_categories.csv"
+# Company names read together and found to be different companies; the review app writes and reads it.
+EMPLOYER_NAMES_KEPT_APART_CSV = RULES_DIR / "employer_names_kept_apart.csv"
 
 # Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"
