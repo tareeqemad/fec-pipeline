@@ -16,22 +16,25 @@ Each loader of step 2 to 4 adds the IDs it created to these rows as a new column
 so that the next loader can use them.
 """
 
-from __future__ import annotations
-
 import argparse
 import time
 from typing import Any
 
 import pandas as pd
+import psycopg2
 
 from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV
-from fec.database.addresses import link_employer_offices, load_addresses, load_donor_addresses
-from fec.database.connection import connect, load_transaction
-from fec.database.contributions import load_contributions
+from fec.common.settings import CLEANED_CSV, get_db_config, load_env
 from fec.database.display_names import case_stored_text
-from fec.database.donors import load_donors
-from fec.database.employments import load_employers, load_employments
+from fec.database.filing_tables import (
+    link_employer_offices,
+    load_addresses,
+    load_contributions,
+    load_donor_addresses,
+    load_donors,
+    load_employers,
+    load_employments,
+)
 from fec.database.input_checks import read_load_input
 from fec.database.reference_tables import (
     committee_ids_by_short_name,
@@ -102,11 +105,13 @@ def main() -> None:
     except (FileNotFoundError, ValueError) as error:
         raise SystemExit(f"ERROR: {error}") from error
 
-    conn = connect()
+    load_env()
+    conn = psycopg2.connect(**get_db_config())
     logger.info("Reading: %s (%s rows)", CLEANED_CSV.name, f"{len(df):,}")
     logger.info("Database: %s", conn.info.dbname)
-    # One transaction from the drop to the grants; a failure keeps the old database.
-    with load_transaction(conn):
+    # One transaction from the drop to the grants: `with conn` commits at the end, and rolls back on a failure,
+    # which keeps the old database.
+    with conn:
         _reload_tables(conn.cursor(), pd.concat([df, read_roster_people(df)], ignore_index=True), offices)
     conn.close()
 

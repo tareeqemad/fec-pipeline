@@ -1,4 +1,4 @@
-"""Tests of the database stage: addresses, employments and the load transaction."""
+"""Tests of the database stage: addresses, employments, offices, rosters and stored names."""
 
 import re
 
@@ -7,11 +7,9 @@ import pandas as pd
 import pytest
 
 from fec.common.settings import SCHEMA_SQL
-from fec.database import addresses, employments
-from fec.database.addresses import load_addresses
-from fec.database.connection import load_transaction
+from fec.database import filing_tables
 from fec.database.display_names import cased_name
-from fec.database.employments import load_employers, load_employments
+from fec.database.filing_tables import load_addresses, load_employers, load_employments
 from fec.database.offices import offices_under_reviewed_names
 
 
@@ -56,8 +54,7 @@ class FakeDatabase:
 @pytest.fixture
 def db(monkeypatch):
     fake = FakeDatabase()
-    for module in (addresses, employments):
-        monkeypatch.setattr(module, "execute_values", lambda _cur, sql, rows, **_kw: fake.insert(sql, rows))
+    monkeypatch.setattr(filing_tables, "execute_values", lambda _cur, sql, rows, **_kw: fake.insert(sql, rows))
     return fake
 
 
@@ -180,33 +177,6 @@ def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
     offices = offices_under_reviewed_names(locations)
     assert list(offices["employer_name"]) == ["GOOGLE", "GOOGLE"]
     assert list(offices["is_primary"]) == ["True", "False"]
-
-
-class Connection:
-    def __init__(self):
-        self.commits = 0
-        self.rollbacks = 0
-
-    def commit(self):
-        self.commits += 1
-
-    def rollback(self):
-        self.rollbacks += 1
-
-
-def test_a_late_failure_rolls_back_the_drop_too():
-    conn = Connection()
-    with pytest.raises(ValueError), load_transaction(conn):
-        # the old tables are already dropped inside the transaction when a later step fails
-        raise ValueError("bad row")
-    assert conn.commits == 0 and conn.rollbacks == 1
-
-
-def test_a_finished_load_is_committed():
-    conn = Connection()
-    with load_transaction(conn):
-        pass
-    assert conn.commits == 1 and conn.rollbacks == 0
 
 
 def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatch):

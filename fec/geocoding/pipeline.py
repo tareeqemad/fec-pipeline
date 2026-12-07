@@ -22,7 +22,7 @@ from fec.common.columns import DONOR_COORDINATES, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
-from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address
+from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
 from fec.geocoding.providers import GeocoderUnavailableError, census, nominatim
 
 logger = get_logger(__name__)
@@ -55,7 +55,7 @@ def _needs_lookup(key: str, entry: dict | None) -> bool:
 
 def _look_up(key: str) -> dict | None:
     street, city, state, zipcode = key.split("|")
-    if not is_street_address(street):
+    if not is_street_address(street) or not is_us_state(state):
         return None
     unavailable = None
     for provider in (nominatim, census):
@@ -148,9 +148,9 @@ def main() -> None:
 
     logger.info("[2/2] Checking data and saving")
     check_output("geocode.py", df.columns, [*input_columns, *DONOR_COORDINATES])
-    write_csv_atomic(df, CLEANED_CSV, index=False)
+    write_csv_atomic(df, CLEANED_CSV)
 
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Saved: %s", csv_name)
     logger.info("Completed in %dm %02ds.", minutes, seconds)
-    logger.info("Next: python resolve.py --apply")
+    logger.info("Next: python resolve.py")

@@ -20,7 +20,6 @@ ID_DTYPES = {
     "transaction_id": "string",
     "committee_id": "string",
     "contributor_zip": "string",
-    "employer_zip": "string",
 }
 
 
@@ -68,10 +67,10 @@ def write_json_atomic(path: str | Path, data: Any, **dump_options: Any) -> None:
     replace_file(temp_path, path)
 
 
-def write_csv_atomic(df: pd.DataFrame, path: str | Path, **to_csv_options: Any) -> None:
-    """Write CSV to a temporary file, then replace the target."""
+def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
+    """Write CSV, without the row numbers, to a temporary file, then replace the target."""
     path = str(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     temp_path = path + ".tmp"
-    df.to_csv(temp_path, **to_csv_options)
+    df.to_csv(temp_path, index=False)
     replace_file(temp_path, path)

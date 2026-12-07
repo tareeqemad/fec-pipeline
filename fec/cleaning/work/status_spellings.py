@@ -6,12 +6,8 @@ A different word for the same thing (MYSELF, JOBLESS) stays for data/config/stat
 import re
 from functools import lru_cache
 
-import pandas as pd
 from rapidfuzz.distance import OSA
 
-from fec.common.text import upper_single_spaced
-from fec.vocabulary.occupations import OCCUPATION_SPELLINGS
-from fec.vocabulary.statuses import STATUS_SPELLINGS
 from fec.vocabulary.tables import ordered_words
 
 _LETTERS_RE = re.compile(r"[^A-Z]")
@@ -41,21 +37,3 @@ def status_word(text: object) -> str | None:
     if len(letters) >= _MIN_PREFIX and "SELFEMPLOYED".startswith(letters):
         return "SELF-EMPLOYED"
     return None
-
-
-def extend_spellings(df: pd.DataFrame) -> int:
-    """Read the filed work fields once; add the status slips to the spelling maps."""
-    learnt = {}
-    for value in set(pd.concat([df["contributor_employer"], df["contributor_occupation"]]).dropna().astype(str)):
-        plain = upper_single_spaced(value)
-        status = status_word(plain)
-        if not status:
-            continue
-        # The form the tables use: UNEMPLOYED -> NOT EMPLOYED.
-        status = STATUS_SPELLINGS.get(status, status)
-        if plain != status:
-            learnt[plain] = status
-    for text, status in learnt.items():
-        STATUS_SPELLINGS.setdefault(text, status)
-        OCCUPATION_SPELLINGS.setdefault(text, status)
-    return len(learnt)

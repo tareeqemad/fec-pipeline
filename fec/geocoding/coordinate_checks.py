@@ -8,9 +8,6 @@ from fec.vocabulary.tables import words
 # Cache sources that place a point at the street address itself.
 STREET_LEVEL_SOURCES = words("street_level_geocode_sources")
 
-# A Canadian or British postcode.
-_FOREIGN_POSTCODE = re.compile(r"[ABCEGHJ-NPRSTVXY]\d[A-Z]\s?\d[A-Z]\d|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}")
-
 
 def is_street_address(street: str) -> bool:
     """Return whether the street can have a map point: not empty, not a PO box, a clear house number."""
@@ -20,18 +17,15 @@ def is_street_address(street: str) -> bool:
     return bool(street) and not is_po_box and not starts_with_punctuation
 
 
-def is_foreign_address(state: str, zipcode: str) -> bool:
-    """Return whether the state or postcode marks the address as outside the US."""
-    state, zipcode = state.strip().upper(), zipcode.strip().upper()
-    if state:
-        return state not in US_STATES or bool(_FOREIGN_POSTCODE.fullmatch(zipcode))
-    return not re.fullmatch(r"\d{5}(?:-?\d{4})?", zipcode)
+def is_us_state(state: str) -> bool:
+    """Return whether the state is a US state or territory: an address abroad gets no map point."""
+    return state.strip().upper() in US_STATES
 
 
 def _is_within_state(lat: float, lng: float, state: str) -> bool:
-    # One degree of margin around the state's bounding box; any state's box when the state is unknown.
-    bounds = [US_STATE_BBOX[state]] if state in US_STATE_BBOX else US_STATE_BBOX.values()
-    return any(south - 1 <= lat <= north + 1 and west - 1 <= lng <= east + 1 for south, north, west, east in bounds)
+    # One degree of margin around the state's bounding box.
+    south, north, west, east = US_STATE_BBOX[state]
+    return south - 1 <= lat <= north + 1 and west - 1 <= lng <= east + 1
 
 
 def accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float] | None:
@@ -40,16 +34,11 @@ def accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float] | 
         return None
     if entry.get("source") not in STREET_LEVEL_SOURCES or key.count("|") != 3:
         return None
-    street, _, state, zipcode = key.split("|")
-    lat, lng = float(entry["lat"]), float(entry["lng"])
-    if not is_street_address(street) or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+    street, _, state, _ = key.split("|")
+    if not is_street_address(street) or not is_us_state(state):
         return None
+    lat, lng = float(entry["lat"]), float(entry["lng"])
     state = state.strip().upper()
     country = (entry.get("country") or "US").upper()
-    if is_foreign_address(state, zipcode):
-        # A foreign address must have been matched abroad.
-        accepted = country != "US"
-    else:
-        in_us = country == "US" or (state in US_TERRITORIES and country == state)
-        accepted = in_us and _is_within_state(lat, lng, state)
-    return (lat, lng) if accepted else None
+    in_us = country == "US" or (state in US_TERRITORIES and country == state)
+    return (lat, lng) if in_us and _is_within_state(lat, lng, state) else None

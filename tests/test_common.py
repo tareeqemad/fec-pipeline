@@ -8,14 +8,14 @@ from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, che
 def test_each_stage_accepts_the_file_the_stage_before_it_writes():
     check_input("geocode.py", CLEAN_COLUMNS)
     geocoded = [*CLEAN_COLUMNS, "latitude", "longitude"]
-    check_input("resolve.py --apply", geocoded, "employer_status")
+    check_input("resolve.py", geocoded, "employer_status")
     check_loadable([*geocoded, "employer_status"])
     assert set(LOADED_COLUMNS) == {*geocoded, "employer_status"}
 
 
 def test_a_stage_refuses_its_own_output_and_a_file_missing_a_column():
     with pytest.raises(ContractError, match="already ran"):
-        check_input("resolve.py --apply", LOADED_COLUMNS, "employer_status")
+        check_input("resolve.py", LOADED_COLUMNS, "employer_status")
     with pytest.raises(ContractError, match="needs columns sub_id"):
         check_input("geocode.py", CLEAN_COLUMNS[1:])
     with pytest.raises(ContractError, match="not the finished file: missing employer_status"):

@@ -36,8 +36,8 @@ FIELDS = RAW_FIELDS + list(SOURCE_FIELDS.values())
 # The raw CSV columns: the API fields, with the year of the receipt date before the amount.
 COLUMNS = [*RAW_FIELDS[:-1], "contributor_year", *RAW_FIELDS[-1:]]
 
-# matched_by is the match method; fec_sub_id an amendment's ID.
-SOURCE_COLUMNS = ["sub_id", *SOURCE_FIELDS, "matched_by", "fec_sub_id"]
+# The columns of fec_source_fields.csv.
+SOURCE_COLUMNS = ["sub_id", *SOURCE_FIELDS]
 
 
 def _read_amount(value: object, sub_id: str) -> Decimal:
@@ -63,7 +63,7 @@ def build_row(sub_id: str, result: dict) -> list:
 
 def build_source_row(sub_id: str, result: dict) -> dict:
     """Build the fec_source_fields.csv row of one pulled filing."""
-    source_row = {"sub_id": sub_id, "matched_by": "pulled", "fec_sub_id": ""}
+    source_row = {"sub_id": sub_id}
     for column, field in SOURCE_FIELDS.items():
         source_row[column] = str(result.get(field) or "").strip().upper()
     return source_row

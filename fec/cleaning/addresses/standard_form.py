@@ -22,7 +22,7 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec.cleaning.addresses.donor_addresses import zip_place
+from fec.cleaning.addresses.donor_addresses import five_digit_zip, zip_place
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
 from fec.vocabulary.geography import US_STATE_NAMES
@@ -335,8 +335,7 @@ def standard_address(street_1: str, street_2: str, city: str, state: str, zipcod
         # BETHESDA MARYLAND 20817, BOCA RATON FL: the state, by its name or its code, and the ZIP typed after the city
         said = "|".join(re.escape(text) for text in (US_STATE_NAMES.get(state, state), state))
         city = re.sub(rf"(?:\s+(?:{said}))?(?:\s+\d{{5}}(?:-?\d{{4}})?)?$", "", city)
-    digits = re.sub(r"\D", "", zipcode)
-    five = digits.zfill(5)[:5] if len(digits) <= 5 else digits.zfill(9)[:5]
+    five = five_digit_zip(zipcode)
     town = standard_city(city, five)
     return (*standard_street(street_1, street_2, town, state, five), town, state, zipcode)
 

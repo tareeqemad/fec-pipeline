@@ -1,6 +1,6 @@
 """Resolve each filing's employer status and previous employer, then write the cleaned CSV.
 
-Run: python resolve.py --apply
+Run: python resolve.py
 
 Steps, in order (main):
     1. read_pipeline_csv       data/output/contributions_cleaned.csv
@@ -11,7 +11,6 @@ Steps, in order (main):
     4. write_csv_atomic        the CSV, then data/reports/quality_gates.json
 """
 
-import argparse
 import sys
 import time
 
@@ -43,15 +42,12 @@ def resolve_employers(df: pd.DataFrame) -> pd.DataFrame:
 def main() -> None:
     """Read the cleaned CSV, resolve employer status and history, check and save it."""
     start = time.perf_counter()
-    parser = argparse.ArgumentParser(description="Resolve employer status and previous employers")
-    parser.add_argument("--apply", action="store_true", required=True, help="Write resolve columns to CSV")
-    parser.parse_args()
     if not CLEANED_CSV.exists():
         logger.error("Error: no cleaned CSV found; run python clean.py first")
         sys.exit(1)
     csv_name = CLEANED_CSV.relative_to(PROJECT_ROOT)
     df = read_pipeline_csv(CLEANED_CSV)
-    check_input("resolve.py --apply", df.columns, "employer_status")
+    check_input("resolve.py", df.columns, "employer_status")
     input_columns = list(df.columns)
     logger.info("Reading: %s (%s rows)", csv_name, f"{len(df):,}")
 
@@ -61,8 +57,8 @@ def main() -> None:
     if not quality["passed"]:
         write_json_atomic(QUALITY_GATES_JSON, report, indent=2)
         raise ValueError(f"Resolved CSV was not written: {'; '.join(quality['issues']) or 'quality gate failed'}")
-    check_output("resolve.py --apply", df.columns, [*input_columns, "employer_status"])
-    write_csv_atomic(df, CLEANED_CSV, index=False)
+    check_output("resolve.py", df.columns, [*input_columns, "employer_status"])
+    write_csv_atomic(df, CLEANED_CSV)
     write_json_atomic(QUALITY_GATES_JSON, {**report, "csv_written": True}, indent=2)
 
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)

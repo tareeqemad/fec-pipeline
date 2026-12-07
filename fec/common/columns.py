@@ -70,6 +70,5 @@ def check_loadable(columns: Iterable[str]) -> None:
     difference = _describe_difference(columns, LOADED_COLUMNS)
     if difference:
         raise ContractError(
-            f"contributions_cleaned.csv is not the finished file: {difference}; "
-            "run clean.py, geocode.py and resolve.py --apply"
+            f"contributions_cleaned.csv is not the finished file: {difference}; run clean.py, geocode.py and resolve.py"
         )

@@ -6,8 +6,8 @@ from fec.cleaning.work.company_evidence import COMPANY_LEVELS, company_evidence_
 from fec.cleaning.work.employer_status import collapse_doubled_letters, is_job_title, is_real_employer
 from fec.common.text import upper_dots_as_spaces
 from fec.vocabulary.legal_forms import FIRM_WORDS
-from fec.vocabulary.not_employers import JOBS_AS_EMPLOYER, ROLE_AS_EMPLOYER
 from fec.vocabulary.tables import words
+from fec.vocabulary.work_words import JOBS_AS_EMPLOYER, ROLE_AS_EMPLOYER
 
 # SELF-EMPLOYED written after a name or trade.
 _TAIL_RE = re.compile(r"[-,/(:]\s*SELF[\s-]*EMPLOY\w*\W*$")

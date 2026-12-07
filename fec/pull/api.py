@@ -15,26 +15,11 @@ BASE_URL = "https://api.open.fec.gov/v1/schedules/schedule_a/"
 MAX_ATTEMPTS = 6  # for a request that fails or gets a temporary server error
 RATE_LIMIT_MAX_WAIT = 65 * 60  # seconds of waiting for the rate limit before giving up
 TRANSIENT_STATUSES = {500, 502, 503, 504}
+_last_request = float("-inf")  # when the last request started
 
 
 class PullError(RuntimeError):
     """A pull cannot continue safely."""
-
-
-class RateLimiter:
-    """Keep request starts within the configured requests-per-minute limit."""
-
-    def __init__(self, requests_per_minute: int) -> None:
-        """Set the minimum delay between request starts."""
-        self.interval = 60.0 / max(1, requests_per_minute)
-        self.last_request = 0.0
-
-    def wait(self) -> None:
-        """Wait until the next request is allowed."""
-        delay = self.last_request + self.interval - monotonic()
-        if delay > 0:
-            sleep(delay)
-        self.last_request = monotonic()
 
 
 def _retry_delay(attempt: int, response: requests.Response | None, longest: float) -> float:
@@ -68,13 +53,18 @@ def _read_page(response: requests.Response, api_key: str) -> dict:
         raise PullError("FEC API returned invalid JSON") from error
 
 
-def fetch_page(session: requests.Session, params: dict, limiter: RateLimiter) -> dict:
+def fetch_page(session: requests.Session, params: dict, seconds_between_requests: float) -> dict:
     """Fetch one page, retrying temporary errors and waiting for the rate limit to clear."""
+    global _last_request
     failures = 0
     rate_limit_answers = 0
     rate_limit_waited = 0.0
     while True:
-        limiter.wait()
+        # Every request, a retry too, starts the asked time after the one before.
+        wait = _last_request + seconds_between_requests - monotonic()
+        if wait > 0:
+            sleep(wait)
+        _last_request = monotonic()
         try:
             response = session.get(BASE_URL, params=params, timeout=(10, 180))
         except (ReadTimeout, ConnectTimeout, RequestsConnectionError) as error:
@@ -101,11 +91,11 @@ def fetch_page(session: requests.Session, params: dict, limiter: RateLimiter) ->
             return _read_page(response, params["api_key"])
 
 
-def iter_pages(session: requests.Session, params: dict, limiter: RateLimiter) -> Iterator[dict]:
+def iter_pages(session: requests.Session, params: dict, seconds_between_requests: float) -> Iterator[dict]:
     """Follow FEC pagination cursors until no results or cursor remain."""
     params = dict(params)
     while True:
-        page = fetch_page(session, params, limiter)
+        page = fetch_page(session, params, seconds_between_requests)
         yield page
 
         last_indexes = (page.get("pagination") or {}).get("last_indexes")

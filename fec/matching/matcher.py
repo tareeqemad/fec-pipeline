@@ -5,7 +5,7 @@ from collections import defaultdict
 import pandas as pd
 
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
-from fec.matching.identity_rules import NAME_MERGES, held_groups, split_zip
+from fec.matching.identity_rules import NAME_MERGES, split_zip
 from fec.matching.name_compare import extract_middle, normalize_employer, normalize_name
 from fec.matching.phases import (
     MatchContext,
@@ -15,8 +15,8 @@ from fec.matching.phases import (
     score_same_names,
     score_surname_variants,
 )
-from fec.vocabulary.statuses import SKIP_EMPLOYERS
 from fec.vocabulary.tables import words
+from fec.vocabulary.work_words import SKIP_EMPLOYERS
 
 PHASES = (
     score_same_names,
@@ -29,11 +29,9 @@ PHASES = (
 _GENERIC_OCC_CATEGORIES = words("generic_occupation_categories")
 
 
-def match_donors(df: pd.DataFrame) -> dict:
-    """Score-based donor matching; returns each profile's donor key."""
-    # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
-    unheld_people = df["entity_type"].eq("INDIVIDUAL") & held_groups(df).eq("")
-    profiles = build_profiles(df[unheld_people])
+def match_donors(individuals: pd.DataFrame) -> pd.Series:
+    """Score-based donor matching; returns the donor key of each individual's filing."""
+    profiles, profile_ids = build_profiles(individuals)
     name_groups = defaultdict(list)
     for profile_id, profile in profiles.items():
         name_groups[profile["norm_name"]].append(profile_id)
@@ -50,7 +48,7 @@ def match_donors(df: pd.DataFrame) -> dict:
     for profile_id in union_find.parent:
         components[union_find.find(profile_id)].add(profile_id)
     _apply_force_merges(components, profiles)
-    return keys_for_groups(components)
+    return profile_ids.map(keys_for_groups(components))
 
 
 def _clean_cell(value: object) -> str:
@@ -59,9 +57,9 @@ def _clean_cell(value: object) -> str:
     return str(value).strip()
 
 
-def build_profiles(individuals: pd.DataFrame) -> dict:
-    """Build profiles by cleaned name, location, and generation suffix."""
-    profiles = {}
+def build_profiles(individuals: pd.DataFrame) -> tuple[dict, pd.Series]:
+    """Build profiles by cleaned name, location, and generation suffix; return them and each filing's profile id."""
+    profiles, profile_ids = {}, []
     for _, row in individuals.iterrows():
         name = _clean_cell(row["contributor_name"])
         city = _clean_cell(row["contributor_city"])
@@ -69,6 +67,7 @@ def build_profiles(individuals: pd.DataFrame) -> dict:
         zip_code = _clean_cell(row["contributor_zip"])
         suffix = _clean_cell(row.get("_generational_suffix")).upper()
         profile_id = individual_record_id(name, city, state, suffix, split_zip(name, zip_code))
+        profile_ids.append(profile_id)
         if profile_id not in profiles:
             profiles[profile_id] = {
                 "name": name,
@@ -87,7 +86,7 @@ def build_profiles(individuals: pd.DataFrame) -> dict:
 
         # Only a filed street can support a match.
         street = _clean_cell(row.get("contributor_street_1")).upper()
-        if street and street != "NAN":
+        if street:
             profile["streets"].add(street)
 
         employer = _clean_cell(row.get("contributor_employer")).upper()
@@ -99,7 +98,7 @@ def build_profiles(individuals: pd.DataFrame) -> dict:
             profile["retired"] = True
         elif category and category not in _GENERIC_OCC_CATEGORIES:
             profile["occ_categories"].add(category)
-    return profiles
+    return profiles, pd.Series(profile_ids, index=individuals.index, dtype=object)
 
 
 class UnionFind:

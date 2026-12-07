@@ -1,7 +1,6 @@
 """Say what each contributor is: a person, an organisation or a committee."""
 
 import re
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -11,10 +10,7 @@ from fec.cleaning.work.company_names import documented_employer_name, employer_r
 from fec.common.settings import FEC_SOURCE_CSV, RULES_DIR
 from fec.vocabulary.geography import US_STATES
 from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
-from fec.vocabulary.names import INDIV_NAME_RE
 from fec.vocabulary.tables import CONFIG_DIR, read_map, words
-
-SOURCE_COLUMNS = ("fec_entity_type", "fec_contributor_id", "fec_image_number")
 
 # FEC entity codes; a candidate (CAN) giving is a person.
 _FEC_ENTITY_TYPES = read_map(CONFIG_DIR / "fec_entity_types.csv")
@@ -24,16 +20,17 @@ _COMMITTEE_WORDS = words("committee_words")
 _CAMPAIGN_RE = re.compile(r" FOR [^,]+,|,.* (?:REP|SEN)\.?(?: |$)")
 # Keep campaign phrases such as ROB FOR PA intact.
 _FOR_STATE_RE = re.compile(r"\bFOR (?:" + "|".join(sorted(US_STATES)) + r")$")
+# Individual names in FEC "LASTNAME, F..." form.
+_INDIV_NAME_RE = re.compile(r"^[A-Z][\w\s.'\-()`;]*,\s*[A-Z]")
 
 
-def attach_source_fields(df: pd.DataFrame, path: Path = FEC_SOURCE_CSV) -> None:
-    """Attach FEC source fields by sub_id; leave missing values blank."""
-    source = pd.DataFrame(columns=["sub_id", *SOURCE_COLUMNS])
-    if Path(path).exists():
-        source = pd.read_csv(path, dtype=str, keep_default_na=False).drop_duplicates("sub_id", keep="last")
-    source = source.set_index("sub_id").reindex(df["sub_id"].astype(str).str.strip())
-    for column in SOURCE_COLUMNS:
-        df[column] = source[column].fillna("").astype(str).str.strip().str.upper().to_numpy()
+def attach_fec_entity_type(df: pd.DataFrame) -> None:
+    """Attach FEC's own entity type by sub_id; a filing the source file lacks gets a blank."""
+    source = pd.DataFrame(columns=["sub_id", "fec_entity_type"])
+    if FEC_SOURCE_CSV.exists():
+        source = pd.read_csv(FEC_SOURCE_CSV, dtype=str, keep_default_na=False).drop_duplicates("sub_id", keep="last")
+    kinds = source.set_index("sub_id")["fec_entity_type"].reindex(df["sub_id"].astype(str).str.strip())
+    df["fec_entity_type"] = kinds.fillna("").astype(str).str.strip().str.upper().to_numpy()
 
 
 def is_committee_name(name: str) -> bool:
@@ -78,7 +75,7 @@ def classify_entities(df: pd.DataFrame) -> None:
     # The filer's own word that this is a person holds when the name boxes are filled.
     name_boxes = df[["contributor_first_name", "contributor_last_name"]].fillna("")
     trusted = flagged & name_boxes.ne("").all(axis=1)
-    written_as_person = names.str.match(INDIV_NAME_RE)
+    written_as_person = names.str.match(_INDIV_NAME_RE)
     person = ~committee & np.where(written_as_person, trusted | ~certain, trusted & ~company)
     kind = np.select([person, ~committee & company], ["INDIVIDUAL", "ORGANIZATION"], "COMMITTEE/PAC")
     _set_types(df, _apply_fec_types(df, names, pd.Series(kind, index=df.index)))
@@ -86,7 +83,6 @@ def classify_entities(df: pd.DataFrame) -> None:
 
 def _set_types(df: pd.DataFrame, kind: pd.Series) -> None:
     df.loc[kind.index, "entity_type"] = kind
-    df.loc[kind.index, "is_individual"] = kind.eq("INDIVIDUAL")
     other = kind[kind.ne("INDIVIDUAL")]
     df.loc[other.index, "occupation_category"] = other.map(CATEGORY_OF_TYPE)
 

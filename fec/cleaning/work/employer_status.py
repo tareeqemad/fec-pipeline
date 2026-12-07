@@ -4,18 +4,21 @@ import re
 from functools import lru_cache
 
 import pandas as pd
-from rapidfuzz.distance import Levenshtein
 
 from fec.cleaning.work.status_spellings import status_word
-from fec.vocabulary.not_employers import JOB_TITLE_HEADS, JOB_TITLE_MODIFIERS, NOT_REAL_EMPLOYER
-from fec.vocabulary.statuses import ADMIN_NOTE_EMPLOYER_RE, JUNK_EMPLOYER_RE, SKIP_EMPLOYERS
+from fec.vocabulary.work_words import (
+    ADMIN_NOTE_EMPLOYER_RE,
+    JOB_TITLE_HEADS,
+    JOB_TITLE_MODIFIERS,
+    JUNK_EMPLOYER_RE,
+    NOT_REAL_EMPLOYER,
+    SKIP_EMPLOYERS,
+)
 
 _NO_WORK_CATEGORIES = frozenset({"STUDENT", "HOMEMAKER", "NOT EMPLOYED"})
 _NO_WORK_OCCUPATIONS = _NO_WORK_CATEGORIES | {"HOUSEWIFE", "UNEMPLOYED"}
 # a run of one letter, typed twice or more
 _DOUBLED_LETTER_RE = re.compile(r"([A-Z])\1+")
-_ADMIN_NOTE_RE = re.compile(ADMIN_NOTE_EMPLOYER_RE)
-_STRUCTURAL_JUNK_RE = re.compile(JUNK_EMPLOYER_RE)
 _EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 
@@ -29,17 +32,7 @@ def collapse_doubled_letters(text: str) -> str:
 
 
 def _is_title_word(word: str, last: bool) -> bool:
-    if word in JOB_TITLE_HEADS or (not last and word in JOB_TITLE_MODIFIERS):
-        return True
-    if not last or len(word) < 6:
-        return False
-    for head in JOB_TITLE_HEADS:
-        difference = abs(len(head) - len(word))
-        same_length = difference == 0
-        one_letter_more_or_less = len(head) >= 8 and difference == 1 and word != head + "S"
-        if (same_length or one_letter_more_or_less) and Levenshtein.distance(word, head) == 1:
-            return True
-    return False
+    return word in JOB_TITLE_HEADS or (not last and word in JOB_TITLE_MODIFIERS)
 
 
 def is_job_title(text: str) -> bool:
@@ -50,8 +43,6 @@ def is_job_title(text: str) -> bool:
 
 @lru_cache(maxsize=32768)
 def _names_no_company(upper: str) -> bool:
-    if upper in ("NAN", "NONE", "N/A", "NA", ""):
-        return True
     # Ignore terminal punctuation on statuses/admin notes, not punctuation inside names.
     canonical = re.sub(r"\s*;\s*", "; ", upper).rstrip(" .;,:!?")
     letters = re.sub(r"[^A-Z0-9]", "", upper)
@@ -61,8 +52,8 @@ def _names_no_company(upper: str) -> bool:
         or len(letters) < 2
         or letters == "BLANK"
         or canonical in NOT_REAL_EMPLOYER
-        or bool(_ADMIN_NOTE_RE.fullmatch(canonical))
-        or bool(_STRUCTURAL_JUNK_RE.fullmatch(upper) or _EMAIL_RE.fullmatch(upper))
+        or bool(ADMIN_NOTE_EMPLOYER_RE.fullmatch(canonical))
+        or bool(JUNK_EMPLOYER_RE.fullmatch(upper) or _EMAIL_RE.fullmatch(upper))
         or is_job_title(canonical)
         or bool(status_word(canonical))
         or collapse_doubled_letters(canonical) in SKIP_EMPLOYERS

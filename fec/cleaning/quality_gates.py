@@ -9,7 +9,7 @@ from fec.cleaning.addresses.donor_addresses import zip_place
 from fec.cleaning.filing_corrections import categorize_with_corrections
 from fec.cleaning.work.employer_status import classify_employer_statuses, is_real_employer
 from fec.matching.donor_work import categorize_from_donor
-from fec.vocabulary.occupations import VALID_CATEGORIES
+from fec.vocabulary.work_words import VALID_CATEGORIES
 
 
 def _read_text(df: pd.DataFrame, column: str) -> pd.Series:
@@ -82,10 +82,6 @@ def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
     return names.str.contains(r"[`;\[\]@]")
 
 
-def _find_retired_but_active(df: pd.DataFrame) -> pd.Series:
-    return _find_people(df) & df["occupation_category"].eq("RETIRED") & df["employer_status"].eq("active")
-
-
 def _find_retired_without_retired_employer(df: pd.DataFrame) -> pd.Series:
     retired = _find_people(df) & df["occupation_category"].eq("RETIRED")
     return retired & _read_text(df, "contributor_employer").ne("RETIRED")
@@ -113,7 +109,7 @@ CHECKS = (
     ("the ZIP belongs to the state", _find_zip_of_another_state, 99),
     ("no street is an email address", _find_email_street, 0),
     ("no name holds ` ; [ ] or @", _find_odd_name_characters, 0),
-    ("a RETIRED category is never an active employer", _find_retired_but_active, 0),
+    # With the status check above, this also says a RETIRED category is never an active employer.
     ("a RETIRED category has RETIRED as the employer", _find_retired_without_retired_employer, 0),
     ("the surname NULL is kept", _find_null_surname_lost, 0),
 )

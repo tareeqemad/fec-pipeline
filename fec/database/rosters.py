@@ -5,8 +5,6 @@ address and employment loaders treat a person like a filing without a contributi
 The roster tables themselves (leaders, key accomplices, images) are loaded last.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 import pandas as pd
@@ -16,7 +14,7 @@ from fec.cleaning.work.employer_status import classify_employer_status, is_real_
 from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.log import get_logger
 from fec.common.settings import REFERENCE_DIR
-from fec.database.connection import missing_as_none, to_rows
+from fec.database.filing_tables import missing_as_none, to_rows
 from fec.database.reference_tables import committee_ids_by_short_name
 from fec.matching.identity_rules import resolve_donor_key
 

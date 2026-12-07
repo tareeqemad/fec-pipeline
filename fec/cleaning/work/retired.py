@@ -10,8 +10,8 @@ from fec.cleaning.work.company_evidence import COMPANY_LEVELS, company_evidence_
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
 from fec.cleaning.work.status_spellings import status_word
 from fec.common.text import upper_dots_as_spaces
-from fec.vocabulary.statuses import STATUS_WORDS
 from fec.vocabulary.tables import ordered_words, words
+from fec.vocabulary.work_words import STATUS_WORDS
 
 _RETIRED_WORDS = words("retired_words")
 _WORD_RE = re.compile(r"[A-Z][A-Z']*")

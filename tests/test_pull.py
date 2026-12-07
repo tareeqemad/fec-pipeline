@@ -41,14 +41,6 @@ class Session:
         return response
 
 
-class Limiter:
-    def __init__(self):
-        self.waits = 0
-
-    def wait(self):
-        self.waits += 1
-
-
 @pytest.fixture
 def delays(monkeypatch):
     """Replace sleeping by a list of the delays asked for."""
@@ -62,18 +54,16 @@ def test_fetch_page_stops_after_rate_limit_timeout(monkeypatch, delays):
     session = Session(*[Response(429) for _ in range(5)])
 
     with pytest.raises(api.PullError, match="rate limit did not clear"):
-        api.fetch_page(session, {"api_key": "secret"}, Limiter())
+        api.fetch_page(session, {"api_key": "secret"}, 0)
     assert delays == [1]  # the next wait, 2 seconds, would pass the limit
 
 
 def test_fetch_page_waits_for_the_rate_limit_as_long_as_the_server_asks(delays):
     over_limit = Response(200, text='{"error": {"code": "OVER_RATE_LIMIT"}}')
     session = Session(Response(429, headers={"Retry-After": "30"}), over_limit, Response(200, {"results": [1]}))
-    limiter = Limiter()
 
-    assert api.fetch_page(session, {"api_key": "secret"}, limiter) == {"results": [1]}
+    assert api.fetch_page(session, {"api_key": "secret"}, 0) == {"results": [1]}
     assert delays == [30, 2]  # Retry-After, then doubling from the second answer
-    assert limiter.waits == 3  # every request start goes through the limiter
 
 
 def test_fetch_page_retries_temporary_failures(delays):
@@ -84,26 +74,26 @@ def test_fetch_page_retries_temporary_failures(delays):
         Response(200, {"results": [1]}),
     )
 
-    assert api.fetch_page(session, {"api_key": "secret"}, Limiter()) == {"results": [1]}
+    assert api.fetch_page(session, {"api_key": "secret"}, 0) == {"results": [1]}
     assert delays == [1, 7, 4]
 
 
 def test_fetch_page_gives_up_after_six_failures(delays):
     with pytest.raises(api.PullError, match="FEC API returned HTTP 500 after 6 attempts"):
-        api.fetch_page(Session(*[Response(500) for _ in range(6)]), {"api_key": "secret"}, Limiter())
+        api.fetch_page(Session(*[Response(500) for _ in range(6)]), {"api_key": "secret"}, 0)
     assert delays == [1, 2, 4, 8, 16]
 
     unreachable = [requests.exceptions.ReadTimeout("slow") for _ in range(6)]
     with pytest.raises(api.PullError, match="FEC API unavailable after 6 attempts"):
-        api.fetch_page(Session(*unreachable), {"api_key": "secret"}, Limiter())
+        api.fetch_page(Session(*unreachable), {"api_key": "secret"}, 0)
 
 
 def test_fetch_page_reports_a_refused_request_without_the_key():
     for status, message in ((403, "key is invalid or expired"), (404, "was not found")):
         with pytest.raises(api.PullError, match=message):
-            api.fetch_page(Session(Response(status)), {"api_key": "secret"}, Limiter())
+            api.fetch_page(Session(Response(status)), {"api_key": "secret"}, 0)
     with pytest.raises(api.PullError) as raised:
-        api.fetch_page(Session(Response(400)), {"api_key": "secret"}, Limiter())
+        api.fetch_page(Session(Response(400)), {"api_key": "secret"}, 0)
     assert "api_key=***" in str(raised.value) and "secret" not in str(raised.value)
 
 
@@ -114,22 +104,24 @@ def test_iter_pages_follows_the_cursor_until_a_page_has_no_results_or_no_cursor(
     session = Session(Response(200, first), Response(200, empty))
     params = {"api_key": "secret", "per_page": 100}
 
-    assert list(api.iter_pages(session, params, Limiter())) == [first, empty]
+    assert list(api.iter_pages(session, params, 0)) == [first, empty]
     assert session.params_sent == [params, {**params, **cursor}]
 
     last = {"results": [{"sub_id": "2"}], "pagination": {"last_indexes": None}}
-    assert list(api.iter_pages(Session(Response(200, last)), params, Limiter())) == [last]
+    assert list(api.iter_pages(Session(Response(200, last)), params, 0)) == [last]
 
 
-def test_rate_limiter_spaces_request_starts(monkeypatch):
+def test_request_starts_are_spaced_also_before_a_retry(monkeypatch):
     clock = iter([1000.0, 1000.0, 1001.0, 1004.0])
     asked = []
     monkeypatch.setattr(api, "monotonic", lambda: next(clock))
     monkeypatch.setattr(api, "sleep", asked.append)
-    limiter = api.RateLimiter(15)
-    limiter.wait()
-    limiter.wait()
-    assert asked == [3.0]  # 15 a minute is one every 4 seconds; 1 second had passed
+    monkeypatch.setattr(api, "_last_request", float("-inf"))
+    session = Session(requests.exceptions.ConnectionError("down"), Response(200, {"results": [1]}))
+
+    assert api.fetch_page(session, {"api_key": "secret"}, 4.0) == {"results": [1]}
+    # The retry delay; then, 1 second after the first request started, the rest of the 4 seconds between starts.
+    assert asked == [1, 3.0]
 
 
 def test_build_row_keeps_the_date_and_refuses_an_unreadable_amount():
@@ -205,7 +197,7 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch):
     assert saved[1]["contribution_receipt_amount"] == "25.50"
     with source_path.open(encoding="utf-8", newline="") as handle:
         sources = list(csv.DictReader(handle))
-    assert [(row["sub_id"], row["fec_entity_type"], row["matched_by"]) for row in sources] == [("2", "IND", "pulled")]
+    assert sources == [{"sub_id": "2", "fec_entity_type": "IND", "fec_contributor_id": "", "fec_image_number": ""}]
 
     first_request, second_request = sessions[0].params_sent
     assert first_request == {
@@ -262,7 +254,7 @@ def test_fetch_page_reports_an_answer_that_is_not_json():
             raise requests.exceptions.JSONDecodeError("no JSON", "", 0)
 
     with pytest.raises(api.PullError, match="invalid JSON"):
-        api.fetch_page(Session(NotJson()), {"api_key": "secret"}, Limiter())
+        api.fetch_page(Session(NotJson()), {"api_key": "secret"}, 0)
 
 
 def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch):

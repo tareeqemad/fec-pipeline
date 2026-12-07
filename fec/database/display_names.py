@@ -5,8 +5,6 @@ step rewrites donor names, streets, cities, company names, jobs and job categori
 website and the chatbot show them as they are. Only the capitals change: a job stays the words the donor filed.
 """
 
-from __future__ import annotations
-
 import re
 from functools import cache
 from typing import Any

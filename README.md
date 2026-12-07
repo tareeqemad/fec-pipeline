@@ -89,7 +89,7 @@ python pull.py C00710848 --period 2026
 python pull.py C00799031 --period 2026
 python clean.py
 python geocode.py
-python resolve.py --apply
+python resolve.py
 python loader.py --reset
 ```
 
@@ -98,7 +98,7 @@ python loader.py --reset
 | `pull.py` | Asks the FEC for one committee's contributions, adds the new ones to `data/raw/contributions.csv` and removes the ones the FEC replaced with an amended report (listed in `data/raw/replaced_filings.csv`). The three lines are AIPAC, DMFI and UDP | minutes |
 | `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, and checks the result | about 3 minutes |
 | `geocode.py` | Finds the map point of each new address. Addresses seen before come from the cache | seconds, or long when there are many new addresses |
-| `resolve.py --apply` | Sets each person's work status and the previous employer of retired donors | seconds |
+| `resolve.py` | Sets each person's work status and the previous employer of retired donors | seconds |
 | `loader.py --reset` | Replaces every table in `fec_db` with the new data, all or nothing | about a minute |
 
 Good to know:
@@ -166,11 +166,11 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | --- | --- |
 | `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC. Never edit it by hand |
 | `data/output/` | The cleaned file the database loads |
-| `data/reports/` | Lists to review after `clean.py`: `new_occupations.csv`, `employer_spellings.csv` |
+| `data/reports/` | Lists to review after `clean.py`: `new_occupations.csv`, `employer_spellings.csv`. Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
-| `data/cache/` | Map points and donor keys from earlier runs. Keep it: it saves lookups and keeps donor keys stable |
+| `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors change key and reviewed merges come apart |
 | `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `geocoding`, `resolve`, `database` |
 
 Each folder's `pipeline.py` lists its steps in order at the top; start reading there.

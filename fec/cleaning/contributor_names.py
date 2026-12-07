@@ -9,42 +9,23 @@ import pandas as pd
 
 from fec.common.files import read_rows
 from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
-from fec.vocabulary.names import COMM_TAIL_RE
 from fec.vocabulary.tables import words
 
-RULE_TYPES = ("exact_name", "sub_id", "first_name", "committee_name")
-
-
-def _read_first_name_rule(number: int, raw: str, corrected: str, zip_field: str) -> list[tuple[str, str, str]]:
-    last, comma, first = raw.partition(",")
-    last, first = last.strip(), first.strip()
-    if not comma or "," in first or not last or not first or len(first.split()) != 1:
-        raise ValueError(f"first_name rule on row {number} must read 'SURNAME, GARBLED': {raw}")
-    if "," in corrected or len(corrected.split()) != 1:
-        raise ValueError(f"first_name rule on row {number} must correct one word: {corrected}")
-    zips = [part.strip() for part in zip_field.split("|")] if zip_field else []
-    if not zips or not all(re.fullmatch(r"\d{5}", zipcode) for zipcode in zips):
-        raise ValueError(f"first_name rule on row {number} needs the filer's ZIP5 ('|'-separated): {zip_field!r}")
-    return [(last, first, zipcode) for zipcode in zips]
+RULE_TYPES = ("exact_name", "sub_id", "committee_name")
+# Trailing junk on committee names, but not legal suffixes.
+_COMM_TAIL_RE = re.compile(r",\s+(?!INC|LLC|LLP|CORP|JR|SR|PA\s*$)[A-Z][A-Z.\s]{0,30}$")
 
 
 def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> None:
-    columns = ("rule_type", "raw_value", "corrected_value", "source", "zip5")
-    rule_type, raw, corrected, source, zip_field = ((row.get(column) or "").strip() for column in columns)
+    columns = ("rule_type", "raw_value", "corrected_value", "source")
+    rule_type, raw, corrected, source = ((row.get(column) or "").strip() for column in columns)
     if rule_type not in RULE_TYPES:
         raise ValueError(f"Invalid name rule type on row {number}: {rule_type}")
     if not raw or not corrected or not source:
         raise ValueError(f"Invalid name rule on row {number}")
-    if rule_type == "first_name":
-        keys = _read_first_name_rule(number, raw, corrected, zip_field)
-    elif zip_field:
-        raise ValueError(f"zip5 only scopes first_name rules (row {number}, {rule_type})")
-    else:
-        keys = [raw]
-    for key in keys:
-        if key in rules[rule_type]:
-            raise ValueError(f"Duplicate {rule_type} rule on row {number}: {raw}")
-        rules[rule_type][key] = corrected
+    if raw in rules[rule_type]:
+        raise ValueError(f"Duplicate {rule_type} rule on row {number}: {raw}")
+    rules[rule_type][raw] = corrected
 
 
 def _read_name_rules() -> dict[str, dict]:
@@ -54,7 +35,7 @@ def _read_name_rules() -> dict[str, dict]:
     return rules
 
 
-# The reviewed name rules by type; a first_name rule is keyed (surname, garbled first word, zip5).
+# The reviewed name rules by type: the filed name, the filing's sub_id or the committee's name, and what it becomes.
 _RULES = _read_name_rules()
 _TITLES = words("name_titles")
 _ENDINGS = words("name_endings")
@@ -170,34 +151,19 @@ def clean_names(df: pd.DataFrame) -> None:
     read = {key: read_name(*key) for key in set(filed)}
     for position, column in enumerate(columns):
         df.loc[people, column] = pd.Series([read[key][position] or np.nan for key in filed], index=people, dtype=object)
-    _fix_garbled_first_names(df, people)
 
     committees = df["entity_type"].eq("COMMITTEE/PAC")
     df.loc[committees, ["contributor_first_name", "contributor_last_name"]] = np.nan
     df.loc[committees, "contributor_name"] = (
         df.loc[committees, "contributor_name"]
         .astype(str)
-        .str.replace(COMM_TAIL_RE, "", regex=True)
+        .str.replace(_COMM_TAIL_RE, "", regex=True)
         .str.strip()
         .str.rstrip(",")
         .str.strip()
         .replace(_RULES["committee_name"])
         .map(_remove_periods)
     )
-
-
-def _fix_garbled_first_names(df: pd.DataFrame, people: pd.Index) -> None:
-    garbled = {word for _, word, _ in _RULES["first_name"]}
-    first = df.loc[people, "contributor_first_name"].fillna("").astype(str)
-    rows = first.index[first.str.split().str[0].isin(garbled)]
-    zip5 = df.loc[rows, "contributor_zip"].astype("string").fillna("").str.replace(r"\D", "", regex=True).str[:5]
-    for row in rows:
-        word, _, rest = first.at[row].partition(" ")
-        last = df.at[row, "contributor_last_name"]
-        fixed = _RULES["first_name"].get((last, word, zip5.at[row]))
-        if fixed:
-            df.at[row, "contributor_first_name"] = f"{fixed} {rest}".strip()
-            df.at[row, "contributor_name"] = f"{last}, {fixed} {rest}".strip()
 
 
 def apply_name_corrections(df: pd.DataFrame) -> None:

@@ -17,5 +17,3 @@ _WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORM
 LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)
 # A word that makes the text beside a SELF marker a firm: a legal form, or a word such as ASSOCIATES.
 FIRM_WORDS = frozenset(LEGAL_FORMS) | words("firm_words")
-# The closing words ignored when two employer texts are compared: a legal form, or COMPANY, ENTERPRISES, GROUP.
-EMPLOYER_KEY_SUFFIXES = frozenset(LEGAL_FORMS) | words("employer_key_suffix_words")

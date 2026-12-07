@@ -41,3 +41,6 @@ backup_db/
 
 # Local agent notes
 AGENTS.md
+
+# Lists and checks each run writes for the owner to read; nothing reads them back
+data/reports/

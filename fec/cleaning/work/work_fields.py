@@ -11,7 +11,6 @@ import pandas as pd
 from fec.cleaning.work.company_evidence import COMPANY_LEVELS, Filings, company_evidence_level
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
-from fec.cleaning.work.occupation_categories import lookup_categories
 from fec.cleaning.work.occupation_style import normalize_occupation_style
 from fec.cleaning.work.retired import read_retired
 from fec.cleaning.work.self_employed import firm_after_self_marker, split_self_marker
@@ -19,32 +18,33 @@ from fec.cleaning.work.status_spellings import status_word
 from fec.cleaning.work.text_cleanup import clean_box_text
 from fec.common.text import name_words_without_initials, upper_text
 from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
-from fec.vocabulary.not_employers import JOBS_AS_EMPLOYER, ROLE_AS_EMPLOYER, SECTOR_AS_EMPLOYER, SELF_EMPLOYMENT_WORDS
-from fec.vocabulary.occupations import (
-    EMPLOYER_FROM_OCCUPATION,
-    FINAL_SHORT_OCCUPATIONS,
-    HOMEMAKER_EMPLOYER_VALUES,
-    OCCUPATION_CATEGORIES,
-    SWAP_JOB_TITLES,
-    TEXT_CORRECTIONS,
-    WEB_ARTIFACT_OCCUPATIONS,
-)
-from fec.vocabulary.statuses import (
+from fec.vocabulary.tables import words
+from fec.vocabulary.work_words import (
     ADMIN_NOTE_EMPLOYER_RE,
+    EMPLOYER_FROM_OCCUPATION,
+    JOBS_AS_EMPLOYER,
     JUNK_EMPLOYER_RE,
     MISSING_VALUES,
-    OK_SHORT_EMPLOYERS,
+    OCCUPATION_CATEGORIES,
     REFUSAL_EMPLOYERS,
+    ROLE_AS_EMPLOYER,
+    SECTOR_AS_EMPLOYER,
     SKIP_EMPLOYERS,
     STATUS_WORDS,
+    TEXT_CORRECTIONS,
 )
-from fec.vocabulary.tables import words
 
 _JOBS = JOBS_AS_EMPLOYER | ROLE_AS_EMPLOYER
-_SWAP_JOBS = SWAP_JOB_TITLES | _JOBS
+# Jobs filed as the employer, besides the occupations, that swap with a company filed as the occupation.
+_SWAP_JOBS = words("swap_job_titles") | _JOBS
 _GENERIC_SELF_TAILS = words("generic_self_tails")
-_JUNK_RE = re.compile(JUNK_EMPLOYER_RE)
-_ADMIN_NOTE_RE = re.compile(ADMIN_NOTE_EMPLOYER_RE)
+# Employer words that themselves say the filer works for themselves.
+_SELF_EMPLOYMENT_WORDS = words("self_employment_words")
+# Employer abbreviations that are real companies; confirmed entries only.
+_OK_SHORT_EMPLOYERS = words("ok_short_employers")
+_HOMEMAKER_EMPLOYER_VALUES = words("homemaker_employer_values")
+_FINAL_SHORT_OCCUPATIONS = words("final_short_occupations")
+_WEB_ARTIFACT_OCCUPATIONS = words("web_artifact_occupations")
 # A role, then the company: "PRESIDENT, ACME INC", "CEO AT ACME LLC".
 _ROLE_THEN_COMPANY_RE = re.compile(r"^(?P<role>[A-Z][A-Z .&-]*?)\s*(?:,|/|\bAT\b|\bOF\b| - )\s*(?P<company>.+)$")
 
@@ -54,9 +54,9 @@ def names_no_employer(text: str) -> bool:
     return bool(text) and (
         "@" in text
         or bool(re.fullmatch(r"X+", text))
-        or bool(_JUNK_RE.match(text))
-        or bool(_ADMIN_NOTE_RE.match(text))
-        or (len(text) <= 2 and text not in OK_SHORT_EMPLOYERS and text not in MISSING_VALUES)
+        or bool(JUNK_EMPLOYER_RE.match(text))
+        or bool(ADMIN_NOTE_EMPLOYER_RE.match(text))
+        or (len(text) <= 2 and text not in _OK_SHORT_EMPLOYERS and text not in MISSING_VALUES)
         or " ".join(text.split()) in REFUSAL_EMPLOYERS
     )
 
@@ -64,7 +64,7 @@ def names_no_employer(text: str) -> bool:
 def _read_status_words(employer: str, occupation: str) -> tuple[str, str]:
     if status_word(employer) == "SELF-EMPLOYED":
         employer = "SELF-EMPLOYED"
-    if employer in HOMEMAKER_EMPLOYER_VALUES:
+    if employer in _HOMEMAKER_EMPLOYER_VALUES:
         employer = "NOT EMPLOYED"
         if occupation in ("", "NOT DISCLOSED", "NOT EMPLOYED"):
             occupation = "HOMEMAKER"
@@ -74,9 +74,9 @@ def _read_status_words(employer: str, occupation: str) -> tuple[str, str]:
 
 def _is_empty_occupation(occupation: str) -> bool:
     return (
-        (len(occupation) <= 2 and occupation not in FINAL_SHORT_OCCUPATIONS)
-        or bool(_JUNK_RE.match(occupation))
-        or occupation in WEB_ARTIFACT_OCCUPATIONS
+        (len(occupation) <= 2 and occupation not in _FINAL_SHORT_OCCUPATIONS)
+        or bool(JUNK_EMPLOYER_RE.match(occupation))
+        or occupation in _WEB_ARTIFACT_OCCUPATIONS
         or "@" in occupation
     )
 
@@ -117,7 +117,7 @@ def _settle_same_text(employer: str, occupation: str, first: str, last: str) -> 
 def _move_job_as_employer(employer: str, occupation: str) -> tuple[str, str]:
     says_self = (
         occupation == "SELF-EMPLOYED"
-        or bool({employer, occupation} & SELF_EMPLOYMENT_WORDS)
+        or bool({employer, occupation} & _SELF_EMPLOYMENT_WORDS)
         or OCCUPATION_CATEGORIES.get(employer) == "SELF-EMPLOYED"
     )
     self_employed = "SELF-EMPLOYED" if says_self else ""
@@ -137,7 +137,7 @@ def _move_job_out_of_employer(employer: str, occupation: str, filings: Filings) 
         or (occupation not in _SWAP_JOBS and filings.level(occupation, 1) in COMPANY_LEVELS)
     ):
         return occupation, TEXT_CORRECTIONS.get(employer, employer)  # ATTORNEY | WOLF RIFKIN LLP
-    if employer in _JOBS or (employer in SECTOR_AS_EMPLOYER and employer == "EXECUTIVE"):
+    if employer in _JOBS or employer == "EXECUTIVE":
         return _move_job_as_employer(employer, occupation)
     if employer in SECTOR_AS_EMPLOYER:
         return "", occupation  # HEALTHCARE | NURSE
@@ -227,11 +227,11 @@ def company_named(text: str) -> str:
     return companies_named(pd.Series([text])).iloc[0]
 
 
-def read_work(df: pd.DataFrame, people: pd.Series, filed_employers: pd.Series, filed_occupations: pd.Series) -> None:
-    """Set the work fields of these people from the employer and occupation they filed."""
-    rows = df.index[people]
-    employers = clean_box_text(filed_employers.loc[rows], employer=True)
-    occupations = clean_box_text(filed_occupations.loc[rows], employer=False)
+def read_work(df: pd.DataFrame) -> None:
+    """Set the work fields of every person from the employer and occupation they filed."""
+    rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
+    employers = clean_box_text(df.loc[rows, "contributor_employer"], employer=True)
+    occupations = clean_box_text(df.loc[rows, "contributor_occupation"], employer=False)
     # RETIRED, read in both boxes (see fec.cleaning.work.retired).
     filed = list(zip(employers.fillna("").astype(str), occupations.fillna("").astype(str), strict=True))
     retired = {pair: read_retired(*pair) for pair in set(filed)}
@@ -245,7 +245,6 @@ def read_work(df: pd.DataFrame, people: pd.Series, filed_employers: pd.Series, f
     df.loc[rows, "contributor_employer"] = pd.Series([read[key][0] or np.nan for key in keys], index=rows, dtype=object)
     occupation = pd.Series([read[key][1] or np.nan for key in keys], index=rows, dtype=object)
     df.loc[rows, "contributor_occupation"] = occupation
-    df.loc[rows, "occupation_category"] = lookup_categories(occupation)
     df.loc[rows, "previous_employer"] = work["previous"].replace("", np.nan).astype(object)
     df["_retired_marker"] = work["said_retired"].reindex(df.index, fill_value=False)
     # A one- or two-letter employer names nothing, unless a reviewed rule of this donor says what it is (NM, TH):

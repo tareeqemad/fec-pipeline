@@ -53,10 +53,9 @@ def test_coordinates_are_accepted_only_for_a_street_address_in_the_right_place()
     assert accepted_coordinates("|AUSTIN|TX|78701", austin) is None
     san_juan = point(18.4655, -66.1057, "nominatim", "PR")
     assert accepted_coordinates("1 CALLE SOL|SAN JUAN|PR|00901", san_juan) == (18.4655, -66.1057)
-    london = "1 HIGH ST|LONDON||SW1A 1AA"
-    assert accepted_coordinates(london, point(51.5, -0.12, "nominatim", "GB")) == (51.5, -0.12)
-    assert accepted_coordinates(london, point(39.88, -83.44, "nominatim", "US")) is None  # London, Ohio
-    assert accepted_coordinates(london, {"lat": 51.5, "lng": -0.12, "source": "nominatim"}) is None
+    # An address of no US state gets no map point, wherever its point is.
+    assert accepted_coordinates("1 HIGH ST|LONDON||SW1A 1AA", point(51.5, -0.12, "nominatim", "GB")) is None
+    assert accepted_coordinates("1 HIGH ST|LONDON|ZZ|", point(39.88, -83.44, "nominatim")) is None  # London, Ohio
 
 
 def test_openstreetmap_answer_prevents_a_census_request(monkeypatch):
@@ -83,12 +82,14 @@ def test_rejected_openstreetmap_answer_tries_census_with_same_address(monkeypatc
     assert calls == [("osm", address), ("census", address)]
 
 
-def test_po_box_is_not_sent_to_a_provider(monkeypatch):
+def test_a_po_box_and_an_address_abroad_are_not_sent_to_a_provider(monkeypatch):
     def unexpected(*_args):
         raise AssertionError("no provider should be asked")
 
     use_providers(monkeypatch, unexpected, unexpected)
     assert geocoding_pipeline._look_up("PO BOX 12|AUSTIN|TX|78701") is None
+    assert geocoding_pipeline._look_up("1 HIGH ST|LONDON||SW1A 1AA") is None
+    assert geocoding_pipeline._look_up("27 BAY ST|NASSAU BAHAMAS|ZZ|") is None
 
 
 def _unavailable(*_args):
@@ -211,14 +212,10 @@ def test_nominatim_refuses_an_area_another_house_or_another_state(web):
         assert providers.nominatim("10 MAIN ST", "AUSTIN", "TX", "78701") is None
 
 
-def test_nominatim_has_no_us_filter_abroad_and_adds_the_territory(web):
-    abroad = {**HOUSE, "address": {"house_number": "10", "country_code": "gb"}}
-    web["responses"] = [Response(200, [abroad]), Response(200, [])]
-    found = providers.nominatim("10 HIGH ST", "LONDON", "", "SW1A 1AA")
-    assert found == point(30.2672, -97.7431, "nominatim", "GB")
+def test_nominatim_asks_for_a_territory_under_its_own_code_too(web):
+    web["responses"] = [Response(200, [])]
     providers.nominatim("1 CALLE SOL", "SAN JUAN", "PR", "00901")
-    assert "countrycodes" not in web["requests"][0][1]
-    assert web["requests"][1][1]["countrycodes"] == "us,pr"
+    assert web["requests"][0][1]["countrycodes"] == "us,pr"
 
 
 def test_nominatim_requests_are_15_seconds_apart(web, monkeypatch):
@@ -260,8 +257,6 @@ def test_census_reads_a_match_of_the_same_house_and_place(web):
     assert [providers.census("10 MAIN ST", "AUSTIN", "TX", "78701") for _ in range(3)] == [None, None, None]
     params = {"address": "10 MAIN ST, AUSTIN, TX, 78701", "benchmark": "Public_AR_Current", "format": "json"}
     assert web["requests"][0] == (providers.CENSUS_URL, params, None, 10)
-    assert providers.census("10 HIGH ST", "LONDON", "", "SW1A 1AA") is None  # foreign: Census is not asked
-    assert len(web["requests"]) == 4
 
 
 def test_nominatim_settings_come_from_the_environment(monkeypatch):

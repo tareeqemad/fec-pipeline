@@ -101,13 +101,7 @@ def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
 
 
 def test_each_legal_form_is_written_once_with_its_source():
-    from fec.vocabulary.legal_forms import (
-        EMPLOYER_KEY_SUFFIXES,
-        FIRM_WORDS,
-        LEGAL_FORMS,
-        LEGAL_FORMS_NEVER_WORDS,
-        LEGAL_SUFFIX_RE,
-    )
+    from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE
     from fec.vocabulary.tables import CONFIG_DIR, read_rows
 
     rows = [row for row in read_rows(CONFIG_DIR / "word_lists.csv") if row["list"] == "legal_forms"]
@@ -115,7 +109,6 @@ def test_each_legal_form_is_written_once_with_its_source():
     assert all(row["note"] for row in rows), "a legal form without its source"
     # Every other list of legal forms is built from this one.
     assert set(LEGAL_FORMS) <= FIRM_WORDS
-    assert set(LEGAL_FORMS) <= EMPLOYER_KEY_SUFFIXES
     assert {"LLC", "INC"} <= LEGAL_FORMS_NEVER_WORDS
     assert not {"CO", "PA"} & LEGAL_FORMS_NEVER_WORDS
     assert LEGAL_SUFFIX_RE.sub("", "ACME, L.L.C.") == "ACME"
@@ -123,18 +116,6 @@ def test_each_legal_form_is_written_once_with_its_source():
     # CO stays: a name the FEC cut short often ends in it. Dotted letters are not split.
     assert LEGAL_SUFFIX_RE.sub("", "CHAMBER OF CO") == "CHAMBER OF CO"
     assert LEGAL_SUFFIX_RE.sub("", "A.L.P.") == "A.L.P."
-
-
-def test_the_loose_employer_key_drops_whole_words_only():
-    from fec.cleaning.work.employer_key import employer_text_key
-
-    assert employer_text_key("The Cormac Group, LLC") == employer_text_key("CORMAC") == "CORMAC"
-    assert employer_text_key("BDO USA, P.C.") == "BDOUSA"
-    assert employer_text_key("AMAZON.COM INC") == "AMAZON"
-    # A legal form inside a word is part of the word.
-    assert employer_text_key("HOTELS UNLIMITED") == "HOTELSUNLIMITED"
-    assert employer_text_key("CITY AND COUNTY OF SAN FRANCISCO") == "CITYCOUNTYOFSANFRANCISCO"
-    assert employer_text_key("LLC") == "LLC"
 
 
 def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
@@ -145,6 +126,9 @@ def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
     # A legal form alone is a name, and other words keep names apart.
     assert company_spelling_key("LLC") == "LLC"
     assert company_spelling_key("VITERBI GROUP") != company_spelling_key("VITERBI CAPITAL GROUP")
+    # A legal form inside a word is part of the word.
+    assert company_spelling_key("HOTELS UNLIMITED") == "HOTELS UNLIMITED"
+    assert company_spelling_key("CITY AND COUNTY OF SAN FRANCISCO") == "CITY AND COUNTY OF SAN FRANCISCO"
 
 
 def test_company_evidence_levels():
@@ -285,7 +269,6 @@ def test_entity_type_from_committee_signal_and_company_evidence():
         "INDIVIDUAL",
         "COMMITTEE/PAC",
     ]
-    assert df["is_individual"].tolist() == df["entity_type"].eq("INDIVIDUAL").tolist()
     assert is_committee_name("TEAM HAGERTY, BILL SEN.") and is_committee_name("DON DAVIS FOR NC, DON")
     assert not is_committee_name("BANK OF AMERICA") and not is_committee_name("SMITH, JOHN")
 
@@ -358,25 +341,24 @@ def test_split_self_marker_and_previous_employer():
 
 
 def test_an_unlisted_occupation_takes_the_category_of_its_last_listed_word():
-    from fec.cleaning.work.occupation_categories import category_of, lookup_categories
+    from fec.cleaning.work.occupation_categories import categorize_occupations, category_of
 
     assert category_of("ATTORNEY") == "LEGAL"  # in the table
     assert category_of("PEDIATRIC CARDIAC SURGEON") == "MEDICAL / HEALTHCARE"  # SURGEON
     assert category_of("QUANTUM TOPOLOGIST") == "OTHER"  # no listed word
-    assert lookup_categories(pd.Series(["ATTORNEY", None])).tolist() == ["LEGAL", pd.NA]
+    assert categorize_occupations(pd.Series([" attorney", "QUANTUM TOPOLOGIST"])).tolist() == ["LEGAL", "OTHER"]
 
 
 def test_every_category_in_the_tables_is_a_known_category():
-    from fec.vocabulary.occupations import OCCUPATION_CATEGORIES, OCCUPATION_CATEGORY_WORDS, VALID_CATEGORIES
+    from fec.vocabulary.work_words import OCCUPATION_CATEGORIES, OCCUPATION_CATEGORY_WORDS, VALID_CATEGORIES
 
     assert set(OCCUPATION_CATEGORIES.values()) <= VALID_CATEGORIES
     assert set(OCCUPATION_CATEGORY_WORDS.values()) <= VALID_CATEGORIES
 
 
 def test_status_word_reads_a_slip_and_leaves_other_words():
-    from fec.cleaning.work.status_spellings import extend_spellings, status_word
-    from fec.vocabulary.occupations import OCCUPATION_SPELLINGS
-    from fec.vocabulary.statuses import STATUS_SPELLINGS
+    from fec.cleaning.work.status_spellings import status_word
+    from fec.cleaning.work.text_cleanup import clean_box_text
 
     assert status_word("RETIERD") == "RETIRED"
     assert status_word("RETRIED") == "RETIRED"  # transposition
@@ -396,17 +378,11 @@ def test_status_word_reads_a_slip_and_leaves_other_words():
         "RETIREMENT PLANNER",
     ):
         assert status_word(word) is None, word
-    employers, occupations = ["Self Employeed", "ACME LLC"], ["UN EMPLOYED", "RETIRED"]
-    df = pd.DataFrame({"contributor_employer": employers, "contributor_occupation": occupations})
-    try:
-        assert extend_spellings(df) == 2
-        assert STATUS_SPELLINGS["SELF EMPLOYEED"] == "SELF-EMPLOYED"
-        assert OCCUPATION_SPELLINGS["UN EMPLOYED"] == "NOT EMPLOYED"  # the form the tables use
-        assert "ACME LLC" not in STATUS_SPELLINGS
-    finally:
-        for table in (STATUS_SPELLINGS, OCCUPATION_SPELLINGS):
-            table.pop("SELF EMPLOYEED", None)
-            table.pop("UN EMPLOYED", None)
+    # The slip is read where a work box is cleaned, in the form the tables use.
+    employers = clean_box_text(pd.Series(["Self Employeed", "ACME LLC"]), employer=True)
+    occupations = clean_box_text(pd.Series(["UN EMPLOYED", "RETIRED"]), employer=False)
+    assert employers.tolist() == ["SELF-EMPLOYED", "ACME LLC"]
+    assert occupations.tolist() == ["NOT EMPLOYED", "RETIRED"]
 
 
 def _read(rows):
@@ -416,12 +392,11 @@ def _read(rows):
     """
     from fec.cleaning.work.work_fields import read_work
 
-    df = pd.DataFrame(rows, columns=["contributor_name", "filed_employer", "filed_occupation"])
+    df = pd.DataFrame(rows, columns=["contributor_name", "contributor_employer", "contributor_occupation"])
     df["entity_type"] = "INDIVIDUAL"
     df["contributor_last_name"] = df["contributor_name"].str.split(", ").str[0]
     df["contributor_first_name"] = df["contributor_name"].str.split(", ").str[1]
-    df["contributor_employer"] = df["contributor_occupation"] = df["occupation_category"] = None
-    read_work(df, df["entity_type"].eq("INDIVIDUAL"), df["filed_employer"], df["filed_occupation"])
+    read_work(df)
     return list(zip(df["contributor_employer"].fillna(""), df["contributor_occupation"].fillna("")))
 
 
@@ -448,7 +423,7 @@ def test_wrong_results_the_audit_of_2026_11_29_found():
 def test_a_company_one_letter_from_a_job_noun_is_still_an_employer():
     from fec.cleaning.work.employer_status import is_real_employer
 
-    # PARTNER is a role noun but no title head: were it one, GARTNER would be read as a slip of it.
+    # No slip of a job title is guessed: GARTNER is one letter from PARTNER and names a company.
     assert is_real_employer("GARTNER")
     assert not is_real_employer("PARTNER")
     assert not is_real_employer("NOT PROVIDING")
@@ -641,7 +616,7 @@ def test_placeholder_employers_are_one_list():
 
 
 def test_occupation_corrections_are_one_table():
-    from fec.vocabulary.occupations import OCCUPATION_CORRECTIONS, TEXT_CORRECTIONS
+    from fec.vocabulary.work_words import OCCUPATION_CORRECTIONS, TEXT_CORRECTIONS
 
     # No correction leads to another listed form: a filed value is corrected in one step.
     assert not [
