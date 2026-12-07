@@ -243,10 +243,39 @@ again. Lines of Python now: cleaning stage 3,999; database 978; pull 401; geocod
   file is not a cache: without it 177 donors change key and three reviewed merges come apart.
 
 Left on purpose: about 50 lines of branches no filing reaches yet (they guard texts to come); the scores of the
-matcher; reviewed rows that match no filing today. Found and not changed, because each changes the output and is
-the owner's to decide: two `sub_ids` lists of committee merges are out of date (8 filings keep an old name or
-key: ANDY BARR FOR SENATE, SUN POLITICAL ACTION COMMITTEE); two `separate` rows name GINDI, ISAAC S while the
-filing reads `S.`; `source` is empty in 48 rows of `filing_corrections.csv` and 77 of `previous_employers.csv`.
+matcher; reviewed rows that match no filing today. Three gaps found then were closed the same day (next section).
+
+## The rule gaps closed on 2026-12-07
+
+The owner asked for a second look at three gaps, each proved from a source. 120 filings changed, each one read.
+
+- **Committee names.** A committee merge used to list the filings it applied to, so filings pulled later kept
+  the old name. The FEC registers each of these committees under one number with both names (`/committee/{id}/`
+  and its history): a row now holds for the whole key and for later filings, and the `sub_ids` column and its
+  code went. Changed: 7 filings of ANDY BARR FOR SENATE, INC. took the full name; 1 filing of SUN POLITICAL ACTION
+  COMMITTEE joined its donor. One SUN filing carries the number of KWEISI MFUME FOR CONGRESS, a slip in the
+  filer's report: name and address are SUN PAC's.
+- **GINDI.** Two `separate` rows named GINDI, ISAAC S; the filing reads `S.` and a cleaned name keeps the period
+  a donor files. The rows now match. The two men were apart already.
+- **Joint names.** Ten names of two people (LERNER, HARRYGLORIA; RUB, BENY MARTA and eight more, 26 filings)
+  stood as donors of their own while the same case elsewhere (MEYERS, MORRIS) is held. They are held now by name
+  and address (`hold_address`): 86 filings are held. In seven of the ten both people also file alone.
+- **Sources.** Every row of `filing_corrections.csv` has one: the filing itself and, where the row rests on
+  them, the donor's other filings (`data/raw/contributions.csv sub_ids=...`), or the page. The two CHENG, ALINA
+  filings from the Good Health address give no employer now, as KELLOGG, SARAH's: the address alone had been
+  read as her employer.
+- **Previous employers.** Of the 77 rows with no source, 67 have one: the donor's own FEC filing (30 from the
+  donor's street), an official or professional page that was opened and read, or both. Seven rows were wrong or
+  unproven and were corrected from the donor's own filings: HANERFELD (WEST CREEK CAPITAL, not ORKNEY PARTNERS,
+  which is his street), DASKAL (LEGACY HEALTH SERVICES), MARGOLIN and COHEN, LEONARD (self-employed), BORSUK
+  (MIDSTATE RADIOLOGY ASSOCIATES), RICH, MARTIN (cleared: the employer was Richard Martinson's, whom the FEC's
+  name search returns for RICH, MARTIN) and ROBERTS, ALEXANDER (cleared: another man files TIGER MGMT).
+- **Not proven, left as they were, with no source:** AVIDAN, AVI; BERGER, DAVID; LAHR, LANNY; MEYERS, ROBERT;
+  MILLER, KENNETH; SNOW, JEFFREY; SNYDER, JEFFREY; SORBARO, SHERYL; STIER, SETH; WEINER, MICHELLE. No filing
+  from the donor's address and no page that can be opened names the employer. Shown only in part: EICHEL,
+  ENGEL (Belo), MILSTEIN, SHERMAN (he is the name for service of process, not the CEO).
+- The FEC's name search is full text: RICH, MARTIN returns MARTINSON, RICHARD. Check the name and the street of
+  a filing before it is taken as the donor's. A filing from another street in the same ZIP is not proof (TALLES).
 
 ## Pull and identity check of 2026-12-06
 
@@ -331,7 +360,8 @@ for the one filing they show (HELD, JONATHON 2016; WEINBERG, GLENN in Baltimore 
 ### The 55 open filings
 
 53 filings are held and 2 are unresolved (counted 2026-11-30; the September pull brought four more joint MEYERS
-filings), on purpose. They were researched again on 2026-11-11 and nothing
+filings), on purpose. Since 2026-12-07 there are 86 held: seven HABER filings (2026-12-06) and 26 joint-name
+filings of ten households that had stood as donors of their own. They were researched again on 2026-11-11 and nothing
 proves an owner, so nothing was changed. The rows are in `data/rules/donor_identity_rules.csv` (`hold`).
 
 | Case | Filings | Why it is open |
