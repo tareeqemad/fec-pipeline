@@ -1,5 +1,10 @@
-"""One address query per provider (OpenStreetMap's Nominatim, then Census), with bounded retries and pacing."""
+"""Address lookups: the Census batch check of many addresses, then one query per provider.
 
+What the batch does not place is asked of OpenStreetMap's Nominatim, then Census, with bounded retries and pacing.
+"""
+
+import csv
+import io
 import os
 import re
 import time
@@ -13,6 +18,12 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"
 NOMINATIM_SECONDS_BETWEEN_REQUESTS = 15.0
 CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
+# The batch form takes at most 10,000 addresses a file
+# (https://geocoding.geo.census.gov/geocoder/locations/addressbatch?form); a file of 10,000 can take longer than
+# the server keeps the request open, so the addresses go 2,000 at a time.
+CENSUS_BATCH_URL = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
+CENSUS_BATCH_SIZE = 2_000
+CENSUS_BATCH_TIMEOUT = 300
 TIMEOUT = 10
 RETRIES = 2
 
@@ -144,6 +155,57 @@ def _read_census_match(data: dict, street: str, state: str, zipcode: str) -> dic
         return None
     coordinates = match["coordinates"]
     return {"lat": float(coordinates["y"]), "lng": float(coordinates["x"]), "source": "census", "country": "US"}
+
+
+def _post_census_batch(lines: str) -> str:
+    last_error = "Census batch unavailable"
+    for attempt in range(1 + RETRIES):
+        try:
+            files = {"addressFile": ("addresses.csv", lines, "text/csv")}
+            response = requests.post(
+                CENSUS_BATCH_URL, files=files, data={"benchmark": "Public_AR_Current"}, timeout=CENSUS_BATCH_TIMEOUT
+            )
+            if response.ok:
+                return response.text
+            last_error = f"Census batch HTTP {response.status_code}"
+        except requests.exceptions.RequestException as error:
+            last_error = f"Census batch {type(error).__name__}"
+        if attempt < RETRIES:
+            time.sleep(2**attempt)
+    raise GeocoderUnavailableError(last_error)
+
+
+def _read_census_batch_row(row: list[str], key: str) -> dict:
+    # A row: id, address sent, Match / No_Match / Tie, Exact / Non_Exact, address matched, "lng,lat", ...
+    if row[2] != "Match":
+        return {"census_check": row[2]}
+    check = {"census_check": row[3], "census_address": row[4]}
+    street, _, state, zipcode = key.split("|")
+    matched = [part.strip() for part in row[4].split(",")]
+    number = matched[0].split()[0] if matched[0] else ""
+    matched_state, matched_zip = (matched[-2], matched[-1]) if len(matched) >= 4 else ("", "")
+    if _is_same_house_number(street, number) and _is_same_us_place(state, zipcode, matched_state, matched_zip):
+        longitude, latitude = row[5].split(",")
+        check |= {"lat": float(latitude), "lng": float(longitude)}
+    return check
+
+
+def census_batch(keys: list[str]) -> dict[str, dict]:
+    """Check up to CENSUS_BATCH_SIZE addresses ("street|city|state|zip") in one Census batch request.
+
+    Each answer says whether the Census found the address exactly (Exact), only after a correction (Non_Exact,
+    with the address it found), more than once (Tie) or not at all (No_Match), and its point when it found it.
+    """
+    lines = io.StringIO()
+    writer = csv.writer(lines)
+    for number, key in enumerate(keys):
+        writer.writerow([number, *key.split("|")])
+    results = {}
+    for row in csv.reader(io.StringIO(_post_census_batch(lines.getvalue()))):
+        if len(row) >= 3 and row[0].isdigit():
+            key = keys[int(row[0])]
+            results[key] = _read_census_batch_row(row, key)
+    return results
 
 
 def census(street: str, city: str, state: str, zipcode: str) -> dict | None:
