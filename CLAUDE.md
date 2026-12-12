@@ -285,6 +285,18 @@ How an address of that list is decided (2026-12-12; 34 rows of `address_rules.cs
 - The row of 2026-10-01 that turned 888 SARBONNE RD into SORBONNE was wrong (the donor files SARBONNE 14 times,
   a neighbour files 900 SARBONNE RD, the Census matches SARBONNE): replaced on 2026-12-12.
 
+Decided by Claude at the owner's word ("take a decision on what is open", 2026-12-12):
+- The small files left (`coordinate_checks`, `pull/rows`, `database/input_checks`) stay: each is a whole idea,
+  not a slice of its one user. Only files that were a step of their user's job were folded (`text_cleanup`,
+  `self_employed`, `occupation_style` into `work_fields.py`).
+- `fec/matching` stays a folder of its own. It and `fec/cleaning` import each other, but `clean.py` runs both as
+  one stage; moving the folder would change paths everywhere for no change in what the code does.
+- The table of filed work pairs is not built: it would need about 300 new pairs read by hand each month and stop
+  fixing new filings by itself.
+- Geocodio is not tried: the addresses are already above the usual standard (99.6% of cities are a USPS name of
+  their ZIP) and it would send them to another company.
+- Still worth doing: a measured error rate of donor matching (no figure exists today).
+
 Measured and not done, so a later session need not try them again:
 
 - Cleaning addresses the usual campaign-finance way (scourgify, ZIP5, the confident city rule, reviewed rules, no
