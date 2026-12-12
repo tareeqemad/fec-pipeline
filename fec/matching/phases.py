@@ -20,7 +20,7 @@ from fec.matching.name_compare import (
     first_names_may_match,
     is_surname_variant,
 )
-from fec.matching.scoring import MERGE_THRESHOLD, SCORE_CROSS_NAME_BONUS, Evidence, compare_profiles
+from fec.matching.scoring import MERGE_THRESHOLD, Evidence, compare_profiles
 
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
 
@@ -122,7 +122,7 @@ def _share_street_or_zip_and_employer(profile_a: dict, profile_b: dict) -> bool:
 
 def _adjust_cross_name_score(evidence: Evidence) -> int:
     if evidence.anchored:
-        return evidence.score + SCORE_CROSS_NAME_BONUS
+        return evidence.score
     return min(evidence.score, MERGE_THRESHOLD - 1)
 
 

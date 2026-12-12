@@ -12,18 +12,15 @@ BLOCKED = -999  # two different full middle names: different people
 SCORE_SAME_STREET = 60
 SCORE_SAME_EMPLOYER = 30
 SCORE_SAME_STATE = 10
-SCORE_SAME_ZIP5 = 25
-SCORE_SAME_ZIP3 = 5  # same ZIP area (first 3 digits)
+SCORE_SAME_ZIP3 = 5  # same ZIP area (first 3 digits), the same ZIP included
 SCORE_SAME_OCC = 15  # same occupation category
 SCORE_OCC_RETIRED = 10  # an occupation on one record, retired on the other
-SCORE_MIDDLE_PARTIAL = 5  # only one side has a middle name
 SCORE_MIDDLE_CONFLICT = -30  # different initials
 # name rarity (name_freq = profiles sharing the normalised name)
 SCORE_RARE_NAME = 15  # freq <= 3
 SCORE_VERY_RARE_BONUS = 20  # freq <= 2, on top of the rare bonus
 SCORE_RETIRED_NO_EMP = 25  # no employer on either side, a rare name and shared geography
 SCORE_RARE_EMPLOYER_OK = 10  # no geography, but a shared employer and a rare name
-SCORE_CROSS_NAME_BONUS = 10  # another spelling of the name, only with corroboration
 
 
 class Evidence(NamedTuple):
@@ -34,10 +31,9 @@ class Evidence(NamedTuple):
 
 
 def _score_middle_names(middle_a: str, middle_b: str) -> int:
-    if not middle_a and not middle_b:
-        return 0
+    # A middle name on one side only is no evidence either way.
     if not middle_a or not middle_b:
-        return SCORE_MIDDLE_PARTIAL
+        return 0
     # The same middle, an initial of the full form, or a one-letter slip: no evidence either way.
     if (
         middle_a == middle_b
@@ -65,15 +61,11 @@ def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Eviden
     zip_a, zip_b = profile_a["zip5"], profile_b["zip5"]
     both_zips = len(zip_a) == 5 and len(zip_b) == 5
     zip5 = both_zips and zip_a == zip_b
-    zip3 = both_zips and not zip5 and zip_a[:3] == zip_b[:3]
+    zip3 = both_zips and zip_a[:3] == zip_b[:3]
     has_geo = street or state or zip5 or zip3
     anchored = street or zip5 or employer
     score = (
-        street * SCORE_SAME_STREET
-        + employer * SCORE_SAME_EMPLOYER
-        + state * SCORE_SAME_STATE
-        + zip5 * SCORE_SAME_ZIP5
-        + zip3 * SCORE_SAME_ZIP3
+        street * SCORE_SAME_STREET + employer * SCORE_SAME_EMPLOYER + state * SCORE_SAME_STATE + zip3 * SCORE_SAME_ZIP3
     )
 
     categories_a, categories_b = profile_a["occ_categories"], profile_b["occ_categories"]
