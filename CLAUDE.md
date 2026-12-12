@@ -103,7 +103,7 @@ module-level states: the log set up once, the time of the last map request, the 
   committee), `sectors` (a field empties the employer, a job moves to the occupation), `job_title_main_words` and
   `role_nouns` (a company one letter from a title head was read as a slip of it: with PARTNER among the heads,
   GARTNER was no employer; that one-letter rule went on 2026-12-07, it read no text of any filing, and the two
-  lists have not been measured as one since), and the three style lists of `occupation_style.py`.
+  lists have not been measured as one since), and the three style lists of the occupation style rules (`work_fields.py`).
 - Donor matching compares two employers by whole words: `normalize_employer` is the company's name without THE
   and a closing legal form (`company_spelling_key`). The old one cut " CO", " INC" and " LP" out of the middle of
   a name (ACME CORP was ACMERP) from a list of its own, which went. Measured on a copy on 2026-11-29: no donor's

@@ -326,8 +326,7 @@ def test_read_retired_keeps_job_and_company():
 
 
 def test_split_self_marker_and_previous_employer():
-    from fec.cleaning.work.self_employed import split_self_marker
-    from fec.cleaning.work.work_fields import company_named
+    from fec.cleaning.work.work_fields import company_named, split_self_marker
 
     assert split_self_marker("SELF - ACME LLC") == (True, "ACME LLC")
     assert split_self_marker("SELF; JACK A FRYDRYCH APLC") == (True, "JACK A FRYDRYCH APLC")
@@ -358,7 +357,7 @@ def test_every_category_in_the_tables_is_a_known_category():
 
 def test_status_word_reads_a_slip_and_leaves_other_words():
     from fec.cleaning.work.status_spellings import status_word
-    from fec.cleaning.work.text_cleanup import clean_box_text
+    from fec.cleaning.work.work_fields import clean_box_text
 
     assert status_word("RETIERD") == "RETIRED"
     assert status_word("RETRIED") == "RETIRED"  # transposition
