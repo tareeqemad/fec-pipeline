@@ -1,4 +1,4 @@
-"""The previous employer of a donor whose latest contribution says retired.
+"""Each filing's employer status, and the previous employer of a donor whose latest contribution says retired.
 
 A later NOT EMPLOYED filing does not end the retirement (RETIRED in 2024, NOT EMPLOYED in 2025); a later job does.
 
@@ -11,6 +11,7 @@ contribution, to any committee, where they still filed an employer.
 import pandas as pd
 
 from fec.cleaning.filing_corrections import CLEAR
+from fec.cleaning.work.employer_status import classify_employer_statuses
 from fec.cleaning.work.work_fields import companies_named, company_named
 from fec.common.log import get_logger
 from fec.common.settings import PREVIOUS_EMPLOYERS_CSV
@@ -64,3 +65,13 @@ def previous_employers(df: pd.DataFrame, status: pd.Series) -> pd.Series:
     held = retired & df["identity_status"].ne("confirmed")
     result[held] = companies_named(df.loc[held, "previous_employer"])
     return result
+
+
+def resolve_employers(df: pd.DataFrame) -> pd.DataFrame:
+    """Set each filing's employer status and its donor's previous employer."""
+    status = classify_employer_statuses(df)
+    status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
+    status[df["entity_type"].eq("ORGANIZATION")] = "organization"
+    df["employer_status"] = status
+    df["previous_employer"] = previous_employers(df, status)
+    return df

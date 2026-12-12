@@ -1,6 +1,6 @@
 """Checks the cleaned data must pass before it is saved; each returns the filings that break it.
 
-A check needing a column not written yet (employer_status before resolve) is listed as not run.
+A check needing a column the file does not hold is listed as not run.
 """
 
 import pandas as pd

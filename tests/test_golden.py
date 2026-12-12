@@ -1,4 +1,4 @@
-"""Clean and resolve a fixed sample of whole donors and compare every cell with the accepted output.
+"""Clean a fixed sample of whole donors and compare every cell with the accepted output.
 
 When a change is meant to alter the output, read the differences this test prints, then accept them with
 python tests/fixtures/build_golden.py --expected

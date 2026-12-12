@@ -78,10 +78,10 @@ def pick_sample() -> None:
 
 
 def run_sample() -> pd.DataFrame:
-    """Run clean and resolve on the sample, in memory: nothing under data/ is written."""
+    """Run clean on the sample, in memory: nothing under data/ is written."""
     from fec.cleaning.pipeline import clean_and_match
+    from fec.cleaning.work.previous_employer import resolve_employers
     from fec.common.columns import CLEAN_COLUMNS
-    from fec.resolve.pipeline import resolve_employers
 
     raw = read_pipeline_csv(SAMPLE_RAW)
     keys = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
