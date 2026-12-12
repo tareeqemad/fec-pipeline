@@ -126,12 +126,6 @@ def _adjust_cross_name_score(evidence: Evidence) -> int:
     return min(evidence.score, MERGE_THRESHOLD - 1)
 
 
-def _adjust_same_words_score(evidence: Evidence) -> int:
-    if evidence.middle_conflict:
-        return evidence.score
-    return evidence.score + SCORE_CROSS_NAME_BONUS
-
-
 def score_first_name_variants(context: MatchContext) -> None:
     """First-name variants only with a shared street, ZIP or employer."""
     buckets, _ = _group_norms_by_name_part(context.name_groups)
@@ -189,8 +183,7 @@ def score_name_formats(context: MatchContext) -> None:
             freq_a = len(context.name_groups[profile_a["norm_name"]])
             freq_b = len(context.name_groups[profile_b["norm_name"]])
             evidence = compare_profiles(profile_a, profile_b, freq_a + freq_b)
-            # The middle name here is the same person's, not evidence against.
-            _merge(context, profile_id_a, profile_id_b, _adjust_same_words_score(evidence))
+            _merge(context, profile_id_a, profile_id_b, evidence.score)
 
 
 def _index_superset_names(name_groups: dict) -> tuple[dict, dict, dict]:
@@ -228,4 +221,4 @@ def score_compound_surnames(context: MatchContext) -> None:
             if not _is_valid_superset(short_tokens, tokens_of[long_name], first_tokens_of[short_name]):
                 continue
             short_ids, long_ids = context.name_groups[short_name], context.name_groups[long_name]
-            _score_group_pairs(context, short_ids, long_ids, _share_street, _adjust_same_words_score)
+            _score_group_pairs(context, short_ids, long_ids, _share_street)

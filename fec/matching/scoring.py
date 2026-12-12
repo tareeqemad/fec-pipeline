@@ -31,7 +31,6 @@ class Evidence(NamedTuple):
 
     score: int
     anchored: bool  # a shared street, ZIP or employer stands behind the score
-    middle_conflict: bool = False
 
 
 def _score_middle_names(middle_a: str, middle_b: str) -> int:
@@ -101,4 +100,4 @@ def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Eviden
 
     if not has_geo:
         score = _limit_without_geography(score, employer, name_freq)
-    return Evidence(score, anchored, middle == SCORE_MIDDLE_CONFLICT)
+    return Evidence(score, anchored)
