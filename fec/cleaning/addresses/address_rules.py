@@ -77,7 +77,8 @@ def apply_address_rules(df: pd.DataFrame, *, city_only: bool = False) -> int:
             value = getattr(rule, field)
             if value:
                 df.loc[mask, column] = pd.NA if value == CLEAR else value
-    # A rule that matches nothing is mistyped or no longer needed.
-    if unused:
+    # A rule that matches nothing in the full pass is mistyped or no longer needed. In the city-only pass a miss
+    # only means the alignment has already rewritten that street.
+    if unused and not city_only:
         logger.warning("WARNING: %s address rules matched no filing: %s", len(unused), "; ".join(unused[:5]))
     return int(df[columns].fillna("").ne(before).any(axis=1).sum())

@@ -25,7 +25,6 @@ from scourgify.address_constants import (
 from fec.cleaning.addresses.donor_addresses import five_digit_zip, zip_place
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
-from fec.vocabulary.geography import US_STATE_NAMES
 from fec.vocabulary.tables import CONFIG_DIR, read_rows, words
 
 
@@ -122,17 +121,6 @@ def _strip_line_extras(text: str) -> str:
     return text
 
 
-def _tag_words(text: str, after_hash: str) -> list[tuple[str, str]]:
-    tagged = [(word.strip(" ,.;"), label) for word, label in usaddress.parse(text.strip())]
-    if tagged and tagged[0][0].isdigit() and all(label == "BuildingName" for _, label in tagged):
-        # 3 BETHESDA METRO CENTER: a numbered building is its own street
-        tagged = [(tagged[0][0], "AddressNumber"), *((word, "StreetName") for word, _ in tagged[1:])]
-    if len(tagged) >= 2 and tagged[-1][0] in ("NO", "SO") and tagged[-2][1] == "StreetNamePostType" and not after_hash:
-        # 40TH AVENUE NO: north, as Minneapolis writes it
-        tagged[-1] = (tagged[-1][0][0], "StreetNamePostDirectional")
-    return tagged
-
-
 def _find_street_end(tagged: list[tuple[str, str]]) -> int:
     # Where the street words end; HIGHWAY 101 (a road number) and RICHMOND D (a cut-off type) stay street.
     unit_starts = [i for i, (_, label) in enumerate(tagged) if label.startswith(("Occupancy", "Subaddress"))]
@@ -149,15 +137,6 @@ def _find_street_end(tagged: list[tuple[str, str]]) -> int:
     return cut + 1
 
 
-def _read_unit_at_end(text: str, after_hash: str) -> tuple[str, str] | None:
-    line = text.strip()
-    ending = re.fullmatch(r"(.*\w) (?:SUITE|STE|APT|UNIT) ([\w-]+)", line)
-    if not ending or after_hash.strip():
-        return None
-    street = ending.group(1)
-    return street, _build_unit(line[len(street) :])
-
-
 @cache
 def parse_line(line: str) -> tuple[str, str] | None:
     """(street, unit) of one filed line; None when the parser cannot name every word."""
@@ -170,7 +149,7 @@ def parse_line(line: str) -> tuple[str, str] | None:
     if box := _PO_BOX.match(text):
         return f"PO BOX {box.group(1)}", ""
     text, _, after_hash = text.partition("#")
-    tagged = _tag_words(text, after_hash)
+    tagged = [(word.strip(" ,.;"), label) for word, label in usaddress.parse(text.strip())]
     cut = _find_street_end(tagged)
     street_words = [(word, "StreetName" if label == "StreetNameNumber" else label) for word, label in tagged[:cut]]
     street = _build_street(street_words)
@@ -183,7 +162,7 @@ def parse_line(line: str) -> tuple[str, str] | None:
         or any(not label.startswith(("Occupancy", "Subaddress")) for _, label in tagged[cut:])
         or (street and unit and not has_number)
     ):
-        return _read_unit_at_end(text, after_hash)
+        return None
     return (street, unit) if street or unit else None
 
 
@@ -200,18 +179,6 @@ def _repeats_the_place(text: str, city: str, state: str) -> bool:
     return len(rest) >= 2 and (
         city.startswith(rest) or _get_initials(city) == rest or (len(rest) >= 4 and city.endswith(rest))
     )
-
-
-def _split_street_words(street_1: str) -> list[str]:
-    first_part, *later = [_strip_punctuation(part) for part in street_1.split(",")]
-    start = first_part.split()[:2]
-    starts_with_number = bool(start) and start[0].isdigit()
-    kept = [
-        part
-        for part in later
-        if not (len(part) >= 4 and (first_part.startswith(part) or (starts_with_number and part.split()[:2] == start)))
-    ]
-    return " ".join([first_part, *kept]).split()
 
 
 def _drop_place_after_street(words: list[str], city: str, state: str, zipcode: str) -> list[str]:
@@ -241,8 +208,7 @@ def standard_street(street_1: str, street_2: str, city: str, state: str, zipcode
     """Return the two street lines in standard form: the street, then the unit."""
     if street_2 and city and _repeats_the_place(_strip_punctuation(street_2), city, state):
         street_2 = ""
-    # 4400 WEST 87TH TERRACE, 4400 WEST: the street typed twice
-    words = _split_street_words(street_1)
+    words = _strip_punctuation(street_1).split()
     # 22649 SHAKER BLVD BEACHWOOD OH 441: the place typed after the street
     words = _drop_place_after_street(words, city, state, zipcode)
     # BOX 137 alone on the first line
@@ -314,27 +280,14 @@ def standard_city(city: str, zipcode: str) -> str:
     slipped = [
         name for name in names if len(full_letters) >= 5 and OSA.distance(_keep_letters(name), full_letters) <= allowed
     ]
-    if slipped:
-        return slipped[0] if len(slipped) == 1 else full
-    # SANTA for SANTA FE: cut short
-    cut_short = [name for name in names if len(full) >= 5 and name.startswith(full + " ")]
-    return cut_short[0] if len(cut_short) == 1 else full
+    if len(slipped) == 1:
+        return slipped[0]
+    return full
 
 
 def standard_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
     """Return the standardized street, city, state and ZIP of one address."""
-    # 12230 BONE HOLLOW ROAD KAMAS 84036: a city and its own ZIP typed in the street are the real place
-    *words, last = _strip_punctuation(street_1).split() or [""]
-    for size in (1, 2, 3):
-        city_words = " ".join(words[-size:])
-        if len(words) >= size + 2 and city_words in zip_place(last)[1]:
-            street_1, city, zipcode, state = " ".join(words[:-size]), city_words, last, zip_place(last)[0]
-            break
     city = _strip_punctuation(city)
-    if state:
-        # BETHESDA MARYLAND 20817, BOCA RATON FL: the state, by its name or its code, and the ZIP typed after the city
-        said = "|".join(re.escape(text) for text in (US_STATE_NAMES.get(state, state), state))
-        city = re.sub(rf"(?:\s+(?:{said}))?(?:\s+\d{{5}}(?:-?\d{{4}})?)?$", "", city)
     five = five_digit_zip(zipcode)
     town = standard_city(city, five)
     return (*standard_street(street_1, street_2, town, state, five), town, state, zipcode)

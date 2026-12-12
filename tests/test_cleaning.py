@@ -472,15 +472,6 @@ def _employers_after_names(filings):
     return df["contributor_employer"].tolist()
 
 
-def test_a_state_typed_after_the_city_is_dropped_by_code_or_by_name():
-    from fec.cleaning.addresses.standard_form import standard_address
-
-    for city in ("BETHESDA, MARYLAND 20817", "BETHESDA MD 20817", "BETHESDA, MD"):
-        assert standard_address("6500 ROCK SPRING DRIVE", "", city, "MD", "20817")[2] == "BETHESDA"
-    # A city that is the name of its state stays.
-    assert standard_address("1 MAIN ST", "", "NEW YORK", "NY", "10001")[2] == "NEW YORK"
-
-
 def test_donor_matching_compares_employers_by_whole_words():
     from fec.matching.name_compare import normalize_employer
 
