@@ -96,8 +96,8 @@ python loader.py --reset
 | Command | What it does | How long |
 | --- | --- | --- |
 | `pull.py` | Asks the FEC for one committee's contributions, adds the new ones to `data/raw/contributions.csv` and removes the ones the FEC replaced with an amended report (listed in `data/raw/replaced_filings.csv`). The three lines are AIPAC, DMFI and UDP | minutes |
-| `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, and checks the result | about 3 minutes |
-| `geocode.py` | Finds the map point of each new address. Addresses seen before come from the cache | seconds, or long when there are many new addresses |
+| `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, and checks the result | about 2 minutes |
+| `geocode.py` | Checks each new address with the Census batch geocoder (2,000 to a request), which also gives most map points; what it does not place is asked of OpenStreetMap one address at a time. Addresses seen before come from the cache. Writes `data/reports/address_review.csv` | seconds; long only when OpenStreetMap has many addresses to answer |
 | `resolve.py` | Sets each person's work status and the previous employer of retired donors | seconds |
 | `loader.py --reset` | Replaces every table in `fec_db` with the new data, all or nothing | about a minute |
 
@@ -133,6 +133,7 @@ After `clean.py`, read its warnings:
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
+| `Addresses for review: N` (from `geocode.py`) | Open `data/reports/address_review.csv`, sorted by filings: the addresses the Census found only after a correction (`Non_Exact`, with the address it found), more than once (`Tie`) or not at all (`No_Match`). The Census does not know every office or new house, so read the filings first. A decision is a row of `data/rules/address_rules.csv` with its source |
 | `earlier donor keys no longer used` | A donor was split or merged since the last run; check it |
 | `previous employer rules found no filing` (from `resolve.py`) | A `sub_id` in `data/rules/previous_employers.csv` is mistyped |
 
@@ -166,7 +167,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | --- | --- |
 | `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC. Never edit it by hand |
 | `data/output/` | The cleaned file the database loads |
-| `data/reports/` | Lists to review after `clean.py`: `new_occupations.csv`, `employer_spellings.csv`. Each run writes them; they are not kept in git |
+| `data/reports/` | Lists to review: `new_occupations.csv` and `employer_spellings.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
@@ -198,6 +199,10 @@ pip install -r requirements-dev.txt
 ruff check .
 python -m pytest
 ```
+
+`tests/test_golden.py` cleans and resolves a fixed sample of 1,074 whole donors and compares every cell with the
+accepted output (`tests/fixtures/golden_expected.csv`). When a change is meant to alter the output, read the cells
+it lists, then accept them with `python tests/fixtures/build_golden.py --expected`.
 
 Code rules: every function has type hints and a docstring; a name starting with `_` is used only in its own file;
 `read_` reads a file, `apply_` applies reviewed rules, `clean_` is a cleaning step, `load_` writes to the

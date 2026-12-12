@@ -17,10 +17,11 @@ def point(lat, lng, source, country="US"):
     return {"lat": lat, "lng": lng, "source": source, "country": country}
 
 
-def use_providers(monkeypatch, nominatim, census):
-    """Replace the two providers by functions taking the address fields."""
+def use_providers(monkeypatch, nominatim, census, census_batch=lambda keys: {}):
+    """Replace the providers by functions taking the address fields (the batch takes the keys)."""
     monkeypatch.setattr(geocoding_pipeline, "nominatim", nominatim)
     monkeypatch.setattr(geocoding_pipeline, "census", census)
+    monkeypatch.setattr(geocoding_pipeline, "census_batch", census_batch)
 
 
 def test_an_accepted_census_point_is_not_looked_up_again():
@@ -133,7 +134,36 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
     assert df["latitude"].notna().tolist() == [True, False, False, False, True, True, False, False]
 
 
+def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path, monkeypatch):
+    new, old, corrected = "1 A ST|AUSTIN|TX|78701", "2 B ST|AUSTIN|TX|78701", "3 C ST|AUSTIN|TX|78701"
+    cache = {old: point(30.27, -97.74, "nominatim"), corrected: point(30.28, -97.75, "nominatim")}
+    answers = {
+        new: {"census_check": "Exact", "census_address": "1 A ST, AUSTIN, TX, 78701", "lat": 30.2, "lng": -97.7},
+        old: {"census_check": "No_Match"},
+        corrected: {"census_check": "Non_Exact", "census_address": "3 C ST W, AUSTIN, TX, 78701", "lat": 1, "lng": 1},
+    }
+    asked = []
+    use_providers(monkeypatch, _unavailable, _unavailable, lambda keys: asked.append(keys) or answers)
+    monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", tmp_path / "geocode_cache.json")
+    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
+    df = pd.DataFrame([key.split("|") for key in (new, old, corrected, "PO BOX 1|AUSTIN|TX|78701")], columns=columns)
+    df["sub_id"], df["contributor_street_2"] = ["1", "2", "3", "4"], ""
+
+    geocoding_pipeline.geocode_addresses(df, cache)
+    assert asked == [[new, old, corrected]]  # a PO box is never sent
+    assert cache[new] == {**point(30.2, -97.7, "census"), "census_check": "Exact"}  # an exact match keeps no address
+    assert cache[old] == {**point(30.27, -97.74, "nominatim"), "census_check": "No_Match"}  # its point stays
+    assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
+
+    geocoding_pipeline.write_address_review(df, cache)
+    review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
+    assert review["street"].tolist() == ["2 B ST", "3 C ST"]
+    assert review["census_address"].fillna("").tolist() == ["", "3 C ST W, AUSTIN, TX, 78701"]
+
+
 def test_nothing_to_look_up_leaves_the_cache_file_alone(tmp_path, monkeypatch):
+    use_providers(monkeypatch, _unavailable, _unavailable)
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", tmp_path / "geocode_cache.json")
     assert geocoding_pipeline.read_geocode_cache() == {}
     df = pd.DataFrame(

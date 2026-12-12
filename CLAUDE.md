@@ -30,7 +30,7 @@ order, in its docstring: start reading there.
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv`, `data/cache/donor_keys.csv` |
-| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns |
+| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
 | 4 | `python resolve.py` | `fec/resolve` | the cleaned file | `employer_status`, previous employers |
 | 5 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
@@ -249,6 +249,39 @@ again. Lines of Python now: cleaning stage 3,999; database 978; pull 401; geocod
 
 Left on purpose: about 50 lines of branches no filing reaches yet (they guard texts to come); the scores of the
 matcher; reviewed rows that match no filing today. Three gaps found then were closed the same day (next section).
+
+## Simplification and the address review of 2026-12-12
+
+The owner's manager found the code hard; every part was measured against common practice. Done (each one checked
+by a full run of steps 2 to 4 and the golden test):
+
+- `tests/test_golden.py`: clean and resolve on 8,862 filings of 1,074 whole donors, every cell compared.
+- Three slow pandas loops written as whole-column steps (`canonicalize_donor_names`, `_set_city_most_filed`,
+  `_separate_network_filings`): `clean.py` takes under 2 minutes (4 to 6 before). Same output.
+- Six rare cases of the address parser (98 filings at 54 addresses) became rows of `address_rules.csv`, at the top
+  of the file. Same output.
+- One donor's spellings never pick a letter glued to a number (866 E8TH ST is 866 E 8TH ST): 12 streets, 12 units.
+- `geocode.py` checks every address with the Census batch geocoder and writes `data/reports/address_review.csv`
+  (1,705 addresses, 13,249 filings on 2026-12-12; the first 200 cover 71% of those filings). The cache file lost
+  three fields no code read and the Census address of exact matches (3.7 MB to 2.6 MB); no entry was removed.
+
+Measured and not done, so a later session need not try them again:
+
+- Cleaning addresses the usual campaign-finance way (scourgify, ZIP5, the confident city rule, reviewed rules, no
+  per-donor alignment; the Accountability Project's campfin does this): about 220 lines instead of 704, but 19,627
+  filings change, the Census finds ours better on 1,539 filings and the trial better on 25, 611 more spellings of
+  one address, and the reviewed separation of JACOBSON, STANLEY is joined (the run stops).
+- scourgify alone for the street: it fails on 4.7% of the 25,452 distinct US addresses, so our parser stays.
+- Removing the per-donor alignment: the Census finds it right on 359 filings and wrong on 25; it stays.
+- A street key for matching and the per-donor choice moved after matching (by donor_key, not name): the city
+  follows what the donor files most on 42 filings against 3, but the code is not shorter (722 lines), four streets
+  get worse, and six donors change group (GOLDSTEIN, ALBERT and RUBEN, BRUCE split wrongly). Several pairs score 45
+  against a threshold of 50, so any change before matching flips them. Counting name rarity by ZIP instead of by
+  profile joined the reviewed separation of WEINBERG, BARBARA. The patch is not kept in the repository.
+- Splink or another library for donor matching: the matcher is a hand-weighted Fellegi-Sunter model, stricter than
+  the known projects; what it lacks is a measured error rate.
+- Of the 704 lines of `fec/cleaning/addresses`, 490 are code. A large cut needs an outside service that returns the
+  standard address and the point together (Geocodio: 2,500 lookups a day free); not tried, it needs an account.
 
 ## The rule gaps closed on 2026-12-07
 

@@ -1,13 +1,16 @@
-"""Find map points for the cleaned addresses: cache, OpenStreetMap, then Census.
+"""Find map points for the cleaned addresses: cache, the Census batch, then OpenStreetMap and Census one by one.
 
 Run: python geocode.py
 
 Steps, in order (main):
     1. read_pipeline_csv       data/output/contributions_cleaned.csv
     2. read_geocode_cache      data/cache/geocode_cache.json: the answer of every earlier lookup, by address
-    3. geocode_addresses       look up each address the cache does not hold (providers.py) and save the cache
+    3. geocode_addresses       check new addresses with the Census batch (check_with_census), then look up one by
+                               one what it did not place (providers.py), and save the cache
     4. apply_coordinates       latitude and longitude from the cache; foreign filings stay empty
-    5. write_csv_atomic        save the CSV with the coordinates
+    5. write_address_review    data/reports/address_review.csv: what the Census found only after a correction,
+                               more than once or not at all; a decision goes to data/rules/address_rules.csv
+    6. write_csv_atomic        save the CSV with the coordinates
 """
 
 import json
@@ -21,13 +24,15 @@ from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.columns import DONOR_COORDINATES, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
+from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, REPORTS_DIR, load_env
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
-from fec.geocoding.providers import GeocoderUnavailableError, census, nominatim
+from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError, census, census_batch, nominatim
 
 logger = get_logger(__name__)
 
 SAVE_CACHE_EVERY = 50
+# Addresses the Census found only after a correction, more than once or not at all, for a person to read.
+ADDRESS_REVIEW_CSV = REPORTS_DIR / "address_review.csv"
 
 
 def read_geocode_cache() -> dict:
@@ -90,10 +95,65 @@ def _look_up_and_record(key: str, cache: dict) -> str:
     return outcome
 
 
+def _can_have_point(key: str) -> bool:
+    street, _, state, _ = key.split("|")
+    return is_street_address(street) and is_us_state(state)
+
+
+def check_with_census(keys: list[str], cache: dict) -> None:
+    """Check with the Census batch every address the cache holds no Census check for.
+
+    The answer is kept in the cache entry (census_check, census_address). An address with no accepted point yet
+    takes the Census point; a point an earlier lookup found is kept.
+    """
+    unchecked = [key for key in keys if "census_check" not in cache.get(key, {}) and _can_have_point(key)]
+    for start in range(0, len(unchecked), CENSUS_BATCH_SIZE):
+        batch = unchecked[start : start + CENSUS_BATCH_SIZE]
+        try:
+            checks = census_batch(batch)
+        except GeocoderUnavailableError as error:
+            logger.warning("WARNING: Census batch check unavailable (%s); the rest are looked up one by one", error)
+            return
+        if not checks:
+            continue
+        for key, check in checks.items():
+            _record_census_check(key, check, cache)
+        write_json_atomic(GEOCODE_CACHE_JSON, cache, ensure_ascii=False)
+        logger.info("Census batch check: %s of %s addresses", f"{start + len(batch):,}", f"{len(unchecked):,}")
+
+
+def _record_census_check(key: str, check: dict, cache: dict) -> None:
+    entry = dict(cache.get(key) or {})
+    point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": "census", "country": "US"}
+    if _needs_lookup(key, cache.get(key)) and accepted_coordinates(key, point) is not None:
+        entry.update(point)
+    entry["census_check"] = check["census_check"]
+    # Only an address the Census corrected keeps what the Census found, for the review list.
+    if check["census_check"] == "Non_Exact":
+        entry["census_address"] = check["census_address"]
+    cache[key] = entry
+
+
+def write_address_review(df: pd.DataFrame, cache: dict) -> None:
+    """List the addresses the Census found only after a correction, more than once or not at all."""
+    keys = _address_keys(df)[~foreign_address_mask(df)]
+    filings = keys.value_counts()
+    rows = [
+        (*key.split("|"), cache[key]["census_check"], cache[key].get("census_address", ""), filings[key])
+        for key in filings.index
+        if cache.get(key, {}).get("census_check") in ("Non_Exact", "Tie", "No_Match") and _can_have_point(key)
+    ]
+    columns = ["street", "city", "state", "zip", "census_check", "census_address", "filings"]
+    write_csv_atomic(pd.DataFrame(rows, columns=columns), ADDRESS_REVIEW_CSV)
+    if rows:
+        logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", ADDRESS_REVIEW_CSV.name)
+
+
 def geocode_addresses(df: pd.DataFrame, cache: dict) -> None:
-    """Look up the addresses the cache has no settled answer for, saving the cache as it grows."""
+    """Check new addresses with the Census batch, then look up what it did not place, saving the cache."""
     keys = _address_keys(df)[~foreign_address_mask(df)]
     keys = [key for key in keys.unique() if key != "|||"]
+    check_with_census(keys, cache)
     todo = [key for key in keys if _needs_lookup(key, cache.get(key))]
     logger.info(
         "Addresses: %s | cached: %s | remaining: %s", f"{len(keys):,}", f"{len(keys) - len(todo):,}", f"{len(todo):,}"
@@ -144,6 +204,7 @@ def main() -> None:
     cache = read_geocode_cache()
     geocode_addresses(df, cache)
     df = apply_coordinates(df, cache)
+    write_address_review(df, cache)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")

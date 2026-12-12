@@ -44,8 +44,10 @@ def _find_most_filed(values: pd.Series, key: pd.Series, *, longest: bool = False
     counts["length"] = counts["value"].str.len()
     # 1017 GREENTREE DR over 10 17 GREENTREE DR
     counts["split_number"] = counts["value"].str.match(r"^\d+ \d+\b")
-    order = ["key", "split_number", *(("length", "n") if longest else ("n", "length"))]
-    counts = counts.sort_values(order, ascending=[True, True, False, False])
+    # 866 E 8TH ST over 866 E8TH ST: a letter glued to the number after it, however often it is filed
+    counts["glued_letter"] = counts["value"].str.contains(r"\b[A-Z]+\d")
+    order = ["key", "split_number", "glued_letter", *(("length", "n") if longest else ("n", "length"))]
+    counts = counts.sort_values(order, ascending=[True, True, True, False, False])
     best = counts.drop_duplicates("key").set_index("key")
     best["spellings"] = counts.groupby("key").size()
     return best
