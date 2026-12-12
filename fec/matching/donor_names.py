@@ -183,13 +183,22 @@ def canonicalize_donor_names(df: pd.DataFrame) -> None:
     first_names = people["contributor_first_name"].fillna("").astype(str).str.upper()
     words = Counter(name_words[0] for name_words in first_names.str.split() if name_words)
     rare = frozenset(word for word, count in words.items() if count <= 2)
-    for rows_index in people.groupby("donor_key").groups.values():
-        rows = df.loc[rows_index]
-        lasts = [value.strip() if isinstance(value, str) else "" for value in rows["contributor_last_name"]]
+    filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]
+    filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
+    # Worked out donor by donor in plain lists, then written to the frame once.
+    new_lasts = people["contributor_last_name"].to_numpy(dtype=object, copy=True)
+    new_firsts = people["contributor_first_name"].to_numpy(dtype=object, copy=True)
+    new_names = people["contributor_name"].to_numpy(dtype=object, copy=True)
+    for positions in people.groupby("donor_key").indices.values():
+        lasts = [filed_lasts[position] for position in positions]
         if not any(lasts):
             continue
-        firsts = [value.strip() if isinstance(value, str) else "" for value in rows["contributor_first_name"]]
+        firsts = [filed_firsts[position] for position in positions]
         surname, given = donor_names(lasts, firsts, rare, words)
-        df.loc[rows_index, "contributor_last_name"] = surname
-        df.loc[rows_index, "contributor_first_name"] = pd.Series(given, index=rows_index, dtype=object)
-        df.loc[rows_index, "contributor_name"] = [f"{surname}, {name}" if name else surname for name in given]
+        for position, name in zip(positions, given, strict=True):
+            new_lasts[position] = surname
+            new_firsts[position] = name
+            new_names[position] = f"{surname}, {name}" if name else surname
+    df.loc[people.index, "contributor_last_name"] = new_lasts
+    df.loc[people.index, "contributor_first_name"] = new_firsts
+    df.loc[people.index, "contributor_name"] = new_names
