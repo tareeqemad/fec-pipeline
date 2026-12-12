@@ -86,18 +86,6 @@ def first_names_may_match(norm_name_a: str, norm_name_b: str, surname_firsts: se
     return len(longer) == 1
 
 
-def _squash(surname: str) -> str:
-    return surname.replace(" ", "").replace("-", "").replace(".", "")
-
-
 def is_surname_variant(last_a: str, last_b: str) -> bool:
-    """Tell whether two different, non-empty surnames are spelling variants; the phase demands strong geography."""
-    if _squash(last_a) == _squash(last_b):  # DE TOLEDO == DETOLEDO
-        return True
-    distance = Levenshtein.distance(last_a, last_b)
-    if min(len(last_a), len(last_b)) < 4:  # short surnames: single-char slip only
-        return distance == 1
-    if distance <= 2:  # KHODAR/KHODARI (1), A SPIEGEL/SPIEGEL (2)
-        return True
-    shorter, longer = sorted((last_a, last_b), key=len)  # truncation: DOLNER/DOLINER
-    return longer.startswith(shorter) and (len(longer) - len(shorter)) <= 3
+    """Tell whether two different surnames of four letters or more are at most two edits apart (KHODAR, KHODARI)."""
+    return min(len(last_a), len(last_b)) >= 4 and Levenshtein.distance(last_a, last_b) <= 2

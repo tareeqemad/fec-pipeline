@@ -12,12 +12,10 @@ BLOCKED = -999  # two different full middle names: different people
 SCORE_SAME_STREET = 60
 SCORE_SAME_EMPLOYER = 30
 SCORE_SAME_STATE = 10
-SCORE_SAME_CITY = 15
 SCORE_SAME_ZIP5 = 25
 SCORE_SAME_ZIP3 = 5  # same ZIP area (first 3 digits)
 SCORE_SAME_OCC = 15  # same occupation category
 SCORE_OCC_RETIRED = 10  # an occupation on one record, retired on the other
-SCORE_MIDDLE_MATCH = 15  # same middle, an initial of the full form, or a one-letter slip
 SCORE_MIDDLE_PARTIAL = 5  # only one side has a middle name
 SCORE_MIDDLE_CONFLICT = -30  # different initials
 # name rarity (name_freq = profiles sharing the normalised name)
@@ -26,7 +24,6 @@ SCORE_VERY_RARE_BONUS = 20  # freq <= 2, on top of the rare bonus
 SCORE_RETIRED_NO_EMP = 25  # no employer on either side, a rare name and shared geography
 SCORE_RARE_EMPLOYER_OK = 10  # no geography, but a shared employer and a rare name
 SCORE_CROSS_NAME_BONUS = 10  # another spelling of the name, only with corroboration
-EMPLOYER_ONLY_COMMON_CAP = 30  # a common name sharing only an employer never merges
 
 
 class Evidence(NamedTuple):
@@ -42,22 +39,22 @@ def _score_middle_names(middle_a: str, middle_b: str) -> int:
         return 0
     if not middle_a or not middle_b:
         return SCORE_MIDDLE_PARTIAL
+    # The same middle, an initial of the full form, or a one-letter slip: no evidence either way.
     if (
         middle_a == middle_b
         or (len(middle_a) == 1 and middle_b[0] == middle_a)
         or (len(middle_b) == 1 and middle_a[0] == middle_b)
     ):
-        return SCORE_MIDDLE_MATCH
+        return 0
     if len(middle_a) == 1 and len(middle_b) == 1:
         return SCORE_MIDDLE_CONFLICT
-    return SCORE_MIDDLE_MATCH if Levenshtein.distance(middle_a, middle_b) == 1 else BLOCKED
+    return 0 if Levenshtein.distance(middle_a, middle_b) == 1 else BLOCKED
 
 
 def _limit_without_geography(score: int, employer: bool, name_freq: int) -> int:
+    # With no shared place, only a rare name and a shared employer can reach the threshold.
     if employer and name_freq <= 3:
         return score + SCORE_RARE_EMPLOYER_OK
-    if employer and name_freq > 10:
-        return min(score, EMPLOYER_ONLY_COMMON_CAP)
     return min(score, MERGE_THRESHOLD - 1)
 
 
@@ -66,7 +63,6 @@ def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Eviden
     street = bool(profile_a["streets"] & profile_b["streets"])
     employer = bool(profile_a["norm_employers"] & profile_b["norm_employers"])
     state = bool(profile_a["state"]) and profile_a["state"] == profile_b["state"]
-    city = bool(profile_a["city"]) and profile_a["city"] == profile_b["city"]
     zip_a, zip_b = profile_a["zip5"], profile_b["zip5"]
     both_zips = len(zip_a) == 5 and len(zip_b) == 5
     zip5 = both_zips and zip_a == zip_b
@@ -77,7 +73,6 @@ def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Eviden
         street * SCORE_SAME_STREET
         + employer * SCORE_SAME_EMPLOYER
         + state * SCORE_SAME_STATE
-        + city * SCORE_SAME_CITY
         + zip5 * SCORE_SAME_ZIP5
         + zip3 * SCORE_SAME_ZIP3
     )
