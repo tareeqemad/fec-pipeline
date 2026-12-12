@@ -115,7 +115,6 @@ E-4111 ANDOVER RD,MI,48302,E-4111 ANDOVER RD,STE 100,BLOOMFIELD HILLS,MI,48302,h
 12012 SLIVER FOX RD,CA,90720,12012 SILVER FOX RD,,,,,"filed 12012 SLIVER FOX RD x2: a typo of 12012 SILVER FOX RD, which the same donor files x20 (checked 2026-10-01)",,
 108 VIZCAYA ESTATESS DR,FL,33418,108 VIZCAYA ESTATES DR,,,,,"filed 108 VIZCAYA ESTATESS DR x1: a typo of 108 VIZCAYA ESTATES DR, which the same donor files x4 (checked 2026-10-01)",,
 2200 E VI??A-A BURTON,CA,92806,2200 E VIA BURTON,,,,,"filed 2200 E VI??A-A BURTON x1: a typo of 2200 E VIA BURTON, which the same donor files x1 (checked 2026-10-01)",,
-888 SARBONNE RD,CA,90077,888 SORBONNE RD,,,,,"filed 888 SARBONNE RD x14: a typo of 888 SORBONNE RD, which the same donor files x1 (checked 2026-10-01)",,
 2471 WESBTER AVE,NY,10458,2471 WEBSTER AVE,,,,,"filed 2471 WESBTER AVE x1: a typo of 2471 WEBSTER AVE, which the same donor files x1 (checked 2026-10-01)",,
 45 W 10THY ST,NY,10011,45 W 10TH ST,,,,,"filed 45 W 10THY ST x2: a typo of 45 W 10TH ST, which the same donor files x29 (checked 2026-10-01)",,
 105 VIZCAYA STATES DR,FL,33418,105 VIZCAYA ESTATES DR,,,,,"filed 105 VIZCAYA STATES DR x2: a typo of 105 VIZCAYA ESTATES DR, which the same donor files x17 (checked 2026-10-01)",,
@@ -406,3 +405,4 @@ RIVER RIDGE LANE,CT,06897,1 RIVER RIDGE LN,,,,,"2026-12-12 address review: no ma
 211 VISTA LAREDO,CA,92660,2114 VISTA LAREDO,,,,,"2026-12-12 address review: no map found 211 VISTA LAREDO, NEWPORT BEACH 92660 (1 filing); the same donor files 2114 VISTA LAREDO, NEWPORT BEACH 92660 2 times, an address the maps place",,
 10 SHORE RD PH 401 P O BOX 1106,NY,11547,10 SHORE RD,PH 401,,,,"2026-12-12 address review: no map found 10 SHORE RD PH 401 P O BOX 1106, GLENWOOD LANDING 11547 (1 filing); the same donor files 10 SHORE RD, GLENWOOD LANDING 11547 16 times, an address the maps place",,
 1777 REISTERSTOWN RD EAST BUILDING,MD,21208,1777 REISTERSTOWN RD,BLDG E,,,,"2026-12-12 address review: no map found 1777 REISTERSTOWN RD EAST BUILDING, BALTIMORE 21208 (1 filing); the same donor files 1777 REISTERSTOWN RD, BALTIMORE 21208 172 times, an address the maps place",,
+888 SORBONNE RD,CA,90077,888 SARBONNE RD,,,,,"2026-12-12: the street is SARBONNE RD. MERON, SHARON files 888 SARBONNE RD x14 and SORBONNE once; GOLDSMITH, KAREN files 900 SARBONNE RD; the Census matches 888 SARBONNE RD exactly. Replaces the row of 2026-10-01 that turned SARBONNE into SORBONNE",,
