@@ -42,6 +42,11 @@ cleaning step. A name starting with `_` stays inside its file.
 ## Checking a change
 
 - `ruff check . && ruff format --check .` and `python -m pytest -q tests` must pass.
+- `tests/test_golden.py` runs clean and resolve on 8,862 filings of 1,074 whole donors in about 10 seconds and
+  names every cell that changed. It is the fast check, not the proof: a rule that touches no donor of the sample
+  passes it, so the full run and the byte comparison below stay required. After a change whose differences were
+  read and accepted (a rules edit included), rewrite the accepted output with
+  `python tests/fixtures/build_golden.py --expected`.
 - Run steps 2 to 4 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
