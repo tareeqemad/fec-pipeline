@@ -156,10 +156,14 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     assert cache[old] == {**point(30.27, -97.74, "nominatim"), "census_check": "No_Match"}  # its point stays
     assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
 
+    # Both have a point at the house from OpenStreetMap: they exist, and the review list is empty.
+    geocoding_pipeline.write_address_review(df, cache)
+    assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
+    # No map found 2 B ST: it is listed.
+    cache[old] = {"lat": None, "lng": None, "source": "not_found", "census_check": "No_Match"}
     geocoding_pipeline.write_address_review(df, cache)
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
-    assert review["street"].tolist() == ["2 B ST", "3 C ST"]
-    assert review["census_address"].fillna("").tolist() == ["", "3 C ST W, AUSTIN, TX, 78701"]
+    assert review["street"].tolist() == ["2 B ST"] and review["census_check"].tolist() == ["No_Match"]
 
 
 def test_nothing_to_look_up_leaves_the_cache_file_alone(tmp_path, monkeypatch):
