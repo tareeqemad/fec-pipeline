@@ -162,15 +162,21 @@ def _set_city_most_filed(df: pd.DataFrame, key: pd.Series, eligible: pd.Series) 
     counts = pd.DataFrame({"key": key[named], "city": cities[named]}).value_counts()
     best = _find_most_filed(cities[named], key[named])
     top_city, top_count = key.map(best["value"]), key.map(best["n"])
-    filed = pd.Series([counts.get(pair, 0) for pair in zip(key, cities, strict=True)], index=df.index)
+    filed = _count_of(counts, [key, cities])
     fewer = eligible & top_city.notna() & cities.ne(top_city) & (cities.eq("") | (filed < top_count))
     # a city nobody else files with that ZIP is no better than the one filed: it stays
     pairs = pd.DataFrame({"key": key, "city": cities, "zip": zips})[cities.ne("") & zips.ne("")]
     everyone, own = pairs.groupby(["city", "zip"]).size(), pairs.groupby(["key", "city", "zip"]).size()
-    places = zip(key, top_city.fillna(""), zips, strict=True)
-    others = [everyone.get((city, zipcode), 0) - own.get((donor, city, zipcode), 0) for donor, city, zipcode in places]
-    keep = cities.ne("") & zips.ne("") & pd.Series(others, index=df.index).eq(0)
+    top_city_text = top_city.fillna("")
+    others = _count_of(everyone, [top_city_text, zips]) - _count_of(own, [key, top_city_text, zips])
+    keep = cities.ne("") & zips.ne("") & others.eq(0)
     df.loc[fewer & ~keep, "contributor_city"] = top_city[fewer & ~keep]
+
+
+def _count_of(counts: pd.Series, columns: list[pd.Series]) -> pd.Series:
+    # The count each row's values have in counts (indexed by those values), 0 where they have none.
+    found = counts.reindex(pd.MultiIndex.from_arrays(columns)).fillna(0).to_numpy()
+    return pd.Series(found, index=columns[0].index)
 
 
 def _fill_blank(df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series) -> None:

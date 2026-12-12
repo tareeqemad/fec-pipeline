@@ -121,8 +121,11 @@ def _validate_generational_suffixes(df: pd.DataFrame) -> None:
 
 def _separate_network_filings(df: pd.DataFrame) -> None:
     names = df["contributor_name"].fillna("").astype(str)
-    region = names.str.extract(_NETWORK_NAME_RE).bfill(axis=1)[0]
-    rows = df.index[df["entity_type"].eq("INDIVIDUAL") & region.notna()]
+    # Only the few names that say POLITICAL NETWORK are read by the pattern.
+    candidates = names[df["entity_type"].eq("INDIVIDUAL") & names.str.upper().str.contains("POLITICAL NETWORK")]
+    parts = candidates.str.extract(_NETWORK_NAME_RE)
+    region = parts[0].fillna(parts[1])
+    rows = region.index[region.notna()]
     network_names = region[rows].str.strip().str.upper() + " POLITICAL NETWORK"
     df.loc[rows, "contributor_name"] = network_names
     df.loc[rows, ["entity_type", "occupation_category"]] = "ORGANIZATION"
