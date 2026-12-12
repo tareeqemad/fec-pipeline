@@ -282,8 +282,8 @@ How an address of that list is decided (2026-12-12; 34 rows of `address_rules.cs
 - A rule whose street has no house number holds only for the filings it was written for (`match_sub_id`, one row
   each): a rule matches every filer at a street, state and ZIP, and a shared street is the strongest matching
   evidence.
-- Open: the reviewed row of 2026-10-01 that turned 888 SARBONNE RD into SORBONNE. The Census matches SARBONNE
-  exactly; the row may be wrong. Not changed without the owner.
+- The row of 2026-10-01 that turned 888 SARBONNE RD into SORBONNE was wrong (the donor files SARBONNE 14 times,
+  a neighbour files 900 SARBONNE RD, the Census matches SARBONNE): replaced on 2026-12-12.
 
 Measured and not done, so a later session need not try them again:
 
