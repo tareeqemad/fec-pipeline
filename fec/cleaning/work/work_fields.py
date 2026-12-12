@@ -1,6 +1,11 @@
-"""A filing's employer and occupation, spelled first, then settled together one rule after another.
+"""A filing's employer and occupation: each box spelled first, then the two settled together.
 
-Each distinct (employer, occupation, filer name) is read once.
+In order in this file:
+    clean_box_text              spelling of one box: entities, keying noise, statuses filed with a slip
+    split_self_marker           SELF written beside something else (SELF - ACME LLC, CONSULTANT (SELF-EMPLOYED))
+    normalize_occupation_style  separators, joiners, the CO- prefix, compounds, plurals
+    settle_work_pair            the two boxes read together, one rule after another
+    read_work                   every person's filed pair, each distinct (employer, occupation, filer name) once
 """
 
 import re
@@ -10,15 +15,12 @@ import pandas as pd
 
 from fec.cleaning.work.company_evidence import COMPANY_LEVELS, Filings, company_evidence_level
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
-from fec.cleaning.work.employer_status import is_job_title, is_real_employer
-from fec.cleaning.work.occupation_style import normalize_occupation_style
+from fec.cleaning.work.employer_status import collapse_doubled_letters, is_job_title, is_real_employer
 from fec.cleaning.work.retired import read_retired
-from fec.cleaning.work.self_employed import firm_after_self_marker, split_self_marker
 from fec.cleaning.work.status_spellings import status_word
-from fec.cleaning.work.text_cleanup import clean_box_text
-from fec.common.text import name_words_without_initials, upper_text
-from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
-from fec.vocabulary.tables import words
+from fec.common.text import name_words_without_initials, upper_dots_as_spaces, upper_text
+from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_SUFFIX_RE
+from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, read_rows, words
 from fec.vocabulary.work_words import (
     ADMIN_NOTE_EMPLOYER_RE,
     EMPLOYER_FROM_OCCUPATION,
@@ -26,13 +28,141 @@ from fec.vocabulary.work_words import (
     JUNK_EMPLOYER_RE,
     MISSING_VALUES,
     OCCUPATION_CATEGORIES,
+    OCCUPATION_SPELLINGS,
     REFUSAL_EMPLOYERS,
     ROLE_AS_EMPLOYER,
     SECTOR_AS_EMPLOYER,
     SKIP_EMPLOYERS,
+    STATUS_SPELLINGS,
     STATUS_WORDS,
     TEXT_CORRECTIONS,
 )
+
+# --- One box: spelling and keying noise ---
+
+_JUNK_TO_NAN = dict.fromkeys(MISSING_VALUES, np.nan)
+# Replaced in file order, before any other entity is dropped.
+_HTML_ENTITIES = read_map(CONFIG_DIR / "html_entities.csv")
+# Trailing digits stuck to a word are keying noise: OWNER3, SELF EMPLOYED47.
+_WORD_DIGITS_RE = r"(\b[A-Z]{3,})\d+\b"
+
+
+def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
+    """Clean an employer or occupation box with its spelling map; in an employer, trailing digits go before a status."""
+    cleaned = series.astype("string").str.strip().str.upper()
+    for entity, text in _HTML_ENTITIES.items():
+        cleaned = cleaned.str.replace(entity, text, regex=False)
+    cleaned = cleaned.str.replace(r"&[A-Z]+;", "", regex=True).str.replace(r"[{}]", "", regex=True)
+    stripped = cleaned.str.replace(_WORD_DIGITS_RE, r"\1", regex=True)
+    if employer:
+        to_status = stripped.str.strip().isin(SKIP_EMPLOYERS).fillna(False)
+        cleaned = cleaned.where(~to_status, stripped)
+    else:
+        cleaned = stripped
+    # trailing punctuation, then double spaces
+    cleaned = cleaned.str.replace(r"[\.\,\;\:\/\\]+\s*$", "", regex=True).str.strip()
+    cleaned = cleaned.str.replace(r"\s{2,}", " ", regex=True).str.strip()
+    spellings = STATUS_SPELLINGS if employer else OCCUPATION_SPELLINGS
+    cleaned = cleaned.replace(_JUNK_TO_NAN).replace(spellings)
+    # A status filed with a slip (RETIERD, SELF EMPLOYEED) is read as that status, in the form the tables use:
+    # UNEMPLOYED is NOT EMPLOYED.
+    statuses = {text: status_word(text) for text in cleaned.dropna().unique()}
+    slips = {text: STATUS_SPELLINGS.get(status, status) for text, status in statuses.items() if status}
+    return cleaned.replace(slips).astype(object)
+
+
+# --- SELF beside something else ---
+
+# SELF-EMPLOYED written after a name or trade.
+_TAIL_RE = re.compile(r"[-,/(:]\s*SELF[\s-]*EMPLOY\w*\W*$")
+# SELF written before a name or trade: "SELF - ACME LLC", "SELF EMPLOYED; DENTIST".
+_PREFIX_RE = re.compile(r"^SELF(?:[\s-]*EMPLOY\w*)?(?:\s+AND)?[\s,;:/()-]+(?=\S)")
+# A word making the text beside the marker a firm.
+_FIRM_WORD_RE = re.compile(r"\b(?:" + "|".join(sorted(FIRM_WORDS)) + r")\b")
+_PERSON_TITLES = words("person_titles")
+
+
+def split_self_marker(value: object) -> tuple[bool, str]:
+    """(self_employed, rest): a SELF marker before or after the text, and what else it names."""
+    if not isinstance(value, str):
+        return False, ""
+    upper = upper_dots_as_spaces(value)
+    if match := _PREFIX_RE.match(upper):
+        return True, upper[match.end() :].strip(" ,;:/()-")
+    if match := _TAIL_RE.search(upper):
+        return True, upper[: match.start()].strip(" ,;:/()-")
+    letters = collapse_doubled_letters(re.sub(r"[^A-Z]", "", upper))
+    marked = upper.startswith("SELF:") or letters.startswith("SELFEMPLOY") or upper in ("SELF", "SSELF", "SELFF")
+    return marked, ""
+
+
+def firm_after_self_marker(rest: str) -> str:
+    """Return the firm a SELF marker was written beside (ACME LLC), or '' for a trade (DENTIST) or nothing."""
+    if not rest or rest in ROLE_AS_EMPLOYER or rest in JOBS_AS_EMPLOYER or is_job_title(rest):
+        return ""
+    level = company_evidence_level(rest)
+    if level in COMPANY_LEVELS or _FIRM_WORD_RE.search(rest):
+        return rest
+    # DR RICHARD ALPERIN beside SELF is the person, not a firm.
+    named = (
+        level == "unknown"
+        and len(rest.split()) >= 2
+        and is_real_employer(rest)
+        and not _PERSON_TITLES & set(rest.split())
+    )
+    return rest if named else ""
+
+
+# --- Occupation style ---
+
+# Titles combined with "/"; longest first so VICE PRESIDENT wins.
+_TITLES = sorted(ordered_words("occupation_titles"), key=len, reverse=True)
+_TITLE_ALT = "|".join(re.escape(title) for title in _TITLES)
+# whole string = TITLE (& | AND | -) TITLE
+_TITLE_PAIR_RE = re.compile(rf"^({_TITLE_ALT})\s*(?:&|\bAND\b|-)\s*({_TITLE_ALT})$")
+# CO before a role word is the co- prefix.
+_CO_PREFIX_RE = re.compile(r"\bCO\s*-?\s*(?=(?:" + "|".join(ordered_words("co_prefix_roles")) + r")\b)")
+# Compound spellings of the same words, anywhere.
+_COMPOUNDS = [
+    (re.compile(row["pattern"]), row["replacement"]) for row in read_rows(CONFIG_DIR / "occupation_compounds.csv")
+]
+# Role nouns de-pluralized as the last word, never after OF.
+_ROLE_NOUNS = words("role_nouns")
+# Last word ending in S, without the S.
+_LAST_WORD_RE = re.compile(r"([A-Z]+)S$")
+
+
+def _depluralize_last_word(value: str) -> str:
+    if " OF " in f" {value} ":
+        return value
+    match = _LAST_WORD_RE.search(value)
+    if not match:
+        return value
+    singular = match.group(1)
+    if singular not in _ROLE_NOUNS:
+        return value
+    # The plural must be the whole last word.
+    start = match.start(1)
+    if start and value[start - 1].isalpha():
+        return value
+    return value[:start] + singular
+
+
+def normalize_occupation_style(value: str) -> str:
+    """Apply every style rule to one occupation string."""
+    # Separator spacing; short abbreviations like R&D stay tight.
+    text = re.sub(r"\s*/+\s*", "/", value)
+    text = re.sub(r"\s*&\s*", " & ", text)
+    text = re.sub(r"\b([A-Z]{1,2}) & ([A-Z]{1,2})\b", r"\1&\2", text)
+    for regex, replacement in _COMPOUNDS:
+        text = regex.sub(replacement, text)
+    text = _CO_PREFIX_RE.sub("CO-", text)
+    text = _TITLE_PAIR_RE.sub(r"\1/\2", text)
+    text = _depluralize_last_word(text)
+    return re.sub(r"\s{2,}", " ", text).strip()
+
+
+# --- The two boxes together ---
 
 _JOBS = JOBS_AS_EMPLOYER | ROLE_AS_EMPLOYER
 # Jobs filed as the employer, besides the occupations, that swap with a company filed as the occupation.
