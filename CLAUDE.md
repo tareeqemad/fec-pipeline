@@ -265,6 +265,26 @@ by a full run of steps 2 to 4 and the golden test):
   (1,705 addresses, 13,249 filings on 2026-12-12; the first 200 cover 71% of those filings). The cache file lost
   three fields no code read and the Census address of exact matches (3.7 MB to 2.6 MB); no entry was removed.
 
+The address review list (`data/reports/address_review.csv`) holds only the addresses no map found: the Census
+not exactly, and neither OpenStreetMap nor Google at the house number. Of the first 1,705 the Census did not
+find exactly, the other maps placed 1,569: the Census writes them its own way (2165 MAYA PALM DR E), does not
+know them (offices, unique business ZIPs such as 10151) or matched another street (2221 PEACHTREE RD NE to
+PEACHTREE ST). A Census suggestion is never applied by itself.
+
+How an address of that list is decided (2026-12-12; 34 rows of `address_rules.csv`, 102 addresses left):
+- Only from the same donor's other filings, at an address the maps place, and only when one donor files the odd
+  form.
+- A different house number is a slip only when both forms are filed in the same months (7925 and 7295 BALLANTRAE
+  CT). Forms filed at different times may be a move on the same street: FAIRWAY DR, MANDARIN RD, E 63RD ST and
+  2243 SUNRISE FLATS ST were withdrawn for that reason.
+- The same street and number under another city or ZIP is one building: the maps give its place (525 S FLAGLER DR
+  is West Palm Beach 33401, not Jupiter).
+- A rule whose street has no house number holds only for the filings it was written for (`match_sub_id`, one row
+  each): a rule matches every filer at a street, state and ZIP, and a shared street is the strongest matching
+  evidence.
+- Open: the reviewed row of 2026-10-01 that turned 888 SARBONNE RD into SORBONNE. The Census matches SARBONNE
+  exactly; the row may be wrong. Not changed without the owner.
+
 Measured and not done, so a later session need not try them again:
 
 - Cleaning addresses the usual campaign-finance way (scourgify, ZIP5, the confident city rule, reviewed rules, no
