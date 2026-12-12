@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
-from fec.common.columns import DONOR_COORDINATES, check_input, check_output
+from fec.common.columns import LOADED_COLUMNS, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, REPORTS_DIR, load_env
@@ -203,7 +203,6 @@ def main() -> None:
     csv_name = CLEANED_CSV.relative_to(PROJECT_ROOT)
     df = read_pipeline_csv(CLEANED_CSV)
     check_input("geocode.py", df.columns)
-    input_columns = list(df.columns)
     logger.info("Reading: %s (%s rows)", csv_name, f"{len(df):,}")
 
     logger.info("[1/2] Finding contributor coordinates")
@@ -214,10 +213,12 @@ def main() -> None:
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")
-    check_output("geocode.py", df.columns, [*input_columns, *DONOR_COORDINATES])
+    # The coordinates go before employer_status, in the order the loader reads.
+    df = df[[column for column in LOADED_COLUMNS if column in df.columns]]
+    check_output("geocode.py", df.columns, LOADED_COLUMNS)
     write_csv_atomic(df, CLEANED_CSV)
 
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Saved: %s", csv_name)
     logger.info("Completed in %dm %02ds.", minutes, seconds)
-    logger.info("Next: python resolve.py")
+    logger.info("Next: python loader.py --reset")

@@ -685,7 +685,7 @@ def test_reviewed_filing_cells_replace_or_clear_and_wait_for_matching():
 
 
 def test_previous_employer_survives_a_later_not_employed_but_not_a_later_job():
-    from fec.resolve.previous_employer import previous_employers
+    from fec.cleaning.work.previous_employer import previous_employers
 
     filings = [
         # donor, date, status, employer: MAGIC, then retired, then not employed: retirement goes on

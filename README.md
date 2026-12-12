@@ -89,16 +89,14 @@ python pull.py C00710848 --period 2026
 python pull.py C00799031 --period 2026
 python clean.py
 python geocode.py
-python resolve.py
 python loader.py --reset
 ```
 
 | Command | What it does | How long |
 | --- | --- | --- |
 | `pull.py` | Asks the FEC for one committee's contributions, adds the new ones to `data/raw/contributions.csv` and removes the ones the FEC replaced with an amended report (listed in `data/raw/replaced_filings.csv`). The three lines are AIPAC, DMFI and UDP | minutes |
-| `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, and checks the result | about 2 minutes |
+| `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, sets each person's work status and the previous employer of retired donors, and checks the result | about 2 minutes |
 | `geocode.py` | Checks each new address with the Census batch geocoder (2,000 to a request), which also gives most map points; what it does not place is asked of OpenStreetMap one address at a time. Addresses seen before come from the cache. Writes `data/reports/address_review.csv` | seconds; long only when OpenStreetMap has many addresses to answer |
-| `resolve.py` | Sets each person's work status and the previous employer of retired donors | seconds |
 | `loader.py --reset` | Replaces every table in `fec_db` with the new data, all or nothing | about a minute |
 
 Good to know:
@@ -106,7 +104,6 @@ Good to know:
 - `--period` is the two-year election period: `2026` covers 2025 and 2026.
 - Running `pull.py` twice is safe: the second run adds nothing.
 - The FEC is the source: when a committee amends a report, the FEC gives its filings new IDs and drops the old ones. `pull.py` does the same after a complete scan, and moves the rules in `data/rules` and the donor key cache to the new IDs, so reviewed decisions and donor keys stay.
-- `resolve.py` refuses a file it already resolved. Run `clean.py` again first.
 - To pull a new committee, first add a row for it in `data/reference/committees.csv`.
 
 ## 6. What the cleaning does
@@ -135,7 +132,7 @@ After `clean.py`, read its warnings:
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
 | `Addresses for review: N` (from `geocode.py`) | Open `data/reports/address_review.csv`, sorted by filings: the addresses no map found, neither the Census exactly nor OpenStreetMap or Google at the house number. `census_check` says what the Census answered (`Non_Exact` with the address it found, `Tie`, `No_Match`). Read the donor's other filings first. A decision is a row of `data/rules/address_rules.csv` with its source |
 | `earlier donor keys no longer used` | A donor was split or merged since the last run; check it |
-| `previous employer rules found no filing` (from `resolve.py`) | A `sub_id` in `data/rules/previous_employers.csv` is mistyped |
+| `previous employer rules found no filing` | A `sub_id` in `data/rules/previous_employers.csv` is mistyped |
 
 ### Where each decision goes
 
@@ -172,7 +169,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors change key and reviewed merges come apart |
-| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `geocoding`, `resolve`, `database` |
+| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `geocoding`, `database` |
 
 Each folder's `pipeline.py` lists its steps in order at the top; start reading there.
 
@@ -200,7 +197,7 @@ ruff check .
 python -m pytest
 ```
 
-`tests/test_golden.py` cleans and resolves a fixed sample of 1,074 whole donors and compares every cell with the
+`tests/test_golden.py` cleans a fixed sample of 1,074 whole donors and compares every cell with the
 accepted output (`tests/fixtures/golden_expected.csv`). When a change is meant to alter the output, read the cells
 it lists, then accept them with `python tests/fixtures/build_golden.py --expected`.
 

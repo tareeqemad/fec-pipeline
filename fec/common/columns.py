@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-# clean.py writes exactly these, in this order
+# The cleaned columns, in this order; clean.py writes them and employer_status
 CLEAN_COLUMNS = (
     "sub_id",
     "transaction_id",
@@ -38,11 +38,9 @@ class ContractError(ValueError):
     """A file does not hold the columns its stage expects."""
 
 
-def check_input(command: str, columns: Iterable[str], added_by_this_command: str | None = None) -> None:
-    """Stop when a cleaned column is missing, or the file already went through this command."""
+def check_input(command: str, columns: Iterable[str]) -> None:
+    """Stop when a cleaned column is missing."""
     columns = set(columns)
-    if added_by_this_command in columns:
-        raise ContractError(f"{command} already ran on this file ({added_by_this_command}); run clean.py first")
     missing = [column for column in CLEAN_COLUMNS if column not in columns]
     if missing:
         raise ContractError(f"{command} needs columns {', '.join(missing)}; run clean.py first")
@@ -66,9 +64,9 @@ def check_output(command: str, columns: Iterable[str], expected: Iterable[str]) 
 
 
 def check_loadable(columns: Iterable[str]) -> None:
-    """Stop when the file is not the finished one: cleaned, geocoded and resolved."""
+    """Stop when the file is not the finished one: cleaned and geocoded."""
     difference = _describe_difference(columns, LOADED_COLUMNS)
     if difference:
         raise ContractError(
-            f"contributions_cleaned.csv is not the finished file: {difference}; run clean.py, geocode.py and resolve.py"
+            f"contributions_cleaned.csv is not the finished file: {difference}; run clean.py and geocode.py"
         )

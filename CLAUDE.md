@@ -29,12 +29,12 @@ order, in its docstring: start reading there.
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv`, `data/cache/donor_keys.csv` |
+| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
-| 4 | `python resolve.py` | `fec/resolve` | the cleaned file | `employer_status`, previous employers |
-| 5 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
+| 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
-`resolve.py` refuses a file it already resolved: run `clean.py` again first.
+`resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
+employers itself (`resolve_employers` in `fec/cleaning/work/previous_employer.py`) and runs the checks once.
 
 Names: `read_` reads a file, `load_` writes to the database, `apply_` applies reviewed rules, `clean_` is a
 cleaning step. A name starting with `_` stays inside its file.
@@ -42,12 +42,12 @@ cleaning step. A name starting with `_` stays inside its file.
 ## Checking a change
 
 - `ruff check . && ruff format --check .` and `python -m pytest -q tests` must pass.
-- `tests/test_golden.py` runs clean and resolve on 8,862 filings of 1,074 whole donors in about 10 seconds and
+- `tests/test_golden.py` runs clean on 8,862 filings of 1,074 whole donors in about 10 seconds and
   names every cell that changed. It is the fast check, not the proof: a rule that touches no donor of the sample
   passes it, so the full run and the byte comparison below stay required. After a change whose differences were
   read and accepted (a rules edit included), rewrite the accepted output with
   `python tests/fixtures/build_golden.py --expected`.
-- Run steps 2 to 4 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
+- Run steps 2 and 3 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
   internal IDs: the IDs change whenever rows are inserted in another order.
@@ -55,8 +55,8 @@ cleaning step. A name starting with `_` stays inside its file.
   keeps donor keys stable between runs.
 - The same output as before proves only that nothing changed, not that the output is right (the owner,
   2026-11-29). Judge a difference by what the donor filed: `data/raw/contributions.csv` beside the cleaned file.
-- Compare after all of steps 2 to 4. `employer_status` is written by `resolve.py`: a merge of two word lists gave
-  the same file after `clean.py` and still turned GARTNER into no employer after `resolve.py`.
+- Compare after steps 2 and 3, on the whole file: `employer_status` depends on the word lists too (a merge of two
+  lists once turned GARTNER into no employer).
 
 ## Where each rule of style comes from (2026-11-29)
 

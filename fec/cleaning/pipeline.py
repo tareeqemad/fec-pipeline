@@ -14,10 +14,11 @@ Steps, in order (main):
           apply_filing_corrections  reviewed corrections by sub_id (data/rules/filing_corrections.csv)
        b. identify_donors           one donor key per person (fec/matching)
        c. standardize_donors        one name, job and address spelling per donor (fec/matching)
-    3. _save_if_gates_pass          the quality checks, then data/output/contributions_cleaned.csv
-    4. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
-    5. _write_new_occupations       data/reports/new_occupations.csv, texts not yet in the category table
-    6. _write_employer_spellings    data/reports/employer_spellings.csv, company names that may be one company
+    3. resolve_employers            each filing's employer status, the previous employer of retired donors
+    4. _save_if_gates_pass          the quality checks, then data/output/contributions_cleaned.csv
+    5. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
+    6. _write_new_occupations       data/reports/new_occupations.csv, texts not yet in the category table
+    7. _write_employer_spellings    data/reports/employer_spellings.csv, company names that may be one company
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from fec.cleaning.entity_types import attach_fec_entity_type, classify_entities,
 from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.work.company_names import company_spelling_key, own_spelling_pairs
+from fec.cleaning.work.previous_employer import resolve_employers
 from fec.cleaning.work.work_fields import read_work
 from fec.common import settings as env
 from fec.common.columns import CLEAN_COLUMNS
@@ -121,7 +123,7 @@ def main() -> pd.DataFrame:
     df = read_pipeline_csv(RAW_CSV)
     logger.info("Reading: %s (%s rows)", os.path.relpath(RAW_CSV, env.PROJECT_ROOT), f"{len(df):,}")
     cleaned = clean_and_match(df, earlier_keys=_read_earlier_donor_keys())
-    output = cleaned[list(CLEAN_COLUMNS)].copy()
+    output = resolve_employers(cleaned[list(CLEAN_COLUMNS)].copy())
     _assert_known_committees(output)
     _save_if_gates_pass(output)
     _save_donor_keys(cleaned)
@@ -202,7 +204,6 @@ def _print_summary(df: pd.DataFrame, elapsed: float) -> None:
 
 
 def _save_if_gates_pass(output: pd.DataFrame) -> None:
-    # Resolve reruns the checks that need employer_status.
     quality = run_quality_gates(output)
     write_json_atomic(REPORTS_DIR / "quality_gates.json", {**quality, "stage": "clean"}, indent=2)
     if not quality["passed"]:
