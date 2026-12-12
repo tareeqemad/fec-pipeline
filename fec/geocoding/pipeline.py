@@ -8,8 +8,8 @@ Steps, in order (main):
     3. geocode_addresses       check new addresses with the Census batch (check_with_census), then look up one by
                                one what it did not place (providers.py), and save the cache
     4. apply_coordinates       latitude and longitude from the cache; foreign filings stay empty
-    5. write_address_review    data/reports/address_review.csv: what the Census found only after a correction,
-                               more than once or not at all; a decision goes to data/rules/address_rules.csv
+    5. write_address_review    data/reports/address_review.csv: the addresses no map found; a decision goes to
+                               data/rules/address_rules.csv
     6. write_csv_atomic        save the CSV with the coordinates
 """
 
@@ -31,7 +31,7 @@ from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError,
 logger = get_logger(__name__)
 
 SAVE_CACHE_EVERY = 50
-# Addresses the Census found only after a correction, more than once or not at all, for a person to read.
+# Addresses no map found, for a person to read.
 ADDRESS_REVIEW_CSV = REPORTS_DIR / "address_review.csv"
 
 
@@ -135,13 +135,19 @@ def _record_census_check(key: str, check: dict, cache: dict) -> None:
 
 
 def write_address_review(df: pd.DataFrame, cache: dict) -> None:
-    """List the addresses the Census found only after a correction, more than once or not at all."""
+    """List the addresses no map found: the Census not exactly, and no other lookup at the house.
+
+    An address OpenStreetMap or Google placed at its house number exists, even when the Census writes it another
+    way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it; it is not listed.
+    """
     keys = _address_keys(df)[~foreign_address_mask(df)]
     filings = keys.value_counts()
     rows = [
         (*key.split("|"), cache[key]["census_check"], cache[key].get("census_address", ""), filings[key])
         for key in filings.index
-        if cache.get(key, {}).get("census_check") in ("Non_Exact", "Tie", "No_Match") and _can_have_point(key)
+        if cache.get(key, {}).get("census_check") in ("Non_Exact", "Tie", "No_Match")
+        and _can_have_point(key)
+        and accepted_coordinates(key, cache[key]) is None
     ]
     columns = ["street", "city", "state", "zip", "census_check", "census_address", "filings"]
     write_csv_atomic(pd.DataFrame(rows, columns=columns), ADDRESS_REVIEW_CSV)

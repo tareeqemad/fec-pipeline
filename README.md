@@ -133,7 +133,7 @@ After `clean.py`, read its warnings:
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
-| `Addresses for review: N` (from `geocode.py`) | Open `data/reports/address_review.csv`, sorted by filings: the addresses the Census found only after a correction (`Non_Exact`, with the address it found), more than once (`Tie`) or not at all (`No_Match`). The Census does not know every office or new house, so read the filings first. A decision is a row of `data/rules/address_rules.csv` with its source |
+| `Addresses for review: N` (from `geocode.py`) | Open `data/reports/address_review.csv`, sorted by filings: the addresses no map found, neither the Census exactly nor OpenStreetMap or Google at the house number. `census_check` says what the Census answered (`Non_Exact` with the address it found, `Tie`, `No_Match`). Read the donor's other filings first. A decision is a row of `data/rules/address_rules.csv` with its source |
 | `earlier donor keys no longer used` | A donor was split or merged since the last run; check it |
 | `previous employer rules found no filing` (from `resolve.py`) | A `sub_id` in `data/rules/previous_employers.csv` is mistyped |
 
