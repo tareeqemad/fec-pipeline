@@ -17,7 +17,7 @@ from fec.cleaning.filing_corrections import categorize_with_corrections
 from fec.cleaning.work.company_names import company_spelling_key
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.cleaning.work.occupation_categories import categorize_occupations
-from fec.common.text import upper_text
+from fec.common.text import stripped_text, upper_text
 from fec.vocabulary.tables import words
 from fec.vocabulary.work_words import EMPLOYER_FROM_CATEGORY, EMPLOYER_FROM_OCCUPATION, SKIP_EMPLOYERS, SKIP_OCCUPATIONS
 
@@ -44,7 +44,7 @@ def _take_from_the_job(people: pd.DataFrame, known: pd.Series, vague: pd.Series,
 def fill_occupation_from_donor(df: pd.DataFrame) -> None:
     """Fill an empty or SELF-EMPLOYED occupation with the donor's one role at this employer."""
     people = _find_people_with_an_employer(df)
-    occupation = people["contributor_occupation"].fillna("").astype(str).str.strip()
+    occupation = stripped_text(people["contributor_occupation"])
     vague = occupation.isin(("", "SELF-EMPLOYED"))
     # A role is a real occupation: not a status, and not the employer's own name (with or without THE, a legal form).
     employer = people["contributor_employer"].map(company_spelling_key)

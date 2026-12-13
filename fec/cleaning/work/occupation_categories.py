@@ -4,6 +4,7 @@ import re
 
 import pandas as pd
 
+from fec.common.text import upper_text
 from fec.vocabulary.work_words import OCCUPATION_CATEGORIES, OCCUPATION_CATEGORY_WORDS
 
 
@@ -19,6 +20,6 @@ def category_of(occupation: str) -> str:
 
 def categorize_occupations(occupation_series: pd.Series) -> pd.Series:
     """Return the category of each cleaned occupation; an empty one is read as the text ''."""
-    occupations = occupation_series.fillna("").astype(str).str.strip().str.upper()
+    occupations = upper_text(occupation_series)
     categories = {text: category_of(text) for text in occupations.unique()}
     return occupations.map(categories).astype(object)

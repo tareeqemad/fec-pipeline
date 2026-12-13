@@ -8,6 +8,7 @@ import pandas as pd
 from fec.cleaning.work.company_evidence import COMPANY_LEVELS, ORGANISATION_WORDS, Filings, has_legal_form_token
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
 from fec.common.settings import FEC_SOURCE_CSV, RULES_DIR
+from fec.common.text import upper_text
 from fec.vocabulary.geography import US_STATES
 from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
 from fec.vocabulary.tables import CONFIG_DIR, read_map, words
@@ -30,7 +31,7 @@ def attach_fec_entity_type(df: pd.DataFrame) -> None:
     if FEC_SOURCE_CSV.exists():
         source = pd.read_csv(FEC_SOURCE_CSV, dtype=str, keep_default_na=False).drop_duplicates("sub_id", keep="last")
     kinds = source.set_index("sub_id")["fec_entity_type"].reindex(df["sub_id"].astype(str).str.strip())
-    df["fec_entity_type"] = kinds.fillna("").astype(str).str.strip().str.upper().to_numpy()
+    df["fec_entity_type"] = upper_text(kinds).to_numpy()
 
 
 def is_committee_name(name: str) -> bool:

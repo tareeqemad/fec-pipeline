@@ -53,6 +53,8 @@ def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
     for entity, text in _HTML_ENTITIES.items():
         cleaned = cleaned.str.replace(entity, text, regex=False)
     cleaned = cleaned.str.replace(r"&[A-Z]+;", "", regex=True).str.replace(r"[{}]", "", regex=True)
+    # A web form's unchosen menu left before the text: --CHOOSE--AEI.
+    cleaned = cleaned.str.removeprefix("--CHOOSE--").str.strip()
     stripped = cleaned.str.replace(_WORD_DIGITS_RE, r"\1", regex=True)
     if employer:
         to_status = stripped.str.strip().isin(SKIP_EMPLOYERS).fillna(False)
@@ -331,7 +333,6 @@ def settle_work_pair(
 ) -> tuple[str, str]:
     """Read the employer and the occupation of one filing together."""
     legal_form = bool(LEGAL_SUFFIX_RE.search(employer))
-    employer = employer.removeprefix("--CHOOSE--").strip()
     employer, occupation = _read_status_words(employer, occupation)
     employer, occupation = _clear_boxes_naming_nothing(employer, occupation)
     employer, occupation = _split_self_employed(employer, occupation)

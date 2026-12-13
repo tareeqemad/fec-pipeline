@@ -8,6 +8,7 @@ from fec.common.columns import check_loadable
 from fec.common.committees import read_committees
 from fec.common.files import read_pipeline_csv
 from fec.common.settings import CLEANED_CSV, EMPLOYER_LOCATIONS_CSV
+from fec.common.text import stripped_text
 from fec.database.offices import ADDRESS_TRUST_VALUES, offices_under_reviewed_names, publishable_offices
 
 
@@ -26,9 +27,9 @@ def _check_employer_locations(locations: pd.DataFrame) -> None:
 
 
 def _check_contribution_fields(df: pd.DataFrame) -> None:
-    if df["donor_key"].fillna("").astype(str).str.strip().eq("").any():
+    if stripped_text(df["donor_key"]).eq("").any():
         raise ValueError("donor_key contains blank values")
-    if not df["sub_id"].fillna("").astype(str).str.strip().str.fullmatch(r"\d+").all():
+    if not stripped_text(df["sub_id"]).str.fullmatch(r"\d+").all():
         raise ValueError("sub_id contains invalid values")
     if pd.to_datetime(df["contribution_receipt_date"], errors="coerce").isna().any():
         raise ValueError("contribution_receipt_date contains invalid values")
