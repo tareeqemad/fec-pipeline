@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import pandas as pd
 
+from fec.common.text import stripped_text
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
 from fec.matching.identity_rules import NAME_MERGES, split_zip
 from fec.matching.name_compare import extract_middle, normalize_employer, normalize_name
@@ -15,6 +16,7 @@ from fec.matching.phases import (
     score_same_names,
     score_surname_variants,
 )
+from fec.matching.scoring import Profile
 from fec.vocabulary.tables import words
 from fec.vocabulary.work_words import SKIP_EMPLOYERS
 
@@ -34,10 +36,10 @@ def match_donors(individuals: pd.DataFrame) -> pd.Series:
     profiles, profile_ids = build_profiles(individuals)
     name_groups = defaultdict(list)
     for profile_id, profile in profiles.items():
-        name_groups[profile["norm_name"]].append(profile_id)
+        name_groups[profile.norm_name].append(profile_id)
     union_find = UnionFind()
     component_suffixes = {
-        union_find.find(profile_id): ({profile["suffix"]} if profile["suffix"] else set())
+        union_find.find(profile_id): ({profile.suffix} if profile.suffix else set())
         for profile_id, profile in profiles.items()
     }
     context = MatchContext(name_groups, profiles, union_find, component_suffixes)
@@ -51,19 +53,13 @@ def match_donors(individuals: pd.DataFrame) -> pd.Series:
     return profile_ids.map(keys_for_groups(components))
 
 
-def _clean_cell(value: object) -> str:
-    if pd.isna(value):
-        return ""
-    return str(value).strip()
-
-
-def build_profiles(individuals: pd.DataFrame) -> tuple[dict, pd.Series]:
+def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
     """Build profiles by cleaned name, location, and generation suffix; return them and each filing's profile id."""
-    name = individuals["contributor_name"].map(_clean_cell)
-    city = individuals["contributor_city"].map(_clean_cell)
-    state = individuals["contributor_state"].map(_clean_cell)
-    zip_code = individuals["contributor_zip"].map(_clean_cell)
-    suffix = individuals["_generational_suffix"].map(_clean_cell).str.upper()
+    name = stripped_text(individuals["contributor_name"])
+    city = stripped_text(individuals["contributor_city"])
+    state = stripped_text(individuals["contributor_state"])
+    zip_code = stripped_text(individuals["contributor_zip"])
+    suffix = stripped_text(individuals["_generational_suffix"]).str.upper()
     split_zips = [split_zip(each_name, each_zip) for each_name, each_zip in zip(name, zip_code, strict=True)]
     profile_ids = pd.Series(
         [individual_record_id(*parts) for parts in zip(name, city, state, suffix, split_zips, strict=True)],
@@ -72,9 +68,9 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict, pd.Series]:
     )
 
     # Only a filed street, a real employer and a category naming a field can support a match.
-    street = individuals["contributor_street_1"].map(_clean_cell).str.upper()
-    employer = individuals["contributor_employer"].map(_clean_cell).str.upper()
-    category = individuals["occupation_category"].map(_clean_cell).str.upper()
+    street = stripped_text(individuals["contributor_street_1"]).str.upper()
+    employer = stripped_text(individuals["contributor_employer"]).str.upper()
+    category = stripped_text(individuals["occupation_category"]).str.upper()
     real_employer = employer.ne("") & ~employer.isin(SKIP_EMPLOYERS)
     field = category.ne("") & category.ne("RETIRED") & ~category.isin(_GENERIC_OCC_CATEGORIES)
     streets = street[street.ne("")].groupby(profile_ids).agg(set)
@@ -96,19 +92,19 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict, pd.Series]:
     )[~profile_ids.duplicated()]
     profiles = {}
     for filing in first_filings.itertuples(index=False):
-        profiles[filing.profile_id] = {
-            "name": filing.name,
-            "norm_name": normalize_name(filing.filed_name),
-            "middle": extract_middle(filing.filed_name),
-            "city": filing.city.upper(),
-            "state": filing.state.upper(),
-            "zip5": filing.zip5,
-            "streets": streets.get(filing.profile_id, set()),
-            "norm_employers": employers.get(filing.profile_id, set()),
-            "occ_categories": categories.get(filing.profile_id, set()),
-            "retired": filing.profile_id in retired,
-            "suffix": filing.suffix,
-        }
+        profiles[filing.profile_id] = Profile(
+            name=filing.name,
+            city=filing.city.upper(),
+            state=filing.state.upper(),
+            zip5=filing.zip5,
+            norm_name=normalize_name(filing.filed_name),
+            middle=extract_middle(filing.filed_name),
+            suffix=filing.suffix,
+            streets=streets.get(filing.profile_id, set()),
+            norm_employers=employers.get(filing.profile_id, set()),
+            occ_categories=categories.get(filing.profile_id, set()),
+            retired=filing.profile_id in retired,
+        )
     return profiles, profile_ids
 
 
@@ -143,9 +139,9 @@ class UnionFind:
         return True
 
 
-def _is_reviewed(profile: dict, reviewed: tuple) -> bool:
+def _is_reviewed(profile: Profile, reviewed: tuple) -> bool:
     """Tell whether a profile is the reviewed person: the name's start, filed from a reviewed state."""
-    return any(profile["name"].startswith(name) and profile["state"] in states for name, states in reviewed)
+    return any(profile.name.startswith(name) and profile.state in states for name, states in reviewed)
 
 
 def _apply_force_merges(components: dict, profiles: dict) -> None:

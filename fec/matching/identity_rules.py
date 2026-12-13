@@ -7,13 +7,19 @@ hold          one filing belongs to no confirmed donor
 hold_address  a name at a street and ZIP belongs to no confirmed donor
 """
 
+from __future__ import annotations
+
 import re
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from fec.common.files import read_rows
 from fec.common.settings import RULES_DIR
 from fec.common.text import upper_single_spaced
+
+if TYPE_CHECKING:
+    from fec.matching.scoring import Profile
 
 RULES_PATH = RULES_DIR / "donor_identity_rules.csv"
 REQUIRED_FIELDS = {
@@ -137,15 +143,15 @@ def split_zip(name: str, zip_code: str) -> str:
     return upper_single_spaced(zip_code)[:5] if upper_single_spaced(name) in ZIP_SPLIT_NAMES else ""
 
 
-def identities_must_stay_separate(person_a: dict, person_b: dict) -> bool:
+def identities_must_stay_separate(person_a: Profile, person_b: Profile) -> bool:
     """Tell whether curated rules require these two donors stay separate."""
-    if frozenset((upper_single_spaced(person_a["name"]), upper_single_spaced(person_b["name"]))) in SEPARATE_NAMES:
+    if frozenset((upper_single_spaced(person_a.name), upper_single_spaced(person_b.name))) in SEPARATE_NAMES:
         return True
-    place_a = (person_a["name"], person_a["city"], person_a["state"])
-    place_b = (person_b["name"], person_b["city"], person_b["state"])
+    place_a = (person_a.name, person_a.city, person_a.state)
+    place_b = (person_b.name, person_b.city, person_b.state)
     pair = frozenset((_build_identity(*place_a), _build_identity(*place_b)))
-    zip_a = _build_identity(*place_a, person_a.get("zip5", "")[:5])
-    zip_b = _build_identity(*place_b, person_b.get("zip5", "")[:5])
+    zip_a = _build_identity(*place_a, person_a.zip5[:5])
+    zip_b = _build_identity(*place_b, person_b.zip5[:5])
     return pair in SEPARATE_IDENTITIES or frozenset((zip_a, zip_b)) in SEPARATE_IDENTITIES
 
 

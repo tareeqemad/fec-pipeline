@@ -8,6 +8,7 @@ import pandas as pd
 from fec.common.log import get_logger
 from fec.matching.identity_rules import HELD_FILINGS, KEY_MERGES, identities_must_stay_separate, resolve_donor_key
 from fec.matching.name_compare import normalize_committee_name
+from fec.matching.scoring import Profile
 
 logger = get_logger(__name__)
 
@@ -93,7 +94,7 @@ def validate_separations(df: pd.DataFrame) -> None:
     profiles = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
     for donor_key, group in profiles.groupby("donor_key"):
         people = [
-            {"name": name, "city": city, "state": state, "zip5": str(zip_code or "")[:5]}
+            Profile(name=name, city=city, state=state, zip5=str(zip_code or "")[:5])
             for _, name, city, state, zip_code in group.itertuples(index=False)
         ]
         for person_a, person_b in combinations(people, 2):

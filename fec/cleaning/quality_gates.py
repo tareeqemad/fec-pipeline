@@ -8,12 +8,9 @@ import pandas as pd
 from fec.cleaning.addresses.donor_addresses import zip_place
 from fec.cleaning.filing_corrections import categorize_with_corrections
 from fec.cleaning.work.employer_status import classify_employer_statuses, is_real_employer
+from fec.common.text import stripped_text
 from fec.matching.donor_work import categorize_from_donor
 from fec.vocabulary.work_words import VALID_CATEGORIES
-
-
-def _read_text(df: pd.DataFrame, column: str) -> pd.Series:
-    return df[column].fillna("").astype(str).str.strip()
 
 
 def _find_people(df: pd.DataFrame) -> pd.Series:
@@ -30,7 +27,7 @@ def _find_unreadable_amount(df: pd.DataFrame) -> pd.Series:
 
 
 def _find_unknown_category(df: pd.DataFrame) -> pd.Series:
-    return ~_read_text(df, "occupation_category").isin(VALID_CATEGORIES)
+    return ~stripped_text(df["occupation_category"]).isin(VALID_CATEGORIES)
 
 
 def _find_category_differs(df: pd.DataFrame) -> pd.Series:
@@ -39,21 +36,21 @@ def _find_category_differs(df: pd.DataFrame) -> pd.Series:
     expected["occupation_category"] = categorize_with_corrections(expected)
     # A field-less occupation (BROKER) takes the field of the donor's other filings at the employer.
     categorize_from_donor(expected)
-    differs = _read_text(df, "occupation_category")[people] != expected["occupation_category"]
+    differs = stripped_text(df["occupation_category"])[people] != expected["occupation_category"]
     return differs.reindex(df.index, fill_value=False)
 
 
 def _find_status_differs(df: pd.DataFrame) -> pd.Series:
-    return _find_people(df) & _read_text(df, "employer_status").ne(classify_employer_statuses(df))
+    return _find_people(df) & stripped_text(df["employer_status"]).ne(classify_employer_statuses(df))
 
 
 def _find_previous_employer_not_retired(df: pd.DataFrame) -> pd.Series:
-    return _read_text(df, "previous_employer").ne("") & _read_text(df, "employer_status").ne("retired")
+    return stripped_text(df["previous_employer"]).ne("") & stripped_text(df["employer_status"]).ne("retired")
 
 
 def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
-    status = _read_text(df, "employer_status")
-    current, previous = _read_text(df, "contributor_employer"), _read_text(df, "previous_employer")
+    status = stripped_text(df["employer_status"])
+    current, previous = stripped_text(df["contributor_employer"]), stripped_text(df["previous_employer"])
     working = _find_people(df) & (status.eq("active") | (status.eq("self_employed") & current.ne("SELF-EMPLOYED")))
     retired = _find_people(df) & status.eq("retired") & previous.ne("")
     real = {name: is_real_employer(name) for name in set(current[working]) | set(previous[retired])}
@@ -68,29 +65,29 @@ def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
 
 
 def _find_zip_of_another_state(df: pd.DataFrame) -> pd.Series:
-    zip_state = _read_text(df, "contributor_zip").map(lambda zipcode: zip_place(zipcode)[0])
-    filed_state = _read_text(df, "contributor_state")
+    zip_state = stripped_text(df["contributor_zip"]).map(lambda zipcode: zip_place(zipcode)[0])
+    filed_state = stripped_text(df["contributor_state"])
     return zip_state.ne("") & filed_state.ne("") & zip_state.ne(filed_state)
 
 
 def _find_email_street(df: pd.DataFrame) -> pd.Series:
-    return _read_text(df, "contributor_street_1").str.contains("@", regex=False)
+    return stripped_text(df["contributor_street_1"]).str.contains("@", regex=False)
 
 
 def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
-    names = _read_text(df, "contributor_first_name") + " " + _read_text(df, "contributor_last_name")
+    names = stripped_text(df["contributor_first_name"]) + " " + stripped_text(df["contributor_last_name"])
     return names.str.contains(r"[`;\[\]@]")
 
 
 def _find_retired_without_retired_employer(df: pd.DataFrame) -> pd.Series:
     retired = _find_people(df) & df["occupation_category"].eq("RETIRED")
-    return retired & _read_text(df, "contributor_employer").ne("RETIRED")
+    return retired & stripped_text(df["contributor_employer"]).ne("RETIRED")
 
 
 def _find_null_surname_lost(df: pd.DataFrame) -> pd.Series:
     # NULL is a real surname; a reader that turns it into a missing value loses it
     filed_null = df["contributor_name"].astype("string").str.startswith("NULL,", na=False)
-    return filed_null & _read_text(df, "contributor_last_name").eq("")
+    return filed_null & stripped_text(df["contributor_last_name"]).eq("")
 
 
 # What must hold, the filings that break it, and how many may.
@@ -102,7 +99,7 @@ CHECKS = (
     ("employer_status is the one the work fields give", _find_status_differs, 0),
     ("only a retired filing has a previous employer", _find_previous_employer_not_retired, 0),
     ("an employer or previous employer names an employer", _find_not_an_employer, 0),
-    ("at least half the filings have a ZIP", lambda df: _read_text(df, "contributor_zip").eq(""), 0.5),
+    ("at least half the filings have a ZIP", lambda df: stripped_text(df["contributor_zip"]).eq(""), 0.5),
     ("sub_id is unique", lambda df: df["sub_id"].duplicated(), 0),
     ("transaction_id is unique", lambda df: df["transaction_id"].duplicated(), 0),
     ("no contribution is dated more than 60 days ahead", _find_dated_ahead, 0),

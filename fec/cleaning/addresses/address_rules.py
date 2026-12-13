@@ -8,6 +8,7 @@ import pandas as pd
 
 from fec.common.log import get_logger
 from fec.common.settings import ADDRESS_RULES_CSV
+from fec.common.text import stripped_text
 
 logger = get_logger(__name__)
 
@@ -67,7 +68,7 @@ def apply_address_rules(df: pd.DataFrame, *, city_only: bool = False) -> int:
     columns = list(FIXED.values())
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     before = df[columns].fillna("")
-    sub_ids = df["sub_id"].fillna("").astype(str).str.strip()
+    sub_ids = stripped_text(df["sub_id"])
     unused = []
     for rule in rules.itertuples(index=False):
         mask = _find_rule_filings(df, rule, sub_ids)

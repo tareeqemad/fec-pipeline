@@ -1,5 +1,6 @@
 """Score the evidence shared by two donor profiles."""
 
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from rapidfuzz.distance import Levenshtein
@@ -21,6 +22,23 @@ SCORE_RARE_NAME = 15  # freq <= 3
 SCORE_VERY_RARE_BONUS = 20  # freq <= 2, on top of the rare bonus
 SCORE_RETIRED_NO_EMP = 25  # no employer on either side, a rare name and shared geography
 SCORE_RARE_EMPLOYER_OK = 10  # no geography, but a shared employer and a rare name
+
+
+@dataclass(slots=True)
+class Profile:
+    """One name at one place: what its filings share, the evidence a pair of profiles is compared on."""
+
+    name: str
+    city: str
+    state: str
+    zip5: str
+    norm_name: str = ""
+    middle: str = ""
+    suffix: str = ""
+    streets: set = field(default_factory=set)
+    norm_employers: set = field(default_factory=set)
+    occ_categories: set = field(default_factory=set)
+    retired: bool = False
 
 
 class Evidence(NamedTuple):
@@ -53,12 +71,12 @@ def _limit_without_geography(score: int, employer: bool, name_freq: int) -> int:
     return min(score, MERGE_THRESHOLD - 1)
 
 
-def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Evidence:
+def compare_profiles(profile_a: Profile, profile_b: Profile, name_freq: int) -> Evidence:
     """Return the match score of two profiles and the anchors behind it."""
-    street = bool(profile_a["streets"] & profile_b["streets"])
-    employer = bool(profile_a["norm_employers"] & profile_b["norm_employers"])
-    state = bool(profile_a["state"]) and profile_a["state"] == profile_b["state"]
-    zip_a, zip_b = profile_a["zip5"], profile_b["zip5"]
+    street = bool(profile_a.streets & profile_b.streets)
+    employer = bool(profile_a.norm_employers & profile_b.norm_employers)
+    state = bool(profile_a.state) and profile_a.state == profile_b.state
+    zip_a, zip_b = profile_a.zip5, profile_b.zip5
     both_zips = len(zip_a) == 5 and len(zip_b) == 5
     zip5 = both_zips and zip_a == zip_b
     zip3 = both_zips and zip_a[:3] == zip_b[:3]
@@ -68,16 +86,16 @@ def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Eviden
         street * SCORE_SAME_STREET + employer * SCORE_SAME_EMPLOYER + state * SCORE_SAME_STATE + zip3 * SCORE_SAME_ZIP3
     )
 
-    categories_a, categories_b = profile_a["occ_categories"], profile_b["occ_categories"]
+    categories_a, categories_b = profile_a.occ_categories, profile_b.occ_categories
     if categories_a & categories_b:
         score += SCORE_SAME_OCC
-    elif (categories_a and profile_b["retired"]) or (categories_b and profile_a["retired"]):
+    elif (categories_a and profile_b.retired) or (categories_b and profile_a.retired):
         score += SCORE_OCC_RETIRED
 
     middle = 0
     # The same words in another order (LAST, MIDDLE FIRST) name one person: their middle names are not compared.
-    if filed_name_words(profile_a["name"]) != filed_name_words(profile_b["name"]):
-        middle = _score_middle_names(profile_a["middle"], profile_b["middle"])
+    if filed_name_words(profile_a.name) != filed_name_words(profile_b.name):
+        middle = _score_middle_names(profile_a.middle, profile_b.middle)
         if middle == BLOCKED:
             return Evidence(BLOCKED, anchored)
         score += middle
@@ -86,7 +104,7 @@ def compare_profiles(profile_a: dict, profile_b: dict, name_freq: int) -> Eviden
         score += SCORE_RARE_NAME
     if name_freq <= 2:
         score += SCORE_VERY_RARE_BONUS
-    no_employers = not profile_a["norm_employers"] and not profile_b["norm_employers"]
+    no_employers = not profile_a.norm_employers and not profile_b.norm_employers
     if has_geo and name_freq <= 3 and no_employers:
         score += SCORE_RETIRED_NO_EMP
 

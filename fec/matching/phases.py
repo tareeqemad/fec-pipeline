@@ -7,11 +7,14 @@
 5. a surname inside a compound surname, on the same street
 """
 
+from __future__ import annotations
+
 import re
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import combinations
+from typing import TYPE_CHECKING
 
 from fec.matching.identity_rules import identities_must_stay_separate
 from fec.matching.name_compare import (
@@ -20,7 +23,10 @@ from fec.matching.name_compare import (
     first_names_may_match,
     is_surname_variant,
 )
-from fec.matching.scoring import MERGE_THRESHOLD, Evidence, compare_profiles
+from fec.matching.scoring import MERGE_THRESHOLD, Evidence, Profile, compare_profiles
+
+if TYPE_CHECKING:
+    from fec.matching.matcher import UnionFind
 
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
 
@@ -30,8 +36,8 @@ class MatchContext:
     """Hold the name groups, profiles and union-find state shared by the matching phases."""
 
     name_groups: dict
-    profiles: dict
-    union_find: object
+    profiles: dict[str, Profile]
+    union_find: UnionFind
     component_suffixes: dict
 
 
@@ -79,7 +85,7 @@ def _score_group_pairs(
     context: MatchContext,
     profile_ids_a: list,
     profile_ids_b: list,
-    profiles_match: Callable[[dict, dict], bool] | None = None,
+    profiles_match: Callable[[Profile, Profile], bool] | None = None,
     adjust: Callable[[Evidence], int] | None = None,
 ) -> None:
     name_freq = len(profile_ids_a) + len(profile_ids_b)
@@ -97,7 +103,7 @@ def _score_bucket_pairs(
     context: MatchContext,
     buckets: dict,
     names_match: Callable[[str, str], bool],
-    profiles_match: Callable[[dict, dict], bool] | None = None,
+    profiles_match: Callable[[Profile, Profile], bool] | None = None,
     adjust: Callable[[Evidence], int] | None = None,
 ) -> None:
     for norm_names in buckets.values():
@@ -107,16 +113,16 @@ def _score_bucket_pairs(
                 _score_group_pairs(context, ids_a, ids_b, profiles_match, adjust)
 
 
-def _share_street(profile_a: dict, profile_b: dict) -> bool:
-    return bool(profile_a["streets"] & profile_b["streets"])
+def _share_street(profile_a: Profile, profile_b: Profile) -> bool:
+    return bool(profile_a.streets & profile_b.streets)
 
 
-def _share_zip5(profile_a: dict, profile_b: dict) -> bool:
-    return len(profile_a["zip5"]) == 5 and profile_a["zip5"] == profile_b["zip5"]
+def _share_zip5(profile_a: Profile, profile_b: Profile) -> bool:
+    return len(profile_a.zip5) == 5 and profile_a.zip5 == profile_b.zip5
 
 
-def _share_street_or_zip_and_employer(profile_a: dict, profile_b: dict) -> bool:
-    same_employer = bool(profile_a["norm_employers"] & profile_b["norm_employers"])
+def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) -> bool:
+    same_employer = bool(profile_a.norm_employers & profile_b.norm_employers)
     return _share_street(profile_a, profile_b) or (_share_zip5(profile_a, profile_b) and same_employer)
 
 
@@ -157,10 +163,10 @@ def _long_tokens(text: str) -> frozenset:
 def _group_profiles_by_name_words(profiles: dict) -> dict:
     buckets = defaultdict(set)
     for profile_id, profile in profiles.items():
-        words = filed_name_words(profile["name"])
+        words = filed_name_words(profile.name)
         if len(words) >= 2:
             buckets[words].add(profile_id)
-        last, _, first = profile["norm_name"].partition("|")
+        last, _, first = profile.norm_name.partition("|")
         tokens = _long_tokens(f"{last} {first}")
         if len(tokens) >= 2:
             buckets[tokens].add(profile_id)
@@ -175,13 +181,13 @@ def score_name_formats(context: MatchContext) -> None:
         for profile_id_a, profile_id_b in combinations(sorted(profile_ids), 2):
             profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
             pair = (profile_id_a, profile_id_b)
-            if profile_a["norm_name"] == profile_b["norm_name"] or pair in seen:
+            if profile_a.norm_name == profile_b.norm_name or pair in seen:
                 continue
             seen.add(pair)
             if not (_share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b)):
                 continue
-            freq_a = len(context.name_groups[profile_a["norm_name"]])
-            freq_b = len(context.name_groups[profile_b["norm_name"]])
+            freq_a = len(context.name_groups[profile_a.norm_name])
+            freq_b = len(context.name_groups[profile_b.norm_name])
             evidence = compare_profiles(profile_a, profile_b, freq_a + freq_b)
             _merge(context, profile_id_a, profile_id_b, evidence.score)
 

@@ -25,6 +25,11 @@ def name_words_without_initials(*parts: Any) -> frozenset[str]:
     return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
 
 
+def stripped_text(values: pd.Series) -> pd.Series:
+    """Fill blanks with '' and trim spaces."""
+    return values.fillna("").astype(str).str.strip()
+
+
 def upper_text(values: pd.Series) -> pd.Series:
     """Fill blanks, trim spaces and uppercase text."""
-    return values.fillna("").astype(str).str.strip().str.upper()
+    return stripped_text(values).str.upper()
