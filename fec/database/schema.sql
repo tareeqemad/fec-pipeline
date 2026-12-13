@@ -70,8 +70,6 @@ CREATE TABLE donor_employments (
     previous_employer_id    INT                 REFERENCES employers(employer_id),
     -- Previous self-employment, for retired donors.
     previous_self_employed  BOOLEAN             NOT NULL DEFAULT FALSE,
-    -- Reported self-employed address or inferred company office.
-    address_id              INT                 REFERENCES addresses(address_id),
     CONSTRAINT donor_employments_previous_only_retired CHECK (
         employer_status = 'retired'
         OR (previous_employer_id IS NULL AND NOT previous_self_employed)
@@ -172,8 +170,7 @@ SELECT DISTINCT ON (e.donor_id)
     e.occupation_category_id,
     e.employer_status,
     e.previous_employer_id,
-    e.previous_self_employed,
-    e.address_id
+    e.previous_self_employed
 FROM donor_employments e
 LEFT JOIN LATERAL (
     SELECT c.receipt_date, c.sub_id
@@ -342,7 +339,7 @@ COMMENT ON TABLE donors                IS 'Donor identities.';
 COMMENT ON TABLE addresses             IS 'Shared donor and company addresses.';
 COMMENT ON TABLE employers             IS 'Companies and their default addresses.';
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';
-COMMENT ON TABLE donor_employments     IS 'Donor employment details and linked addresses.';
+COMMENT ON TABLE donor_employments     IS 'Donor employment details.';
 COMMENT ON TABLE contributions         IS 'Contribution records linked to donors, committees, addresses and employment.';
 COMMENT ON TABLE key_accomplices       IS 'Curated donor card content.';
 COMMENT ON TABLE leaders               IS 'Curated organization leaders.';
