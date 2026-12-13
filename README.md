@@ -60,12 +60,13 @@ ALTER DEFAULT PRIVILEGES FOR ROLE fec_owner IN SCHEMA public GRANT SELECT ON TAB
 
 ## 3. Fill in `.env`
 
-Open the `.env` file you copied in step 1 and set two values:
+Open the `.env` file you copied in step 1 and set these values:
 
 | Setting | What to put |
 | --- | --- |
 | `PG_PASSWORD` | the password you gave `fec_owner` in step 2 |
 | `FEC_API_KEY` | your FEC key, free from https://api.data.gov/signup/ (only needed for pulling) |
+| `ANTHROPIC_API_KEY` | your Claude API key, from https://platform.claude.com (only needed for `categorize.py`) |
 
 Leave the rest as it is. Never commit `.env`.
 
@@ -88,14 +89,19 @@ python pull.py C00797670 --period 2026
 python pull.py C00710848 --period 2026
 python pull.py C00799031 --period 2026
 python clean.py
+python categorize.py
+python clean.py
 python geocode.py
 python loader.py --reset
 ```
+
+`categorize.py` and the second `clean.py` are needed only when the first `clean.py` says `New occupations: N`.
 
 | Command | What it does | How long |
 | --- | --- | --- |
 | `pull.py` | Asks the FEC for one committee's contributions, adds the new ones to `data/raw/contributions.csv` and removes the ones the FEC replaced with an amended report (listed in `data/raw/replaced_filings.csv`). The three lines are AIPAC, DMFI and UDP | minutes |
 | `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, sets each person's work status and the previous employer of retired donors, and checks the result | about 2 minutes |
+| `categorize.py` | Gives each occupation in `data/reports/new_occupations.csv` a category with Claude and adds it as a row of `data/rules/occupation_categories.csv`, with its source. Sonnet 5.5 answers twice; when the two answers differ, or differ from the category of the text's last listed word, Opus 5.5 reads it; when the models still do not agree, the text keeps the category of its last listed word and is marked held. What it decided is listed in `data/reports/categorized_occupations.csv`. `python categorize.py --try "PIANO TEACHER"` shows the answer and writes nothing | seconds; cents a month |
 | `geocode.py` | Checks each new address with the Census batch geocoder (2,000 to a request), which also gives most map points; what it does not place is asked of OpenStreetMap one address at a time. Addresses seen before come from the cache. Writes `data/reports/address_review.csv` | seconds; long only when OpenStreetMap has many addresses to answer |
 | `loader.py --reset` | Replaces every table in `fec_db` with the new data, all or nothing | about a minute |
 
@@ -125,7 +131,7 @@ After `clean.py`, read its warnings:
 
 | Warning | What to do |
 | --- | --- |
-| `New occupations: N` | Open `data/reports/new_occupations.csv`. A misspelled or shortened occupation goes to `data/config/occupation_corrections.csv`; any other gets its category in `data/rules/occupation_categories.csv` |
+| `New occupations: N` | Run `python categorize.py`, then `python clean.py` again. A misspelled or shortened occupation still belongs in `data/config/occupation_corrections.csv`; a category you disagree with is changed in its row of `data/rules/occupation_categories.csv` (write your own source) |
 | `Company names that may be one company: N groups` | Open `data/reports/employer_spellings.csv`: names apart only by THE, a legal form or, in one donor's filings, a typing slip, that the donor's own filings did not settle (`ARC` and `ARC LLC` filed by two unrelated donors). Read who files each one; when they are one firm, add a `spelling` row to `data/rules/employer_name_rules.csv`. Names that different organisations share (`COMPASS`, `LEGAL AID SOCIETY`) stay apart |
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
@@ -169,7 +175,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors change key and reviewed merges come apart |
-| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `geocoding`, `database` |
+| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `categorize`, `geocoding`, `database` |
 
 Each folder's `pipeline.py` lists its steps in order at the top; start reading there.
 

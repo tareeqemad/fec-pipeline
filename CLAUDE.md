@@ -19,7 +19,10 @@ The owner writes in Arabic. Read this file before changing anything.
   time out (2 of 23 links tried on 2026-12-06 did).
 - No word list and no table of patterns inside the code. They belong in `data/config/` or `data/rules/`.
 - Simple code: no clever tricks, no added layers, no dense one-liners. Clear function and variable names.
-- No AI model in the pipeline. Occupation categories come from a reviewed table.
+- No AI model inside `clean.py`, `geocode.py` or `loader.py`: they read files only, so a run gives the same output
+  every time. A model may only propose rows of `data/rules/`, outside those commands, each row with its source
+  (`categorize.py`, decided by the owner on 2026-12-13). A model never merges or separates donors, never reads a
+  name or an address, and never changes the text a donor filed.
 
 ## How the project runs
 
@@ -30,6 +33,7 @@ order, in its docstring: start reading there.
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv` |
+| 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
@@ -455,6 +459,12 @@ official pages.
 - Occupation categories: `data/rules/occupation_categories.csv` (3,021 texts; 2,976 read by hand on 2026-11-11, the
   rest in the September 2026 pull). A text not in it takes the category of its last word listed in
   `data/config/occupation_category_words.csv`, else OTHER, and is listed in the new-occupations report.
+- New occupations get their category from `categorize.py` (2026-12-13). Measured first on the 3,021 reviewed rows,
+  half the table as examples for the other half: Sonnet alone accepted 2,605 (94% the reviewed category), Opus
+  settled 395 doubtful texts (78%), 21 were held; $1.68 in all. Of 25 disagreements read, about 7 were the model
+  more exact (PACKAGE HANDLER is TRANSPORTATION), 3 the table, and 15 either (a rank or a field). Rows it writes
+  start their source with `categorize.py` and are never shown to the model as examples; a row a person writes
+  over one of them wins, as any reviewed row.
 - Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15); the code no longer
   learns them from the filings, because one new listed text could silently switch off another text's fix. A new
   misspelling shows in the new-occupations report: add it there as a row with the note `typo`.
