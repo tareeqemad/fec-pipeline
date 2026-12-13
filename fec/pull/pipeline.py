@@ -220,7 +220,8 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("  %s", error)
         return 2
     except Exception as error:
-        logger.error("  %s failed: %s: %s", committee_id, type(error).__name__, error)
+        # An unexpected failure: the traceback says which line failed.
+        logger.exception("  %s failed: %s: %s", committee_id, type(error).__name__, error)
         return 1
     logger.info("Done. Run clean.py next to process the new data.")
     return 0
