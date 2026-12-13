@@ -96,7 +96,6 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     fill_occupation_from_donor(df)
     fill_status_employer(df)
     apply_entity_overrides(df)
-    recategorize_occupations(df)
     settle_retired_employer(df)
     # The reviewed cells, once and after every automatic step: a correction never changes who the donor is.
     apply_filing_corrections(df)

@@ -162,7 +162,8 @@ official pages.
   `after_matching` column went: no correction changes who a donor is). Needed, and kept: the address rules before
   and after the donor alignment (13 filings worse with one pass), the name corrections before matching and in the
   donor steps (30 donor keys change), units by name and by donor key (38 filings), and the occupation categories
-  before matching (287 filings).
+  before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
+  went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
 - Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15); the code no longer
   learns them from the filings, because one new listed text could silently switch off another text's fix. A new
   misspelling shows in the new-occupations report: add it there as a row with the note `typo`.
