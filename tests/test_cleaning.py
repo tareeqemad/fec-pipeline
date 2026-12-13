@@ -666,22 +666,19 @@ def test_a_name_is_read_once_from_its_three_boxes():
     )
 
 
-def test_reviewed_filing_cells_replace_or_clear_and_wait_for_matching():
+def test_reviewed_filing_cells_replace_or_clear():
     from fec.cleaning import filing_corrections
 
     rows = filing_corrections._read_reviewed_filings()
-    waiting = rows.index[rows["after_matching"].str.lower().eq("true") & rows["contributor_employer"].ne("")][0]
+    named = rows.index[rows["contributor_employer"].ne("") & rows["contributor_employer"].str.upper().ne("[CLEAR]")][0]
     cleared = rows.index[rows["contributor_employer"].str.upper().eq(filing_corrections.CLEAR)][0]
-    df = pd.DataFrame({"sub_id": [waiting, cleared, "1"], "contributor_employer": ["FILED", "FILED", "FILED"]})
+    df = pd.DataFrame({"sub_id": [named, cleared, "1"], "contributor_employer": ["FILED", "FILED", "FILED"]})
     for column in rows.columns.drop("contributor_employer"):
         df[column] = "FILED"
     filing_corrections.apply_filing_corrections(df)
-    assert df["contributor_employer"].tolist()[0] == "FILED" and pd.isna(df["contributor_employer"][1])
-    filing_corrections.apply_filing_corrections(df, matched=True)
-    assert (
-        df["contributor_employer"][0] == rows.at[waiting, "contributor_employer"]
-        and df["contributor_employer"][2] == "FILED"
-    )
+    assert df["contributor_employer"][0] == rows.at[named, "contributor_employer"]
+    assert pd.isna(df["contributor_employer"][1])
+    assert df["contributor_employer"][2] == "FILED"
 
 
 def test_previous_employer_survives_a_later_not_employed_but_not_a_later_job():

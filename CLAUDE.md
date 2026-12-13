@@ -157,6 +157,13 @@ official pages.
   more exact (PACKAGE HANDLER is TRANSPORTATION), 3 the table, and 15 either (a rank or a field). Rows it writes
   start their source with `categorize.py` and are never shown to the model as examples; a row a person writes
   over one of them wins, as any reviewed row.
+- Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: the filing
+  corrections ran three times; once, after the donor steps, gives the same output, so they run once (the
+  `after_matching` column went: no correction changes who a donor is). Needed, and kept: the address rules before
+  and after the donor alignment (13 filings worse with one pass), the name corrections before matching and in the
+  donor steps (30 donor keys change), units by name and by donor key (38 filings), and the occupation categories
+  before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
+  went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
 - Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15); the code no longer
   learns them from the filings, because one new listed text could silently switch off another text's fix. A new
   misspelling shows in the new-occupations report: add it there as a row with the note `typo`.

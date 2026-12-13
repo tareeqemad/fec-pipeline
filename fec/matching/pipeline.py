@@ -13,9 +13,10 @@ Steps, in order:
         1. _separate_network_filings    network names filed as people
         2. canonicalize_donor_names     one surname and given name per donor
         3. canonicalize_current_employers, unify_units, apply_name_corrections
-        4. apply_filing_corrections, then the donor work steps in the order donor_work.py lists them, with
-           apply_filing_corrections once more before the last one (categorize_from_donor)
-        5. canonicalize_committee_names
+        4. the donor work steps in the order donor_work.py lists them
+        5. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
+           categorized again, then categorize_from_donor
+        6. canonicalize_committee_names
 """
 
 import re
@@ -92,14 +93,13 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     canonicalize_current_employers(df)
     unify_units(df, donor="donor_key")
     apply_name_corrections(df)
-    # In this order, between two passes of the reviewed row decisions.
-    apply_filing_corrections(df, matched=True)
     fill_occupation_from_donor(df)
     fill_status_employer(df)
     apply_entity_overrides(df)
-    recategorize_occupations(df)
     settle_retired_employer(df)
-    apply_filing_corrections(df, matched=True)
+    # The reviewed cells, once and after every automatic step: a correction never changes who the donor is.
+    apply_filing_corrections(df)
+    recategorize_occupations(df)
     # Last, on the employers and occupations as they will be saved: the quality gate checks it the same way.
     categorize_from_donor(df)
     canonicalize_committee_names(df)

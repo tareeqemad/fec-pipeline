@@ -11,7 +11,6 @@ Steps, in order (main):
           clean_addresses           USPS form and reviewed address rules (cleaning/addresses)
           recipient_committee       committee names; only the cleaned and working columns stay
           read_work                 business names, then the work fields of each person
-          apply_filing_corrections  reviewed corrections by sub_id (data/rules/filing_corrections.csv)
        b. identify_donors           one donor key per person (fec/matching)
        c. standardize_donors        one name, job and address spelling per donor (fec/matching)
     3. resolve_employers            each filing's employer status, the previous employer of retired donors
@@ -32,7 +31,6 @@ from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, 
 from fec.cleaning.addresses.pipeline import clean_addresses
 from fec.cleaning.contributor_names import apply_name_corrections, clean_names, preclean_name_punctuation
 from fec.cleaning.entity_types import attach_fec_entity_type, classify_entities, normalize_business_names
-from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.work.company_names import company_spelling_key, own_spelling_pairs
 from fec.cleaning.work.previous_employer import resolve_employers
@@ -80,7 +78,6 @@ def clean_records(df: pd.DataFrame) -> pd.DataFrame:
     logger.info("[3/5] Applying corrections")
     normalize_business_names(df)
     read_work(df)
-    apply_filing_corrections(df)
     # Donors are matched on the category of the occupation as it now reads.
     recategorize_occupations(df)
     return df
