@@ -1,7 +1,7 @@
 """Reviewed corrections for single filings, by FEC sub_id (filing_corrections.csv).
 
-A filled cell replaces the filing's value and [CLEAR] empties it; rows marked after_matching wait until donors
-are matched, so the correction does not change who the donor is.
+A filled cell replaces the filing's value and [CLEAR] empties it. The corrections are written once, after donors
+are matched and their steps have run: a correction never changes who the donor is, and no later step writes over it.
 """
 
 from functools import lru_cache
@@ -16,7 +16,7 @@ from fec.vocabulary.work_words import VALID_CATEGORIES
 
 CLEAR = "[CLEAR]"
 # Columns of the file that say about the row, not about the filing.
-_ROW_NOTES = ["note", "source", "after_matching"]
+_ROW_NOTES = ["note", "source"]
 
 
 def _review_employer_name(name: str) -> str:
@@ -36,11 +36,9 @@ def _read_reviewed_filings() -> pd.DataFrame:
     return rows
 
 
-def apply_filing_corrections(df: pd.DataFrame, matched: bool = False) -> None:
-    """Write the reviewed cells; before donors are matched, the rows marked after_matching wait."""
+def apply_filing_corrections(df: pd.DataFrame) -> None:
+    """Write the reviewed cells of each filing."""
     rows = _read_reviewed_filings()
-    if not matched:
-        rows = rows[rows["after_matching"].str.lower().ne("true")]
     sub_ids = df["sub_id"].astype(str).str.strip()
     for column in rows.columns.drop(_ROW_NOTES):
         cells = rows.loc[rows[column].ne(""), column]
