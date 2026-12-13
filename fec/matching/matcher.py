@@ -59,46 +59,57 @@ def _clean_cell(value: object) -> str:
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict, pd.Series]:
     """Build profiles by cleaned name, location, and generation suffix; return them and each filing's profile id."""
-    profiles, profile_ids = {}, []
-    for _, row in individuals.iterrows():
-        name = _clean_cell(row["contributor_name"])
-        city = _clean_cell(row["contributor_city"])
-        state = _clean_cell(row["contributor_state"])
-        zip_code = _clean_cell(row["contributor_zip"])
-        suffix = _clean_cell(row.get("_generational_suffix")).upper()
-        profile_id = individual_record_id(name, city, state, suffix, split_zip(name, zip_code))
-        profile_ids.append(profile_id)
-        if profile_id not in profiles:
-            profiles[profile_id] = {
-                "name": name,
-                "norm_name": normalize_name(row["contributor_name"]),
-                "middle": extract_middle(row["contributor_name"]),
-                "city": city.upper(),
-                "state": state.upper(),
-                "zip5": zip_code,
-                "streets": set(),
-                "norm_employers": set(),
-                "occ_categories": set(),
-                "retired": False,
-                "suffix": suffix,
-            }
-        profile = profiles[profile_id]
+    name = individuals["contributor_name"].map(_clean_cell)
+    city = individuals["contributor_city"].map(_clean_cell)
+    state = individuals["contributor_state"].map(_clean_cell)
+    zip_code = individuals["contributor_zip"].map(_clean_cell)
+    suffix = individuals["_generational_suffix"].map(_clean_cell).str.upper()
+    split_zips = [split_zip(each_name, each_zip) for each_name, each_zip in zip(name, zip_code, strict=True)]
+    profile_ids = pd.Series(
+        [individual_record_id(*parts) for parts in zip(name, city, state, suffix, split_zips, strict=True)],
+        index=individuals.index,
+        dtype=object,
+    )
 
-        # Only a filed street can support a match.
-        street = _clean_cell(row.get("contributor_street_1")).upper()
-        if street:
-            profile["streets"].add(street)
+    # Only a filed street, a real employer and a category naming a field can support a match.
+    street = individuals["contributor_street_1"].map(_clean_cell).str.upper()
+    employer = individuals["contributor_employer"].map(_clean_cell).str.upper()
+    category = individuals["occupation_category"].map(_clean_cell).str.upper()
+    real_employer = employer.ne("") & ~employer.isin(SKIP_EMPLOYERS)
+    field = category.ne("") & category.ne("RETIRED") & ~category.isin(_GENERIC_OCC_CATEGORIES)
+    streets = street[street.ne("")].groupby(profile_ids).agg(set)
+    employers = employer[real_employer].map(normalize_employer).groupby(profile_ids).agg(set)
+    categories = category[field].groupby(profile_ids).agg(set)
+    retired = set(profile_ids[category.eq("RETIRED")])
 
-        employer = _clean_cell(row.get("contributor_employer")).upper()
-        if employer and employer not in SKIP_EMPLOYERS:
-            profile["norm_employers"].add(normalize_employer(employer))
-
-        category = _clean_cell(row.get("occupation_category")).upper()
-        if category == "RETIRED":
-            profile["retired"] = True
-        elif category and category not in _GENERIC_OCC_CATEGORIES:
-            profile["occ_categories"].add(category)
-    return profiles, pd.Series(profile_ids, index=individuals.index, dtype=object)
+    # The first filing of each profile gives its name and place, in the order the filings come.
+    first_filings = pd.DataFrame(
+        {
+            "profile_id": profile_ids,
+            "filed_name": individuals["contributor_name"],
+            "name": name,
+            "city": city,
+            "state": state,
+            "zip5": zip_code,
+            "suffix": suffix,
+        }
+    )[~profile_ids.duplicated()]
+    profiles = {}
+    for filing in first_filings.itertuples(index=False):
+        profiles[filing.profile_id] = {
+            "name": filing.name,
+            "norm_name": normalize_name(filing.filed_name),
+            "middle": extract_middle(filing.filed_name),
+            "city": filing.city.upper(),
+            "state": filing.state.upper(),
+            "zip5": filing.zip5,
+            "streets": streets.get(filing.profile_id, set()),
+            "norm_employers": employers.get(filing.profile_id, set()),
+            "occ_categories": categories.get(filing.profile_id, set()),
+            "retired": filing.profile_id in retired,
+            "suffix": filing.suffix,
+        }
+    return profiles, profile_ids
 
 
 class UnionFind:

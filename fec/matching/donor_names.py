@@ -122,13 +122,6 @@ def _choose_fullest_spelling(spellings: list[str], asides: set, rare: frozenset,
     return plain_best
 
 
-def _drop_cut_surname(given: str, surname: str) -> str:
-    head, _, last_word = given.rpartition(" ")
-    if head and len(last_word) >= len(surname) - 2 and surname.startswith(last_word):
-        return head
-    return given
-
-
 def _group_given_names(given: list[str], own: set, asides: set) -> dict:
     groups = defaultdict(list)
     for position, first in enumerate(given):
@@ -160,8 +153,6 @@ def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
     # the surname typed again in the first-name box is no given name
     given = [" ".join(word for word in first.split() if word not in surname_words) for first in firsts]
-    # GLENN STUART CHRYSTA: the surname again, cut short by the field
-    given = [_drop_cut_surname(name, surname) for name in given]
     groups = _group_given_names(given, own, asides)
     everyone = _choose_fullest_spelling([name for name in given if name], asides, rare, everywhere)
     shown = [everyone] * len(given)
