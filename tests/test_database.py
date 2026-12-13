@@ -93,9 +93,9 @@ def test_donor_path_values_are_unchanged(db):
 
 def _load(db, filings):
     """Run the employer and employment loads and return each filing's employment row."""
-    frame = pd.DataFrame(filings).assign(donor_id=1, occupation_category_id=1, address_id=17)
+    frame = pd.DataFrame(filings).assign(donor_id=1, occupation_category_id=1)
     load_employers(db, frame)
-    load_employments(db, frame, [], {})
+    load_employments(db, frame)
     rows = db.tables["donor_employments"]
     return {sub_id: rows[serial - 1] for sub_id, serial in zip(frame["sub_id"], frame["donor_employment_id"])}
 
@@ -116,8 +116,6 @@ def test_statuses_sharing_a_null_employer_keep_their_own_rows(db):
     assert linked["2"]["employer_status"] == "self_employed"
     assert linked["3"]["employer_status"] == "retired"
     assert linked["1"] is linked["2"]
-    assert linked["1"]["address_id"] == 17  # self-employed: reported address
-    assert linked["3"]["address_id"] is None
 
 
 def test_each_retired_filing_keeps_its_own_previous_employer(db):

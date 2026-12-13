@@ -82,7 +82,7 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
     logger.info("[4/6] Loading addresses, employments and contributions")
     address_ids = load_addresses(cur, df, offices)
     load_donor_addresses(cur, df)
-    load_employments(cur, df, offices, address_ids)
+    load_employments(cur, df)
     load_contributions(cur, df[df["sub_id"].notna()])
     link_employer_offices(cur, offices, employer_ids, address_ids)
 
