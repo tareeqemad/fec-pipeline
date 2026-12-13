@@ -257,7 +257,7 @@ def test_fetch_page_reports_an_answer_that_is_not_json():
         api.fetch_page(Session(NotJson()), {"api_key": "secret"}, 0)
 
 
-def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch):
+def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch, caplog):
     def fail(committee_id, period):
         raise OSError("disk full")
 
@@ -265,6 +265,8 @@ def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch):
     monkeypatch.setattr(pull_pipeline, "load_env", lambda: None)
     monkeypatch.setattr(pull_pipeline, "pull_committee", fail)
     assert pull_pipeline.main(["C00000001"]) == 1
+    # The traceback is logged with the message, so the failing line can be found.
+    assert caplog.records[-1].exc_info is not None
 
 
 def test_saved_ids_are_read_from_a_file_excel_saved_and_from_an_empty_one(tmp_path):
