@@ -80,7 +80,7 @@ python loader.py --reset
 
 It takes about a minute and ends with `Database load committed.`
 
-## 5. Every month: pull, clean, load
+## 5. Every two months: pull, clean, load
 
 Run these in order. If one fails, fix the cause and start again from `clean.py`.
 
