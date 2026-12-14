@@ -453,3 +453,46 @@ two steps, 204 by three or more, and 327 went back to an earlier value.
 - Not done: the 1,286 committee filings whose occupation box says CONDUIT TOTAL LISTED IN AGG. FIELD pass every
   work step before they are emptied at the end. The output is right and a step to empty them earlier would be
   code for no change in the file.
+
+## What the cleaned file contradicts itself on (2026-12-14)
+
+The cleaned file was read for cells that contradict each other, not step by step. Sound: no RETIRED category
+without the retired status, no previous employer on a working filing or equal to the current one, no employer
+equal to the occupation, every ZIP of five digits, no transaction twice. Two things were changed.
+
+- **An empty occupation is NOT PROVIDED.** 908 filings with no occupation had the category OTHER, beside WIZARD
+  and LOAFER: OTHER says the filing names a job that fits no category. `category_of` gives an empty text
+  NOT PROVIDED, a new row of `category_names`; it is in `generic_occupation_categories` and
+  `categories_without_a_field` as OTHER is, so matching and the donor's field read it as before. Its note starts
+  with "not a person", so `categorize.py` does not offer it to the model. 908 cells of `occupation_category`
+  changed and nothing else.
+- **One donor, one name.** 61 donor keys (1,086 filings) carried more than one name. This was known on
+  2026-11-29 ("62 keys hold more than one cleaned name") and left; the owner asked for one name.
+  - 44 are the same first name with and without a middle or maiden name (RACHLIN, JOHN 21 times and JOHN KALB
+    once). `_group_given_names` joined such filings only when another filing gave the initial. It now joins them
+    when the first name is the same word, and shows the full form, as the rule already did for ALIZA KARNEY. It
+    does not join when the added word is a name the donor also files alone (MARGERY ARCHIE beside ARCHIE): that
+    can be two people. 394 name cells changed.
+  - 11 are two forms code cannot tell are one name: a transliteration (JOEL and YOEL, OURIEL and URIEL, ERWIN
+    and IRWIN), a nickname (JEROME and JERRY, JERROLD and JERRY), a first initial (J DAVID, J ALLEN, P HOWARD),
+    two given names in two orders (GAHFI, NEWMAN), and GOTTESMAN, whose merge row already says Archie is
+    Margery's public name. Each was read in the raw file: one address and one employer or status under every
+    form. A new action, `donor_name`, shows the donor under `canonical_name` on all filings of the key, later
+    ones included (`apply_reviewed_donor_names`). The name chosen is the fullest form whose first given name is
+    the one filed most. 102 more name cells changed.
+  - 3 are held (MEYERS, MORRIS, HABER) and keep what each filing says.
+  - 3 are left open, because the name is a question of who the person is: DENNIS (STEVE MARVIN 57 times and
+    STEPHEN once under one key, and MARVIN STEPHEN 142 times under another, all retired at 289 Brookside Ave:
+    one man or a father and a son is not proven); WESLEY, EILEEN GLASSEE and GLASSER (one filing each, which is
+    the slip is not proven); ISHOFSKY, DAVID and AVI (a merge row says one man, a `hold_address` row holds the
+    DAVID AVI filings as a joint name: the two rows disagree).
+- **Measured against `main`,** steps 2 and 3 on the whole file: `contributor_name` 496 cells,
+  `contributor_first_name` 496, `occupation_category` 908. No surname, no other column and no donor key changed:
+  20,337 donors, 86 held and 2 unresolved, as before.
+- **Read and left as filed:** NOT EMPLOYED with an occupation (72 filings of 27 donors: MD, OWNER, CEO), RETIRED
+  with HOUSEWIFE or PHYSICIAN (659), negative amounts (858, refunds, all but one to committees), and 13 DMFI
+  filings of December 2020 and 2021 in the next period (the period is the report's).
+- **Found and not done yet:** 133 cases of one donor at one ZIP and house number with two spellings of the
+  street (TIMBERSIDE CIR DR and TIMBERSIDE CIRCLE DR, BROADWAY and BRODWAY); 12 addresses whose unit box holds a
+  cut text (FALS, DRFI, OPTI); 4 streets ending in a cut city name; NEWTON CENTER and NEWTON CENTRE in one ZIP;
+  STUDENT as an employer while a homemaker's employer is NOT EMPLOYED.

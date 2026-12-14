@@ -189,6 +189,13 @@ def test_a_donor_gets_one_surname_and_the_fullest_given_name():
         ["EPHRAIM"],
     )
     assert names([("P R", "ZITELMAN")] * 2 + [("P RICHARD", "ZITELMAN")]) == ("ZITELMAN", ["P RICHARD"])
+    # the same first name with a middle or maiden name added is the same name, shown in full
+    assert names([("JOHN", "RACHLIN")] * 21 + [("JOHN KALB", "RACHLIN")]) == ("RACHLIN", ["JOHN KALB"])
+    # not when the added word is a name this donor also files alone: that filing names two people
+    filed = [("MARGERY", "GOTTESMAN")] * 2 + [("MARGERY ARCHIE", "GOTTESMAN"), ("ARCHIE", "GOTTESMAN")]
+    assert names(filed) == ("GOTTESMAN", ["ARCHIE", "MARGERY", "MARGERY ARCHIE"])
+    # nor when only the first letter is shared
+    assert names([("MARK", "STONE")] * 2 + [("MIRIAM RUTH", "STONE")]) == ("STONE", ["MARK", "MIRIAM RUTH"])
     # another given name under the same donor keeps its own: a spouse on a joint account
     assert names([("MARGERY", "GOTTESMAN")] * 2 + [("ARCHIE", "GOTTESMAN")]) == ("GOTTESMAN", ["ARCHIE", "MARGERY"])
 
@@ -245,3 +252,21 @@ def test_a_reviewed_name_merge_joins_only_its_reviewed_states():
     keys = identify_donors(pd.DataFrame(rows))["donor_key"].tolist()
     assert keys[0] == keys[1]
     assert keys[2] != keys[0]
+
+
+def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key(monkeypatch):
+    from fec.matching import donor_names
+
+    monkeypatch.setattr(donor_names, "DONOR_NAMES", {"a": "WEINGARTEN, JOEL"})
+    df = pd.DataFrame(
+        {
+            "entity_type": ["INDIVIDUAL", "INDIVIDUAL", "INDIVIDUAL"],
+            "donor_key": ["a", "a", "b"],
+            "contributor_name": ["WEINGARTEN, JOEL", "WEINGARTEN, YOEL", "WEINGARTEN, YOEL"],
+            "contributor_first_name": ["JOEL", "YOEL", "YOEL"],
+            "contributor_last_name": ["WEINGARTEN"] * 3,
+        }
+    )
+    donor_names.apply_reviewed_donor_names(df)
+    assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
+    assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]

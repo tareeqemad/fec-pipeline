@@ -3,7 +3,8 @@
 The surname is the one the donor files most. A given name is shown in its fullest spelling (MATTHEW over MATT),
 slips aside: a rare one-letter slip (ZIPORAH beside 87 ZIPORA), or a spelling that no other donor files and that
 only adds stray letters inside one this donor files more often (BASAHEVA beside 29 BASHEVA). MARTIN beside MARTY
-is a name, and ELIHU beside ELIE a fuller one. Another given name under the same donor (a spouse on a joint
+is a name, and ELIHU beside ELIE a fuller one. JOHN beside JOHN KALB is one name,
+shown in full. Another given name under the same donor (a spouse on a joint
 account) keeps its own.
 """
 
@@ -14,7 +15,7 @@ import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.common.text import WORD_TOKEN_RE
-from fec.matching.identity_rules import COMMITTEE_NAMES
+from fec.matching.identity_rules import COMMITTEE_NAMES, DONOR_NAMES
 from fec.matching.name_compare import NICKNAME_MAP
 
 _ASIDE = re.compile(r"\([^()]*\)?")
@@ -130,16 +131,27 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
             continue
         others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in own and token not in asides)
         groups[(NICKNAME_MAP.get(tokens[0], tokens[0])[0], others)].append(position)
-    # P R beside P RICHARD: initials that a fuller filing spells out are the same name
+    first_words = {
+        position: _split_tokens(given[position])[0] for positions in groups.values() for position in positions
+    }
     for key in sorted(groups, key=lambda group_key: len(group_key[1])):
         initials = {
             token for position in groups[key] for token in _split_tokens(given[position])[1:] if len(token) == 1
         }
-        fuller = [
-            other
-            for other in groups
-            if other[0] == key[0] and key[1] < other[1] and all(word[0] in initials for word in other[1] - key[1])
-        ]
+        own_first_words = {first_words[position] for position in groups[key]}
+        other_first_words = set(first_words.values()) - own_first_words
+        fuller = []
+        for other in groups:
+            added = other[1] - key[1]
+            if other[0] != key[0] or not key[1] < other[1]:
+                continue
+            # P R beside P RICHARD: initials that a fuller filing spells out are the same name
+            spelled_out = all(word[0] in initials for word in added)
+            # JOHN beside JOHN KALB: the same first name with a middle or maiden name added. Not MARGERY beside
+            # MARGERY ARCHIE when ARCHIE files too: that filing names two people.
+            same_first_name = own_first_words & {first_words[position] for position in groups[other]}
+            if spelled_out or (same_first_name and not added & other_first_words):
+                fuller.append(other)
         if fuller:
             groups[max(fuller, key=lambda group_key: len(groups[group_key]))] += groups.pop(key)
     return groups
@@ -193,3 +205,14 @@ def canonicalize_donor_names(df: pd.DataFrame) -> None:
     df.loc[people.index, "contributor_last_name"] = new_lasts
     df.loc[people.index, "contributor_first_name"] = new_firsts
     df.loc[people.index, "contributor_name"] = new_names
+
+
+def apply_reviewed_donor_names(df: pd.DataFrame) -> None:
+    """Show a donor under the reviewed name when their filings carry two forms of it (JOEL and YOEL)."""
+    people = df["entity_type"].eq("INDIVIDUAL")
+    for donor_key, name in DONOR_NAMES.items():
+        selected = people & df["donor_key"].eq(donor_key)
+        last_name, _, first_name = name.partition(",")
+        df.loc[selected, "contributor_name"] = name
+        df.loc[selected, "contributor_last_name"] = last_name.strip()
+        df.loc[selected, "contributor_first_name"] = first_name.strip()

@@ -9,7 +9,12 @@ from fec.vocabulary.work_words import OCCUPATION_CATEGORIES, OCCUPATION_CATEGORY
 
 
 def category_of(occupation: str) -> str:
-    """Return the table's category; an unlisted text takes the one of its last listed word (NURSE), else OTHER."""
+    """Return the table's category; an unlisted text takes the one of its last listed word (NURSE), else OTHER.
+
+    An empty occupation is NOT PROVIDED: OTHER says the filing names a job that fits no category.
+    """
+    if not occupation:
+        return "NOT PROVIDED"
     if occupation in OCCUPATION_CATEGORIES:
         return OCCUPATION_CATEGORIES[occupation]
     for word in reversed(re.findall(r"[A-Z]+", occupation)):

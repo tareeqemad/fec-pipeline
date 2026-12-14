@@ -919,6 +919,7 @@ generic_occupation_categories,RETIRED,a category that supports no donor match (r
 generic_occupation_categories,NOT EMPLOYED,a category that supports no donor match
 generic_occupation_categories,SELF-EMPLOYED,a category that supports no donor match
 generic_occupation_categories,OTHER,a category that supports no donor match
+generic_occupation_categories,NOT PROVIDED,a category that supports no donor match
 generic_occupation_categories,ORGANIZATION,a category that supports no donor match
 generic_occupation_categories,POLITICAL COMMITTEE,a category that supports no donor match
 generic_occupation_categories,HOMEMAKER,a category that supports no donor match
@@ -1012,6 +1013,7 @@ categories_without_a_field,EXECUTIVE / C-SUITE,"a rank or a status, not a field"
 categories_without_a_field,MANAGEMENT,
 categories_without_a_field,BUSINESS / ENTREPRENEUR,
 categories_without_a_field,OTHER,
+categories_without_a_field,NOT PROVIDED,
 categories_without_a_field,RETIRED,
 categories_without_a_field,SELF-EMPLOYED,
 categories_without_a_field,NOT EMPLOYED,
@@ -1142,6 +1144,7 @@ category_names,TRANSPORTATION,
 category_names,FOOD / HOSPITALITY,
 category_names,NONPROFIT / PHILANTHROPY,
 category_names,OTHER,no category fits or the text names no job
+category_names,NOT PROVIDED,not a person's job: the occupation box is empty
 category_names,POLITICAL COMMITTEE,not a person: set from the contributor type
 category_names,CONGRESSIONAL CAMPAIGN,not a person: set from the contributor type
 category_names,SENATE CAMPAIGN,not a person: set from the contributor type
