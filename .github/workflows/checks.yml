@@ -1,5 +1,5 @@
 # The checks of CLAUDE.md ("Checking a change"), run on every push and pull request.
-# The full run of steps 2 and 3 and the byte comparison with main stay a step done by hand.
+# The job full-run runs steps 2 and 3 and compares the output with the committed one.
 name: checks
 
 on:
@@ -20,3 +20,26 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: python -m pytest -q tests
+
+  # The whole pipeline on the committed raw file, rules and caches, with no .env, no database and no map service:
+  # the committed output must be exactly what the committed code gives. Then the changes since main; the job fails
+  # while a join or split of an earlier donor key has no reviewed row (python changes.py, README).
+  full-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python clean.py && python geocode.py --cache-only && git diff --exit-code data/output data/cache/donor_keys.csv
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+      - run: python changes.py --base origin/main
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: changes
+          path: data/reports/changes*.csv
+          if-no-files-found: ignore

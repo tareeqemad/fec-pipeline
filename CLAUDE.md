@@ -32,9 +32,10 @@ order, in its docstring: start reading there.
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv` |
+| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
-| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
+| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv`, `data/reports/house_spellings.csv` |
+| 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 `resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
@@ -55,6 +56,8 @@ cleaning step. A name starting with `_` stays inside its file.
   `python tests/fixtures/build_golden.py --expected`.
 - Run steps 2 and 3 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
+  `python changes.py` writes that comparison (`data/reports/changes.csv`), one row per donor and column. GitHub's
+  job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
   internal IDs: the IDs change whenever rows are inserted in another order.
 - Before a real `clean.py` run that will be compared, keep `data/cache/donor_keys.csv` as it is on `main`; it
@@ -90,8 +93,8 @@ review. This file keeps only what holds today.
 | --- | --- |
 | Word lists | How the word lists are kept (2026-11-29) |
 | Employer, occupation, names | The audit of the cleaned file (2026-11-29) and its second pass |
-| Addresses | Simplification and the address review of 2026-12-12 |
-| Donor identity, matching | Pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
+| Addresses | Simplification and the address review of 2026-12-12; One house, one spelling (2026-12-14) |
+| Donor identity, matching | No join without proof (2026-12-14); pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
 | Company names | Employer names, from the root (2026-12-14) |
 | Rule sources, previous employers | The rule gaps closed on 2026-12-07 |
 | What was measured and not done | Simplification and the address review of 2026-12-12 (end) |
@@ -110,6 +113,13 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 1 of the 214 was two people (SWARTZ, ROBERT, separated). That is the hardest slice, not a random sample: it says
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
+
+Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`_share_proof` in
+`fec/matching/phases.py`); the same name in one state, however rare, never joins. That split 262 donors (666
+filings, $7.29M took a new key). The pairs that scored as one person without proof, and the 34 profiles of one name
+in one city whose filings no proof links, are in `data/reports/identity_proposals.csv`, most money first, with the
+distance between the homes; a `merge_keys` row joins a pair, a `separate` row with two ZIPs splits a profile.
+`docs/decisions.md`, "No join without proof (2026-12-14)".
 
 ## First real run on the owner's machine: what to watch
 
@@ -190,6 +200,13 @@ official pages.
 - An empty occupation has the category NO OCCUPATION, not OTHER (2026-12-14): OTHER is a job that fits no category.
 - Roster people (`leaders.csv`, `key_accomplices.csv`) are read as rows shaped like filings and go through the
   same loaders as the filings.
+- Addresses are aligned twice. Before matching, by filed name (`clean_addresses`): those steps feed the matcher
+  and were measured on 2026-12-12; do not move them. After matching, by donor key (`align_houses`, then
+  `unify_units`): one donor's house, in one ZIP, under spellings that read alike (a direction moved, a number
+  written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, words in `address_words.csv`) takes the
+  spelling the donor files most; this step cannot change a donor key. Two streets that do not read alike (E and
+  W, another type, another name) are never joined in code: `geocode.py` lists them in
+  `data/reports/house_spellings.csv` with the distance of their map points, and a reviewed address rule decides.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

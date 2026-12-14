@@ -24,3 +24,4 @@ unit,NUM,#,
 unit,NO,#,
 unit,FLR,FL,
 unit,PMB,PMB,
+street_word,SAINT,ST,"a word of a street's name, in full and short: 27 SAINT JAMES DR is 27 ST JAMES DR (align_houses)"

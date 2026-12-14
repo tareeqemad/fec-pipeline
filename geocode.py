@@ -2,6 +2,7 @@
 """Find map points for the cleaned addresses.
 
 Run: python geocode.py
+     python geocode.py --cache-only   use the cache alone, ask no map service
 """
 
 from fec.geocoding.pipeline import main

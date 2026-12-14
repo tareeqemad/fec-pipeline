@@ -1,6 +1,10 @@
 """Tests of address cleaning: the USPS form and the reviewed address rules."""
 
+from pathlib import Path
+
 import pandas as pd
+
+HOUSE_FILINGS = Path(__file__).parent / "fixtures" / "house_filings.csv"
 
 
 def test_address_rule_can_clear_the_street(monkeypatch, tmp_path):
@@ -89,3 +93,73 @@ def test_standard_address_follows_usps_with_no_table_of_ours():
     ]
     assert df.loc[1, "contributor_street_1"] == "10 Downing St"  # foreign: as filed
     assert standardize_addresses(df) == 0  # the standard form is stable
+
+
+def _house_filings():
+    df = pd.read_csv(HOUSE_FILINGS, dtype=str, keep_default_na=False).set_index("sub_id", drop=False)
+    # As geocode.py holds them: numbers, empty where no map placed the address.
+    for column in ("latitude", "longitude"):
+        df[column] = pd.to_numeric(df[column])
+    return df
+
+
+def test_two_spellings_of_one_street_read_the_same():
+    from fec.cleaning.addresses.donor_addresses import street_reading
+
+    same = [
+        ("6620 24TH ST N", "6620 NORTH 24TH ST"),
+        ("230 W78 ST", "230 W 78TH ST"),
+        ("7904 SEVEN MILE LN", "7904 7 MILE LANE"),
+        ("1148 FIFTH AVE", "1148 5TH AVE"),
+        ("27 SAINT JAMES DR", "27 ST JAMES DRIVE"),
+        ("3626 TIMBERSIDE CIRCLE DR", "3626 TIMBERSIDE CIR DR"),
+        ("478 SOUTH PKWY", "478 SOUTH PARKWAY"),
+    ]
+    for first, second in same:
+        assert street_reading(first) == street_reading(second), (first, second)
+    apart = [
+        ("111 E MERRILL ST", "111 W MERRILL ST"),
+        ("21 LADUE ESTATES DR", "21 W LADUE ESTATES DR"),
+        ("595 WICKLOW RD", "595 WICKLOW CT"),
+        ("2373 BROADWAY", "2373 BRODWAY"),
+        ("250 W 81ST ST", "250 W 81"),
+        ("35 E 67TH ST", "35 E 68TH ST"),
+    ]
+    for first, second in apart:
+        assert street_reading(first) != street_reading(second), (first, second)
+
+
+def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
+    from fec.cleaning.addresses.donor_addresses import align_houses
+
+    df = _house_filings()
+    filed = df["contributor_street_1"].copy()
+    align_houses(df)
+    street = df["contributor_street_1"]
+
+    assert street[["1", "2", "3"]].eq("6620 24TH ST N").all()
+    assert street[["4", "5", "6"]].eq("230 W 78TH ST").all()  # a glued letter never wins, though filed more
+    assert street[["7", "8", "9"]].eq("7904 SEVEN MILE LN").all()
+    # Two streets, another donor, another ZIP and a held filing keep what was filed.
+    unchanged = ["10", "11", "12", "13", "14", "15", "16", "17", "18", "19"]
+    assert street[unchanged].eq(filed[unchanged]).all()
+
+
+def test_a_house_under_two_streets_is_listed_with_its_evidence():
+    from fec.geocoding.house_spellings import find_house_spellings
+
+    found = find_house_spellings(_house_filings()).set_index("donor_key")
+
+    # Before align_houses, the house of a1 is listed too; after it only the two-street houses would remain.
+    assert set(found.index) == {"a1", "b2", "c3", "d4", "e5"}
+    merrill = found.loc["d4"]
+    assert (merrill["street_a"], merrill["filings_a"], merrill["street_b"], merrill["filings_b"]) == (
+        "111 E MERRILL ST",
+        2,
+        "111 W MERRILL ST",
+        1,
+    )
+    assert merrill["first_b"] == "2025-02-05" and not merrill["same_month"]
+    assert 0.04 < merrill["km_apart"] < 0.06
+    broadway = found.loc["e5"]
+    assert broadway["same_month"] and broadway["km_apart"] == ""  # BRODWAY has no map point

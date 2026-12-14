@@ -604,3 +604,145 @@ SELF-EMPLOYED show SELF-EMPLOYED again, because CBG and CBG REAL ESTATE together
 names are visibly cut with no reviewed full name. Code cannot restore a cut word; a report of them would be the
 next step. 22 names end in a cut legal form at the limit.
 
+
+## The cycle report (2026-12-14)
+
+**What it does.** `python changes.py` (stage `fec/changes`) compares the cleaned file with the one on `main` and
+writes `data/reports/changes.csv`, one row per donor and change, most important first: earlier donor keys now one
+(`joined`) or one now two (`split`), each with the names, places, ZIP5 and employers of every side; filings no
+longer in the file (`removed`); each new filing of a person joined to an earlier donor with no shared street,
+ZIP5 or employer; earlier filings that show another value, one row per donor, column and change; then, per
+committee, the new filings of earlier donors and the new donors. `changes_summary.csv` counts them. It reads
+files only, so the same two files give the same report, and a file against itself gives empty reports.
+
+**The stop.** A `joined` or `split` row of earlier keys needs a reviewed row of `donor_identity_rules.csv`, with the
+actions that exist: `merge_keys` naming the earlier keys (one person), or a `separate` row for the two sides (two
+people); either answer also takes the row off the next report when it undoes the change. Until then the command
+exits 1 and names the row to write. Why: the owner's rule is that two people are never joined unless it is proven,
+and until now the matcher could join or split earlier donors on new filings with nothing to show it.
+
+**Measured, by simulating one cycle.** The raw file without the filings dated 2026-08 and 2026-09 (219,166 of
+228,031) was cleaned, then the whole file on top of that run's donor key cache, rules unchanged. The 8,865 new
+filings ($8.87M) changed 1,584 earlier filings:
+
+| Kind | Rows | Filings |
+| --- | --- | --- |
+| `joined`: HABER (Wellesley and Brookline), GILL and PORTER GILL (two streets of Fort Lauderdale), SHAMAH (Brooklyn and New York) | 3 | 74 |
+| `split`: one FRIEDMAN, HOWARD (PO box, Pikesville) left the Baltimore key: an unrelated namesake raised the name count | 1 | 39 |
+| New filings joined to an earlier donor with no shared street, ZIP5 or employer | 43 (36 donors) | 43 |
+| Earlier filings showing another value: shown name 30 rows (MATT to MATTHEW), city 7, street 2, occupation 3, category 4, status 2, previous employer 35 | 83 | 1,710 cells |
+
+None of the four identity changes had a reviewed row: all four would have stopped the command. The 35 previous
+employer rows are partly an artefact of cycling backwards (the rules of `previous_employers.csv` already name the
+new filings). Without the first- and last-name columns the old-filing rows are 68, the figure of the team review.
+
+**The check on GitHub.** The job `full-run` of `.github/workflows/checks.yml` runs `clean.py` and
+`geocode.py --cache-only` (no map service: an address the cache lacks stays without a point, and is counted) and
+fails when `data/output` or `data/cache/donor_keys.csv` differ from the commit, then runs `changes.py` against
+`main`. Checked here on Python 3.12 with the pinned packages: 66 s and 20 s, the output byte for byte the one on
+`main`, and `changes.py` writes no row. Before, the byte comparison with `main` was a step done by hand.
+
+## No join without proof (2026-12-14)
+
+**The owner's decision**, in his words: "do what is needed: whoever is not certain to be the same person, do not
+merge them".
+
+**What was measured.** A copy of the matcher logged every join it made on the committed data, with the evidence
+behind it: 2,014 joins of two profiles (one name in one place). 277 of them rested on no shared street, ZIP5 or
+employer: the same name in the same state or ZIP area, plus a bonus for a name that is rare in this file. They held
+266 donors; the smaller side of each join carried $4.37M. 357 joins passed only thanks to that rarity bonus, and
+108 of them would have broken as soon as one more profile of the same name appeared anywhere. That happened in the
+cycle simulated for the cycle report: an unrelated FRIEDMAN, HOWARD in Pasadena raised the name count from 2 to 3,
+and the Pikesville PO box filings left the Baltimore donor. Rarity inside this file is not rarity among people:
+SHAPIRO, DANIEL (Los Angeles, Encino) and COHEN, NEIL (Sunny Isles Beach, Palm Beach) were joined that way.
+
+**The rule.** A pair of profiles joins only on proof: the same street (as cleaned: house number and street), the
+same ZIP5, or the same employer (as matching compares it, not RETIRED, SELF-EMPLOYED or another word of
+`skip_employers`). The score still decides among proven pairs, as before; the same name, state, ZIP3 or rarity
+alone never joins. A reviewed `merge_keys` or `merge_names` row still joins: it is proof read by a person. Code:
+`_share_proof` in `fec/matching/phases.py`, checked in `_merge` for every phase. No threshold or word was added.
+
+**What a person reads.** `clean.py` writes `data/reports/identity_proposals.csv`, most money first:
+- `no_shared_proof`: two donors that scored as one person with no shared proof. Both sides as filed: names,
+  cities, ZIP5, streets, employers, first and last date, filings, money, a filing to anchor on, and the distance
+  between their two nearest homes from `data/cache/geocode_cache.json` when both have a street point. A
+  `merge_keys` row joins them; nothing else is needed while they stay apart.
+- `one_name_one_city`: one full name in one city is one profile, joined without a pair to score. When its filings
+  fall into parts no shared street, ZIP5 or employer links, and two parts name an employer, the profile is listed.
+  It is listed, not split: of the 14 read (JACOBSON, JONATHON at HIGHFIELDS CAPITAL and HIGHSAGE VENTURES; KEIL,
+  DAVID at home and at his second firm's office; COHEN, LEE at LM COHEN AND CO and LMC), all 14 were one person
+  changing jobs, filing from the office, or writing the firm two ways. Splitting all 34 would make false splits,
+  among them a $6.6M donor. A `separate` row with the two ZIP codes separates a profile that is two people.
+
+**Effect, measured against `main`** (the key cache of `main`, then `clean.py`, `geocode.py --cache-only`,
+`changes.py`):
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Confirmed person donors | 19,621 | 19,890 |
+| Earlier donors split | | 262 (7 into three parts) |
+| Filings that took a new key | | 666, $7,287,685 |
+| All the money of the split donors | | $19,618,402 |
+| Joins, held filings, other donors | | none changed |
+
+Every split was checked against the join log: each one held a join without proof, and the pairs of
+`identity_proposals.csv` link all its new keys. 4 of the 266 donors with such a join stay one key: CUTLER, MELVIN
+and WEILAND, DOUGLAS by a reviewed `merge_keys` row, HABER, JIMMY and SIMCOX, STEPHEN by another join with a
+shared employer. The only other cells that changed are on the split donors: 41 filings show the name they filed
+(RASKIN, KEN no longer takes RASKIN, KENNETH from the other part; JAKOBOVITS, EDWARD keeps its spelling), and 169
+retired filings lose a previous employer that came from the other part. The FRIEDMAN, HOWARD PO box filings were
+already apart on `main` and now stay apart whatever namesake a pull brings.
+
+The report lists 276 `no_shared_proof` pairs ($19.77M on both sides) and 34 `one_name_one_city` profiles
+($7.41M). Of the 252 pairs with both points, the nearest homes are within 10 km in 112, within 25 km in 187,
+within 80 km in 226, and over 200 km apart in 7 (ds_places counted 192 of 255 within 25 km on its own reading of
+the cache). A short distance is a lead, not proof: two people of one name can live in neighbouring towns.
+The top pair by money: KOUM, JAN, Santa Clara ($2.0M) and Burlingame ($5.0M), 40 km apart, both RETIRED.
+
+**`changes.py`.** Each of the 262 splits is an identity change with no `separate` row. Writing 262 `separate`
+rows would record as proven what is not, so a split whose keys `identity_proposals.csv` links (no shared proof)
+is marked `proposal` in `changes.csv`: kept apart by this rule, waiting for the owner. It does not stop the run.
+Any other split, and every join, still needs a reviewed row.
+
+## One house, one spelling (2026-12-14)
+
+The team review of 2026-12-14 found 126 houses (one confirmed donor, one ZIP, one house number) filed under two
+or more street spellings, 246 filings on the fewer spelling (133 when first counted with other filters).
+
+**Why the alignment missed them.** 122 of the 126 have the same filed name and city, so the alignment's key on
+the filed name was not the cause. `unify_street_types` and `unify_street_spacing` join only texts that are equal
+once the type or the spaces are set aside; a direction in another place (6620 N 24TH ST, 6620 24TH ST N), a
+number written as a word (7 and SEVEN MILE), a letter glued to the number (230 W78 ST), a long type beside a short
+one, a slip or a tail of place text all leave two texts. The steps compared texts, not houses.
+
+**What was measured.** The 126 by kind: 18 read alike once the direction's place, number words, ordinals, glued
+letters and long types are set aside; 23 are one street plus a tail (place, unit, N/A); 10 have a direction in one
+spelling only; 2 are E and W (two streets); 18 another type (AVE and DR); 21 a cut or shortened name; 6 a small
+slip (BRODWAY); 28 another name. Of the 120 with two map points, 97 are within 100 m and 17 over 500 m (1903
+RAYMOND PL and 1903 PINE LN, 6.9 km, never filed in one month: a move). 100 m does not prove one house: 35 E 67TH
+and 35 E 68TH are 95 m apart, E and W MERRILL ST 44 m. 36 houses have spellings whose dates do not overlap.
+
+**What was decided.**
+- `align_houses` (`donor_addresses.py`) runs after matching, in `standardize_donors` before
+  `unify_units(donor="donor_key")`: by donor key, ZIP and house number, the spellings that read alike
+  (`street_reading`) take the one the donor files most, through the same `_find_most_filed` as the other steps (a
+  split or glued number never wins). It adds a step and moves none: the trial of 2026-12-12 that moved the
+  alignment after matching changed six donors' groups; this one cannot change a key. The words it reads are in
+  `address_words.csv` (number, ordinal, and a new kind `street_word`: SAINT is ST); directions and street types
+  come from the USPS tables of usaddress-scourgify, as in `standard_form.py`.
+- E and W, a direction in one spelling only, another type and another name are never joined in code. `geocode.py`
+  writes `data/reports/house_spellings.csv`: both spellings, their filings, first and last dates, whether both
+  were filed in one month, and the distance of their map points. A slip becomes a row of `address_rules.csv`.
+
+**Effect on the output, against `main`** (steps 2 and 3, `geocode.py --cache-only`): 65 street cells of 18
+donors, one house each, $109,551. 3 unit cells follow, because `unify_units` now sees one street: MESSER's 2
+filings `APT 7B` take `# 7B`, the form he files 26 times; BARATZ's `# 1660` takes `STE 1660`. 38 filings of 6
+donors take the map point of the kept spelling, 1 to 67 m from the old one (MESSER 26, LASSON 8, ACKERMAN, RISHTY,
+SMITH, ZUCKER). Every kept spelling was already in the cache: no new lookup. No donor key, identity status, name,
+city, ZIP or work cell changed; `changes.py` exits 0. The houses and their kept spellings: 6620 24TH ST N (from N
+24TH ST), 7904 SEVEN MILE LN (from 7 MILE LN, filed 8 times of 9: the number right after the house number reads
+as a split house number and never wins, and the street is Seven Mile Lane), 3626 TIMBERSIDE CIRCLE DR, 3110 W GOLF
+COURSE RD, 230 W 78TH ST (from W78, filed 26 times), 40 E 83RD ST, 5672 ASHLEY SQ S, 2655 E LAKE OF THE ISLES
+PKWY, 17 AVE OF TWO RIVERS S, 430 W 9 MILE RD, 27 SAINT JAMES DR, 132 E 74TH ST, 600 HWY 169 S, 7 VIA PARAISO W,
+478 SOUTH PKWY, 101 S WESTON LN, 111 MORRIS LN S, 456 N PARKWAY. The golden sample changed in 11 of these cells and
+was rewritten. The report lists 110 pairs at 106 houses.

@@ -2,7 +2,8 @@
 
 Each step takes the filings that agree on a key (the donor and where they are) and gives the fewer ones the
 spelling the donor files most. The key always holds what makes the place the same: two real addresses never merge.
-clean_addresses (pipeline.py) runs the steps in their order.
+clean_addresses (pipeline.py) runs the steps in their order; align_houses and unify_units by donor key run after
+matching (fec/matching/pipeline.py).
 """
 
 from __future__ import annotations
@@ -13,11 +14,24 @@ from functools import cache
 import numpy as np
 import pandas as pd
 import zipcodes
-from scourgify.address_constants import LONGHAND_STREET_TYPES
+from scourgify.address_constants import DIRECTIONAL_REPLACEMENTS, LONGHAND_STREET_TYPES, STREET_TYPE_ABBREVIATIONS
 
-from fec.vocabulary.tables import ordered_words, words
+from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_rows, words
 
 _TYPE_TOKENS = words("type_tokens")
+
+
+def read_address_words(kind: str) -> dict[str, str]:
+    """Return the words of one kind of data/config/address_words.csv, each with its short form."""
+    return {row["word"]: row["short"] for row in read_rows(CONFIG_DIR / "address_words.csv") if row["kind"] == kind}
+
+
+# NORTH and N are one direction, written N.
+_DIRECTIONS = {**DIRECTIONAL_REPLACEMENTS, **{short: short for short in DIRECTIONAL_REPLACEMENTS.values()}}
+# Longest first, so that NE83 reads NE and 83, not N and E83.
+_SHORT_DIRECTIONS = sorted(set(DIRECTIONAL_REPLACEMENTS.values()), key=len, reverse=True)
+# SEVEN MILE and 7 MILE, FIFTH AVE and 5TH AVE, SAINT JAMES and ST JAMES.
+_STREET_WORDS = {**read_address_words("number"), **read_address_words("ordinal"), **read_address_words("street_word")}
 
 
 def _word_re(list_name: str) -> str:
@@ -144,6 +158,61 @@ def unify_units(df: pd.DataFrame, donor: str = "contributor_name") -> None:
     if donor == "donor_key":
         place = ("contributor_street_1", "contributor_zip")
     unify(df, "contributor_street_2", _build_key(df, donor, *place, core), eligible & unit.ne(""))
+
+
+def house_number(street: str) -> str:
+    """Return the house number a street starts with (6620 of 6620 N 24TH ST), or "" when it has none."""
+    parts = street.split(maxsplit=1)
+    if len(parts) == 2 and parts[0][:1].isdigit():
+        return parts[0]
+    return ""
+
+
+def _read_street_word(word: str) -> list[str]:
+    for direction in _SHORT_DIRECTIONS:
+        number = word.removeprefix(direction)
+        if number != word and number.isdigit():
+            return [direction, number]  # W78 is W 78
+    word = _STREET_WORDS.get(word, word)
+    ordinal = re.fullmatch(r"(\d+)(?:ST|ND|RD|TH)", word)
+    if ordinal:
+        return [ordinal.group(1)]  # 78TH and 78
+    return [STREET_TYPE_ABBREVIATIONS.get(word, word)]  # CIRCLE and CIR
+
+
+def street_reading(street: str) -> str:
+    """Read a street without its house number so that two spellings of one street read the same.
+
+    6620 24TH ST N and 6620 N 24TH ST, 7904 SEVEN MILE LN and 7904 7 MILE LN, 230 W78 ST and 230 W 78TH ST.
+    The directions are kept, only their place is set aside: E and W, or a direction filed in one spelling only,
+    still read as two streets. A street named by directions and types alone (SOUTH PKWY) keeps its order.
+    """
+    read = [piece for word in street.split()[1:] for piece in _read_street_word(word)]
+    name = [word for word in read if word not in _DIRECTIONS]
+    if not name:
+        return " ".join(read)
+    directions = sorted(_DIRECTIONS[word] for word in read if word in _DIRECTIONS)
+    return " ".join(name) + " | " + " ".join(directions)
+
+
+def align_houses(df: pd.DataFrame) -> None:
+    """One donor's spellings of one house, in one ZIP, take the spelling the donor files most.
+
+    Runs after matching, by donor key, so it cannot change who a donor is. Only spellings that read the same
+    (street_reading) join; any other two streets at one house number of one donor are listed by geocode.py in
+    data/reports/house_spellings.csv for a reviewed row of address_rules.csv.
+    """
+    street = _read_text(df, "contributor_street_1")
+    readings = {text: street_reading(text) for text in street.unique()}
+    house = street.map(house_number)
+    eligible = (
+        df["entity_type"].eq("INDIVIDUAL")
+        & _read_text(df, "donor_key").ne("")
+        & _read_text(df, "contributor_zip").ne("")
+        & house.ne("")
+    )
+    key = _build_key(df, "donor_key", "contributor_zip", house, street.map(readings))
+    unify(df, "contributor_street_1", key, eligible)
 
 
 def align_place(df: pd.DataFrame) -> None:

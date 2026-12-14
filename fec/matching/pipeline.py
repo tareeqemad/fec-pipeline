@@ -3,7 +3,10 @@
 Steps, in order:
     identify_donors
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
-        2. match_donors                 score name pairs and join the same person (matcher.py, phases.py)
+        2. match_donors                 score name pairs and join the same person on proof: a shared street,
+                                        ZIP5 or employer (matcher.py, phases.py); a pair with none is written
+                                        in _unproven_with, and each filing's profile in _profile_id, for
+                                        data/reports/identity_proposals.csv (proposals.py)
         3. apply_donor_key              write the key on every matched filing, committee and organisation
         4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv)
         5. apply_curated_key_merges     reviewed merges (data/rules/donor_identity_rules.csv)
@@ -13,7 +16,8 @@ Steps, in order:
         1. _separate_network_filings    network names filed as people
         2. canonicalize_donor_names     one surname and given name per donor
            apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it
-        3. canonicalize_current_employers, unify_units, apply_name_corrections
+        3. canonicalize_current_employers, align_houses (one spelling of one house), unify_units,
+           apply_name_corrections
         4. the donor work steps in the order donor_work.py lists them
         5. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
            categorized again, then categorize_from_donor
@@ -25,7 +29,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.addresses.donor_addresses import unify_units
+from fec.cleaning.addresses.donor_addresses import align_houses, unify_units
 from fec.cleaning.contributor_names import apply_name_corrections
 from fec.cleaning.entity_types import apply_entity_overrides
 from fec.cleaning.filing_corrections import apply_filing_corrections
@@ -69,7 +73,10 @@ def identify_donors(df_clean: pd.DataFrame, earlier_keys: dict | None = None) ->
     hold_group = held_groups(df_clean)
     # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
     matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
-    apply_donor_key(df_clean, match_donors(df_clean[matched]))
+    matched_keys, profile_ids, unproven = match_donors(df_clean[matched])
+    apply_donor_key(df_clean, matched_keys)
+    df_clean["_profile_id"] = profile_ids
+    _note_unproven_pairs(df_clean, unproven)
     if earlier_keys:
         lost = keep_earlier_keys(df_clean, earlier_keys, skip=hold_group.ne(""))
         if lost:
@@ -85,6 +92,16 @@ def identify_donors(df_clean: pd.DataFrame, earlier_keys: dict | None = None) ->
     return df_clean
 
 
+def _note_unproven_pairs(df: pd.DataFrame, unproven: list[tuple]) -> None:
+    """Write on the first filing of a profile the sub_ids of the profiles it may be but was not joined to."""
+    others = {}
+    for label_a, label_b in unproven:
+        others.setdefault(label_a, []).append(str(df.at[label_b, "sub_id"]))
+    df["_unproven_with"] = ""
+    for label, sub_ids in others.items():
+        df.at[label, "_unproven_with"] = " ".join(sub_ids)
+
+
 def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     """Make each donor consistent across filings."""
     df = df_clean.reset_index(drop=True)
@@ -97,6 +114,8 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     canonicalize_donor_names(df)
     apply_reviewed_donor_names(df)
     canonicalize_current_employers(df)
+    # After matching, so a street spelling never changes who a donor is; before the units, which key on the street.
+    align_houses(df)
     unify_units(df, donor="donor_key")
     apply_name_corrections(df)
     fill_occupation_from_donor(df)
