@@ -92,6 +92,7 @@ review. This file keeps only what holds today.
 | Employer, occupation, names | The audit of the cleaned file (2026-11-29) and its second pass |
 | Addresses | Simplification and the address review of 2026-12-12 |
 | Donor identity, matching | Pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
+| Company names | Employer names, from the root (2026-12-14) |
 | Rule sources, previous employers | The rule gaps closed on 2026-12-07 |
 | What was measured and not done | Simplification and the address review of 2026-12-12 (end) |
 
@@ -197,15 +198,19 @@ official pages.
 - An `&` in a company name is written `AND`, in filed names and in reviewed names alike, so one firm has one
   spelling (KIRKLAND AND ELLIS LLP). A reviewed name with a glued `&` keeps it (S&P GLOBAL). The website and the
   chatbot treat `&` and `AND` as the same word when they search.
-- Across donors, code never decides that two names are one company: it tidies punctuation, and after every
-  `clean.py` it lists in `data/reports/employer_spellings.csv` the names that may be one company. A reviewed row
-  decides. A blanket rule was measured and refused on 2026-11-29: it would have joined COMPASS and LEGAL AID
-  SOCIETY, which different organisations share. Within one donor the donor's own filings decide (the second pass
-  of 2026-11-29, above).
+- Code never decides that two names are one company, across donors or within one (2026-12-14): it tidies
+  punctuation, and after every `clean.py` it lists in `data/reports/employer_spellings.csv` the names that may be
+  one company: a legal form apart, or one donor's two names a slip apart or one starting with the other (ARDEA,
+  ARDEA PARTNERS). A reviewed row decides: `spelling` joins, `apart` says they were read and stay two. No rule on
+  the text is safe: of 594 shorter and longer pairs read, "the longer wins" was wrong 60 times and "the one filed
+  more" 205 times. The count rule of 2026-11-29 went and its 73 decisions are rows.
+- Before writing a row for a shorter and a longer name, read that donor's filings: the longer one can be the same
+  firm, a unit of it (WELLS FARGO ADVISORS), a firm renamed (CBIZ MARKS PANETH), another firm, or the name with
+  text glued to it (GIBBONS PC 1 GATEWAY CTR). 326 pairs wait in the report.
 - One decision is one row. A row with `anchor_sub_id` holds for that donor in all their filings (the `cycle`
   column and its 114 repeated rows went on 2026-11-29; the same donor writing the same text means the same firm).
   CAPITAL GROUP is one row for every filer: all six donors who file it are at the Capital Group Companies.
-- `employer_name_rules.csv` has two actions. `rename` (the older rows) also says the text is a company.
+- `employer_name_rules.csv` has three actions (`apart` is described above). `rename` (the older rows) also says the text is a company.
   `spelling` (937 rows added 2026-11-13) only joins spellings of one firm that differ by a legal form, spacing,
   punctuation, a short form or a typo (GOOGLE LLC, GOOGLE; NYULANGONE, NYU LANGONE; RAYMKND JAMES, RAYMOND JAMES).
   Names one letter apart that can be two organisations stay apart (AES and ARES MANAGEMENT, STAMFORD and STANFORD). Spelling rows are not evidence that
