@@ -1,6 +1,7 @@
 """Tests of the geocoding stage: the cache, the coordinate checks and the two providers."""
 
 import json
+import sys
 
 import pandas as pd
 import pytest
@@ -315,3 +316,41 @@ def test_nominatim_settings_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("NOMINATIM_DELAY_SECONDS", "5")
     assert providers._seconds_between_nominatim_requests(providers.NOMINATIM_URL) == 15.0
     assert providers._seconds_between_nominatim_requests("http://localhost:8080/search") == 5.0
+
+
+def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_point(tmp_path, monkeypatch):
+    def must_not_be_asked(*_address):
+        raise AssertionError("--cache-only asked a map service")
+
+    use_providers(monkeypatch, must_not_be_asked, must_not_be_asked, must_not_be_asked)
+    cache_path = tmp_path / "geocode_cache.json"
+    cache_path.write_text(json.dumps({AUSTIN: point(30.2672, -97.7431, "census")}), encoding="utf-8")
+    cleaned = tmp_path / "contributions_cleaned.csv"
+    cleaned.write_text("", encoding="utf-8")
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "contributor_street_1": ["10 MAIN ST", "20 NEW ST"],
+            "contributor_street_2": ["", ""],
+            "contributor_city": ["AUSTIN", "AUSTIN"],
+            "contributor_state": ["TX", "TX"],
+            "contributor_zip": ["78701", "78701"],
+        }
+    )
+    saved = {}
+    monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", cache_path)
+    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    monkeypatch.setattr(geocoding_pipeline, "CLEANED_CSV", cleaned)
+    monkeypatch.setattr(geocoding_pipeline, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(geocoding_pipeline, "read_pipeline_csv", lambda _path: df)
+    monkeypatch.setattr(geocoding_pipeline, "check_input", lambda *_args: None)
+    monkeypatch.setattr(geocoding_pipeline, "check_output", lambda *_args: None)
+    monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
+    monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
+    monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])
+
+    geocoding_pipeline.main()
+
+    assert saved["frame"]["latitude"].tolist()[0] == 30.2672
+    assert pd.isna(saved["frame"]["latitude"].tolist()[1])
+    assert json.loads(cache_path.read_text(encoding="utf-8")) == {AUSTIN: point(30.2672, -97.7431, "census")}

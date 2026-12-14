@@ -1,18 +1,22 @@
 """Find map points for the cleaned addresses: cache, the Census batch, then OpenStreetMap and Census one by one.
 
 Run: python geocode.py
+     python geocode.py --cache-only   asks no map service: an address the cache lacks stays without a point
+                                      (the check on GitHub runs this way)
 
 Steps, in order (main):
     1. read_pipeline_csv       data/output/contributions_cleaned.csv
     2. read_geocode_cache      data/cache/geocode_cache.json: the answer of every earlier lookup, by address
     3. geocode_addresses       check new addresses with the Census batch (check_with_census), then look up one by
-                               one what it did not place (providers.py), and save the cache
+                               one what it did not place (providers.py), and save the cache; with --cache-only,
+                               count_uncached instead
     4. apply_coordinates       latitude and longitude from the cache; foreign filings stay empty
     5. write_address_review    data/reports/address_review.csv: the addresses no map found; a decision goes to
                                data/rules/address_rules.csv
     6. write_csv_atomic        save the CSV with the coordinates
 """
 
+import argparse
 import json
 import sys
 import time
@@ -179,6 +183,19 @@ def geocode_addresses(df: pd.DataFrame, cache: dict) -> None:
     logger.info("Lookups finished: %s | " + outcomes, len(todo), *counts.values())
 
 
+def count_uncached(df: pd.DataFrame, cache: dict) -> None:
+    """Log how many addresses a lookup would ask about; nothing is looked up and the cache is not written."""
+    keys = _address_keys(df)[~foreign_address_mask(df)]
+    keys = [key for key in keys.unique() if key != "|||"]
+    uncached = [key for key in keys if _needs_lookup(key, cache.get(key))]
+    logger.info(
+        "Addresses: %s | cached: %s | not looked up (--cache-only): %s",
+        f"{len(keys):,}",
+        f"{len(keys) - len(uncached):,}",
+        f"{len(uncached):,}",
+    )
+
+
 def apply_coordinates(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
     """Set latitude and longitude from the accepted cache entries; foreign filings stay empty."""
     keys = _address_keys(df)
@@ -193,8 +210,15 @@ def apply_coordinates(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
     return df
 
 
+def _read_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Find map points for the cleaned addresses")
+    parser.add_argument("--cache-only", action="store_true", help="ask no map service; use the cache alone")
+    return parser.parse_args(sys.argv[1:])
+
+
 def main() -> None:
     """Read the cleaned data, geocode the addresses not yet in the cache and save."""
+    arguments = _read_arguments()
     start = time.perf_counter()
     load_env()
     if not CLEANED_CSV.exists():
@@ -207,7 +231,10 @@ def main() -> None:
 
     logger.info("[1/2] Finding contributor coordinates")
     cache = read_geocode_cache()
-    geocode_addresses(df, cache)
+    if arguments.cache_only:
+        count_uncached(df, cache)
+    else:
+        geocode_addresses(df, cache)
     df = apply_coordinates(df, cache)
     write_address_review(df, cache)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
