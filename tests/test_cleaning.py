@@ -345,7 +345,7 @@ def test_an_unlisted_occupation_takes_the_category_of_its_last_listed_word():
     assert category_of("ATTORNEY") == "LEGAL"  # in the table
     assert category_of("PEDIATRIC CARDIAC SURGEON") == "MEDICAL / HEALTHCARE"  # SURGEON
     assert category_of("QUANTUM TOPOLOGIST") == "OTHER"  # no listed word
-    assert category_of("") == "NOT PROVIDED"  # no occupation filed is not a job that fits no category
+    assert category_of("") == "NO OCCUPATION"  # no occupation filed is not a job that fits no category
     assert categorize_occupations(pd.Series([" attorney", "QUANTUM TOPOLOGIST"])).tolist() == ["LEGAL", "OTHER"]
 
 

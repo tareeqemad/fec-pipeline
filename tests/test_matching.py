@@ -189,13 +189,21 @@ def test_a_donor_gets_one_surname_and_the_fullest_given_name():
         ["EPHRAIM"],
     )
     assert names([("P R", "ZITELMAN")] * 2 + [("P RICHARD", "ZITELMAN")]) == ("ZITELMAN", ["P RICHARD"])
-    # the same first name with a middle or maiden name added is the same name, shown in full
-    assert names([("JOHN", "RACHLIN")] * 21 + [("JOHN KALB", "RACHLIN")]) == ("RACHLIN", ["JOHN KALB"])
-    # not when the added word is a name this donor also files alone: that filing names two people
-    filed = [("MARGERY", "GOTTESMAN")] * 2 + [("MARGERY ARCHIE", "GOTTESMAN"), ("ARCHIE", "GOTTESMAN")]
+    # a middle or maiden name the donor files often is shown on all their filings
+    assert names([("PAMELA", "WAGONER")] * 4 + [("PAMELA KAUFMAN", "WAGONER")] * 3) == ("WAGONER", ["PAMELA KAUFMAN"])
+    # filed once or twice it can be a slip or a second person: a reviewed donor_name row decides
+    assert names([("CARLOS", "MICHAN")] * 19 + [("CARLOS DAVID", "MICHAN")] * 2) == (
+        "MICHAN",
+        ["CARLOS", "CARLOS DAVID"],
+    )
+    # two fuller forms do not say which is right
+    filed = [("EILEEN", "WESLEY")] * 2 + [("EILEEN GLASSEE", "WESLEY")] * 3 + [("EILEEN GLASSER", "WESLEY")] * 3
+    assert names(filed) == ("WESLEY", ["EILEEN", "EILEEN GLASSEE", "EILEEN GLASSER"])
+    # an initial the donor files is not written over by another middle name
+    assert names([("JOHN M", "STONE")] * 4 + [("JOHN PAUL", "STONE")] * 3) == ("STONE", ["JOHN M", "JOHN PAUL"])
+    # nor is the added word a name the donor also files alone: that filing names two people
+    filed = [("MARGERY", "GOTTESMAN")] * 2 + [("MARGERY ARCHIE", "GOTTESMAN")] * 3 + [("ARCHIE", "GOTTESMAN")]
     assert names(filed) == ("GOTTESMAN", ["ARCHIE", "MARGERY", "MARGERY ARCHIE"])
-    # nor when only the first letter is shared
-    assert names([("MARK", "STONE")] * 2 + [("MIRIAM RUTH", "STONE")]) == ("STONE", ["MARK", "MIRIAM RUTH"])
     # another given name under the same donor keeps its own: a spouse on a joint account
     assert names([("MARGERY", "GOTTESMAN")] * 2 + [("ARCHIE", "GOTTESMAN")]) == ("GOTTESMAN", ["ARCHIE", "MARGERY"])
 
@@ -270,3 +278,13 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key(monkeypatc
     donor_names.apply_reviewed_donor_names(df)
     assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
     assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]
+
+
+def test_a_donor_name_rule_needs_one_row_per_key_and_a_name_with_one_comma():
+    from fec.matching import identity_rules
+
+    rows = identity_rules.read_rows(identity_rules.RULES_PATH)
+    names = [row["canonical_name"] for row in rows if row["action"] == "donor_name"]
+    keys = [row["donor_key_a"] for row in rows if row["action"] == "donor_name"]
+    assert len(keys) == len(set(keys)) == len(identity_rules.DONOR_NAMES)
+    assert all(name.count(",") == 1 for name in names)

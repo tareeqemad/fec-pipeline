@@ -109,7 +109,12 @@ COMMITTEE_NAMES = tuple(
     if row.get("canonical_name")
 )
 # donor key -> the one name a person is shown under (LAST, FIRST) when their filings carry two forms of it.
-DONOR_NAMES = {row["donor_key_a"].strip(): upper_single_spaced(row["canonical_name"]) for row in _RULES["donor_name"]}
+DONOR_NAMES = {}
+for _row in _RULES["donor_name"]:
+    _key, _name = _row["donor_key_a"].strip(), upper_single_spaced(_row["canonical_name"])
+    if _key in DONOR_NAMES or not all(part.strip() for part in _name.split(",")) or _name.count(",") != 1:
+        raise ValueError(f"Invalid donor_name rule for {_key}: one row per key, and a name written LAST, FIRST")
+    DONOR_NAMES[_key] = _name
 # sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
 HELD_FILINGS = {row["sub_id"].strip(): row["group"].strip() for row in _RULES["hold"]}
 HELD_ADDRESSES = {
