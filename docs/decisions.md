@@ -453,3 +453,80 @@ two steps, 204 by three or more, and 327 went back to an earlier value.
 - Not done: the 1,286 committee filings whose occupation box says CONDUIT TOTAL LISTED IN AGG. FIELD pass every
   work step before they are emptied at the end. The output is right and a step to empty them earlier would be
   code for no change in the file.
+
+## What the cleaned file contradicts itself on (2026-12-14)
+
+The cleaned file was read for cells that contradict each other, not step by step. Sound: no RETIRED category
+without the retired status, no previous employer on a working filing or equal to the current one, no employer
+equal to the occupation, every ZIP of five digits, no transaction twice. Two things were changed.
+
+- **An empty occupation is NO OCCUPATION.** 908 filings with no occupation had the category OTHER, beside WIZARD
+  and LOAFER: OTHER says the filing names a job that fits no category. `category_of` gives an empty text
+  NO OCCUPATION, a new row of `category_names` (not NOT PROVIDED, which is a word of `missing_values`); it is in `generic_occupation_categories` and
+  `categories_without_a_field` as OTHER is, so matching and the donor's field read it as before. Its note starts
+  with "not a person", so `categorize.py` does not offer it to the model. 908 cells of `occupation_category`
+  changed and nothing else.
+- **One donor, one name.** 61 donor keys (1,086 filings) carried more than one name. This was known on
+  2026-11-29 ("62 keys hold more than one cleaned name") and left; the owner asked for one name. A first version
+  joined every same first name with an added word and showed the fuller form. The owner asked for it to be read
+  by more than one mind, and three independent reviews (the code, the 56 donors in the raw file, the open cases
+  against the FEC) found it wrong in four ways, so it was rewritten:
+  - A fuller form filed once could rename every filing: one CARLOS DAVID filing renamed 19 filings of MICHAN,
+    CARLOS, while MICHAN, DAVID is another donor at the same firm. JASMINE JOSEPH (1 of 12) and CHARLES STEVE
+    (2 of 10) are the same doubt: a middle name, or a second person on the card.
+  - Two fuller forms were settled by file order: WESLEY's plain filings took GLASSEE, the slip.
+  - An initial was ignored: JOHN M beside JOHN PAUL would all have become JOHN PAUL (no case in the file).
+  - A `donor_name` row was not checked: a name with no comma, two rows for one key, a key that matches nobody.
+- **The rule now.** `_fuller_form_filed_often` joins a given name with its fuller form only when the donor files
+  the fuller form three times or more (the count that makes a first name rare in the same module), there is one
+  fuller form, the shorter filings carry no initial, and the added word is not a name the donor files alone.
+  24 donors are joined by it (WAGONER, PAMELA KAUFMAN 24 times beside PAMELA 4). Everything else is a reviewed
+  `donor_name` row, which shows the donor under `canonical_name` on all filings of the key, later ones included
+  (`apply_reviewed_donor_names`). The rows are checked when read, and a key that matches no donor is warned of.
+- **21 `donor_name` rows**, each read in the raw file:
+  - 11 for two forms code cannot tell are one name: a transliteration (JOEL and YOEL, OURIEL and URIEL, ERWIN
+    and IRWIN), a nickname (JEROME and JERRY, JERROLD and JERRY), a first initial (J DAVID, J ALLEN, P HOWARD),
+    two given names (NEWMAN, JAY PAUL: JAY comes first in 21 of 35 and he also files JP), and GOTTESMAN, whose
+    merge row already says Archie is Margery's public name. GAHFI is shown as ALBERT, the form filed 9 times of
+    13: his two fuller forms disagree on the order.
+  - 7 for an added word filed once or twice that something else carries: an employer (LAW OFFICES OF IRA
+    BENJAMIN KATZ), a surname (SWEET, PRICE, SHAPELL, MAIZLISH, KESSLER), or other filings from the address
+    (BERNTON, TASHOF).
+  - 3 for the cases below.
+- **Three cases settled against the FEC's filings to every committee.** An earmarked gift is reported twice: by
+  the conduit and by the committee that receives it, under the name that committee holds, with the same day and
+  amount and an earmark memo.
+  - DENNIS, 289 Brookside Ave, Cresskill: one man under two keys. The STEVE MARVIN gifts are reported by their
+    recipients as DENNIS, MARVIN (EMMER and SCALISE 2024-09-23, AUCHINCLOSS 2025-05-05, MENENDEZ 2025-06-23), and
+    AIPAC has no MARVIN filing on those days. In 200 filings the forms never share a month. A `merge_keys` row
+    joins the keys (58 filings take the key 103e66e8f345) and he is shown as DENNIS, MARVIN STEPHEN. The 2024
+    period was read in part: the first 100 of 505 rows.
+  - WESLEY, EILEEN: GLASSER is her name. Of her 31 filings from the address 7 say GLASSER, from 2020 to 2026,
+    and 2 say GLASSEE, both for one gift of 2025-06-16.
+  - ISHOFSKY: DAVID AVI is one man, a first and a middle name. The two DAVID AVI filings, held since 2026-12-07
+    as a joint name, are reported by SCHIFF FOR SENATE and DEBBIE WASSERMAN SCHULTZ FOR CONGRESS as ISHOFSKY,
+    DAVID with the earmark memo; AVI and DAVID file MEETUP from one address in 2020 and MOZILLA from another in
+    2024. The `hold_address` row was withdrawn: the two filings ($1,750) count for him and 84 filings are held.
+    No page that prints the full name was found; the verdict rests on the FEC's filings.
+- **Left with two forms, for a reader:** 12 donors whose fuller form was filed once or twice with nothing else
+  to carry it: DANIELPOUR (JASMINE JOSEPH), MICHAN (CARLOS DAVID), SAKA (CHARLES STEVE), SHAMIE (JOSEPH LOUIS),
+  RACHLIN (JOHN KALB), NEWMAN (ROBERT ALAN), CHRYSTAL (GLENN STUART), AMIR (ANGELICA LEA), ENGLAND (ELIZABETH
+  SUZANNE), SIMKOVITZ (MARC DANIEL), LIBER (JEFFREY ROBERT), DIAZ (JOSE FELIX). The recipient's record of an
+  earmarked gift would settle each. KOSINSKI, JUDI DEOBRAH (6 of 7) is DEBORAH misspelled and is shown as filed:
+  no row corrects the spelling of a person's name without a source. The 3 held donors (MEYERS, MORRIS, HABER)
+  keep what each filing says.
+- **Leads the review found, not acted on:** other keys with the same surname at the same address that may be
+  the same person: SCHARF, DAVID beside YEHUDA DAVID; BERNTON, J TASHOF and TASHOF beside JOHN TASHOF; REISS,
+  FREDDIE beside M FREDDIE; HUTSON, ROGER beside LOWELL ROGER; REITBERGER, S JASON; SPILKA, ED; WEINBERG,
+  BARBARA ANN at "1094 WILSHIRE BLVD" beside BARBARA ANNE at 10940. Leads, not proof.
+- **Measured against `main`,** steps 2 and 3 on the whole file: `occupation_category` 908 cells,
+  `contributor_name` and `contributor_first_name` 426 each (45 donors), `donor_key` 60 (58 DENNIS, 2 ISHOFSKY),
+  `identity_status` 2 (ISHOFSKY, held to confirmed). No surname and no other column changed: 20,335 donors,
+  84 held and 2 unresolved.
+- **Read and left as filed:** NOT EMPLOYED with an occupation (72 filings of 27 donors: MD, OWNER, CEO), RETIRED
+  with HOUSEWIFE or PHYSICIAN (659), negative amounts (858, refunds, all but one to committees), and 13 DMFI
+  filings of December 2020 and 2021 in the next period (the period is the report's).
+- **Found and not done yet:** 133 cases of one donor at one ZIP and house number with two spellings of the
+  street (TIMBERSIDE CIR DR and TIMBERSIDE CIRCLE DR, BROADWAY and BRODWAY); 12 addresses whose unit box holds a
+  cut text (FALS, DRFI, OPTI); 4 streets ending in a cut city name; NEWTON CENTER and NEWTON CENTRE in one ZIP;
+  STUDENT as an employer while a homemaker's employer is NOT EMPLOYED.

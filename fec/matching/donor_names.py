@@ -3,8 +3,9 @@
 The surname is the one the donor files most. A given name is shown in its fullest spelling (MATTHEW over MATT),
 slips aside: a rare one-letter slip (ZIPORAH beside 87 ZIPORA), or a spelling that no other donor files and that
 only adds stray letters inside one this donor files more often (BASAHEVA beside 29 BASHEVA). MARTIN beside MARTY
-is a name, and ELIHU beside ELIE a fuller one. Another given name under the same donor (a spouse on a joint
-account) keeps its own.
+is a name, and ELIHU beside ELIE a fuller one. A middle or maiden name the donor
+files often is shown on all their filings (JOHN beside JOHN KALB); one filed once or twice waits for a reviewed
+donor_name row. Another given name under the same donor (a spouse on a joint account) keeps its own.
 """
 
 import re
@@ -13,11 +14,15 @@ from collections import Counter, defaultdict
 import pandas as pd
 from rapidfuzz.distance import OSA
 
+from fec.common.log import get_logger
 from fec.common.text import WORD_TOKEN_RE
-from fec.matching.identity_rules import COMMITTEE_NAMES
+from fec.matching.identity_rules import COMMITTEE_NAMES, DONOR_NAMES
 from fec.matching.name_compare import NICKNAME_MAP
 
+logger = get_logger(__name__)
 _ASIDE = re.compile(r"\([^()]*\)?")
+# The same count that makes a first name rare in canonicalize_donor_names.
+_FILED_ONCE_OR_TWICE = 2
 
 
 def canonicalize_committee_names(df: pd.DataFrame) -> None:
@@ -130,19 +135,46 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
             continue
         others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in own and token not in asides)
         groups[(NICKNAME_MAP.get(tokens[0], tokens[0])[0], others)].append(position)
-    # P R beside P RICHARD: initials that a fuller filing spells out are the same name
+    first_words = [(_split_tokens(first) or [""])[0] for first in given]
     for key in sorted(groups, key=lambda group_key: len(group_key[1])):
         initials = {
             token for position in groups[key] for token in _split_tokens(given[position])[1:] if len(token) == 1
         }
+        # P R beside P RICHARD: initials that a fuller filing spells out are the same name
         fuller = [
             other
             for other in groups
             if other[0] == key[0] and key[1] < other[1] and all(word[0] in initials for word in other[1] - key[1])
         ]
+        if not fuller and not initials:
+            fuller = _fuller_form_filed_often(key, groups, first_words)
         if fuller:
             groups[max(fuller, key=lambda group_key: len(groups[group_key]))] += groups.pop(key)
     return groups
+
+
+def _fuller_form_filed_often(key: tuple, groups: dict, first_words: list[str]) -> list:
+    """Return the one fuller form of a given name that the donor files often: JOHN beside JOHN KALB.
+
+    A fuller form filed once or twice can be a slip or a filing that names a second person, and two fuller forms
+    (EILEEN GLASSEE, EILEEN GLASSER) do not say which is right: a reviewed donor_name row decides those.
+    """
+    own_first_words = {first_words[position] for position in groups[key]}
+    other_first_words = set(first_words) - own_first_words
+    fuller = [
+        other
+        for other in groups
+        if other[0] == key[0]
+        and key[1] < other[1]
+        and own_first_words & {first_words[position] for position in groups[other]}
+    ]
+    if len(fuller) != 1:
+        return []
+    added_words = fuller[0][1] - key[1]
+    filed_often = len(groups[fuller[0]]) > _FILED_ONCE_OR_TWICE
+    # MARGERY ARCHIE beside ARCHIE: the added word is a name this donor also files alone.
+    names_another = bool(added_words & other_first_words)
+    return fuller if filed_often and not names_another else []
 
 
 def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere: Counter) -> tuple[str, list]:
@@ -173,7 +205,7 @@ def canonicalize_donor_names(df: pd.DataFrame) -> None:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     first_names = people["contributor_first_name"].fillna("").astype(str).str.upper()
     words = Counter(name_words[0] for name_words in first_names.str.split() if name_words)
-    rare = frozenset(word for word, count in words.items() if count <= 2)
+    rare = frozenset(word for word, count in words.items() if count <= _FILED_ONCE_OR_TWICE)
     filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]
     filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
     # Worked out donor by donor in plain lists, then written to the frame once.
@@ -193,3 +225,17 @@ def canonicalize_donor_names(df: pd.DataFrame) -> None:
     df.loc[people.index, "contributor_last_name"] = new_lasts
     df.loc[people.index, "contributor_first_name"] = new_firsts
     df.loc[people.index, "contributor_name"] = new_names
+
+
+def apply_reviewed_donor_names(df: pd.DataFrame) -> None:
+    """Show a donor under the reviewed name when their filings carry two forms of it (JOEL and YOEL)."""
+    people = df["entity_type"].eq("INDIVIDUAL")
+    unused = sorted(set(DONOR_NAMES) - set(df.loc[people, "donor_key"]))
+    if unused:
+        logger.warning("WARNING: %s donor name rules found no donor: %s", len(unused), ", ".join(unused[:5]))
+    for donor_key, name in DONOR_NAMES.items():
+        selected = people & df["donor_key"].eq(donor_key)
+        last_name, _, first_name = name.partition(",")
+        df.loc[selected, "contributor_name"] = name
+        df.loc[selected, "contributor_last_name"] = last_name.strip()
+        df.loc[selected, "contributor_first_name"] = first_name.strip()

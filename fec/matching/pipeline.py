@@ -12,6 +12,7 @@ Steps, in order:
     standardize_donors
         1. _separate_network_filings    network names filed as people
         2. canonicalize_donor_names     one surname and given name per donor
+           apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it
         3. canonicalize_current_employers, unify_units, apply_name_corrections
         4. the donor work steps in the order donor_work.py lists them
         5. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
@@ -38,7 +39,11 @@ from fec.matching.donor_keys import (
     non_individual_donor_key,
     validate_separations,
 )
-from fec.matching.donor_names import canonicalize_committee_names, canonicalize_donor_names
+from fec.matching.donor_names import (
+    apply_reviewed_donor_names,
+    canonicalize_committee_names,
+    canonicalize_donor_names,
+)
 from fec.matching.donor_work import (
     categorize_from_donor,
     fill_occupation_from_donor,
@@ -90,6 +95,7 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     df.loc[unconfirmed, "donor_key"] = matched_keys + "|" + df.loc[unconfirmed, "sub_id"].astype(str)
 
     canonicalize_donor_names(df)
+    apply_reviewed_donor_names(df)
     canonicalize_current_employers(df)
     unify_units(df, donor="donor_key")
     apply_name_corrections(df)

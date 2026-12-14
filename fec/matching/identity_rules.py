@@ -5,6 +5,7 @@ merge_names   every filing whose name starts with name_a, from a state in state_
 separate      two names, optionally at a place, are different people
 hold          one filing belongs to no confirmed donor
 hold_address  a name at a street and ZIP belongs to no confirmed donor
+donor_name    one donor who files two forms of their name is shown under canonical_name
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ REQUIRED_FIELDS = {
     "separate": ("name_a", "name_b"),
     "hold": ("sub_id", "group"),
     "hold_address": ("name_a", "street_a", "zip_a", "group"),
+    "donor_name": ("donor_key_a", "canonical_name"),
 }
 VALID_REVIEW_STATUSES = {"verified_fec", "verified_web"}
 
@@ -106,6 +108,13 @@ COMMITTEE_NAMES = tuple(
     for row in _RULES["merge_keys"]
     if row.get("canonical_name")
 )
+# donor key -> the one name a person is shown under (LAST, FIRST) when their filings carry two forms of it.
+DONOR_NAMES = {}
+for _row in _RULES["donor_name"]:
+    _key, _name = _row["donor_key_a"].strip(), upper_single_spaced(_row["canonical_name"])
+    if _key in DONOR_NAMES or not all(part.strip() for part in _name.split(",")) or _name.count(",") != 1:
+        raise ValueError(f"Invalid donor_name rule for {_key}: one row per key, and a name written LAST, FIRST")
+    DONOR_NAMES[_key] = _name
 # sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
 HELD_FILINGS = {row["sub_id"].strip(): row["group"].strip() for row in _RULES["hold"]}
 HELD_ADDRESSES = {

@@ -134,6 +134,7 @@ hand would give that figure.
 filings), on purpose. Since 2026-12-07 there are 86 held: seven HABER filings (2026-12-06) and 26 joint-name
 filings of ten households that had stood as donors of their own. They were researched again on 2026-11-11 and nothing
 proves an owner, so nothing was changed. The rows are in `data/rules/donor_identity_rules.csv` (`hold`).
+Since 2026-12-14 there are 84: the two ISHOFSKY, DAVID AVI filings are one man's (a first and a middle name).
 
 | Case | Filings | Why it is open |
 | --- | --- | --- |
@@ -176,6 +177,16 @@ official pages.
 - A person's name holds no period, in the name and in its two boxes (`read_name`, 2026-12-14): PHILIP H. and
   PHILIP H are one spelling. A reviewed name in `data/rules/` is written the same way, and a reviewed committee
   name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.
+- One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
+  or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
+  `donor_name` row of `donor_identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
+  per donor key, later filings included. A fuller form filed once or twice can be a slip (GLASSEE) or name a
+  second person (CARLOS DAVID), so 12 donors keep two forms until someone reads them (`docs/decisions.md`,
+  2026-12-14). Held filings keep what they say.
+- The committee that receives an earmarked gift reports it too, under the name it holds for the donor, with the
+  same day and amount and an earmark memo. That record settled DENNIS and ISHOFSKY on 2026-12-14: read it
+  before holding a filing as a joint name.
+- An empty occupation has the category NO OCCUPATION, not OTHER (2026-12-14): OTHER is a job that fits no category.
 - Roster people (`leaders.csv`, `key_accomplices.csv`) are read as rows shaped like filings and go through the
   same loaders as the filings.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and

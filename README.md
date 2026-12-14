@@ -161,7 +161,7 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Add a state or territory, or change its map bounds | `data/reference/us_states.csv`, the one list of states | see the rows there |
 
 How an occupation is read, in order: its spelling is corrected, an empty one takes the donor's one role at the
-employer, it gets its category from the table (else from its last listed word, else OTHER), and last a word that
+employer, it gets its category from the table (else from its last listed word, else OTHER; an empty occupation is NO OCCUPATION), and last a word that
 names no field takes the donor's field at the employer. The job a donor filed is never replaced by another one.
 
 ## 7. Where things are
