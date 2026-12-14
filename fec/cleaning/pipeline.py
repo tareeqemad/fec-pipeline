@@ -13,7 +13,7 @@ Steps, in order (main):
           read_work                 business names, then the work fields of each person
        b. identify_donors           one donor key per person (fec/matching)
        c. standardize_donors        one name, job and address spelling per donor (fec/matching)
-    3. resolve_employers            each filing's employer status, the previous employer of retired donors
+    3. resolve_employers            each filing's employer status, the previous employer of each retired filing
     4. _save_if_gates_pass          the quality checks, then data/output/contributions_cleaned.csv
     5. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
     6. _write_new_occupations       data/reports/new_occupations.csv, texts not yet in the category table

@@ -681,36 +681,96 @@ def test_reviewed_filing_cells_replace_or_clear():
     assert df["contributor_employer"][2] == "FILED"
 
 
-def test_previous_employer_survives_a_later_not_employed_but_not_a_later_job():
-    from fec.cleaning.work.previous_employer import previous_employers
+def _previous_employers_of(filings, tmp_path, monkeypatch, reviewed_rows="", row_order=None):
+    """Run previous_employers on filings of (donor, date, status, employer, own company, identity)."""
+    from fec.cleaning.work import previous_employer
 
-    filings = [
-        # donor, date, status, employer: MAGIC, then retired, then not employed: retirement goes on
-        ("epstein", "2024-02-10", "active", "MAGIC"),
-        ("epstein", "2024-05-21", "retired", "RETIRED"),
-        ("epstein", "2025-09-28", "not_employed", "NOT EMPLOYED"),
-        # retired, then a new job: the later company is not a former one
-        ("adler", "2022-03-21", "retired", "RETIRED"),
-        ("adler", "2023-06-01", "active", "ACME"),
-        ("adler", "2025-01-10", "not_employed", "NOT EMPLOYED"),
-        # retired now, as before
-        ("koum", "2021-01-01", "active", "WHATSAPP LLC"),
-        ("koum", "2022-01-01", "retired", "RETIRED"),
-    ]
+    reviewed = tmp_path / "previous_employers.csv"
+    reviewed.write_text("sub_id,name,previous_employer,source,note\n" + reviewed_rows, encoding="utf-8")
+    monkeypatch.setattr(previous_employer, "PREVIOUS_EMPLOYERS_CSV", reviewed)
     df = pd.DataFrame(
         {
-            "sub_id": [str(number) for number in range(len(filings))],
+            "sub_id": [str(1000 + number) for number in range(len(filings))],
             "donor_key": [filing[0] for filing in filings],
             "contribution_receipt_date": [filing[1] for filing in filings],
             "contributor_employer": [filing[3] for filing in filings],
-            "previous_employer": [""] * len(filings),
+            "previous_employer": [filing[4] for filing in filings],
             "entity_type": ["INDIVIDUAL"] * len(filings),
-            "identity_status": ["confirmed"] * len(filings),
+            "identity_status": [filing[5] for filing in filings],
         }
     )
     status = pd.Series([filing[2] for filing in filings])
-    found = previous_employers(df, status)
+    if row_order is not None:  # the same filings, with the same sub_ids, in another row order
+        df, status = df.loc[row_order], status.loc[row_order]
+    return previous_employer.previous_employers(df, status)
+
+
+def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one(tmp_path, monkeypatch):
+    filings = [
+        # MAGIC, then retired, then not employed: the earlier job is the former employer
+        ("epstein", "2024-02-10", "active", "MAGIC", "", "confirmed"),
+        ("epstein", "2024-05-21", "retired", "RETIRED", "", "confirmed"),
+        ("epstein", "2025-09-28", "not_employed", "NOT EMPLOYED", "", "confirmed"),
+        ("epstein", "2025-10-01", "retired", "RETIRED", "", "confirmed"),
+        # retired, then a new job: the later job is not written back onto the earlier filing
+        ("adler", "2022-03-21", "retired", "RETIRED", "", "confirmed"),
+        ("adler", "2023-06-01", "active", "ACME", "", "confirmed"),
+        ("adler", "2025-01-10", "retired", "RETIRED", "", "confirmed"),
+    ]
+    found = _previous_employers_of(filings, tmp_path, monkeypatch)
     assert found[1] == "MAGIC"
-    assert found[3] == ""
-    assert found[7] == "WHATSAPP LLC"
-    assert (found[status.ne("retired")] == "").all()  # only retired filings carry one
+    assert found[3] == "MAGIC"  # a NOT EMPLOYED filing between passes it on
+    assert found[4] == ""
+    assert found[6] == "ACME"
+    assert (found[[0, 2, 5]] == "").all()  # only retired filings carry one
+
+
+def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later(tmp_path, monkeypatch):
+    filings = [
+        ("shamah", "2023-05-22", "active", "OLD FIRM", "", "confirmed"),
+        ("shamah", "2024-02-13", "retired", "RETIRED", "FIT FOR LIFE", "confirmed"),
+        ("shamah", "2024-03-08", "retired", "RETIRED", "", "confirmed"),
+        ("shamah", "2024-10-22", "active", "NEW FIRM", "", "confirmed"),
+    ]
+    found = _previous_employers_of(filings, tmp_path, monkeypatch)
+    assert found[1] == "FIT FOR LIFE"  # its own company comes before the earlier job
+    assert found[2] == "FIT FOR LIFE"  # an earlier retired filing's own company is carried on
+
+
+def test_a_reviewed_previous_employer_wins_on_every_retired_filing(tmp_path, monkeypatch):
+    filings = [
+        ("storch", "2022-06-23", "retired", "RETIRED", "", "confirmed"),
+        ("storch", "2022-09-16", "active", "ARISE", "", "confirmed"),
+        ("storch", "2024-03-05", "retired", "RETIRED", "NAMED HERE", "confirmed"),
+        ("cleared", "2022-01-01", "active", "TIGER", "", "confirmed"),
+        ("cleared", "2023-01-01", "retired", "RETIRED", "", "confirmed"),
+    ]
+    rows = "1002,STORCH,ARISE CAPITAL PARTNERS,test,\n1004,CLEARED,[CLEAR],test,\n"
+    found = _previous_employers_of(filings, tmp_path, monkeypatch, rows)
+    assert found[0] == "ARISE CAPITAL PARTNERS"
+    assert found[2] == "ARISE CAPITAL PARTNERS"
+    assert found[4] == ""
+
+
+def test_a_held_donor_keeps_only_what_its_own_filing_names(tmp_path, monkeypatch):
+    filings = [
+        ("meyers", "2022-01-01", "active", "ACME", "", "held"),
+        ("meyers", "2023-01-01", "retired", "RETIRED", "", "held"),
+        ("meyers", "2024-01-01", "retired", "RETIRED", "OWN FIRM", "held"),
+    ]
+    found = _previous_employers_of(filings, tmp_path, monkeypatch)
+    assert found[1] == ""
+    assert found[2] == "OWN FIRM"
+
+
+def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order(tmp_path, monkeypatch):
+    filings = [
+        ("calmas", "2026-08-08", "active", "NPS RENT ASSURANCE", "", "confirmed"),
+        ("calmas", "2026-09-08", "active", "OTHER FIRM", "", "confirmed"),
+        ("calmas", "2026-09-08", "retired", "RETIRED", "", "confirmed"),
+    ]
+    found = _previous_employers_of(filings, tmp_path, monkeypatch)
+    reordered = _previous_employers_of(filings, tmp_path, monkeypatch, row_order=[2, 1, 0])
+    # on one day the lower sub_id comes first: the job of sub_id 1001 is before the retired 1002
+    assert found[2] == "OTHER FIRM"
+    assert reordered[2] == "OTHER FIRM"

@@ -343,3 +343,47 @@ for the one filing they show (HELD, JONATHON 2016; WEINBERG, GLENN in Baltimore 
 - 15 time out with or without periods, a search by an initial or by a common name at a ZIP: ERICKSON, S. OSBORN;
   FRIEDMAN, EL; GOLDFEDER, A; HUTSON, L ROGER; JULIS; KLEIN, DANIEL; KREISMAN, DAVID S; LEVINE, J.; MILLER,
   DAVID; NEWMAN, J.P.; OSHER, L.; RICH, ALAN; ROSE, P; SHAPIRO, DAVID; WOLF, A.
+
+## The previous employer as of each filing (2026-12-14)
+
+**Found.** `previous_employer.py` took the donor's latest job filing whatever its date, and wrote it only when the
+donor's latest working-or-retired filing said retired. For 94 donors that job was filed after their first retired
+filing and was written on retired filings older than itself; a cell on a 2022 filing came and went as 2026
+filings arrived; 15 retired filings that name their own company (FIT FOR LIFE / RETIRED) showed nothing; and a
+retired filing and a job filing on one day (CALMAS, ELLEN, 2026-09-08) were settled by row order.
+
+**Decided.** The previous employer is a fact as of each retired filing: the reviewed row of the donor, else the
+company the filing names, else the company named by the donor's most recent earlier filing (a working filing's
+employer, or an earlier retired filing's own company), in the order (date, sub_id). Never a later filing; there
+is no "retired now" condition. Held donors keep only their own filing's company, as before.
+
+**Effect on the output** (only `previous_employer` changed; no donor key; 846 cells of 195 donors):
+
+| Kind | Filings | Donors |
+| --- | --- | --- |
+| Gained, from an earlier filing of a donor who was not retired now | 341 | 115 |
+| Gained, the reviewed row of a donor who was not retired now | 80 | 6 |
+| Gained, the filing names the company itself | 16 | 3 |
+| Lost: the value came from a later filing, and no earlier filing names a company | 369 | 60 |
+| Changed: the old value came from a later filing; the new one is the earlier company | 40 | 12 |
+
+Checked: deleting each donor's last filing, or the later half of their filings, changes no earlier cell (200
+donors with several filings, no reviewed row); the whole file in shuffled row order gives the same column (the
+old code gave 25 cells different).
+
+Seen, and left for the owner: most of the 369 lost cells belong to donors who file RETIRED for years and name
+one company in a short run between (HAMMER, SUSAN: BRACH EICHLER; MOSS, MARK: SAN DIEGO JEWISH JOURNAL; FRIEDMAN,
+AVI: AIPAC). That company is most likely the one they retired from, but nothing earlier names it, so the earlier
+retired filings now show none. A reviewed row of `previous_employers.csv` restores it for a donor, from a source.
+
+**Three filings fixed with it**, each read in the donor's own filings (5 employers, 5 statuses, 3 previous
+employers change; nothing else):
+
+- `UCLA RETIRED,RETIRED` left `status_spellings.csv`: it threw the company away, while RETIRED FROM DAIICHI
+  SANKYO keeps it. ROZENGURT, NORA's two filings stay retired, with UCLA as the previous employer.
+- REICH, VERONICA filed REICH AND TRUAX (SEMI RETIRED) / ATTORNEY once, between 8 and 5 filings as a lawyer at
+  the firm: a `filing_corrections.csv` row keeps REICH AND TRUAX as her employer. SEMI RETIRED in general is not
+  decided.
+- SHAMIE, SAM filed SELF EMPLOYED / RETIRED/REAL ESTATE MANAGEMENT four times; the employer box says SELF
+  EMPLOYED on all four, and he files SELF EMPLOYED / REAL ESTATE MANAGEMENT between them: four rows make them
+  self-employed, the occupation as it was.
