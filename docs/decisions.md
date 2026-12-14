@@ -746,3 +746,19 @@ COURSE RD, 230 W 78TH ST (from W78, filed 26 times), 40 E 83RD ST, 5672 ASHLEY S
 PKWY, 17 AVE OF TWO RIVERS S, 430 W 9 MILE RD, 27 SAINT JAMES DR, 132 E 74TH ST, 600 HWY 169 S, 7 VIA PARAISO W,
 478 SOUTH PKWY, 101 S WESTON LN, 111 MORRIS LN S, 456 N PARKWAY. The golden sample changed in 11 of these cells and
 was rewritten. The report lists 110 pairs at 106 houses.
+
+## What was not needed (2026-12-14)
+
+The owner asked to delete what is not needed. Removed, with the cleaned output byte for byte the same after
+`clean.py` and `geocode.py --cache-only`:
+
+- Columns no code reads: `combined_amount` of `donor_identity_rules.csv` (a sum that went stale with every pull),
+  `address_source` of `employer_locations.csv`, `fetched_at` of `zip_centroids.csv`.
+- 62 global rows of `employer_name_rules.csv` whose text no filing carries any more, at any step (amended away:
+  MORRISONCOHEN, C/O SCHUWARGER AND ASSOCIATES). A first list of 71 held 9 that still act on a text inside the
+  cleaning (STAND WITH US, a name cut at 38 characters): the run showed the difference and they stayed. Rows
+  whose name is a work status (NOT EMPLOYED, RETIRED) stay for the next pulls.
+- Kept on purpose: `occupation_categories.csv` and `occupation_corrections.csv` rows for texts not filed today.
+  They are dictionaries of jobs and typos, not decisions about one filing, and a new pull can bring them back.
+  The `merge_keys` row of NEWMAN, JP looked dead (neither key in the file) but still joins him: without it
+  `changes.py` stopped on a split, so it stayed.
