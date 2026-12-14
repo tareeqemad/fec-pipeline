@@ -481,34 +481,71 @@ def test_donor_matching_compares_employers_by_whole_words():
     assert normalize_employer("FIRST INCOME FUND") == "FIRST INCOME FUND"
 
 
-def test_one_donors_slip_takes_the_spelling_that_donor_files_more():
-    # One letter apart, by one donor: one company. Nobody else's filing changes.
+def _pairs_to_read(filings):
+    from fec.cleaning.work.company_names import own_spelling_pairs
+
+    df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
+    df = df.assign(
+        sub_id=[str(number) for number in range(len(df))], entity_type="INDIVIDUAL", identity_status="confirmed"
+    )
+    return [(name, other, apart) for _donor, name, other, apart in own_spelling_pairs(df)]
+
+
+def test_code_never_chooses_between_two_names_of_one_donor():
+    # A slip, a legal form, a shorter name: each stays as filed, however often the donor files the other.
+    filings = [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("a", "ACUITY CAPITAL")]
+    filings += [("b", "ARDEA")] * 5 + [("b", "ARDEA PARTNERS")]
+    assert _employers_after_names(filings) == [name for _donor, name in filings]
+
+
+def test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewed_row():
     filings = [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("b", "ACUITY CAPITOL")]
-    assert _employers_after_names(filings) == ["ACUITY CAPITAL LLC"] * 4 + ["ACUITY CAPITOL"]
-    # The spacing only, and a slip of a slip: all follow to the name that is kept.
-    filings = [("a", "SEED AND SMITH")] * 3 + [("a", "SEEDAND SMITH")] * 2 + [("a", "SEEDAND SMITJ")]
-    assert _employers_after_names(filings) == ["SEED AND SMITH"] * 6
-
-
-def test_a_slip_is_not_read_where_the_filings_do_not_prove_it():
-    # MILLENNIUM is filed by someone else too: a name of its own, not this donor's slip.
-    filings = [("a", "MILLENIUM PARTNERS")] * 3 + [("a", "MILLENNIUM PARTNERS"), ("b", "MILLENNIUM PARTNERS")]
-    assert _employers_after_names(filings) == [name for _donor, name in filings]
-    # Filed as often as each other: the filings do not say which is the slip.
-    filings = [("a", "KOOLAU LIVING"), ("a", "KOOLANU LIVING")]
-    assert _employers_after_names(filings) == ["KOOLAU LIVING", "KOOLANU LIVING"]
-    # A number is never a slip, and a short name is too little to go on.
-    filings = [("a", "STORE 12 OUTLET")] * 2 + [("a", "STORE 13 OUTLET")] + [("a", "TKB CO")] * 2 + [("a", "TK CO")]
-    assert _employers_after_names(filings) == [name for _donor, name in filings]
-
-
-def test_one_donors_legal_form_takes_the_spelling_that_donor_files_more():
-    # The same donor files the firm with and without LLC; another donor's bare name is not touched.
+    assert _pairs_to_read(filings) == [("ACUITY CAPITAL LLC", "ACUTIY CAPITAL LLC", "slip")]
     filings = [("a", "JASPER RIVER LLC")] * 2 + [("a", "JASPER RIVER"), ("b", "JASPER RIVER")]
-    assert _employers_after_names(filings) == ["JASPER RIVER LLC"] * 3 + ["JASPER RIVER"]
-    # A reviewed name is the reference whatever the counts (CENTERVIEW PARTNERS, data/rules/employer_name_rules.csv).
-    filings = [("a", "CENTERVEIW PARTNERS")] * 3 + [("a", "CENTERVIEW PARTNERS")]
-    assert _employers_after_names(filings) == ["CENTERVIEW PARTNERS"] * 4
+    assert _pairs_to_read(filings) == [("JASPER RIVER", "JASPER RIVER LLC", "legal form")]
+    # One name starts with every word of the other: a short form, a unit, a renamed firm or another firm.
+    filings = [("a", "THE ARDEA LLC")] * 2 + [("a", "ARDEA PARTNERS LP"), ("a", "ARDEAN")]
+    assert _pairs_to_read(filings) == [("ARDEA PARTNERS LP", "THE ARDEA LLC", "shorter name")]
+    # A number is never a slip, a short name is too little to go on, and two donors prove nothing.
+    filings = [("a", "STORE 12 OUTLET")] * 2 + [("a", "STORE 13 OUTLET")] + [("a", "TKB CO")] * 2 + [("a", "TK CO")]
+    filings += [("b", "DELTA"), ("c", "DELTA GALIL")]
+    assert _pairs_to_read(filings) == []
+
+
+def test_a_pair_a_person_kept_apart_leaves_the_list(monkeypatch):
+    from fec.cleaning.work import company_names
+
+    filings = [("a", "DELTA"), ("a", "DELTA GALIL")]
+    assert _pairs_to_read(filings) == [("DELTA", "DELTA GALIL", "shorter name")]
+    monkeypatch.setattr(company_names, "APART_FOR_EVERYONE", {frozenset(("DELTA", "DELTA GALIL"))})
+    assert _pairs_to_read(filings) == []
+
+
+def test_rules_that_contradict_each_other_stop_the_run(monkeypatch):
+    from fec.cleaning.work import company_names
+
+    # A global row joins what another row keeps apart.
+    with pytest.raises(ValueError, match="both join and keep apart"):
+        company_names._check_names_kept_apart({"GOOGLE LLC": "GOOGLE"}, {frozenset(("GOOGLE LLC", "GOOGLE"))})
+    # A donor's row joins what a row keeps apart.
+    monkeypatch.setattr(company_names, "APART_FOR_EVERYONE", {frozenset(("DELTA", "DELTA GALIL"))})
+    monkeypatch.setattr(company_names, "_SCOPED_RULES", [("0", "DELTA", "DELTA GALIL")])
+    with pytest.raises(ValueError, match="joins names kept apart"):
+        _employers_after_names([("a", "DELTA")])
+    # A donor's row leads to another row of that donor instead of naming the last name.
+    rows = [("0", "YS YECH", "YS TECH"), ("0", "YS TECH", "YS TECH USA")]
+    monkeypatch.setattr(company_names, "_SCOPED_RULES", rows)
+    with pytest.raises(ValueError, match="leads to another row"):
+        _employers_after_names([("a", "YS YECH"), ("a", "YS TECH")])
+
+
+def test_an_apart_row_joins_nothing():
+    from fec.cleaning.work.company_names import APART_FOR_EVERYONE, reviewed_employer_name
+
+    # COMPASS and COMPASS INC are kept apart by a reviewed row (data/rules/employer_name_rules.csv).
+    assert frozenset(("COMPASS", "COMPASS INC")) in APART_FOR_EVERYONE
+    assert reviewed_employer_name("Compass, Inc.") == "COMPASS INC"
+    assert reviewed_employer_name("COMPASS") == "COMPASS"
 
 
 def test_a_homemaker_or_student_has_one_employer_value():

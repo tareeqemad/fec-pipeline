@@ -81,9 +81,10 @@ What the filing itself does not say was put to the owner, who decided on 2026-11
 
 The owner asked for what was left to be decided for him. What was read, what was found, what was done:
 
-**Company names.** One donor filing two spellings of one employer is the proof that they are one company. It is a
+**Company names.** One donor filing two spellings of one employer is the proof that they are one company. It was a
 rule, not a row per case: `_join_own_spellings` in `fec/cleaning/work/company_names.py`, run after donors are
-matched, so it never changes who a donor is.
+matched, so it never changed who a donor is. (The rule went on 2026-12-14 and its decisions became rows: see
+"Employer names, from the root" below. What follows is the record of 2026-11-29.)
 
 - Within one confirmed donor, a name that is THE, a legal form or a typing slip away from another takes the
   other's spelling: the reviewed one, else the one that donor files more, else the one more donors file.
@@ -530,3 +531,76 @@ equal to the occupation, every ZIP of five digits, no transaction twice. Two thi
   street (TIMBERSIDE CIR DR and TIMBERSIDE CIRCLE DR, BROADWAY and BRODWAY); 12 addresses whose unit box holds a
   cut text (FALS, DRFI, OPTI); 4 streets ending in a cut city name; NEWTON CENTER and NEWTON CENTRE in one ZIP;
   STUDENT as an employer while a homemaker's employer is NOT EMPLOYED.
+
+## Employer names, from the root (2026-12-14)
+
+The owner felt that choosing between a shorter and a longer employer name was wrong, and asked for the problem
+to be solved at its root, not case by case. Two engineers and two readers worked apart, none given the others'
+conclusions.
+
+**What was wrong.** Two questions were answered in one act: are these two texts one company (it needs proof),
+and how is that company written (it needs a decision). Code answered both by counting: within one donor, a name
+THE, a legal form or a typing slip away took the name that donor filed more (`_join_own_spellings`, 2026-11-29).
+17 of its 73 joins were decided by one filing, so one new filing could change the name on a donor's old filings
+with no reviewed decision. And a name that starts with all the words of another (ARDEA, ARDEA PARTNERS) had no
+place in the code and no report: 636 such pairs of one donor (594 when first counted on the cleaned names) stood
+apart, unseen.
+
+**What was measured.** One reader labelled the 594 pairs from each donor's raw and cleaned filings: 502 one
+company written short, 48 a unit of a larger body (CEDARS-SINAI IMAGING MEDICAL GROUP, WELLS FARGO ADVISORS),
+34 a name with text glued to it (GIBBONS PC 1 GATEWAY CTR, BENIKO IN), 6 unclear, 3 a firm renamed (CBIZ MARKS
+PANETH), 1 another body. No rule on the text is safe:
+
+| Rule | Right | Wrong |
+| --- | --- | --- |
+| The longer name always wins | 534 | 60 (34 glued texts become the name, 13 units) |
+| The name filed more wins | 289 | 205 (176 go to the less exact name) |
+| Longer wins when it adds only a general word, one longer form, same occupation | 112 | 0, but 461 pairs untouched |
+
+Stripping every legal form was measured too: it would change 16,382 filings and join 12 pairs, most of them
+kept apart on purpose. It was not done: it is a change of appearance, and the owner's to decide.
+
+**What was decided.**
+
+- Code never chooses between two names. `_join_own_spellings` went; its 73 decisions are anchored `spelling`
+  rows (source: "count rule of 2026-11-29"), and the output was byte for byte the same after that step.
+- A third action, `apart`, in `data/rules/employer_name_rules.csv`: a person read the two names and they are
+  not one company, or nothing proves it. It holds for every donor and takes no anchor. The 13 groups kept apart
+  since 2026-11-29 (COMPASS, LEGAL AID SOCIETY and the others) are rows now.
+- A row that joins what an `apart` row keeps apart stops the run, and so does a donor's row that leads to another
+  row of the same donor (it must name the last name: YS YECH is written to YS TECH USA). A donor's row whose
+  anchor filing is gone, held or not confirmed is reported as a warning instead of being dropped in silence.
+- `data/reports/employer_spellings.csv` lists what a person should read: names a legal form apart (any donors),
+  and one donor's two names a slip apart or one starting with the other, with the donor key and a filing to
+  anchor a row on. A `spelling` or an `apart` row takes a pair off the list.
+- A second reader, who did not see the first labels, read the same 594 pairs. Both readers were model sessions,
+  not people, so their rows say so: their source starts "proposed 2026-12-14, not yet read by the owner" and
+  names the "two independent model readings". A row was written only where both agreed and both were sure,
+  neither rested on general knowledge of the company, and every longer form of that short name was settled.
+- A third model review read every row against the donor's filings and found eleven to withdraw, which went:
+  four sent one donor to a long name while a reviewed row gives the firm its short name (ODEON CAPITAL, SKADDEN
+  ARPS, SCULPTOR CAPITAL, GUNSTER: those long names are now global `spelling` rows to the reviewed name, so the
+  firm has one name again), two did the same more mildly (BDT AND MSD, BANK OF AMERICA/MERRILL), LAW OFFICES
+  gave a generic text a firm's name, ATLANTA HAWKS is a name split over the employer and occupation boxes (a
+  filing correction, not a company row), NYU LANGONE HEALTH HUNTINGTON MEDICAL is a text cut at 38 characters,
+  and MICRO STAMPING and MERIDIAN CAPITAL GROUP rested on too little.
+- What stays: 278 short forms take the full name the donor also files, 8 names lose a cut or mistyped legal form,
+  a street address or a ticker (LAW OFFICE OF KEVIN R FISHER LLCLC, GIBBONS PC 1 GATEWAY CTR), and 2 pairs are
+  kept apart (MCGUIREWOODS and MCGUIREWOODS CONSULTING, a firm and its foundation). Each `spelling` row is for
+  one donor only, so a relative or colleague who files the short name keeps it until a row is read for them.
+- Left for the owner, in the report: 335 pairs of one donor. Among them the units (is CEDARS-SINAI MEDICAL
+  CENTER shown as CEDARS-SINAI?), the names followed by a second firm (3 ARTS ENTERTAINMENT / MICHAEL ROTENBE,
+  SUMMIT HEALTH / VILLAGEMD), the pairs resting on general knowledge, the short names with several longer forms,
+  the eleven withdrawn, and 42 pairs nobody has read.
+
+**Effect on the output, against `main`.** 1,145 employer cells of 289 donors and 32 previous-employer cells
+take the fuller name (10,099 distinct employers of people become 9,848). No donor key and no identity status
+changed. Four filings of three donors changed elsewhere, all through rules that read a donor's roles at one
+employer: ERICKSON's empty occupation is filled from his one role at US HOUSE OF REPRESENTATIVES, ADVISOR at
+FIDELITY INVESTMENTS takes the field of FELDMAN's other filings there, and two filings BAR YADIN filed as
+SELF-EMPLOYED show SELF-EMPLOYED again, because CBG and CBG REAL ESTATE together hold two roles, not one.
+
+**Not done.** The FEC cuts an employer at 38 characters: 630 filings (193 names) reach the limit and about 94
+names are visibly cut with no reviewed full name. Code cannot restore a cut word; a report of them would be the
+next step. 22 names end in a cut legal form at the limit.
+
