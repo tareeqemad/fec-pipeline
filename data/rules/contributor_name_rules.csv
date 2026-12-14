@@ -11,7 +11,7 @@ exact_name,"KAHAN TRUST, DAVID",DAVID KAHAN TRUST,a trust filed in person-name o
 exact_name,"LEHMAN TRUST, LISA",LISA LEHMAN TRUST,a trust filed in person-name order (checked 2026-09-28)
 sub_id,4042820231745858013,"GAFFEN, YEHUDI","filed as GAFFEN, YEHDUI at ZIP 92131: same surname and ZIP file YEHUDI 6 times (checked 2026-09-28)"
 sub_id,4052120241949844123,"DIAMOND, JON E","filed as DIAMOND, JOIN E at ZIP 33154: same surname and ZIP file JON 11 times (checked 2026-09-28)"
-sub_id,4062720221536932249,"GINDI, ISAAC S.","filed as GINDI, ISSAC S. at ZIP 10280: same surname and ZIP file ISAAC 10 times (checked 2026-09-28)"
+sub_id,4062720221536932249,"GINDI, ISAAC S","filed as GINDI, ISSAC S. at ZIP 10280: same surname and ZIP file ISAAC 10 times (checked 2026-09-28)"
 committee_name,BELLFORMISSOURI,BELL FOR MISSOURI,committee name as registered with the FEC (checked 2026-09-28)
 committee_name,RAUL RUIZ FOR CONGRESS,DR RAUL RUIZ FOR CONGRESS,committee name as registered with the FEC (checked 2026-09-28)
 sub_id,4060420241953435334,"HYMAN, DANIEL",https://mpirealestate.com/agent/elliot-dvorin/ | https://chicagorealtor.com/team/daniel-hyman/
@@ -34,8 +34,8 @@ sub_id,4011320231697775720,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same stre
 sub_id,4122920221645236470,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)"
 sub_id,4011320231697775722,"WAXMAN, WILLIAM","filed as WAXMAN, WAXMAN: same street and ZIP, SELF, INSURANCE as WAXMAN, WILLIAM's own filings (checked 2026-09-28)"
 sub_id,4033120261434811353,"SELIG, STEVE","filed as SELIG, SELIG: same street and ZIP, SELIG ENTERPRISES, PRESIDENT AND OWNER as SELIG, STEVE's own filings (checked 2026-09-28)"
-sub_id,4122920221645227527,"EPSTEIN, DAVID A.","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)"
-sub_id,4122920221645227534,"EPSTEIN, DAVID A.","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)"
+sub_id,4122920221645227527,"EPSTEIN, DAVID A","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)"
+sub_id,4122920221645227534,"EPSTEIN, DAVID A","filed as E, DAVID A. with EPSTEIN typed in the street field: the surname cut to its initial and the rest pushed into the address (both same-day $100 gifts, Hartsdale NY 10530)"
 sub_id,4030120241877880670,"LERMAN, STEVEN","filed as STEVENELERMAN@GMAIL., STEVEN: his email typed as the surname; same 11 BARRISTER CT, FAIR LAWN NJ 07410 and PHYSICIAN as LERMAN, STEVEN's own filings"
 sub_id,4092220261599305265,"JAFFE, DOUG","filed as DOUG, DOUG: the surname box repeats the first name; same 1304 36TH ST, SACRAMENTO CA 95816 and SELF / LAWYER as JAFFE, DOUG's own filings, the only Doug at that address"
 sub_id,4092220261599306215,"LEVENSHON, IRA M","filed as IRA M LEVENSHON, IRA: the whole name typed in the surname box"
