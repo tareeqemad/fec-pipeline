@@ -1,11 +1,16 @@
-"""Each filing's employer status, and the previous employer of a donor whose latest contribution says retired.
+"""Each filing's employer status, and the previous employer on each retired filing, as of that filing.
 
-A later NOT EMPLOYED filing does not end the retirement (RETIRED in 2024, NOT EMPLOYED in 2025); a later job does.
+Every retired filing of a person takes, in this order:
+1. the reviewed answer for the donor (data/rules/previous_employers.csv, read from their filings to other
+   committees), on all the donor's retired filings; [CLEAR] means none;
+2. the company the retired filing itself names (RETIRED FROM ACME);
+3. else the company named by the donor's most recent earlier filing: the employer of a working filing (active
+   or self-employed), or the company an earlier retired filing names. Earlier means before this filing in the
+   order (contribution_receipt_date, sub_id), so a tie on the date is settled the same way on every run.
 
-In order: a reviewed answer (data/rules/previous_employers.csv, for people
-whose former work is known), the company the retired filing itself names
-(RETIRED FROM ACME), else the company on the donor's latest earlier
-contribution, to any committee, where they still filed an employer.
+A filing's value never depends on a later filing. A filing that names no company (NOT EMPLOYED, a blank
+employer) passes the last named company on. A donor whose identity is not confirmed keeps only what their own
+filing names. Only retired filings carry a previous employer.
 """
 
 import pandas as pd
@@ -38,37 +43,57 @@ def _read_reviewed_previous_employers(donors: dict) -> dict:
     return found
 
 
-def _find_latest_companies(rows: pd.DataFrame, column: str) -> dict:
-    names = companies_named(rows[column])
-    named = rows.assign(company=names)[names.ne("")].sort_values("contribution_receipt_date")
-    return named.groupby("donor_key")["company"].last().to_dict()
+def _company_named_by_each_filing(df: pd.DataFrame, status: pd.Series) -> pd.Series:
+    """Return the company each filing names: a working filing's employer, a retired filing's own company."""
+    named = pd.Series("", index=df.index, dtype=object)
+    # A self-employed filing counts when its employer box names a company (NJ MANAGEMENT CORP).
+    working = status.isin(["active", "self_employed"])
+    named[working] = companies_named(df.loc[working, "contributor_employer"])
+    retired = status.eq("retired")
+    named[retired] = companies_named(df.loc[retired, "previous_employer"])
+    return named
+
+
+def _company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
+    """Return, for each filing, the company named by the same donor's most recent earlier filing, or ''."""
+    ordered = pd.DataFrame(
+        {
+            "donor_key": df["donor_key"],
+            "date": df["contribution_receipt_date"],
+            "sub_id": df["sub_id"].astype(str),
+            "company": named.replace("", pd.NA),
+        }
+    ).sort_values(["date", "sub_id"])
+    # The last company named up to and including each filing, then moved one filing down,
+    # so that each filing sees only the filings before it.
+    named_so_far = ordered.groupby("donor_key")["company"].ffill()
+    named_before = named_so_far.groupby(ordered["donor_key"]).shift()
+    return named_before.reindex(df.index).fillna("")
 
 
 def previous_employers(df: pd.DataFrame, status: pd.Series) -> pd.Series:
-    """Return the previous employer on the retired filings of donors who are retired now."""
+    """Return the previous employer on each retired filing of a person, as of that filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
     retired = people & status.eq("retired")
-    working_or_retired = people & status.ne("not_employed")
-    latest = df[working_or_retired].sort_values("contribution_receipt_date").groupby("donor_key").tail(1)
-    retired_now = set(latest.loc[status[latest.index].eq("retired"), "donor_key"])
+    named = _company_named_by_each_filing(df[people], status[people])
+    earlier = _company_named_earlier(df[people], named)
+    own = named.reindex(df.index, fill_value="")
+    own_or_earlier = own.where(own.ne(""), earlier.reindex(df.index, fill_value=""))
     donor_of_filing = dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True))
-    found = {
-        # A self-employed filing counts when its employer box names a company (NJ MANAGEMENT CORP).
-        **_find_latest_companies(df[people & status.isin(["active", "self_employed"])], "contributor_employer"),
-        **_find_latest_companies(df[retired], "previous_employer"),
-        **_read_reviewed_previous_employers(donor_of_filing),
-    }
+    reviewed = _read_reviewed_previous_employers(donor_of_filing)
+
     result = pd.Series("", index=df.index, dtype=object)
-    target = retired & df["donor_key"].isin(retired_now)
-    result[target] = df.loc[target, "donor_key"].map(found).fillna("")
+    result[retired] = own_or_earlier[retired]
+    has_review = retired & df["donor_key"].isin(reviewed.keys())
+    result[has_review] = df.loc[has_review, "donor_key"].map(reviewed)
     # A donor whose identity is not confirmed keeps only what their own filing names.
     held = retired & df["identity_status"].ne("confirmed")
-    result[held] = companies_named(df.loc[held, "previous_employer"])
+    result[held] = own[held]
     return result
 
 
 def resolve_employers(df: pd.DataFrame) -> pd.DataFrame:
-    """Set each filing's employer status and its donor's previous employer."""
+    """Set each filing's employer status and the previous employer of each retired filing."""
     status = classify_employer_statuses(df)
     status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
     status[df["entity_type"].eq("ORGANIZATION")] = "organization"
