@@ -139,6 +139,19 @@ def _donor_of_confirmed_filings(df: pd.DataFrame) -> dict[str, str]:
     return dict(zip(df.loc[confirmed, "sub_id"].astype(str), df.loc[confirmed, "donor_key"], strict=True))
 
 
+def _follow_donor_rules(donor: str, name: str, rules: dict[tuple[str, str], str]) -> str:
+    seen = set()
+    while (donor, employer_rule_key(name)) in rules:
+        if name in seen:
+            raise ValueError(f"Cycle in the employer rules of one donor: {name}")
+        seen.add(name)
+        next_name = rules[(donor, employer_rule_key(name))]
+        if next_name == name:
+            break
+        name = next_name
+    return name
+
+
 def _scoped_employer_rules(df: pd.DataFrame) -> dict:
     # Resolve evidence to its current donor; never match by company.
     anchors = _donor_of_confirmed_filings(df)
@@ -152,7 +165,8 @@ def _scoped_employer_rules(df: pd.DataFrame) -> dict:
         if key in rules and rules[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
         rules[key] = name
-    return rules
+    # One donor's rows follow each other: YS YECH -> YS TECH -> YS TECH USA.
+    return {key: _follow_donor_rules(key[0], name, rules) for key, name in rules.items()}
 
 
 def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], str]) -> str | None:

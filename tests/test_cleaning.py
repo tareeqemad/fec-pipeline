@@ -498,6 +498,16 @@ def test_code_never_chooses_between_two_names_of_one_donor():
     assert _employers_after_names(filings) == [name for _donor, name in filings]
 
 
+def test_one_donors_rows_follow_each_other(monkeypatch):
+    from fec.cleaning.work import company_names
+
+    # Filing 0 is donor a's: the slip takes the short name's row, which takes the full name.
+    rows = [("0", "YS YECH", "YS TECH"), ("0", "YS TECH", "YS TECH USA")]
+    monkeypatch.setattr(company_names, "_SCOPED_RULES", rows)
+    filings = [("a", "YS YECH"), ("a", "YS TECH"), ("a", "YS TECH USA"), ("b", "YS TECH")]
+    assert _employers_after_names(filings) == ["YS TECH USA"] * 3 + ["YS TECH"]
+
+
 def test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewed_row():
     filings = [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("b", "ACUITY CAPITOL")]
     assert _pairs_to_read(filings) == [("ACUITY CAPITAL LLC", "ACUTIY CAPITAL LLC", "slip")]
