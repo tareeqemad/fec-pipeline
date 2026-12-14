@@ -132,7 +132,7 @@ After `clean.py`, read its warnings:
 | Warning | What to do |
 | --- | --- |
 | `New occupations: N` | Run `python categorize.py`, then `python clean.py` again. A misspelled or shortened occupation still belongs in `data/config/occupation_corrections.csv`; a category you disagree with is changed in its row of `data/rules/occupation_categories.csv` (write your own source) |
-| `Company names that may be one company: N groups` | Open `data/reports/employer_spellings.csv`: names apart only by THE, a legal form or, in one donor's filings, a typing slip, that the donor's own filings did not settle (`ARC` and `ARC LLC` filed by two unrelated donors). Read who files each one; when they are one firm, add a `spelling` row to `data/rules/employer_name_rules.csv`. Names that different organisations share (`COMPASS`, `LEGAL AID SOCIETY`) stay apart |
+| `Company names that may be one company: N groups` | Open `data/reports/employer_spellings.csv`. It lists names apart only by THE or a legal form (any donors), and one donor's two names a typing slip apart or one starting with the other (`ARDEA`, `ARDEA PARTNERS`), with that donor's key and a filing to anchor a row on. Code joins none of them. Read who files each name, then add a row to `data/rules/employer_name_rules.csv`: `spelling` when they are one firm, `apart` when they are not or nothing proves it (`COMPASS`, `COMPASS INC`); either row takes the pair off the list |
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
@@ -150,6 +150,7 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Fix a misspelled or shortened occupation | `data/config/occupation_corrections.csv` | `ATTORNY,ATTORNEY,typo` |
 | Say a word names no field, so the donor's other filings at the employer give it | `data/config/word_lists.csv`, list `fieldless_occupations` | `fieldless_occupations,BROKER,` |
 | Join two spellings of one company | `data/rules/employer_name_rules.csv`, action `spelling` | `GOOGLE LLC,GOOGLE,why,spelling,` |
+| Keep two names apart after reading them | `data/rules/employer_name_rules.csv`, action `apart` (with `anchor_sub_id`: for that donor only) | `COMPASS,COMPASS INC,why,apart,` |
 | Rename a company, and say the text is a company | the same file, action `rename` | `SPGI,S&P GLOBAL,why,rename,` |
 | Join a spelling for one donor only, when the text can name several firms (`APOLLO`) | the same file, with the `sub_id` of one of the donor's filings last; it holds for all of that donor's filings | `APOLLO,APOLLO GLOBAL MANAGEMENT,why,spelling,4033120261434810952` |
 | Fix one filing (a title in the employer box, a wrong city) | `data/rules/filing_corrections.csv`, by `sub_id` | see the rows there |
