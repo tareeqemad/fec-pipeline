@@ -604,3 +604,40 @@ SELF-EMPLOYED show SELF-EMPLOYED again, because CBG and CBG REAL ESTATE together
 names are visibly cut with no reviewed full name. Code cannot restore a cut word; a report of them would be the
 next step. 22 names end in a cut legal form at the limit.
 
+
+## The cycle report (2026-12-14)
+
+**What it does.** `python changes.py` (stage `fec/changes`) compares the cleaned file with the one on `main` and
+writes `data/reports/changes.csv`, one row per donor and change, most important first: earlier donor keys now one
+(`joined`) or one now two (`split`), each with the names, places, ZIP5 and employers of every side; filings no
+longer in the file (`removed`); each new filing of a person joined to an earlier donor with no shared street,
+ZIP5 or employer; earlier filings that show another value, one row per donor, column and change; then, per
+committee, the new filings of earlier donors and the new donors. `changes_summary.csv` counts them. It reads
+files only, so the same two files give the same report, and a file against itself gives empty reports.
+
+**The stop.** A `joined` or `split` row of earlier keys needs a reviewed row of `donor_identity_rules.csv`, with the
+actions that exist: `merge_keys` naming the earlier keys (one person), or a `separate` row for the two sides (two
+people); either answer also takes the row off the next report when it undoes the change. Until then the command
+exits 1 and names the row to write. Why: the owner's rule is that two people are never joined unless it is proven,
+and until now the matcher could join or split earlier donors on new filings with nothing to show it.
+
+**Measured, by simulating one cycle.** The raw file without the filings dated 2026-08 and 2026-09 (219,166 of
+228,031) was cleaned, then the whole file on top of that run's donor key cache, rules unchanged. The 8,865 new
+filings ($8.87M) changed 1,584 earlier filings:
+
+| Kind | Rows | Filings |
+| --- | --- | --- |
+| `joined`: HABER (Wellesley and Brookline), GILL and PORTER GILL (two streets of Fort Lauderdale), SHAMAH (Brooklyn and New York) | 3 | 74 |
+| `split`: one FRIEDMAN, HOWARD (PO box, Pikesville) left the Baltimore key: an unrelated namesake raised the name count | 1 | 39 |
+| New filings joined to an earlier donor with no shared street, ZIP5 or employer | 43 (36 donors) | 43 |
+| Earlier filings showing another value: shown name 30 rows (MATT to MATTHEW), city 7, street 2, occupation 3, category 4, status 2, previous employer 35 | 83 | 1,710 cells |
+
+None of the four identity changes had a reviewed row: all four would have stopped the command. The 35 previous
+employer rows are partly an artefact of cycling backwards (the rules of `previous_employers.csv` already name the
+new filings). Without the first- and last-name columns the old-filing rows are 68, the figure of the team review.
+
+**The check on GitHub.** The job `full-run` of `.github/workflows/checks.yml` runs `clean.py` and
+`geocode.py --cache-only` (no map service: an address the cache lacks stays without a point, and is counted) and
+fails when `data/output` or `data/cache/donor_keys.csv` differ from the commit, then runs `changes.py` against
+`main`. Checked here on Python 3.12 with the pinned packages: 66 s and 20 s, the output byte for byte the one on
+`main`, and `changes.py` writes no row. Before, the byte comparison with `main` was a step done by hand.

@@ -92,17 +92,23 @@ python clean.py
 python categorize.py
 python clean.py
 python geocode.py
+python changes.py
 python loader.py --reset
 ```
 
 `categorize.py` and the second `clean.py` are needed only when the first `clean.py` says `New occupations: N`.
+`changes.py` lists what changed since the cleaned file on `main` in `data/reports/changes.csv`; read it before
+committing. It stops while two earlier donors became one, or one became two, with no reviewed row: write the row
+it names in `data/rules/donor_identity_rules.csv` (`merge_keys` when they are one person, `separate` when they are
+two), run `clean.py` and `geocode.py` again, then `changes.py`.
 
 | Command | What it does | How long |
 | --- | --- | --- |
 | `pull.py` | Asks the FEC for one committee's contributions, adds the new ones to `data/raw/contributions.csv` and removes the ones the FEC replaced with an amended report (listed in `data/raw/replaced_filings.csv`). The three lines are AIPAC, DMFI and UDP | minutes |
 | `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, sets each person's work status and the previous employer on each retired filing (as of that filing), and checks the result | about 2 minutes |
 | `categorize.py` | Gives each occupation in `data/reports/new_occupations.csv` a category with Claude and adds it as a row of `data/rules/occupation_categories.csv`, with its source. Sonnet 5.5 answers twice; when the two answers differ, or differ from the category of the text's last listed word, Opus 5.5 reads it; when the models still do not agree, the text keeps the category of its last listed word and is marked held. What it decided is listed in `data/reports/categorized_occupations.csv`. `python categorize.py --try "PIANO TEACHER"` shows the answer and writes nothing | seconds; cents a month |
-| `geocode.py` | Checks each new address with the Census batch geocoder (2,000 to a request), which also gives most map points; what it does not place is asked of OpenStreetMap one address at a time. Addresses seen before come from the cache. Writes `data/reports/address_review.csv` | seconds; long only when OpenStreetMap has many addresses to answer |
+| `geocode.py` | Checks each new address with the Census batch geocoder (2,000 to a request), which also gives most map points; what it does not place is asked of OpenStreetMap one address at a time. Addresses seen before come from the cache. Writes `data/reports/address_review.csv`. `--cache-only` asks no map service: an address the cache lacks stays without a point | seconds; long only when OpenStreetMap has many addresses to answer |
+| `changes.py` | Compares the cleaned file with the one on `main` and writes `data/reports/changes.csv` and `changes_summary.csv`, most important first: two earlier donors now one (`joined`) or one now two (`split`), with the names, places, ZIP codes and employers of each side; filings the FEC removed; new filings joined to an earlier donor with no shared street, ZIP or employer; earlier filings that show another value (one row per donor and column); new filings and new donors per committee. It stops (exit 1) while a `joined` or `split` row has no reviewed row, and names the row to write. `--base` names another branch or commit, `--base-file` a file. GitHub runs it on every push | about 10 seconds |
 | `loader.py --reset` | Replaces every table in `fec_db` with the new data, all or nothing | about a minute |
 
 Good to know:
@@ -137,6 +143,7 @@ After `clean.py`, read its warnings:
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
 | `Addresses for review: N` (from `geocode.py`) | Open `data/reports/address_review.csv`, sorted by filings: the addresses no map found, neither the Census exactly nor OpenStreetMap or Google at the house number. `census_check` says what the Census answered (`Non_Exact` with the address it found, `Tie`, `No_Match`). Read the donor's other filings first. A decision is a row of `data/rules/address_rules.csv` with its source |
+| `N donor identity changes have no reviewed row` (from `changes.py`, which stops) | Two donors on `main` are now one (`joined`) or one is now two (`split`) and no row says so. Read the evidence it prints (names, places, ZIP codes, employers of each side) and the filings, then add the row it names to `data/rules/donor_identity_rules.csv`: `merge_keys` when they are one person, `separate` when they are two |
 | `earlier donor keys no longer used` | A donor was split or merged since the last run; check it |
 | `previous employer rules found no filing` | A `sub_id` in `data/rules/previous_employers.csv` is mistyped |
 
@@ -171,12 +178,12 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | --- | --- |
 | `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC. Never edit it by hand |
 | `data/output/` | The cleaned file the database loads |
-| `data/reports/` | Lists to review: `new_occupations.csv` and `employer_spellings.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`). Each run writes them; they are not kept in git |
+| `data/reports/` | Lists to review: `new_occupations.csv` and `employer_spellings.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`), `changes.csv` and `changes_summary.csv` (after `changes.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors change key and reviewed merges come apart |
-| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `categorize`, `geocoding`, `database` |
+| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `categorize`, `geocoding`, `changes`, `database` |
 
 Each folder's `pipeline.py` lists its steps in order at the top; start reading there.
 

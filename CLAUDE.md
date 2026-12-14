@@ -35,6 +35,7 @@ order, in its docstring: start reading there.
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
+| 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 `resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
@@ -55,6 +56,8 @@ cleaning step. A name starting with `_` stays inside its file.
   `python tests/fixtures/build_golden.py --expected`.
 - Run steps 2 and 3 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
+  `python changes.py` writes that comparison (`data/reports/changes.csv`), one row per donor and column. GitHub's
+  job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
   internal IDs: the IDs change whenever rows are inserted in another order.
 - Before a real `clean.py` run that will be compared, keep `data/cache/donor_keys.csv` as it is on `main`; it
