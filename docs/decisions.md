@@ -387,3 +387,36 @@ employers change; nothing else):
 - SHAMIE, SAM filed SELF EMPLOYED / RETIRED/REAL ESTATE MANAGEMENT four times; the employer box says SELF
   EMPLOYED on all four, and he files SELF EMPLOYED / REAL ESTATE MANAGEMENT between them: four rows make them
   self-employed, the occupation as it was.
+
+## Second look at the retired donors (2026-12-14)
+
+After the previous employer became a fact as of each filing, the open points were measured on the data.
+
+- **The last company or the one filed most?** 529 retired donors have an earlier working filing of their own; 444
+  file one company only, so any rule gives the same answer. For 40 the last company and the most-filed one
+  differ. Read one by one in date order: about 22 are one firm spelled two ways (MMT and MASSACHUSETTS MATERIALS
+  TECHNOLOGIES), about 14 really changed job and the last company is the right one (BERG: FIRST REPUBLIC eight
+  times, then STEWARD PARTNERS), 1 is the other way (RUDY) and 3 cannot be told. The rule stays "the last company
+  filed before": a rule by count would be wrong for about 14 donors to be right for one.
+- **RUDY, RICHARD** has a reviewed row: BASCO. The FEC shows him as CEO of BASCO at the Michigan address until
+  2026-06 and retired from 2025-12; KINZIE HOUSE DESIGNS is filed once, in 2026-05, after his first retired filings.
+- **Short forms of a donor's own employer.** 20 `spelling` rows, each for one donor who files both the short form
+  and the full name with the same work (JGDB and JAFFA GROUP DESIGN BUILD, ETC and EVEREDE TOOL COMPANY, GMU and
+  GEORGE MASON UNIVERSITY, PMSCO and PM SEGAL AND CO, MCAN FINANCIAL). 62 employer cells and 13 previous-employer
+  cells take the full name. Left apart, because they may be two entities or two names over time: WAYPOINT and
+  ADVANTAGE WAYPOINT, LOGS LEGAL NETWORK and LOGS GROUP LLC, AMROCK LLC and AMROCK HOLDINGS LLC, the EMA names
+  of MUSCHEL, RPK and RPK DEVELOPMENT, AFC and APPROVED FINANCIAL.
+- **MORSE, BRENT.** Four filings say MORENERGY EXPLORATION COMPANY, SELF EMPLOYED. While MORENERGY was a separate
+  spelling, `fill_occupation_from_donor` gave them LANDMAN, the one job at that exact spelling. Joined, the
+  company has three jobs (LANDMAN, BUSINESS OWNER, OWNER), so the four keep SELF-EMPLOYED as filed and their
+  status is self_employed.
+- **Three donors suspected of being two people**, read against the FEC's filings to every committee.
+  WEXLER, PETER (Palo Alto): one person; 86 filings to 40 committees, engineer and retired from both 1078 Forest
+  Ave and 420 Seale Ave, the second street from 2024-05. TANGER, DOUGLAS (Palm Beach Gardens): one person; retired
+  at 124 Porto Vecchio Way until 2024-06 and at 126 Via Florenza from 2024-08. SCHLESINGER, SHERI: not proven;
+  Santa Barbara files retired in 2026-06 and Beverly Hills files self-employed decorator in 2026-07 and 2026-09,
+  and no filing ties the two. A `separate` row makes each address its own donor (one filing, $750, takes a new
+  key). Her husband's office is in Beverly Hills, so one household with two homes is likely; a filing that ties
+  the addresses would justify a merge row.
+- Not done: SEMI RETIRED (8 filings) still reads as retired; the 380 donors who alternate between working and
+  retired keep one status per filing, which is what each filing says.
