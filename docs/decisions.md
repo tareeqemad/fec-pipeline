@@ -255,8 +255,9 @@ The owner asked for a second look at three gaps, each proved from a source. 120 
   code went. Changed: 7 filings of ANDY BARR FOR SENATE, INC. took the full name; 1 filing of SUN POLITICAL ACTION
   COMMITTEE joined its donor. One SUN filing carries the number of KWEISI MFUME FOR CONGRESS, a slip in the
   filer's report: name and address are SUN PAC's.
-- **GINDI.** Two `separate` rows named GINDI, ISAAC S; the filing reads `S.` and a cleaned name keeps the period
-  a donor files. The rows now match. The two men were apart already.
+- **GINDI.** Two `separate` rows named GINDI, ISAAC S; the filing reads `S.` and a cleaned name kept the period
+  a donor files. The rows now match. The two men were apart already. (Since 2026-12-14 no person's name holds a
+  period, and the rows read GINDI, ISAAC S again: see "One form for a name".)
 - **Joint names.** Ten names of two people (LERNER, HARRYGLORIA; RUB, BENY MARTA and eight more, 26 filings)
   stood as donors of their own while the same case elsewhere (MEYERS, MORRIS) is held. They are held now by name
   and address (`hold_address`): 86 filings are held. In seven of the ten both people also file alone.
@@ -420,3 +421,35 @@ After the previous employer became a fact as of each filing, the open points wer
   the addresses would justify a merge row.
 - Not done: SEMI RETIRED (8 filings) still reads as retired; the 380 donors who alternate between working and
   retired keep one status per filing, which is what each filing says.
+
+## One form for a name (2026-12-14)
+
+Every step of `clean.py` was wrapped and thirteen columns were copied after each of the 34 steps, to find the
+cells that more than one step writes. Most cells change once. In the name column 112,565 cells changed, 9,400 by
+two steps, 204 by three or more, and 327 went back to an earlier value.
+
+- **The period after an initial.** `clean_names` took the period out of the name and left it in the first-name
+  box; `canonicalize_donor_names` then built the name from the box and put the period back. The file held both
+  forms: 897 filings of 118 donors with `PHILIP H.` and 1,613 filings of 191 donors with `PHILIP H`, while only
+  423 filings were filed with a period. Decided by the owner: no period. `read_name` now returns the name and its
+  two boxes without a period, so no later step has one to put back. The website may add a period when it shows a
+  name; the stored name has one spelling.
+- **Committee names and the legal form.** A filed committee name loses its legal form (5,688 filings), but three
+  reviewed names kept one: DAVID TRONE FOR MARYLAND, INC. (267 filings), ANDY BARR FOR SENATE, INC. (166) and
+  SETH FOR MASSACHUSETTS, INC (55). The three `canonical_name` values now have none, and GLENN F. IVEY FOR
+  CONGRESS (1,274) is written GLENN F IVEY FOR CONGRESS. A period inside a committee's own name stays
+  (ELECTGABEEVANS.COM): the rule is for the names of people and for reviewed names.
+- **Rule rows.** Three rows of `contributor_name_rules.csv` (GINDI, ISAAC S; EPSTEIN, DAVID A, twice) and two
+  `separate` rows of `donor_identity_rules.csv` (GINDI) are written without the period, so they match the names
+  the code now produces.
+- **A test for it.** `test_reading_a_cleaned_name_again_changes_nothing` reads every filed name of the sample
+  twice: the second reading must change nothing and no period may remain. On all 20,950 filed names of the raw
+  file the check found one person's name that a second reading changed (`STEVENELERMAN@GMAIL., STEVEN`, a space
+  left before the comma), fixed in `_without_periods`.
+- **Measured against `main`,** steps 2 and 3 on the whole file: `contributor_name` 2,659 cells (897 of people,
+  889 of them a period only and 8 double initials such as `J.R.` now `J R`; 1,762 of the four committees above),
+  `contributor_first_name` 894, `contributor_last_name` 3 (the held joint filing DIANE R TISHKOFF). No other
+  column and no donor key changed: 20,337 donors, 86 held and 2 unresolved, as before.
+- Not done: the 1,286 committee filings whose occupation box says CONDUIT TOTAL LISTED IN AGG. FIELD pass every
+  work step before they are emptied at the end. The output is right and a step to empty them earlier would be
+  code for no change in the file.

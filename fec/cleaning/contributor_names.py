@@ -98,7 +98,9 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
         first, last = last.split()
     if first and last:
         name = f"{last}, {first}"
-    return _remove_periods(name), first, last
+    # One form for every person's name: no period, in the name and in its two boxes alike (PHILIP H. and
+    # PHILIP H are one spelling). A period carries no information, and a later step must not put it back.
+    return _without_periods(name), _without_periods(first), _without_periods(last)
 
 
 def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tuple[str, str]:
@@ -135,6 +137,11 @@ def _add_filed_given_names(name: str, first: str, given: list[str]) -> str:
     if all(re.fullmatch(r"[A-Z][A-Z'-]+", word) and word not in _ONLY_A_TITLE and word not in given for word in extra):
         return " ".join(filed_first)
     return first
+
+
+def _without_periods(text: str) -> str:
+    # The space a period leaves before the comma goes too, so that reading the result again changes nothing.
+    return " ".join(text.replace("''", "'").replace(".", " ").split()).replace(" ,", ",")
 
 
 def _remove_periods(name: str) -> str:

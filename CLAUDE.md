@@ -173,6 +173,9 @@ official pages.
   ADVISER, ANALYST, ASSOCIATE) takes the field of the donor's other filings at the same employer, when they name
   exactly one (`categorize_from_donor`; 161 filings of 29 donors on 2026-11-15). The quality gate checks the same.
 - The work fields are read once, after the entity type is known.
+- A person's name holds no period, in the name and in its two boxes (`read_name`, 2026-12-14): PHILIP H. and
+  PHILIP H are one spelling. A reviewed name in `data/rules/` is written the same way, and a reviewed committee
+  name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.
 - Roster people (`leaders.csv`, `key_accomplices.csv`) are read as rows shaped like filings and go through the
   same loaders as the filings.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and

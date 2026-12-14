@@ -636,9 +636,10 @@ def test_a_name_is_read_once_from_its_three_boxes():
     )
     assert read_name("YOUNGMAN, CARL M.", "CARL M.", "YOUNGMAN") == (
         "YOUNGMAN, CARL M",
-        "CARL M.",
+        "CARL M",
         "YOUNGMAN",
-    )
+    )  # no period, in the name and in its two boxes alike
+    assert read_name("BERGER, J.R.", "J.R.", "BERGER") == ("BERGER, J R", "J R", "BERGER")
     assert read_name("OSHER, LOREN MARK", "LOREN", "OSHER") == (
         "OSHER, LOREN MARK",
         "LOREN MARK",
@@ -774,3 +775,17 @@ def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order(tmp_path, 
     # on one day the lower sub_id comes first: the job of sub_id 1001 is before the retired 1002
     assert found[2] == "OTHER FIRM"
     assert reordered[2] == "OTHER FIRM"
+
+
+def test_reading_a_cleaned_name_again_changes_nothing():
+    from fec.cleaning.contributor_names import read_name
+    from tests.fixtures.build_golden import SAMPLE_RAW
+
+    filed = pd.read_csv(SAMPLE_RAW, dtype=str, keep_default_na=False)
+    columns = ["contributor_name", "contributor_first_name", "contributor_last_name"]
+    names = set(zip(*(filed[column].str.upper() for column in columns), strict=True))
+    assert len(names) > 1000
+    for name in names:
+        once = read_name(*name)
+        assert read_name(*once) == once, name
+        assert "." not in "".join(once), name
