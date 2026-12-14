@@ -34,7 +34,7 @@ order, in its docstring: start reading there.
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
-| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
+| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv`, `data/reports/house_spellings.csv` |
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
@@ -93,7 +93,7 @@ review. This file keeps only what holds today.
 | --- | --- |
 | Word lists | How the word lists are kept (2026-11-29) |
 | Employer, occupation, names | The audit of the cleaned file (2026-11-29) and its second pass |
-| Addresses | Simplification and the address review of 2026-12-12 |
+| Addresses | Simplification and the address review of 2026-12-12; One house, one spelling (2026-12-14) |
 | Donor identity, matching | Pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
 | Company names | Employer names, from the root (2026-12-14) |
 | Rule sources, previous employers | The rule gaps closed on 2026-12-07 |
@@ -193,6 +193,13 @@ official pages.
 - An empty occupation has the category NO OCCUPATION, not OTHER (2026-12-14): OTHER is a job that fits no category.
 - Roster people (`leaders.csv`, `key_accomplices.csv`) are read as rows shaped like filings and go through the
   same loaders as the filings.
+- Addresses are aligned twice. Before matching, by filed name (`clean_addresses`): those steps feed the matcher
+  and were measured on 2026-12-12; do not move them. After matching, by donor key (`align_houses`, then
+  `unify_units`): one donor's house, in one ZIP, under spellings that read alike (a direction moved, a number
+  written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, words in `address_words.csv`) takes the
+  spelling the donor files most; this step cannot change a donor key. Two streets that do not read alike (E and
+  W, another type, another name) are never joined in code: `geocode.py` lists them in
+  `data/reports/house_spellings.csv` with the distance of their map points, and a reviewed address rule decides.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

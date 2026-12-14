@@ -22,20 +22,15 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec.cleaning.addresses.donor_addresses import five_digit_zip, zip_place
+from fec.cleaning.addresses.donor_addresses import five_digit_zip, read_address_words, zip_place
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
-from fec.vocabulary.tables import CONFIG_DIR, read_rows, words
+from fec.vocabulary.tables import words
 
-
-def _read_address_words(kind: str) -> dict[str, str]:
-    return {row["word"]: row["short"] for row in read_rows(CONFIG_DIR / "address_words.csv") if row["kind"] == kind}
-
-
-_UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **_read_address_words("unit")}
+_UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **read_address_words("unit")}
 _UNIT_TYPES |= {short: short for short in OCCUPANCY_TYPE_ABBREVIATIONS.values()}
-_NUMBERS = _read_address_words("number")
-_ORDINALS = _read_address_words("ordinal")
+_NUMBERS = read_address_words("number")
+_ORDINALS = read_address_words("ordinal")
 # USPS Publication 28: these designators stand without an id
 _NEEDS_NO_ID = words("needs_no_id")
 # Placeholders written in the street box.
