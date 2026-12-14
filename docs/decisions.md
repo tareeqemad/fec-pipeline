@@ -641,3 +641,66 @@ new filings). Without the first- and last-name columns the old-filing rows are 6
 fails when `data/output` or `data/cache/donor_keys.csv` differ from the commit, then runs `changes.py` against
 `main`. Checked here on Python 3.12 with the pinned packages: 66 s and 20 s, the output byte for byte the one on
 `main`, and `changes.py` writes no row. Before, the byte comparison with `main` was a step done by hand.
+
+## No join without proof (2026-12-14)
+
+**The owner's decision**, in his words: "do what is needed: whoever is not certain to be the same person, do not
+merge them".
+
+**What was measured.** A copy of the matcher logged every join it made on the committed data, with the evidence
+behind it: 2,014 joins of two profiles (one name in one place). 277 of them rested on no shared street, ZIP5 or
+employer: the same name in the same state or ZIP area, plus a bonus for a name that is rare in this file. They held
+266 donors; the smaller side of each join carried $4.37M. 357 joins passed only thanks to that rarity bonus, and
+108 of them would have broken as soon as one more profile of the same name appeared anywhere. That happened in the
+cycle simulated for the cycle report: an unrelated FRIEDMAN, HOWARD in Pasadena raised the name count from 2 to 3,
+and the Pikesville PO box filings left the Baltimore donor. Rarity inside this file is not rarity among people:
+SHAPIRO, DANIEL (Los Angeles, Encino) and COHEN, NEIL (Sunny Isles Beach, Palm Beach) were joined that way.
+
+**The rule.** A pair of profiles joins only on proof: the same street (as cleaned: house number and street), the
+same ZIP5, or the same employer (as matching compares it, not RETIRED, SELF-EMPLOYED or another word of
+`skip_employers`). The score still decides among proven pairs, as before; the same name, state, ZIP3 or rarity
+alone never joins. A reviewed `merge_keys` or `merge_names` row still joins: it is proof read by a person. Code:
+`_share_proof` in `fec/matching/phases.py`, checked in `_merge` for every phase. No threshold or word was added.
+
+**What a person reads.** `clean.py` writes `data/reports/identity_proposals.csv`, most money first:
+- `no_shared_proof`: two donors that scored as one person with no shared proof. Both sides as filed: names,
+  cities, ZIP5, streets, employers, first and last date, filings, money, a filing to anchor on, and the distance
+  between their two nearest homes from `data/cache/geocode_cache.json` when both have a street point. A
+  `merge_keys` row joins them; nothing else is needed while they stay apart.
+- `one_name_one_city`: one full name in one city is one profile, joined without a pair to score. When its filings
+  fall into parts no shared street, ZIP5 or employer links, and two parts name an employer, the profile is listed.
+  It is listed, not split: of the 14 read (JACOBSON, JONATHON at HIGHFIELDS CAPITAL and HIGHSAGE VENTURES; KEIL,
+  DAVID at home and at his second firm's office; COHEN, LEE at LM COHEN AND CO and LMC), all 14 were one person
+  changing jobs, filing from the office, or writing the firm two ways. Splitting all 34 would make false splits,
+  among them a $6.6M donor. A `separate` row with the two ZIP codes separates a profile that is two people.
+
+**Effect, measured against `main`** (the key cache of `main`, then `clean.py`, `geocode.py --cache-only`,
+`changes.py`):
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Confirmed person donors | 19,621 | 19,890 |
+| Earlier donors split | | 262 (7 into three parts) |
+| Filings that took a new key | | 666, $7,287,685 |
+| All the money of the split donors | | $19,618,402 |
+| Joins, held filings, other donors | | none changed |
+
+Every split was checked against the join log: each one held a join without proof, and the pairs of
+`identity_proposals.csv` link all its new keys. 4 of the 266 donors with such a join stay one key: CUTLER, MELVIN
+and WEILAND, DOUGLAS by a reviewed `merge_keys` row, HABER, JIMMY and SIMCOX, STEPHEN by another join with a
+shared employer. The only other cells that changed are on the split donors: 41 filings show the name they filed
+(RASKIN, KEN no longer takes RASKIN, KENNETH from the other part; JAKOBOVITS, EDWARD keeps its spelling), and 169
+retired filings lose a previous employer that came from the other part. The FRIEDMAN, HOWARD PO box filings were
+already apart on `main` and now stay apart whatever namesake a pull brings.
+
+The report lists 276 `no_shared_proof` pairs ($19.77M on both sides) and 34 `one_name_one_city` profiles
+($7.41M). Of the 252 pairs with both points, the nearest homes are within 10 km in 112, within 25 km in 187,
+within 80 km in 226, and over 200 km apart in 7 (ds_places counted 192 of 255 within 25 km on its own reading of
+the cache). A short distance is a lead, not proof: two people of one name can live in neighbouring towns.
+The top pair by money: KOUM, JAN, Santa Clara ($2.0M) and Burlingame ($5.0M), 40 km apart, both RETIRED.
+
+**`changes.py`.** It stops on the 262 splits, as it must: each is an identity change with no reviewed row. Its
+message proposes a `separate` row or a `merge_keys` row. Under this rule a pair with no proof needs no `separate`
+row to stay apart, and writing 262 of them would record as proven what is not. The team must decide how a split
+made by this rule is accepted (for example: a split whose pair is in `identity_proposals.csv` counts as reviewed
+by this decision) before the branch can pass the full-run check.

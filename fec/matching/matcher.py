@@ -31,8 +31,13 @@ PHASES = (
 _GENERIC_OCC_CATEGORIES = words("generic_occupation_categories")
 
 
-def match_donors(individuals: pd.DataFrame) -> pd.Series:
-    """Score-based donor matching; returns the donor key of each individual's filing."""
+def match_donors(individuals: pd.DataFrame) -> tuple[pd.Series, pd.Series, list[tuple]]:
+    """Score-based donor matching.
+
+    Returns the donor key of each individual's filing, its profile id (one name in one place), and the pairs that
+    scored as one person with no shared street, ZIP5 or employer, each as the row labels of the first filing of
+    its two profiles.
+    """
     profiles, profile_ids = build_profiles(individuals)
     name_groups = defaultdict(list)
     for profile_id, profile in profiles.items():
@@ -50,7 +55,9 @@ def match_donors(individuals: pd.DataFrame) -> pd.Series:
     for profile_id in union_find.parent:
         components[union_find.find(profile_id)].add(profile_id)
     _apply_force_merges(components, profiles)
-    return profile_ids.map(keys_for_groups(components))
+    first_filing = {profile_id: label for label, profile_id in profile_ids[~profile_ids.duplicated()].items()}
+    unproven = [(first_filing[profile_a], first_filing[profile_b]) for profile_a, profile_b in context.unproven]
+    return profile_ids.map(keys_for_groups(components)), profile_ids, unproven
 
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:

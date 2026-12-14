@@ -3,7 +3,10 @@
 Steps, in order:
     identify_donors
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
-        2. match_donors                 score name pairs and join the same person (matcher.py, phases.py)
+        2. match_donors                 score name pairs and join the same person on proof: a shared street,
+                                        ZIP5 or employer (matcher.py, phases.py); a pair with none is written
+                                        in _unproven_with, and each filing's profile in _profile_id, for
+                                        data/reports/identity_proposals.csv (proposals.py)
         3. apply_donor_key              write the key on every matched filing, committee and organisation
         4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv)
         5. apply_curated_key_merges     reviewed merges (data/rules/donor_identity_rules.csv)
@@ -69,7 +72,10 @@ def identify_donors(df_clean: pd.DataFrame, earlier_keys: dict | None = None) ->
     hold_group = held_groups(df_clean)
     # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
     matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
-    apply_donor_key(df_clean, match_donors(df_clean[matched]))
+    matched_keys, profile_ids, unproven = match_donors(df_clean[matched])
+    apply_donor_key(df_clean, matched_keys)
+    df_clean["_profile_id"] = profile_ids
+    _note_unproven_pairs(df_clean, unproven)
     if earlier_keys:
         lost = keep_earlier_keys(df_clean, earlier_keys, skip=hold_group.ne(""))
         if lost:
@@ -83,6 +89,16 @@ def identify_donors(df_clean: pd.DataFrame, earlier_keys: dict | None = None) ->
     _validate_generational_suffixes(df_clean)
     validate_separations(df_clean)
     return df_clean
+
+
+def _note_unproven_pairs(df: pd.DataFrame, unproven: list[tuple]) -> None:
+    """Write on the first filing of a profile the sub_ids of the profiles it may be but was not joined to."""
+    others = {}
+    for label_a, label_b in unproven:
+        others.setdefault(label_a, []).append(str(df.at[label_b, "sub_id"]))
+    df["_unproven_with"] = ""
+    for label, sub_ids in others.items():
+        df.at[label, "_unproven_with"] = " ".join(sub_ids)
 
 
 def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:

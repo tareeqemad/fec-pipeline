@@ -18,6 +18,8 @@ Steps, in order (main):
     5. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
     6. _write_new_occupations       data/reports/new_occupations.csv, texts not yet in the category table
     7. _write_employer_spellings    data/reports/employer_spellings.csv, company names that may be one company
+    8. _write_identity_proposals    data/reports/identity_proposals.csv, donors that may be one person but share
+                                    no street, ZIP5 or employer (fec/matching/proposals.py)
 """
 
 from __future__ import annotations
@@ -47,15 +49,18 @@ from fec.common.committees import committee_id_to_name, read_committees
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, REPORTS_DIR
+from fec.geocoding.pipeline import read_geocode_cache
 from fec.matching.donor_work import recategorize_occupations
 from fec.matching.name_compare import extract_generational_suffix
 from fec.matching.pipeline import identify_donors, standardize_donors
+from fec.matching.proposals import identity_proposals
 from fec.vocabulary.work_words import OCCUPATION_CATEGORIES
 
 logger = get_logger(__name__)
 
 # Read while cleaning and matching, never written: FEC's own entity type, and what the filed name and work said.
 _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix", "_retired_marker", "_short_employer")
+IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
 
 
 def clean_and_match(df: pd.DataFrame, earlier_keys: dict | None = None) -> pd.DataFrame:
@@ -132,6 +137,7 @@ def main() -> pd.DataFrame:
     _save_donor_keys(cleaned)
     _write_new_occupations(output)
     _write_employer_spellings(output)
+    _write_identity_proposals(cleaned)
     _print_summary(output, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
     return output
@@ -213,6 +219,13 @@ def _write_employer_spellings(df: pd.DataFrame) -> None:
     if len(report):
         groups = report.groupby(["maybe_one_company", "donor_key"]).ngroups
         logger.info("Company names that may be one company: %s groups (data/reports/employer_spellings.csv)", groups)
+
+
+def _write_identity_proposals(cleaned: pd.DataFrame) -> None:
+    report = identity_proposals(cleaned, read_geocode_cache())
+    write_csv_atomic(report, IDENTITY_PROPOSALS_CSV)
+    if len(report):
+        logger.info("Donors that may be one person, not joined: %s (data/reports/identity_proposals.csv)", len(report))
 
 
 def _print_summary(df: pd.DataFrame, elapsed: float) -> None:

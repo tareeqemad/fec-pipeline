@@ -5,6 +5,10 @@
 3. surname variants, with strong geography
 4. other formats of one name: FIRST, LAST or the words reordered
 5. a surname inside a compound surname, on the same street
+
+In every phase a pair joins only on proof: a shared street, ZIP5 or employer. The same name in the same state,
+however rare, is no proof (the owner, 2026-12-14): such a pair is kept in MatchContext.unproven and listed in
+data/reports/identity_proposals.csv, where a reviewed merge_keys row can join it.
 """
 
 from __future__ import annotations
@@ -12,7 +16,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING
 
@@ -39,6 +43,8 @@ class MatchContext:
     profiles: dict[str, Profile]
     union_find: UnionFind
     component_suffixes: dict
+    # Pairs of profile ids that scored as one person but share no street, ZIP5 or employer.
+    unproven: list = field(default_factory=list)
 
 
 def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: int) -> None:
@@ -54,6 +60,10 @@ def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: i
     if one_sided and not _share_street(profile_a, profile_b):
         return
     if identities_must_stay_separate(profile_a, profile_b):
+        return
+    if not _share_proof(profile_a, profile_b):
+        if root_a != root_b:
+            context.unproven.append((profile_id_a, profile_id_b))
         return
     if context.union_find.union(profile_id_a, profile_id_b):
         del context.component_suffixes[root_a], context.component_suffixes[root_b]
@@ -121,8 +131,18 @@ def _share_zip5(profile_a: Profile, profile_b: Profile) -> bool:
     return len(profile_a.zip5) == 5 and profile_a.zip5 == profile_b.zip5
 
 
+def _share_employer(profile_a: Profile, profile_b: Profile) -> bool:
+    return bool(profile_a.norm_employers & profile_b.norm_employers)
+
+
+def _share_proof(profile_a: Profile, profile_b: Profile) -> bool:
+    """Tell whether two profiles share a street, a ZIP5 or an employer: what may join two names into one person."""
+    shared_place = _share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b)
+    return shared_place or _share_employer(profile_a, profile_b)
+
+
 def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) -> bool:
-    same_employer = bool(profile_a.norm_employers & profile_b.norm_employers)
+    same_employer = _share_employer(profile_a, profile_b)
     return _share_street(profile_a, profile_b) or (_share_zip5(profile_a, profile_b) and same_employer)
 
 

@@ -288,3 +288,94 @@ def test_a_donor_name_rule_needs_one_row_per_key_and_a_name_with_one_comma():
     keys = [row["donor_key_a"] for row in rows if row["action"] == "donor_name"]
     assert len(keys) == len(set(keys)) == len(identity_rules.DONOR_NAMES)
     assert all(name.count(",") == 1 for name in names)
+
+
+# No join without proof (the owner, 2026-12-14): a shared street, ZIP5 or employer, else a proposal for review.
+def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b="RETIRED"):
+    retired = {"employer": "RETIRED", "occupation": "RETIRED"}
+    rows = [
+        _row("601", "QUILLBERG, ROCHELLE", "ROCHELLE", "QUILLBERG", "ENCINO", "CA", "91316", "1 ELM ST", **retired),
+        _row(
+            "602",
+            "QUILLBERG, ROCHELLE",
+            "ROCHELLE",
+            "QUILLBERG",
+            "WOODLAND HILLS",
+            "CA",
+            zip_b,
+            street_b,
+            employer=employer_b,
+            occupation="RETIRED" if employer_b == "RETIRED" else "ATTORNEY",
+        ),
+    ]
+    for row in rows:
+        row["occupation_category"] = "RETIRED"
+    return rows
+
+
+def test_a_rare_name_in_one_state_without_proof_stays_two_donors_and_is_proposed():
+    df = _identify(_two_cities())
+    keys = _keys(df)
+    assert keys["601"] != keys["602"]
+    assert set(df["_unproven_with"]) == {"602", ""}
+
+
+def test_a_shared_street_joins_two_cities():
+    keys = _keys(_identify(_two_cities(street_b="1 ELM ST")))
+    assert keys["601"] == keys["602"]
+
+
+def test_a_shared_zip5_joins_two_cities():
+    keys = _keys(_identify(_two_cities(zip_b="91316")))
+    assert keys["601"] == keys["602"]
+
+
+def test_a_shared_employer_joins_two_cities():
+    rows = _two_cities(employer_b="ACME LLP")
+    rows[0].update(contributor_employer="ACME LLP", contributor_occupation="ATTORNEY")
+    for row in rows:
+        row["occupation_category"] = "LEGAL"
+    keys = _keys(_identify(rows))
+    assert keys["601"] == keys["602"]
+
+
+def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof(monkeypatch):
+    from fec.matching import identity_rules
+
+    apart = _keys(_identify(_two_cities()))
+    monkeypatch.setitem(identity_rules.KEY_MERGES, apart["602"], apart["601"])
+    keys = _keys(_identify(_two_cities()))
+    assert keys["601"] == keys["602"] == apart["601"]
+
+
+def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
+    from fec.matching.proposals import identity_proposals
+
+    df = _identify(_two_cities())
+    df["identity_status"] = "confirmed"
+    cache = {
+        "1 ELM ST|ENCINO|CA|91316": {"lat": 34.16, "lng": -118.50, "source": "census"},
+        "2 OAK ST|WOODLAND HILLS|CA|91436": {"lat": 34.16, "lng": -118.60, "source": "census"},
+    }
+    report = identity_proposals(df, cache)
+    assert len(report) == 1
+    row = report.iloc[0]
+    assert row["kind"] == "no_shared_proof"
+    assert {row["cities_a"], row["cities_b"]} == {"ENCINO", "WOODLAND HILLS"}
+    assert row["money"] == 200.0
+    assert 9 < row["distance_km"] < 10
+
+
+def test_one_name_in_one_city_with_two_unlinked_employers_is_listed_not_split():
+    from fec.matching.proposals import identity_proposals
+
+    rows = [
+        _row("701", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10017", "535 5TH AVE", employer="LM ZARNOW CO"),
+        _row("702", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10018", "1359 BROADWAY", employer="LMZ"),
+    ]
+    df = _identify(rows)
+    df["identity_status"] = "confirmed"
+    assert df["donor_key"].nunique() == 1
+    report = identity_proposals(df, {})
+    assert report["kind"].tolist() == ["one_name_one_city"]
+    assert pd.isna(report.iloc[0]["distance_km"])

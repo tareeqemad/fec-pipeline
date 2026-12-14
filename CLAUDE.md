@@ -32,7 +32,7 @@ order, in its docstring: start reading there.
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv` |
+| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` |
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
@@ -94,7 +94,7 @@ review. This file keeps only what holds today.
 | Word lists | How the word lists are kept (2026-11-29) |
 | Employer, occupation, names | The audit of the cleaned file (2026-11-29) and its second pass |
 | Addresses | Simplification and the address review of 2026-12-12 |
-| Donor identity, matching | Pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
+| Donor identity, matching | No join without proof (2026-12-14); pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
 | Company names | Employer names, from the root (2026-12-14) |
 | Rule sources, previous employers | The rule gaps closed on 2026-12-07 |
 | What was measured and not done | Simplification and the address review of 2026-12-12 (end) |
@@ -113,6 +113,13 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 1 of the 214 was two people (SWARTZ, ROBERT, separated). That is the hardest slice, not a random sample: it says
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
+
+Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`_share_proof` in
+`fec/matching/phases.py`); the same name in one state, however rare, never joins. That split 262 donors (666
+filings, $7.29M took a new key). The pairs that scored as one person without proof, and the 34 profiles of one name
+in one city whose filings no proof links, are in `data/reports/identity_proposals.csv`, most money first, with the
+distance between the homes; a `merge_keys` row joins a pair, a `separate` row with two ZIPs splits a profile.
+`docs/decisions.md`, "No join without proof (2026-12-14)".
 
 ## First real run on the owner's machine: what to watch
 

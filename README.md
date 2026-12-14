@@ -139,6 +139,7 @@ After `clean.py`, read its warnings:
 | --- | --- |
 | `New occupations: N` | Run `python categorize.py`, then `python clean.py` again. A misspelled or shortened occupation still belongs in `data/config/occupation_corrections.csv`; a category you disagree with is changed in its row of `data/rules/occupation_categories.csv` (write your own source) |
 | `Company names that may be one company: N groups` | Open `data/reports/employer_spellings.csv`. It lists names apart only by THE or a legal form (any donors), and one donor's two names a typing slip apart or one starting with the other (`ARDEA`, `ARDEA PARTNERS`), with that donor's key and a filing to anchor a row on. Code joins none of them. Read who files each name, then add a row to `data/rules/employer_name_rules.csv`: `spelling` when they are one firm, `apart` when they are not or nothing proves it (`COMPASS`, `COMPASS INC`); either row takes the pair off the list |
+| `Donors that may be one person, not joined: N` | Open `data/reports/identity_proposals.csv`, most money first. `no_shared_proof`: two donors with one name and no shared street, ZIP5 or employer, which code never joins; read both sides (and the distance between the homes), and when the filings or the FEC's records prove one person, add a `merge_keys` row to `data/rules/donor_identity_rules.csv` with its source. `one_name_one_city`: one name in one city whose filings no proof links; a `separate` row with the two ZIP codes splits it when it is two people. A row nobody writes leaves the donors as they are |
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
 | `donor merge rules found no donor` | A row in `data/rules/donor_identity_rules.csv` needs an updated key |
@@ -178,7 +179,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | --- | --- |
 | `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC. Never edit it by hand |
 | `data/output/` | The cleaned file the database loads |
-| `data/reports/` | Lists to review: `new_occupations.csv` and `employer_spellings.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`), `changes.csv` and `changes_summary.csv` (after `changes.py`). Each run writes them; they are not kept in git |
+| `data/reports/` | Lists to review: `new_occupations.csv`, `employer_spellings.csv` and `identity_proposals.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`), `changes.csv` and `changes_summary.csv` (after `changes.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
