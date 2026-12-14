@@ -762,3 +762,22 @@ The owner asked to delete what is not needed. Removed, with the cleaned output b
   They are dictionaries of jobs and typos, not decisions about one filing, and a new pull can bring them back.
   The `merge_keys` row of NEWMAN, JP looked dead (neither key in the file) but still joins him: without it
   `changes.py` stopped on a split, so it stayed.
+
+## The split pairs, read twice (2026-12-14)
+
+The owner asked who the donors split by "no join without proof" are. The 100 pairs of
+`data/reports/identity_proposals.csv` (`no_shared_proof`) with the most money (94% of it) were read from the
+filings and from professional or official pages only (firm pages, press releases, bar and NPI registries, SEC
+filings, news); no home address and no people-search site. A first reading called 40 pairs one person, 60 not
+proven and none two people. A second reading, which did not see the first one's evidence, read the 40 again.
+
+| Result | Pairs | What it means |
+| --- | --- | --- |
+| Proven by both readings | 28 | a `merge_keys` row each, source starting "proposed 2026-12-14 by two separate readings, not yet read by the owner"; 634 filings, $6.05M join |
+| One person to both readings, but the proof is weak | 5 | GROSSMAN, SANFORD and GROSSMAN, NAAVA (filings only), GLAZIER, LOUIS and SHIRKEN, BRIAN (the page was seen only in a search result), LOEFFLER, JOSEF (no page): no row |
+| Not proven in the second reading | 7 | GOLDSTEIN, PHIL (three keys, a common name), SHOR, TOBY, DEUTSCH, PETER, NORSOPH, ELLIS, FUNK, MARSHALL: no row |
+| Not proven in the first reading | 60 | mostly retired donors who moved or file from two homes: nothing public ties the two sides |
+
+The join also moves three filed names to the donor's shown name (AARON, JONATHAN S, NEWMAN, JAY PAUL, WEINBERG,
+BARBARA ANNE) and gives three donors an earlier employer (FISCHMANN, ROMBOM, LEFFELL). The 175 pairs with less
+money were not read.
