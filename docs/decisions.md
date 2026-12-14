@@ -375,3 +375,15 @@ Seen, and left for the owner: most of the 369 lost cells belong to donors who fi
 one company in a short run between (HAMMER, SUSAN: BRACH EICHLER; MOSS, MARK: SAN DIEGO JEWISH JOURNAL; FRIEDMAN,
 AVI: AIPAC). That company is most likely the one they retired from, but nothing earlier names it, so the earlier
 retired filings now show none. A reviewed row of `previous_employers.csv` restores it for a donor, from a source.
+
+**Three filings fixed with it**, each read in the donor's own filings (5 employers, 5 statuses, 3 previous
+employers change; nothing else):
+
+- `UCLA RETIRED,RETIRED` left `status_spellings.csv`: it threw the company away, while RETIRED FROM DAIICHI
+  SANKYO keeps it. ROZENGURT, NORA's two filings stay retired, with UCLA as the previous employer.
+- REICH, VERONICA filed REICH AND TRUAX (SEMI RETIRED) / ATTORNEY once, between 8 and 5 filings as a lawyer at
+  the firm: a `filing_corrections.csv` row keeps REICH AND TRUAX as her employer. SEMI RETIRED in general is not
+  decided.
+- SHAMIE, SAM filed SELF EMPLOYED / RETIRED/REAL ESTATE MANAGEMENT four times; the employer box says SELF
+  EMPLOYED on all four, and he files SELF EMPLOYED / REAL ESTATE MANAGEMENT between them: four rows make them
+  self-employed, the occupation as it was.
