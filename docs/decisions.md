@@ -699,8 +699,50 @@ within 80 km in 226, and over 200 km apart in 7 (ds_places counted 192 of 255 wi
 the cache). A short distance is a lead, not proof: two people of one name can live in neighbouring towns.
 The top pair by money: KOUM, JAN, Santa Clara ($2.0M) and Burlingame ($5.0M), 40 km apart, both RETIRED.
 
-**`changes.py`.** It stops on the 262 splits, as it must: each is an identity change with no reviewed row. Its
-message proposes a `separate` row or a `merge_keys` row. Under this rule a pair with no proof needs no `separate`
-row to stay apart, and writing 262 of them would record as proven what is not. The team must decide how a split
-made by this rule is accepted (for example: a split whose pair is in `identity_proposals.csv` counts as reviewed
-by this decision) before the branch can pass the full-run check.
+**`changes.py`.** Each of the 262 splits is an identity change with no `separate` row. Writing 262 `separate`
+rows would record as proven what is not, so a split whose keys `identity_proposals.csv` links (no shared proof)
+is marked `proposal` in `changes.csv`: kept apart by this rule, waiting for the owner. It does not stop the run.
+Any other split, and every join, still needs a reviewed row.
+
+## One house, one spelling (2026-12-14)
+
+The team review of 2026-12-14 found 126 houses (one confirmed donor, one ZIP, one house number) filed under two
+or more street spellings, 246 filings on the fewer spelling (133 when first counted with other filters).
+
+**Why the alignment missed them.** 122 of the 126 have the same filed name and city, so the alignment's key on
+the filed name was not the cause. `unify_street_types` and `unify_street_spacing` join only texts that are equal
+once the type or the spaces are set aside; a direction in another place (6620 N 24TH ST, 6620 24TH ST N), a
+number written as a word (7 and SEVEN MILE), a letter glued to the number (230 W78 ST), a long type beside a short
+one, a slip or a tail of place text all leave two texts. The steps compared texts, not houses.
+
+**What was measured.** The 126 by kind: 18 read alike once the direction's place, number words, ordinals, glued
+letters and long types are set aside; 23 are one street plus a tail (place, unit, N/A); 10 have a direction in one
+spelling only; 2 are E and W (two streets); 18 another type (AVE and DR); 21 a cut or shortened name; 6 a small
+slip (BRODWAY); 28 another name. Of the 120 with two map points, 97 are within 100 m and 17 over 500 m (1903
+RAYMOND PL and 1903 PINE LN, 6.9 km, never filed in one month: a move). 100 m does not prove one house: 35 E 67TH
+and 35 E 68TH are 95 m apart, E and W MERRILL ST 44 m. 36 houses have spellings whose dates do not overlap.
+
+**What was decided.**
+- `align_houses` (`donor_addresses.py`) runs after matching, in `standardize_donors` before
+  `unify_units(donor="donor_key")`: by donor key, ZIP and house number, the spellings that read alike
+  (`street_reading`) take the one the donor files most, through the same `_find_most_filed` as the other steps (a
+  split or glued number never wins). It adds a step and moves none: the trial of 2026-12-12 that moved the
+  alignment after matching changed six donors' groups; this one cannot change a key. The words it reads are in
+  `address_words.csv` (number, ordinal, and a new kind `street_word`: SAINT is ST); directions and street types
+  come from the USPS tables of usaddress-scourgify, as in `standard_form.py`.
+- E and W, a direction in one spelling only, another type and another name are never joined in code. `geocode.py`
+  writes `data/reports/house_spellings.csv`: both spellings, their filings, first and last dates, whether both
+  were filed in one month, and the distance of their map points. A slip becomes a row of `address_rules.csv`.
+
+**Effect on the output, against `main`** (steps 2 and 3, `geocode.py --cache-only`): 65 street cells of 18
+donors, one house each, $109,551. 3 unit cells follow, because `unify_units` now sees one street: MESSER's 2
+filings `APT 7B` take `# 7B`, the form he files 26 times; BARATZ's `# 1660` takes `STE 1660`. 38 filings of 6
+donors take the map point of the kept spelling, 1 to 67 m from the old one (MESSER 26, LASSON 8, ACKERMAN, RISHTY,
+SMITH, ZUCKER). Every kept spelling was already in the cache: no new lookup. No donor key, identity status, name,
+city, ZIP or work cell changed; `changes.py` exits 0. The houses and their kept spellings: 6620 24TH ST N (from N
+24TH ST), 7904 SEVEN MILE LN (from 7 MILE LN, filed 8 times of 9: the number right after the house number reads
+as a split house number and never wins, and the street is Seven Mile Lane), 3626 TIMBERSIDE CIRCLE DR, 3110 W GOLF
+COURSE RD, 230 W 78TH ST (from W78, filed 26 times), 40 E 83RD ST, 5672 ASHLEY SQ S, 2655 E LAKE OF THE ISLES
+PKWY, 17 AVE OF TWO RIVERS S, 430 W 9 MILE RD, 27 SAINT JAMES DR, 132 E 74TH ST, 600 HWY 169 S, 7 VIA PARAISO W,
+478 SOUTH PKWY, 101 S WESTON LN, 111 MORRIS LN S, 456 N PARKWAY. The golden sample changed in 11 of these cells and
+was rewritten. The report lists 110 pairs at 106 houses.

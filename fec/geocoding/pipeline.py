@@ -13,7 +13,9 @@ Steps, in order (main):
     4. apply_coordinates       latitude and longitude from the cache; foreign filings stay empty
     5. write_address_review    data/reports/address_review.csv: the addresses no map found; a decision goes to
                                data/rules/address_rules.csv
-    6. write_csv_atomic        save the CSV with the coordinates
+    6. write_house_spellings   data/reports/house_spellings.csv: one donor's house filed under two streets, with
+                               the distance of their points (house_spellings.py); a decision goes to address_rules
+    7. write_csv_atomic        save the CSV with the coordinates
 """
 
 import argparse
@@ -30,6 +32,7 @@ from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_ato
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, REPORTS_DIR, load_env
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
+from fec.geocoding.house_spellings import write_house_spellings
 from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError, census, census_batch, nominatim
 
 logger = get_logger(__name__)
@@ -237,6 +240,7 @@ def main() -> None:
         geocode_addresses(df, cache)
     df = apply_coordinates(df, cache)
     write_address_review(df, cache)
+    write_house_spellings(df)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")

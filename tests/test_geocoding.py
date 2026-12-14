@@ -347,6 +347,8 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(geocoding_pipeline, "check_output", lambda *_args: None)
     monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
+    # The house report reads donor columns this frame lacks; it is tested in test_addresses.py.
+    monkeypatch.setattr(geocoding_pipeline, "write_house_spellings", lambda _frame: None)
     monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])
 
     geocoding_pipeline.main()
