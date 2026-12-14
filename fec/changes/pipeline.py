@@ -8,13 +8,14 @@ Steps, in order (main):
     1. read_cleaned           data/output/contributions_cleaned.csv, and the earlier one from git or a file
     2. old_filing_keys        the donor key before and after of every old filing confirmed in both
     3. join_rows, split_rows  earlier keys now one donor, an earlier key now two; with the evidence of each side
-                              and whether a merge_keys or separate row of donor_identity_rules.csv reviews it
+                              and whether a merge_keys or separate row of donor_identity_rules.csv reviews it;
+                              a split identity_proposals.csv lists (no shared proof) waits for the owner
     4. removed_rows           filings no longer in the file, per earlier donor
     5. unanchored_new_filing_rows   new filings joined to an earlier donor with no shared street, ZIP5 or employer
     6. changed_value_rows     old filings showing another value, one row per donor, column and change
     7. new_filing_rows        per committee: new filings of earlier donors, and new donors
     8. write_csv_atomic       data/reports/changes.csv and data/reports/changes_summary.csv
-    9. stop_on_unreviewed     exit 1 while a join or split of an earlier key has no reviewed row
+    9. stop_on_unreviewed     exit 1 while a join, or a split not listed as a proposal, has no reviewed row
 
 The two files are compared as text, so the same two files always give the same report. A file compared with
 itself gives empty reports and exits 0.
@@ -45,6 +46,7 @@ logger = get_logger(__name__)
 
 CHANGES_CSV = REPORTS_DIR / "changes.csv"
 SUMMARY_CSV = REPORTS_DIR / "changes_summary.csv"
+IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
 REPORT_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 
 
@@ -63,12 +65,23 @@ def read_cleaned_from_git(revision: str) -> pd.DataFrame:
     return read_cleaned(io.BytesIO(shown.stdout))
 
 
-def build_report(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
+def read_proposed_pairs(path: Path = IDENTITY_PROPOSALS_CSV) -> set[frozenset[str]]:
+    """Read the donor pairs clean.py kept apart for want of proof (identity_proposals.csv); none if absent."""
+    if not path.exists():
+        return set()
+    proposals = pd.read_csv(path, dtype=str, keep_default_na=False)
+    pairs = proposals[proposals["donor_key_b"].ne("")]
+    return {frozenset(pair) for pair in zip(pairs["donor_key_a"], pairs["donor_key_b"], strict=True)}
+
+
+def build_report(
+    before: pd.DataFrame, after: pd.DataFrame, proposed_pairs: set[frozenset[str]] | None = None
+) -> pd.DataFrame:
     """Compare two cleaned files and return the rows of changes.csv, identity changes first."""
     keys = old_filing_keys(before, after)
     rows = [
         *join_rows(before, after, keys),
-        *split_rows(before, after, keys),
+        *split_rows(before, after, keys, proposed_pairs or set()),
         *removed_rows(before, after),
         *unanchored_new_filing_rows(before, after),
         *changed_value_rows(before, after),
@@ -128,7 +141,10 @@ def main() -> None:
         earlier_name,
         f"{len(before):,}",
     )
-    report = build_report(before, after)
+    report = build_report(before, after, read_proposed_pairs())
+    waiting = report["reviewed"].eq("proposal").sum()
+    if waiting:
+        logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)
     summary = summarize(report)
     write_csv_atomic(report, CHANGES_CSV)
     write_csv_atomic(summary, SUMMARY_CSV)

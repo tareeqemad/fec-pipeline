@@ -125,3 +125,13 @@ def test_a_file_compared_with_itself_writes_empty_reports(tmp_path, monkeypatch)
     changes_pipeline.main()
     assert pd.read_csv(tmp_path / "changes.csv").empty
     assert pd.read_csv(tmp_path / "changes_summary.csv").empty
+
+
+def test_a_split_kept_apart_for_want_of_proof_waits_for_the_owner():
+    from fec.changes.compare import is_proposed_split
+
+    pairs = {frozenset(("a", "b")), frozenset(("b", "c"))}
+    # The proposals link all three keys: the split is the rule's, not an unreviewed change.
+    assert is_proposed_split(["a", "b", "c"], pairs)
+    # A key no proposal links to the others needs a reviewed row.
+    assert not is_proposed_split(["a", "b", "d"], pairs)

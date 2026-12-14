@@ -71,6 +71,19 @@ def is_reviewed_split(after: pd.DataFrame, keys_now: list[str]) -> bool:
     return False
 
 
+def is_proposed_split(keys_now: list[str], proposed_pairs: set[frozenset[str]]) -> bool:
+    """Tell whether identity_proposals.csv lists pairs linking all these keys: kept apart for want of proof."""
+    linked = {keys_now[0]}
+    added = True
+    while added:
+        added = False
+        for key in keys_now:
+            if key not in linked and any(frozenset((key, other)) in proposed_pairs for other in linked):
+                linked.add(key)
+                added = True
+    return len(linked) == len(keys_now)
+
+
 def describe_donor(filings: pd.DataFrame) -> str:
     """Write what a donor's filings say: names, places with ZIP5, employers."""
     names = sorted(set(filings["contributor_name"]))
@@ -106,8 +119,23 @@ def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame) -> 
     return rows
 
 
-def split_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame) -> list[dict]:
-    """List every split of an earlier key, with the evidence of each key now and whether a row reviews it."""
+def _split_review(after: pd.DataFrame, keys_now: list[str], proposed_pairs: set[frozenset[str]]) -> str:
+    if is_reviewed_split(after, keys_now):
+        return "yes"
+    # The owner's rule of 2026-12-14: donors not proven to be one person stay apart until a person reads them.
+    if is_proposed_split(keys_now, proposed_pairs):
+        return "proposal"
+    return "no"
+
+
+def split_rows(
+    before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, proposed_pairs: set[frozenset[str]]
+) -> list[dict]:
+    """List every split of an earlier key, with the evidence of each key now and whether a row reviews it.
+
+    A split whose keys identity_proposals.csv lists as sharing no proof is marked "proposal": kept apart by rule,
+    waiting for a merge_keys row from the owner. Any other split needs a reviewed row.
+    """
     rows = []
     for before_key, now in find_splits(keys):
         filings = before[before["donor_key"].eq(before_key)]
@@ -122,7 +150,7 @@ def split_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame) ->
                 "filings": len(filings),
                 "money": money(filings).sum(),
                 "evidence": describe_keys(after, now),
-                "reviewed": "yes" if is_reviewed_split(after, now) else "no",
+                "reviewed": _split_review(after, now, proposed_pairs),
             }
         )
     return rows
