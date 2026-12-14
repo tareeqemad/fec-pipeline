@@ -488,7 +488,7 @@ def _pairs_to_read(filings):
     df = df.assign(
         sub_id=[str(number) for number in range(len(df))], entity_type="INDIVIDUAL", identity_status="confirmed"
     )
-    return [(more, less, apart) for _donor, more, _count, less, _other, apart in own_spelling_pairs(df)]
+    return [(name, other, apart) for _donor, name, other, apart in own_spelling_pairs(df)]
 
 
 def test_code_never_chooses_between_two_names_of_one_donor():
@@ -498,24 +498,14 @@ def test_code_never_chooses_between_two_names_of_one_donor():
     assert _employers_after_names(filings) == [name for _donor, name in filings]
 
 
-def test_one_donors_rows_follow_each_other(monkeypatch):
-    from fec.cleaning.work import company_names
-
-    # Filing 0 is donor a's: the slip takes the short name's row, which takes the full name.
-    rows = [("0", "YS YECH", "YS TECH"), ("0", "YS TECH", "YS TECH USA")]
-    monkeypatch.setattr(company_names, "_SCOPED_RULES", rows)
-    filings = [("a", "YS YECH"), ("a", "YS TECH"), ("a", "YS TECH USA"), ("b", "YS TECH")]
-    assert _employers_after_names(filings) == ["YS TECH USA"] * 3 + ["YS TECH"]
-
-
 def test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewed_row():
     filings = [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("b", "ACUITY CAPITOL")]
     assert _pairs_to_read(filings) == [("ACUITY CAPITAL LLC", "ACUTIY CAPITAL LLC", "slip")]
     filings = [("a", "JASPER RIVER LLC")] * 2 + [("a", "JASPER RIVER"), ("b", "JASPER RIVER")]
-    assert _pairs_to_read(filings) == [("JASPER RIVER LLC", "JASPER RIVER", "legal form")]
+    assert _pairs_to_read(filings) == [("JASPER RIVER", "JASPER RIVER LLC", "legal form")]
     # One name starts with every word of the other: a short form, a unit, a renamed firm or another firm.
     filings = [("a", "THE ARDEA LLC")] * 2 + [("a", "ARDEA PARTNERS LP"), ("a", "ARDEAN")]
-    assert _pairs_to_read(filings) == [("THE ARDEA LLC", "ARDEA PARTNERS LP", "shorter name")]
+    assert _pairs_to_read(filings) == [("ARDEA PARTNERS LP", "THE ARDEA LLC", "shorter name")]
     # A number is never a slip, a short name is too little to go on, and two donors prove nothing.
     filings = [("a", "STORE 12 OUTLET")] * 2 + [("a", "STORE 13 OUTLET")] + [("a", "TKB CO")] * 2 + [("a", "TK CO")]
     filings += [("b", "DELTA"), ("c", "DELTA GALIL")]
@@ -525,13 +515,28 @@ def test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewe
 def test_a_pair_a_person_kept_apart_leaves_the_list(monkeypatch):
     from fec.cleaning.work import company_names
 
-    filings = [("a", "DELTA"), ("a", "DELTA GALIL"), ("b", "DELTA"), ("b", "DELTA GALIL")]
-    pair = frozenset(("DELTA", "DELTA GALIL"))
-    # A row with an anchor holds for the donor of that filing: filing 0 is donor a's.
-    monkeypatch.setattr(company_names, "_APART_FOR_ONE_DONOR", [("0", pair)])
+    filings = [("a", "DELTA"), ("a", "DELTA GALIL")]
     assert _pairs_to_read(filings) == [("DELTA", "DELTA GALIL", "shorter name")]
-    monkeypatch.setattr(company_names, "APART_FOR_EVERYONE", {pair})
+    monkeypatch.setattr(company_names, "APART_FOR_EVERYONE", {frozenset(("DELTA", "DELTA GALIL"))})
     assert _pairs_to_read(filings) == []
+
+
+def test_rules_that_contradict_each_other_stop_the_run(monkeypatch):
+    from fec.cleaning.work import company_names
+
+    # A global row joins what another row keeps apart.
+    with pytest.raises(ValueError, match="both join and keep apart"):
+        company_names._check_names_kept_apart({"GOOGLE LLC": "GOOGLE"}, {frozenset(("GOOGLE LLC", "GOOGLE"))})
+    # A donor's row joins what a row keeps apart.
+    monkeypatch.setattr(company_names, "APART_FOR_EVERYONE", {frozenset(("DELTA", "DELTA GALIL"))})
+    monkeypatch.setattr(company_names, "_SCOPED_RULES", [("0", "DELTA", "DELTA GALIL")])
+    with pytest.raises(ValueError, match="joins names kept apart"):
+        _employers_after_names([("a", "DELTA")])
+    # A donor's row leads to another row of that donor instead of naming the last name.
+    rows = [("0", "YS YECH", "YS TECH"), ("0", "YS TECH", "YS TECH USA")]
+    monkeypatch.setattr(company_names, "_SCOPED_RULES", rows)
+    with pytest.raises(ValueError, match="leads to another row"):
+        _employers_after_names([("a", "YS YECH"), ("a", "YS TECH")])
 
 
 def test_an_apart_row_joins_nothing():

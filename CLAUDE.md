@@ -206,7 +206,8 @@ official pages.
   more" 205 times. The count rule of 2026-11-29 went and its 73 decisions are rows.
 - Before writing a row for a shorter and a longer name, read that donor's filings: the longer one can be the same
   firm, a unit of it (WELLS FARGO ADVISORS), a firm renamed (CBIZ MARKS PANETH), another firm, or the name with
-  text glued to it (GIBBONS PC 1 GATEWAY CTR). 326 pairs wait in the report.
+  text glued to it (GIBBONS PC 1 GATEWAY CTR). 335 pairs wait in the report. A row a model proposed says so in
+  its source ("proposed 2026-12-14, not yet read by the owner").
 - One decision is one row. A row with `anchor_sub_id` holds for that donor in all their filings (the `cycle`
   column and its 114 repeated rows went on 2026-11-29; the same donor writing the same text means the same firm).
   CAPITAL GROUP is one row for every filer: all six donors who file it are at the Capital Group Companies.

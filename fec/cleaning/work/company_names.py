@@ -7,9 +7,12 @@ import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.common.files import read_rows
+from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_NAME_RULES_CSV
 from fec.vocabulary.legal_forms import LEGAL_FORMS
 from fec.vocabulary.tables import ordered_words
+
+logger = get_logger(__name__)
 
 
 def employer_rule_key(name: object) -> str:
@@ -74,24 +77,25 @@ def read_company_name_rules(with_spellings: bool = True) -> tuple[dict[str, str]
     return aliases, scoped
 
 
-def read_names_kept_apart() -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
-    """Read the "apart" rows: two names a person read and found not to be one company.
-
-    The first value holds the pairs kept apart for every donor, the second (anchor filing, pair) for one donor.
-    """
-    for_everyone, for_one_donor = set(), []
+def read_names_kept_apart() -> set[frozenset[str]]:
+    """Read the "apart" rows: two names a person read and found not to be one company, for every donor."""
+    kept_apart = set()
     for number, row in enumerate(read_rows(EMPLOYER_NAME_RULES_CSV), start=2):
         variant, canonical, anchor, action = _read_company_rule(number, row)
         if action != "apart":
             continue
         pair = frozenset((employer_rule_key(variant), employer_rule_key(canonical)))
-        if len(pair) != 2:
-            raise ValueError(f"An apart rule needs two different names on row {number}")
-        if anchor:
-            for_one_donor.append((anchor, pair))
-        else:
-            for_everyone.add(pair)
-    return for_everyone, for_one_donor
+        if len(pair) != 2 or anchor:
+            raise ValueError(f"An apart rule needs two different names and no anchor_sub_id on row {number}")
+        kept_apart.add(pair)
+    return kept_apart
+
+
+def _check_names_kept_apart(aliases: dict[str, str], kept_apart: set[frozenset[str]]) -> None:
+    # One row says the two are one company and another says they are not: a person must settle it.
+    for pair in kept_apart:
+        if len({aliases.get(name, name) for name in pair}) == 1:
+            raise ValueError(f"Employer rules both join and keep apart: {sorted(pair)}")
 
 
 def _resolve_chains(synonyms: dict[str, str]) -> None:
@@ -122,11 +126,8 @@ _SYNONYMS, _SCOPED_RULES = read_company_name_rules()
 # Resolve explicit chains; a spelling cannot acquire two meanings globally.
 _resolve_chains(_SYNONYMS)
 _ALIASES = _build_aliases(_SYNONYMS)
-APART_FOR_EVERYONE, _APART_FOR_ONE_DONOR = read_names_kept_apart()
-for _pair in APART_FOR_EVERYONE:
-    # One row says the two are one company and another says they are not: a person must settle it.
-    if len({_ALIASES.get(_name, _name) for _name in _pair}) == 1:
-        raise ValueError(f"Employer rules both join and keep apart: {sorted(_pair)}")
+APART_FOR_EVERYONE = read_names_kept_apart()
+_check_names_kept_apart(_ALIASES, APART_FOR_EVERYONE)
 
 
 def documented_employer_name(name: object) -> str | None:
@@ -134,39 +135,34 @@ def documented_employer_name(name: object) -> str | None:
     return _ALIASES.get(employer_rule_key(name))
 
 
-def _donor_of_confirmed_filings(df: pd.DataFrame) -> dict[str, str]:
-    confirmed = df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
-    return dict(zip(df.loc[confirmed, "sub_id"].astype(str), df.loc[confirmed, "donor_key"], strict=True))
-
-
-def _follow_donor_rules(donor: str, name: str, rules: dict[tuple[str, str], str]) -> str:
-    seen = set()
-    while (donor, employer_rule_key(name)) in rules:
-        if name in seen:
-            raise ValueError(f"Cycle in the employer rules of one donor: {name}")
-        seen.add(name)
-        next_name = rules[(donor, employer_rule_key(name))]
-        if next_name == name:
-            break
-        name = next_name
-    return name
+def _check_donor_rules(rules: dict[tuple[str, str], str]) -> None:
+    # A row for one donor may not join what is kept apart, nor lead to another row of that donor.
+    for (donor, variant), name in rules.items():
+        if frozenset((variant, employer_rule_key(name))) in APART_FOR_EVERYONE:
+            raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
+        if rules.get((donor, employer_rule_key(name)), name) != name:
+            raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
 def _scoped_employer_rules(df: pd.DataFrame) -> dict:
     # Resolve evidence to its current donor; never match by company.
-    anchors = _donor_of_confirmed_filings(df)
-    rules = {}
+    confirmed = df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
+    anchors = dict(zip(df.loc[confirmed, "sub_id"].astype(str), df.loc[confirmed, "donor_key"], strict=True))
+    rules, missing = {}, []
     for anchor, variant, canonical in _SCOPED_RULES:
         donor = anchors.get(anchor)
         if not donor:
+            missing.append(anchor)
             continue
         name = reviewed_employer_name(canonical)
         key = (str(donor), variant)
         if key in rules and rules[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
         rules[key] = name
-    # One donor's rows follow each other: YS YECH -> YS TECH -> YS TECH USA.
-    return {key: _follow_donor_rules(key[0], name, rules) for key, name in rules.items()}
+    _check_donor_rules(rules)
+    if missing:
+        logger.warning("WARNING: %s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
+    return rules
 
 
 def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], str]) -> str | None:
@@ -242,7 +238,7 @@ def _employers_of_confirmed_donors(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _what_parts(key: str, other: str) -> str:
-    """Say what parts two company names of one donor that may be one company, or "" when nothing ties them."""
+    """Return what parts two company names of one donor: a legal form, a slip, a shorter name, or nothing."""
     if key == other:
         return "legal form"
     if _is_slip(key, other):
@@ -253,31 +249,21 @@ def _what_parts(key: str, other: str) -> str:
     return ""
 
 
-def _donors_names_kept_apart(df: pd.DataFrame) -> set[tuple[str, frozenset[str]]]:
-    anchors = _donor_of_confirmed_filings(df)
-    return {(str(anchors[anchor]), pair) for anchor, pair in _APART_FOR_ONE_DONOR if anchor in anchors}
-
-
-def own_spelling_pairs(df: pd.DataFrame) -> list[tuple[str, str, int, str, int, str]]:
+def own_spelling_pairs(df: pd.DataFrame) -> list[tuple[str, str, str, str]]:
     """Find two employer names of one confirmed donor that may be one company and that no reviewed row settles.
 
-    Each pair is (donor, name, its filings, other name, its filings, what parts them): "legal form" when only THE
-    or a legal form does, "slip" when a typing slip does, "shorter name" when one name starts with all the words
-    of the other. The name filed more comes first. Code joins none of them: the same text can be one firm written
-    short, a unit of it, a firm renamed, or another firm (docs/decisions.md, 2026-12-14). A reviewed row decides.
+    Each pair is (donor, name, other name, what parts them): "legal form" when only THE or a legal form does,
+    "slip" when a typing slip does, "shorter name" when one name starts with all the words of the other. Code
+    joins none of them: the same text can be one firm written short, a unit of it, a firm renamed, or another
+    firm (docs/decisions.md, 2026-12-14). A reviewed row decides.
     """
-    counts = _employers_of_confirmed_donors(df).value_counts()
-    several = counts.groupby(level="donor_key").transform("size") > 1
-    kept_apart = _donors_names_kept_apart(df)
+    filed = _employers_of_confirmed_donors(df).drop_duplicates()
     pairs = []
-    for donor, names in counts[several].groupby(level="donor_key"):
-        filed = names.droplevel("donor_key")
-        keys = {name: company_spelling_key(name) for name in filed.index}
-        for more, less in combinations(filed.index, 2):
-            names_read = frozenset((employer_rule_key(more), employer_rule_key(less)))
-            if names_read in APART_FOR_EVERYONE or (donor, names_read) in kept_apart:
+    for donor, names in filed.groupby("donor_key")["contributor_employer"]:
+        for name, other in combinations(sorted(names), 2):
+            if frozenset((employer_rule_key(name), employer_rule_key(other))) in APART_FOR_EVERYONE:
                 continue
-            apart = _what_parts(keys[more], keys[less])
+            apart = _what_parts(company_spelling_key(name), company_spelling_key(other))
             if apart:
-                pairs.append((donor, more, int(filed[more]), less, int(filed[less]), apart))
+                pairs.append((str(donor), name, other, apart))
     return pairs

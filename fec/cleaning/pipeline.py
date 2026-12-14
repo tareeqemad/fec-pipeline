@@ -175,16 +175,16 @@ def _write_new_occupations(df: pd.DataFrame) -> None:
 def _names_one_donor_may_mean_as_one(df: pd.DataFrame) -> pd.DataFrame:
     """List one donor's two names a slip apart, or one starting with the other, with a filing to anchor a row on."""
     people = df[df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")]
-    a_filing = people.groupby("donor_key")["sub_id"].min().astype(str)
+    a_filing = people.groupby(people["donor_key"].astype(str))["sub_id"].min().astype(str)
     rows = []
-    for donor, more, _count, less, _other, apart in own_spelling_pairs(df):
+    for donor, name, other, apart in own_spelling_pairs(df):
         # A legal form apart is listed with the names of every donor, in the first part of the report.
         if apart == "legal form":
             continue
-        shortest = min(company_spelling_key(more), company_spelling_key(less), key=len)
+        shortest = min(company_spelling_key(name), company_spelling_key(other), key=len)
         note = f"{apart} in one donor's filings"
-        rows.append((shortest, more, note, donor, a_filing[donor]))
-        rows.append((shortest, less, note, donor, a_filing[donor]))
+        rows.append((shortest, name, note, donor, a_filing[donor]))
+        rows.append((shortest, other, note, donor, a_filing[donor]))
     return pd.DataFrame(rows, columns=["maybe_one_company", "employer", "apart_by", "donor_key", "anchor_sub_id"])
 
 
