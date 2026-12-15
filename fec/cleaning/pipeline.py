@@ -43,6 +43,7 @@ from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.work.company_names import (
     APART_FOR_EVERYONE,
     company_spelling_key,
+    documented_employer_name,
     employer_rule_key,
     own_spelling_pairs,
 )
@@ -144,7 +145,7 @@ def main() -> pd.DataFrame:
     _save_if_gates_pass(output)
     _save_donor_keys(cleaned)
     _write_new_occupations(output)
-    _write_employer_spellings(output)
+    _write_employer_spellings(output, df)
     _write_identity_proposals(cleaned)
     _print_summary(output, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
@@ -186,47 +187,89 @@ def _write_new_occupations(df: pd.DataFrame) -> None:
         logger.info("New occupations: %s (data/reports/new_occupations.csv)", f"{len(report):,}")
 
 
-def _names_one_donor_may_mean_as_one(df: pd.DataFrame) -> pd.DataFrame:
-    """List one donor's two names a slip apart, or one starting with the other, with a filing to anchor a row on."""
-    people = df[df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")]
-    a_filing = people.groupby(people["donor_key"].astype(str))["sub_id"].min().astype(str)
+REPORT_COLUMNS = [
+    "kind",
+    "name_a",
+    "name_b",
+    "filings_a",
+    "filings_b",
+    "first_a",
+    "last_a",
+    "first_b",
+    "last_b",
+    "donors_a",
+    "donors_b",
+    "reviewed_a",
+    "reviewed_b",
+    "cut_at_38",
+    "donor_key",
+    "anchor_sub_id",
+]
+# The FEC's employer field holds 38 characters: a filed text that long may be cut.
+FEC_EMPLOYER_LENGTH = 38
+
+
+def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
+    dates = people["contribution_receipt_date"].astype(str).str[:10]
+    named = people.assign(date=dates)
+    return named.groupby("contributor_employer").agg(
+        filings=("sub_id", "size"), first=("date", "min"), last=("date", "max"), donors=("donor_key", "nunique")
+    )
+
+
+def _pair_row(kind: str, name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set) -> dict:
+    # own: the names as the donor (or, with no donor, everyone) files them; everyone: how many donors file each.
+    row = {"kind": kind, "name_a": name, "name_b": other}
+    for side, text in (("a", name), ("b", other)):
+        row[f"filings_{side}"] = own.at[text, "filings"]
+        row[f"first_{side}"] = own.at[text, "first"]
+        row[f"last_{side}"] = own.at[text, "last"]
+        row[f"donors_{side}"] = everyone.at[text, "donors"]
+        row[f"reviewed_{side}"] = documented_employer_name(text) or ""
+    row["cut_at_38"] = " ".join(side for side, text in (("a", name), ("b", other)) if text in cut)
+    return row
+
+
+def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
+    filed = raw.set_index(raw["sub_id"].astype(str))["contributor_employer"].fillna("").astype(str)
+    long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
+    return set(output.loc[output["sub_id"].astype(str).isin(long_enough.index), "contributor_employer"].dropna())
+
+
+def _write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame) -> None:
+    """List pairs of employer names that may be one company, one row per pair; a reviewed row decides.
+
+    Code cannot tell whether COMPASS and COMPASS INC are one company: "spelling" joins them, "apart" says a person
+    read them as two (for every donor, or with anchor_sub_id for that donor only) and takes them off this list.
+    """
+    people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
+    everyone = _describe_names(people)
+    cut = _employers_cut_at_the_limit(people, raw)
     rows = []
-    for donor, name, other, apart in own_spelling_pairs(df):
-        # A legal form apart is listed with the names of every donor, in the first part of the report.
-        if apart == "legal form":
+    # Names apart only by THE or a legal form, whoever files them.
+    by_form = everyone.index.to_series().groupby(everyone.index.map(company_spelling_key))
+    for _, names in by_form:
+        for name, other in combinations(sorted(names), 2):
+            if frozenset((employer_rule_key(name), employer_rule_key(other))) not in APART_FOR_EVERYONE:
+                rows.append(_pair_row("legal form or THE", name, other, everyone, everyone, cut))
+    # One donor's two names: a slip, a shorter name, a second name after a separator, initials.
+    confirmed = people[people["identity_status"].eq("confirmed")]
+    a_filing = confirmed.groupby(confirmed["donor_key"].astype(str))["sub_id"].min().astype(str)
+    donors = dict(tuple(confirmed.groupby(confirmed["donor_key"].astype(str))))
+    for donor, name, other, kind in own_spelling_pairs(output):
+        if kind == "legal form":
             continue
-        shortest = min(company_spelling_key(name), company_spelling_key(other), key=len)
-        note = f"{apart} in one donor's filings"
-        rows.append((shortest, name, note, donor, a_filing[donor]))
-        rows.append((shortest, other, note, donor, a_filing[donor]))
-    return pd.DataFrame(rows, columns=["maybe_one_company", "employer", "apart_by", "donor_key", "anchor_sub_id"])
-
-
-def _kept_apart_by_reviewed_rows(names: pd.Series) -> bool:
-    pairs = combinations(names.map(employer_rule_key), 2)
-    return all(frozenset(pair) in APART_FOR_EVERYONE for pair in pairs)
-
-
-def _write_employer_spellings(df: pd.DataFrame) -> None:
-    # Code cannot tell whether COMPASS and COMPASS INC are one company: it lists them, a reviewed row decides
-    # ("spelling" joins them, "apart" says a person read them as two and takes them off this list).
-    people = df[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna()]
-    report = people.groupby("contributor_employer").agg(filings=("sub_id", "size"), donors=("donor_key", "nunique"))
-    report = report.reset_index().rename(columns={"contributor_employer": "employer"})
-    report.insert(0, "maybe_one_company", report["employer"].map(company_spelling_key))
-    by_form = report[report["maybe_one_company"].duplicated(keep=False)].assign(apart_by="legal form or THE")
-    settled = by_form.groupby("maybe_one_company")["employer"].transform(_kept_apart_by_reviewed_rows)
-    by_form = by_form[~settled.astype(bool)]
-    by_donor = _names_one_donor_may_mean_as_one(df).merge(report[["employer", "filings", "donors"]], on="employer")
-    report = pd.concat([by_form, by_donor], ignore_index=True)
-    report[["donor_key", "anchor_sub_id"]] = report[["donor_key", "anchor_sub_id"]].fillna("")
-    order = ["maybe_one_company", "donor_key", "filings", "employer"]
-    report = report.sort_values(order, ascending=[True, True, False, True])
-    report = report[["maybe_one_company", "employer", "filings", "donors", "apart_by", "donor_key", "anchor_sub_id"]]
+        own = _describe_names(donors[donor])
+        rows.append(
+            {**_pair_row(kind, name, other, own, everyone, cut), "donor_key": donor, "anchor_sub_id": a_filing[donor]}
+        )
+    report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
+    report = report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
     write_csv_atomic(report, REPORTS_DIR / "employer_spellings.csv")
     if len(report):
-        groups = report.groupby(["maybe_one_company", "donor_key"]).ngroups
-        logger.info("Company names that may be one company: %s groups (data/reports/employer_spellings.csv)", groups)
+        logger.info(
+            "Company names that may be one company: %s pairs (data/reports/employer_spellings.csv)", len(report)
+        )
 
 
 def _write_identity_proposals(cleaned: pd.DataFrame) -> None:

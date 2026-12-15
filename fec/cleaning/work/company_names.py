@@ -10,7 +10,7 @@ from fec.common.files import read_rows
 from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_NAME_RULES_CSV
 from fec.vocabulary.legal_forms import LEGAL_FORMS
-from fec.vocabulary.tables import ordered_words
+from fec.vocabulary.tables import ordered_words, words
 
 logger = get_logger(__name__)
 
@@ -238,6 +238,10 @@ def _name_short_employers(df: pd.DataFrame, scoped: dict) -> int:
     return len(names)
 
 
+# What starts a second organisation written after the first one in one box.
+_SEPARATORS = words("company_name_separators")
+
+
 def _is_slip(one: str, two: str) -> bool:
     """Tell whether two company names are a typing slip apart: the spacing, or one letter (two in a long name)."""
     # A number is never a slip: STORE 12 and STORE 13 are two stores.
@@ -255,15 +259,28 @@ def _employers_of_confirmed_donors(df: pd.DataFrame) -> pd.DataFrame:
     return df.loc[known & df["contributor_employer"].notna(), ["donor_key", "contributor_employer"]].astype(str)
 
 
+def _initials(name: str) -> str:
+    return "".join(word[0] for word in name.split() if word[0].isalpha())
+
+
 def _what_parts(key: str, other: str) -> str:
-    """Return what parts two company names of one donor: a legal form, a slip, a shorter name, or nothing."""
+    """Return what parts two company names of one donor.
+
+    "legal form", "slip", "shorter name" (one name starts with every word of the other), "second name after a
+    separator" (ACME / BETA beside ACME: two organisations named together), "initials" (BMA beside BRAMAN
+    MANAGEMENT ASSOCIATION), or nothing. An apostrophe is no difference here (EDDIES, EDDIE'S OF ROLAND PARK).
+    """
+    key, other = key.replace("'", ""), other.replace("'", "")
     if key == other:
         return "legal form"
     if _is_slip(key, other):
         return "slip"
     shorter, longer = sorted((key, other), key=len)
     if longer.startswith(shorter + " "):
-        return "shorter name"
+        rest = longer[len(shorter) :].split()
+        return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
+    if " " not in shorter and len(shorter) >= 2 and len(longer.split()) >= 2 and _initials(longer) == shorter:
+        return "initials"
     return ""
 
 

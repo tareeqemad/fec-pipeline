@@ -1478,3 +1478,6 @@ categories_not_for_a_job,POLITICAL ACTION COMMITTEE,
 categories_not_for_a_job,PARTY ORGANIZATION,
 categories_not_for_a_job,ORGANIZATION,
 foreign_state_code,ZZ,"the FEC's state code for an address abroad: a filing with it is foreign, and every foreign filing ends with it (2026-12-15)"
+company_name_separators,/,"a second organisation written after the first: SUMMIT HEALTH / VILLAGEMD is two names, not a longer spelling of one (supervisor review of employer_spellings.csv, 2026-12-15)"
+company_name_separators,;,
+company_name_separators,DBA,
