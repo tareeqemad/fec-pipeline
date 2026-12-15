@@ -33,14 +33,13 @@ def clean_addresses(df: pd.DataFrame) -> pd.DataFrame:
     standardize_addresses(df)
     clear_non_street(df)
     _clean_zips(df)
-    apply_address_rules(df, city_only=False)
+    apply_address_rules(df)
     unify_state(df)
     settle_state_and_zip(df)
     unify_street_types(df)
     unify_street_spacing(df)
     align_place(df)
     unify_units(df)
-    apply_address_rules(df, city_only=True)
     return df
 
 

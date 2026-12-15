@@ -815,3 +815,18 @@ owner's rules. Step 1 removes them; each was measured with the full run and `cha
 
 `zcta_state_rel.csv` is read by nothing in the pipeline but the website and the chatbot query its table (the
 owner, 2026-12-14): it stays.
+
+## The city of each street (2026-12-15)
+
+`align_place` gave every filing of one donor in one ZIP the city that donor files most in that ZIP, across
+streets. Its comment said it was for a unit row with the city cut short; measured on the whole file it changed 97
+filings and none had a cut city: all were another town of the same ZIP, filed at another street (HIDDEN HILLS
+became CALABASAS 21 times, INDIAN CREEK VILLAGE became SURFSIDE 15, SHERWOOD FOREST became NORTHRIDGE 13, GOLDEN
+BEACH became NORTH MIAMI BEACH 5). The decision of 2026-11-29 is the city the donor files most at that street.
+A second, city-only pass of the address rules existed only to undo it for one donor (1150 KANE CONCOURSE).
+
+Both went (the owner, 2026-12-15). 89 filings of 28 donors keep the city filed at their street; no donor key
+changes. Three cities the step had hidden are not towns and took reviewed address rules from the donor's own
+filings: NOT HISPANIC OR LATINO (GLADNER, REDMOND), NY (EZRAPOUR, BRONX, whose filing then joins his house
+spelling 350 W 245TH ST) and TEMPLE EMANUEL GREENSBORO (GUTTMAN, GREENSBORO). Nine new lookups found one map point;
+24 filings moved under 1.5 km, and one (4613 N UNIVERSITY DR, CORAL SPRINGS) has no point until it is found.

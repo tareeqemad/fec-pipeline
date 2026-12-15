@@ -171,8 +171,7 @@ official pages.
   over one of them wins, as any reviewed row.
 - Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: the filing
   corrections ran three times; once, after the donor steps, gives the same output, so they run once (the
-  `after_matching` column went: no correction changes who a donor is). Needed, and kept: the address rules before
-  and after the donor alignment (13 filings worse with one pass), the name corrections before matching and in the
+  `after_matching` column went: no correction changes who a donor is). Needed, and kept: the name corrections before matching and in the
   donor steps (30 donor keys change), units by name and by donor key (38 filings), and the occupation categories
   before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
   went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
@@ -200,7 +199,9 @@ official pages.
 - An empty occupation has the category NO OCCUPATION, not OTHER (2026-12-14): OTHER is a job that fits no category.
 - Roster people (`leaders.csv`, `key_accomplices.csv`) are read as rows shaped like filings and go through the
   same loaders as the filings.
-- Addresses are aligned twice. Before matching, by filed name (`clean_addresses`): those steps feed the matcher
+- The address rules run once, before the alignment (2026-12-15: the second, city-only pass only undid a step that
+  gave one donor's ZIP the city filed most there, across streets; both went). Addresses are aligned twice.
+  Before matching, by filed name (`clean_addresses`): those steps feed the matcher
   and were measured on 2026-12-12; do not move them. After matching, by donor key (`align_houses`, then
   `unify_units`): one donor's house, in one ZIP, under spellings that read alike (a direction moved, a number
   written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, words in `address_words.csv`) takes the
