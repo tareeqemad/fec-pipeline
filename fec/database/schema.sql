@@ -27,7 +27,7 @@ CREATE TABLE donors (
     first_name      TEXT,
     last_name       TEXT,
     identity_status TEXT    NOT NULL DEFAULT 'confirmed'
-                    CHECK (identity_status IN ('confirmed', 'held', 'unresolved'))
+                    CHECK (identity_status IN ('confirmed', 'held'))
 );
 
 -- Donor and company addresses
@@ -331,7 +331,7 @@ CREATE TABLE leader_committees (
 
 
 -- Database descriptions
-COMMENT ON COLUMN donors.identity_status IS 'confirmed = no identity flag; held = kept separate for review; unresolved = unknown donor behind a network name. These labels do not prove identity.';
+COMMENT ON COLUMN donors.identity_status IS 'confirmed = no identity flag; held = kept separate for review, counted toward nobody. These labels do not prove identity.';
 
 COMMENT ON TABLE occupation_categories IS 'Occupation groups.';
 COMMENT ON TABLE committees            IS 'Committees and related organizations.';

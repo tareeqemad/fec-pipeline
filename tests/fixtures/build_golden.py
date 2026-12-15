@@ -6,7 +6,7 @@ Run: python tests/fixtures/build_golden.py           pick the sample and write t
 
 The sample is whole donors, never single filings: matching and the choice of one name per donor read a
 donor's other filings. It holds the cases most likely to break: work pairs whose answer depends on the
-donor, held and unresolved filings, rows touched by reviewed corrections, foreign addresses, retired
+donor, held filings, rows touched by reviewed corrections, foreign addresses, retired
 donors, committees and organisations, and a fixed random set of other donors.
 """
 

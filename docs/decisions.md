@@ -1119,3 +1119,19 @@ had none.
   `house_spellings.csv` the state and a sub_id of each street (`match_state`, `match_sub_id` of an address rule).
 
 The output is the same byte for byte; the file is read by `geocode.py` only.
+
+## SEATTLE held, a court receiver is OTHER (the owner, 2026-12-15)
+
+- **POLITICAL NETWORK, SEATTLE.** Two filings (2025-07-28 and 2025-11-24, $500 each) name a network and give a
+  person's work (RYAN, SWANSON, CLEVELAND LLC, ATTORNEY, PO BOX 17678). A pattern in the code
+  (`_separate_network_filings`) made them an organisation with the status `unresolved`, the only filings with it.
+  The owner chose `held`: two `hold` rows of `donor_identity_rules.csv` hold them as filed and they count toward
+  nobody, like the other open filings. The pattern and the status `unresolved` went (code, schema, docs). The three
+  LA VALLEY filings the pattern also read were already settled by `contributor_name_rules.csv` (COMANOR, WILLIAM;
+  DE TOLEDO, PHILIP).
+- **COURT RECEIVER** is OTHER in `occupation_categories.csv` (was LEGAL): a court receiver need not be a lawyer.
+  SINGER, KEVIN's filing row went (its category is the table's now); RACHLIN, JOHN's five filings follow.
+- **A correction for a whole donor:** not built. The owner kept one row per filing.
+
+Measured: 12 cells of the two SEATTLE filings (status, type, name, its boxes, employer, occupation, category,
+employer status) and the category of 6 COURT RECEIVER filings. Held filings: 86; unresolved: none.

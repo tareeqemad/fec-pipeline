@@ -13,17 +13,14 @@ Steps, in order:
         6. hold_unproven_filings        filings whose owner is not proven count toward nobody
         7. validate_separations         stop if a reviewed separation was joined
     standardize_donors
-        1. _separate_network_filings    network names filed as people
-        2. canonicalize_donor_names     one surname and given name per donor
+        1. canonicalize_donor_names     one surname and given name per donor
            apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it
-        3. canonicalize_current_employers, align_houses (one spelling of one house), unify_units
-        4. the donor work steps in the order donor_work.py lists them
-        5. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
+        2. canonicalize_current_employers, align_houses (one spelling of one house), unify_units
+        3. the donor work steps in the order donor_work.py lists them
+        4. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
            categorized again, then categorize_from_donor
-        6. canonicalize_committee_names
+        5. canonicalize_committee_names
 """
-
-import re
 
 import numpy as np
 import pandas as pd
@@ -37,7 +34,6 @@ from fec.matching.donor_keys import (
     apply_donor_key,
     hold_unproven_filings,
     keep_earlier_keys,
-    non_individual_donor_key,
     validate_separations,
 )
 from fec.matching.donor_names import (
@@ -55,8 +51,6 @@ from fec.matching.identity_rules import held_groups
 from fec.matching.matcher import match_donors
 
 logger = get_logger(__name__)
-# The region before or after POLITICAL NETWORK.
-_NETWORK_NAME_RE = re.compile(r"^(?:POLITICAL NETWORK,\s*(.+)|(.+?)\s+POLITICAL NETWORK)$", re.IGNORECASE)
 # What only a person has: a committee or an organisation leaves them empty.
 _PERSON_COLUMNS = ["contributor_first_name", "contributor_last_name", "contributor_employer", "contributor_occupation"]
 
@@ -101,7 +95,6 @@ def _note_unproven_pairs(df: pd.DataFrame, unproven: list[tuple]) -> None:
 def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     """Make each donor consistent across filings."""
     df = df_clean.reset_index(drop=True)
-    _separate_network_filings(df)
     # An unconfirmed filing stands alone during every donor-history repair.
     unconfirmed = df["identity_status"].ne("confirmed")
     matched_keys = df.loc[unconfirmed, "donor_key"].copy()
@@ -135,19 +128,3 @@ def _validate_generational_suffixes(df: pd.DataFrame) -> None:
     if not conflicts.empty:
         keys = ", ".join(conflicts.index.astype(str)[:3])
         raise ValueError(f"JR/SR identity guard rejected donor(s): {keys}")
-
-
-def _separate_network_filings(df: pd.DataFrame) -> None:
-    names = df["contributor_name"].fillna("").astype(str)
-    # Only the few names that say POLITICAL NETWORK are read by the pattern.
-    candidates = names[df["entity_type"].eq("INDIVIDUAL") & names.str.upper().str.contains("POLITICAL NETWORK")]
-    parts = candidates.str.extract(_NETWORK_NAME_RE)
-    region = parts[0].fillna(parts[1])
-    rows = region.index[region.notna()]
-    network_names = region[rows].str.strip().str.upper() + " POLITICAL NETWORK"
-    df.loc[rows, "contributor_name"] = network_names
-    df.loc[rows, ["entity_type", "occupation_category"]] = "ORGANIZATION"
-    df.loc[rows, "identity_status"] = "unresolved"
-    df.loc[rows, [*_PERSON_COLUMNS, "previous_employer"]] = np.nan
-    filing_names = network_names + " " + df.loc[rows, "sub_id"].astype(str)
-    df.loc[rows, "donor_key"] = filing_names.map(non_individual_donor_key)
