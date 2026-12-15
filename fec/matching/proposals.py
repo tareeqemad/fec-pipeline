@@ -3,6 +3,8 @@
 Two kinds of rows, most money first:
     no_shared_proof     two donors whose names scored as one person, with no shared street, ZIP5 or employer:
                         matching did not join them. A reviewed merge_keys row joins them.
+    proof_below_line    two donors who share a street, ZIP5 or employer but scored under the line (a common name
+                        at one employer, in two cities). A reviewed merge_keys row joins them.
     one_name_one_city   one donor, one name in one city, whose filings fall in parts with no shared street,
                         ZIP5 or employer, two of them naming an employer: one person who moved or changed jobs,
                         or two people. A reviewed separate row (with the two ZIPs) separates them.
@@ -51,6 +53,7 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict) -> pd.DataFra
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
     people["_address_key"] = _address_keys(people)
     people["_employer_proof"] = _employer_proof(people["contributor_employer"])
+    people["_zip5"] = people["contributor_zip"].fillna("").astype(str).str[:5]
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
     rows = [*_no_shared_proof_rows(people, points), *_one_name_one_city_rows(people, points)]
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
@@ -80,7 +83,22 @@ def _no_shared_proof_rows(people: pd.DataFrame, points: dict) -> list[list]:
             if key_a and key_b and key_a != key_b:
                 pairs.add(tuple(sorted((key_a, key_b))))
     by_key = dict(tuple(people.groupby("donor_key")))
-    return [_proposal_row("no_shared_proof", by_key[key_a], by_key[key_b], points) for key_a, key_b in sorted(pairs)]
+    rows = []
+    for key_a, key_b in sorted(pairs):
+        side_a, side_b = by_key[key_a], by_key[key_b]
+        kind = "proof_below_line" if _share_proof(side_a, side_b) else "no_shared_proof"
+        rows.append(_proposal_row(kind, side_a, side_b, points))
+    return rows
+
+
+def _share_proof(side_a: pd.DataFrame, side_b: pd.DataFrame) -> bool:
+    """Return whether two donors' filings share a street, a ZIP5 or an employer."""
+    for column in ("contributor_street_1", "_zip5", "_employer_proof"):
+        values_a = set(side_a[column].fillna("").astype(str)) - {""}
+        values_b = set(side_b[column].fillna("").astype(str)) - {""}
+        if values_a & values_b:
+            return True
+    return False
 
 
 def _one_name_one_city_rows(people: pd.DataFrame, points: dict) -> list[list]:

@@ -379,3 +379,15 @@ def test_one_name_in_one_city_with_two_unlinked_employers_is_listed_not_split():
     report = identity_proposals(df, {})
     assert report["kind"].tolist() == ["one_name_one_city"]
     assert pd.isna(report.iloc[0]["distance_km"])
+
+
+def test_how_rare_a_name_is_comes_from_the_census_not_from_this_data():
+    from fec.matching.name_rarity import PEOPLE_WITH_UNLISTED_SURNAME, people_with_name
+    from fec.matching.scoring import RARE_NAME_PEOPLE, VERY_RARE_NAME_PEOPLE
+
+    assert people_with_name("SMITH|JOHN") > 10_000
+    assert people_with_name("LAUDER|GARY") <= VERY_RARE_NAME_PEOPLE
+    # A common name: rare in this data (one donor files it), common in the country.
+    assert people_with_name("PRICE|STEVEN") > RARE_NAME_PEOPLE
+    # A surname the Census does not list is held by fewer than 100 people.
+    assert people_with_name("QXZWYLK|JOHN") < PEOPLE_WITH_UNLISTED_SURNAME

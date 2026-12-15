@@ -69,6 +69,10 @@ REPLACED_FILINGS_CSV = RAW_DIR / "replaced_filings.csv"
 
 CLEANED_CSV = DATA_DIR / "output" / "contributions_cleaned.csv"
 
+# The Census Bureau's name tables: how many people in the country carry a name.
+CENSUS_FIRST_NAMES_CSV = REFERENCE_DIR / "census_first_names.csv"
+CENSUS_SURNAMES_CSV = REFERENCE_DIR / "census_surnames.csv"
+
 # Reference files, added to by hand: the committee list and the company offices.
 COMMITTEES_CSV = REFERENCE_DIR / "committees.csv"
 EMPLOYER_LOCATIONS_CSV = REFERENCE_DIR / "employer_locations.csv"
