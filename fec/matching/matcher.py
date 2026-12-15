@@ -16,7 +16,7 @@ from fec.matching.phases import (
     score_same_names,
     score_surname_variants,
 )
-from fec.matching.proof import Proof, employers_as_proof
+from fec.matching.proof import Proof, employers_as_proof, streets_as_proof
 from fec.matching.scoring import Profile
 from fec.vocabulary.tables import words
 
@@ -75,7 +75,7 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     )
 
     # Only a filed street, a real employer and a category naming a field can support a match.
-    street = stripped_text(individuals["contributor_street_1"]).str.upper()
+    street = streets_as_proof(individuals["contributor_street_1"])
     employer = employers_as_proof(individuals["contributor_employer"])
     category = stripped_text(individuals["occupation_category"]).str.upper()
     field = category.ne("") & category.ne("RETIRED") & ~category.isin(_GENERIC_OCC_CATEGORIES)

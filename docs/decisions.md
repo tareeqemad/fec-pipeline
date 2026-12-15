@@ -1340,3 +1340,19 @@ of 20 donors, after matching, no key changes).
 Found in passing and not measured as a change: street proof compares the street text without its ZIP, so 100
 MAIN ST in two states is a shared street (the owner's definition of proof; measure before asking); unit text left
 inside the street when the parse fails keeps 7 house pairs open (19TH FLOO, TSDE, BOX 366).
+
+## One street rule for matching and the proof (2026-12-15)
+
+The guard of the same day ("a house number filed alone is no proof") was written in `proof_of_filings`, which the
+proposals and `changes.py` read, but matching builds its profiles' streets itself in `build_profiles`
+(`matcher.py`), so there a bare 2655 still counted as a street two namesakes could share. Both now read
+`streets_as_proof` in `proof.py`. Today no two names share a bare number, so the output is the same byte for byte;
+the rule holds for the next pulls.
+
+Measured the same day and not done: tying a street to its ZIP5 in the proof (100 MAIN ST in two states would no
+longer be shared). On the whole file it splits 6 donors (133 filings, $546,660): WEINER, ERIC (Palm Springs and
+Lake Worth FL), SIMON, BEN (Calabasas and Agoura Hills), THALHEIMER, RICHARD (Ross and San Rafael, $415,000),
+SATTER, STEWART (Lantana and Manalapan), NYE, TIMOTHY (Silvana and Arlington WA) and SASSOON, LILY (San Francisco
+and New York, $50). In five of them one street under two neighbouring ZIPs (a box ZIP, a town line) is one house,
+so the split would be wrong; only SASSOON may be two people, and she is in the house report. The street stays
+proof as it is.
