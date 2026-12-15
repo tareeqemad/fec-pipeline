@@ -1356,3 +1356,15 @@ SATTER, STEWART (Lantana and Manalapan), NYE, TIMOTHY (Silvana and Arlington WA)
 and New York, $50). In five of them one street under two neighbouring ZIPs (a box ZIP, a town line) is one house,
 so the split would be wrong; only SASSOON may be two people, and she is in the house report. The street stays
 proof as it is.
+
+## A unit typed after the street (2026-12-15)
+
+Eight house pairs were one street with a unit, a floor or a box typed after it in the street box (19TH FLOO,
+26TH FLO, PH 703, UNIT 304 PACIF, BOX 366, N/A). The review of 2026-12-12 decided that such one-off texts are rows,
+not parser code, and the supervisor agreed. Seven rows of `address_rules.csv` give each its donor's street and
+put the unit in the unit box (FL 19 serves CYPERS and GLASER at 10250 CONSTELLATION BLVD); for BEDNYAK's 57 MAPLE
+HILL ROAD N/A the row of 2026-12-12 that fixes his city now gives the street too. Each row says it was proposed
+from the donor's own filings and not yet read by the owner. KAVANA's TSDE is left: what it stands for is not clear.
+
+Effect: 14 filings of 8 donors; two of them take a map point a few metres from the old one. The house report went
+from 118 to 110 pairs.
