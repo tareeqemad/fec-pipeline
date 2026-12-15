@@ -84,7 +84,7 @@ def clean_and_match(df: pd.DataFrame, earlier_keys: dict | None = None) -> pd.Da
 
 
 def clean_records(df: pd.DataFrame) -> pd.DataFrame:
-    """Clean fields, apply record rules, then apply curated overrides."""
+    """Clean names, entity types and addresses, then read the work fields, one record at a time."""
     logger.info("[1/5] Cleaning names and work")
     df = _prepare_records(df)
     df = _clean_people(df)
@@ -93,7 +93,7 @@ def clean_records(df: pd.DataFrame) -> pd.DataFrame:
     df["recipient_committee"] = df["committee_id"].map(committee_id_to_name()).fillna(df["committee_id"])
     # The cleaned columns, and the working columns donor matching still reads.
     df = df[[column for column in df.columns if column in CLEAN_COLUMNS or column in _WORKING_COLUMNS]]
-    logger.info("[3/5] Applying corrections")
+    logger.info("[3/5] Reading the work fields")
     normalize_business_names(df)
     read_work(df)
     # Donors are matched on the category of the occupation as it now reads.

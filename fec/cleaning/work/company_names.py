@@ -1,6 +1,7 @@
 """Company names: the reviewed rules file decides; code tidies punctuation and lists what a person should read."""
 
 import re
+from functools import cache
 from itertools import combinations
 
 import pandas as pd
@@ -49,6 +50,11 @@ def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
     return " ".join(text.split())
 
 
+@cache
+def _employer_rule_rows() -> tuple:
+    return tuple(read_rows(EMPLOYER_NAME_RULES_CSV))
+
+
 def _read_company_rule(number: int, row: dict[str, str]) -> tuple[str, str, str, str]:
     variant, canonical = ((row.get(column) or "").strip().upper() for column in ("variant", "canonical"))
     source, anchor = ((row.get(column) or "").strip() for column in ("source", "anchor_sub_id"))
@@ -65,7 +71,7 @@ def read_company_name_rules(with_spellings: bool = True) -> tuple[dict[str, str]
     row joins nothing and is read by read_names_kept_apart.
     """
     aliases, scoped = {}, []
-    for number, row in enumerate(read_rows(EMPLOYER_NAME_RULES_CSV), start=2):
+    for number, row in enumerate(_employer_rule_rows(), start=2):
         variant, canonical, anchor, action = _read_company_rule(number, row)
         if action == "apart" or (action == "spelling" and not with_spellings):
             continue
@@ -85,7 +91,7 @@ def read_names_kept_apart() -> tuple[set[frozenset[str]], list[tuple[str, frozen
     (WELLS FARGO and WELLS FARGO ADVISORS: a unit for one donor, while another donor's row joins them).
     """
     for_everyone, for_one_donor = set(), []
-    for number, row in enumerate(read_rows(EMPLOYER_NAME_RULES_CSV), start=2):
+    for number, row in enumerate(_employer_rule_rows(), start=2):
         variant, canonical, anchor, action = _read_company_rule(number, row)
         if action != "apart":
             continue
@@ -223,8 +229,6 @@ def canonicalize_current_employers(df: pd.DataFrame) -> int:
 
 def _name_short_employers(df: pd.DataFrame, scoped: dict) -> int:
     """Give a short employer kept aside (NM) the name a reviewed rule of this donor gives it; the others stay empty."""
-    if "_short_employer" not in df.columns:
-        return 0
     aside = df["_short_employer"].dropna()
     aside = aside[
         df.loc[aside.index, "contributor_employer"].isna() & df.loc[aside.index, "identity_status"].eq("confirmed")

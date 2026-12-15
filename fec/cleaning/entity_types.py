@@ -55,8 +55,6 @@ def _find_company_evidence(df: pd.DataFrame, names: pd.Series, flagged: pd.Serie
 
 
 def _apply_fec_types(df: pd.DataFrame, names: pd.Series, kind: pd.Series) -> pd.Series:
-    if "fec_entity_type" not in df.columns:
-        return kind
     filed = df["fec_entity_type"].map(_FEC_ENTITY_TYPES).dropna()
     if not len(filed):
         return kind

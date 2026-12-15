@@ -54,6 +54,7 @@ def test_reviewed_company_names_rewrite_short_and_misspelt_employers():
             "donor_key": [str(number) for number in range(6)],
             "identity_status": ["confirmed"] * 6,
             "two_year_transaction_period": ["2026"] * 6,
+            "_short_employer": [None] * 6,
         }
     )
     canonicalize_current_employers(df)
@@ -256,6 +257,8 @@ def test_entity_type_from_committee_signal_and_company_evidence():
             "is_individual": [False, False, False, True, False, True, False, False, True, True],
         }
     )
+    # No FEC type for these filings: the type is read from the name and the employer.
+    df["fec_entity_type"] = None
 
     classify_entities(df)
 
@@ -470,7 +473,10 @@ def _employers_after_names(filings):
 
     df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
     df = df.assign(
-        sub_id=[str(number) for number in range(len(df))], entity_type="INDIVIDUAL", identity_status="confirmed"
+        sub_id=[str(number) for number in range(len(df))],
+        entity_type="INDIVIDUAL",
+        identity_status="confirmed",
+        _short_employer=None,
     )
     canonicalize_current_employers(df)
     return df["contributor_employer"].tolist()
