@@ -153,7 +153,7 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch):
     csv_path = tmp_path / "contributions.csv"
     source_path = tmp_path / "fec_source_fields.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(rows.COLUMNS)
         writer.writerow(rows.build_row("1", _filing("1")))
 
@@ -295,7 +295,7 @@ def _pull_with_pages(tmp_path, monkeypatch, pages):
 
 def test_an_amended_filing_replaces_the_saved_one_and_rules_follow_it(tmp_path, monkeypatch):
     with (tmp_path / "contributions.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(rows.COLUMNS)
         for sub_id, transaction in (("1", "T1"), ("2", "T2"), ("3", "T3")):
             writer.writerow(rows.build_row(sub_id, _filing(sub_id, transaction_id=transaction)))
@@ -319,9 +319,37 @@ def test_an_amended_filing_replaces_the_saved_one_and_rules_follow_it(tmp_path, 
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"
 
 
+def test_replaced_filings_leave_an_lf_file_with_a_multiline_cell_whole(tmp_path, monkeypatch):
+    raw = tmp_path / "contributions.csv"
+    with raw.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(rows.COLUMNS)
+        writer.writerow(rows.build_row("1", _filing("1", transaction_id="T1", contributor_name="TWO\nLINES")))
+        writer.writerow(rows.build_row("2", _filing("2", transaction_id="T2")))
+        writer.writerow(rows.build_row("3", _filing("3", transaction_id="T3")))
+    (tmp_path / "rules").mkdir()
+    # Only a column that names a filing follows the new ID; the source keeps the sub_id that was read.
+    (tmp_path / "rules" / "address_rules.csv").write_text("match_sub_id,source\n2,read filing 2\n", encoding="utf-8")
+
+    amended = _filing("9", transaction_id="T2")
+    page = {"results": [_filing("1", transaction_id="T1"), amended, _filing("3", transaction_id="T3")]}
+    page["pagination"] = {"count": 3}
+    _pull_with_pages(tmp_path, monkeypatch, [page])
+    _pull_with_pages(tmp_path, monkeypatch, [page])
+
+    assert b"\r" not in raw.read_bytes()
+    with raw.open(encoding="utf-8", newline="") as handle:
+        saved = list(csv.DictReader(handle))
+    assert [row["sub_id"] for row in saved] == ["1", "3", "9"]
+    assert saved[0]["contributor_name"] == "TWO\nLINES"
+    rules = (tmp_path / "rules" / "address_rules.csv").read_text(encoding="utf-8")
+    assert rules == "match_sub_id,source\n9,read filing 2\n"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
 def test_a_cut_scan_removes_no_saved_filing(tmp_path, monkeypatch):
     with (tmp_path / "contributions.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(rows.COLUMNS)
         writer.writerow(rows.build_row("1", _filing("1", transaction_id="T1")))
         writer.writerow(rows.build_row("2", _filing("2", transaction_id="T2")))

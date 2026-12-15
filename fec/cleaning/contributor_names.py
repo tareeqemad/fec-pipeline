@@ -19,15 +19,17 @@ _COMM_TAIL_RE = re.compile(r",\s+(?!(?:" + _KEPT_TAILS + r")\s*$)[A-Z][A-Z.\s]{0
 
 
 def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> None:
-    columns = ("rule_type", "raw_value", "corrected_value", "source")
-    rule_type, raw, corrected, source = ((row.get(column) or "").strip() for column in columns)
+    columns = ("rule_type", "sub_id", "raw_value", "corrected_value", "source")
+    rule_type, sub_id, raw, corrected, source = ((row.get(column) or "").strip() for column in columns)
     if rule_type not in RULE_TYPES:
         raise ValueError(f"Invalid name rule type on row {number}: {rule_type}")
-    if not raw or not corrected or not source:
+    # A sub_id rule names its filing in the sub_id column; the others name the text as filed.
+    key = sub_id if rule_type == "sub_id" else raw
+    if not key or not corrected or not source:
         raise ValueError(f"Invalid name rule on row {number}")
-    if raw in rules[rule_type]:
-        raise ValueError(f"Duplicate {rule_type} rule on row {number}: {raw}")
-    rules[rule_type][raw] = corrected
+    if key in rules[rule_type]:
+        raise ValueError(f"Duplicate {rule_type} rule on row {number}: {key}")
+    rules[rule_type][key] = corrected
 
 
 def _read_name_rules() -> dict[str, dict]:
