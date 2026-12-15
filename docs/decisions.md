@@ -1283,3 +1283,20 @@ and VLG back into HILL, RIVER and VILLAGE on 171 filings, split one donor (BROST
 points; for three pairs that rows already settle it is not worth it.
 
 Still open from the list: one donor's same house under two ZIPs (57 houses) and the filed ZIP+4 in the report.
+
+## The company report, one row per pair (2026-12-15)
+
+From the supervisors' root causes, the report changed; code still joins nothing:
+- **One row per pair.** Every longer form of one short name used to sit in one group that took one decision: 47
+  items held two or more pairs and 19 ended unsure only for that. Each row now holds one pair, with each name's
+  filings, first and last date (for that donor), how many donors file it, and its reviewed name if a row gives one
+  (`reviewed_a`, `reviewed_b`), so a new row does not contradict an old one.
+- **New kinds.** A second organisation after `/`, `;` or DBA (`company_name_separators` in `word_lists.csv`) is
+  "second name after a separator", not a longer spelling. One name that is the initials of the other (BMA, BRAMAN
+  MANAGEMENT ASSOCIATION) is "initials": 65 pairs no report showed before. An apostrophe no longer hides a pair
+  (EDDIES, EDDIE'S OF ROLAND PARK).
+- **Cut at 38.** `cut_at_38` marks a side whose filed text fills the FEC's 38-character field, so a cut text is not
+  taken for the firm's name.
+
+The report holds 150 pairs: 80 shorter name, 65 initials, 4 slips, 1 after a separator. The output is the same
+byte for byte.

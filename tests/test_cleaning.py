@@ -845,3 +845,13 @@ def test_reading_a_cleaned_name_again_changes_nothing():
         once = read_name(*name)
         assert read_name(*once) == once, name
         assert "." not in "".join(once), name
+
+
+def test_initials_and_a_second_name_after_a_separator_are_listed_as_their_own_kind():
+    filings = [("a", "BMA")] * 2 + [("a", "BRAMAN MANAGEMENT ASSOCIATION")] * 3
+    assert _pairs_to_read(filings) == [("BMA", "BRAMAN MANAGEMENT ASSOCIATION", "initials")]
+    filings = [("a", "SUMMIT HEALTH")] * 2 + [("a", "SUMMIT HEALTH / VILLAGEMD")]
+    assert _pairs_to_read(filings) == [("SUMMIT HEALTH", "SUMMIT HEALTH / VILLAGEMD", "second name after a separator")]
+    # An apostrophe is no difference: the two names are listed.
+    filings = [("a", "EDDIES")] * 2 + [("a", "EDDIE'S OF ROLAND PARK")]
+    assert _pairs_to_read(filings) == [("EDDIE'S OF ROLAND PARK", "EDDIES", "shorter name")]
