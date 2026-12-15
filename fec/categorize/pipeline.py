@@ -3,7 +3,7 @@
 Run: python categorize.py              the occupations clean.py listed in data/reports/new_occupations.csv
      python categorize.py --try TEXT   what the models answer for these texts; nothing is written
 
-clean.py never calls a model: it reads data/rules/occupation_categories.csv. This command adds rows to that
+clean.py never calls a model: it reads data/rules/occupations.csv. This command adds rows to that
 table, each with its source, and clean.py is then run again. The rows written by people stay as they are; only a
 text the table lacks is asked, so a second run before clean.py writes no row twice. Each row's source says it is
 proposed: a model wrote it and no person has read it yet.
@@ -11,11 +11,11 @@ proposed: a model wrote it and no person has read it yet.
 Steps, in order (main):
     1. read_new_occupations     the texts clean.py found without a category, less those the table has now
     2. ask_claude, twice        Sonnet 5.5, with every reviewed row as an example, the examples in two orders
-    3. find_doubtful            the two answers differ, one is UNSURE, or the word rule names another category
+    3. find_doubtful            the two answers differ or one is UNSURE
     4. ask_claude               Opus 5.5 reads only the doubtful texts
     5. settle_category          agreement stands; Opus stands when it agrees with an earlier answer; otherwise
-                                the text is held: it gets no row and keeps the word rule's category in clean.py
-    6. append_table_rows        data/rules/occupation_categories.csv (texts not held), and
+                                the text is held: it gets no row and no category in clean.py
+    6. append_table_rows        data/rules/occupations.csv (texts not held), and
                                 data/reports/categorized_occupations.csv (every text, the held ones too)
 
 Measured on 2026-12-13 against the 3,021 reviewed rows (half the table as examples for the other half): 92% of
@@ -33,11 +33,10 @@ from datetime import date
 import anthropic
 import pandas as pd
 
-from fec.cleaning.work.occupation_categories import category_of_last_word
 from fec.common import settings as env
 from fec.common.files import read_rows, write_csv_atomic
 from fec.common.log import get_logger
-from fec.common.settings import CATEGORIZED_OCCUPATIONS_CSV, NEW_OCCUPATIONS_CSV, OCCUPATION_CATEGORIES_CSV
+from fec.common.settings import CATEGORIZED_OCCUPATIONS_CSV, NEW_OCCUPATIONS_CSV, OCCUPATIONS_CSV
 from fec.common.words import word_rows, words
 from fec.rules import read_rule_rows
 
@@ -72,7 +71,7 @@ class Decision:
 
 
 def _table_rows() -> list[dict]:
-    return read_rule_rows(OCCUPATION_CATEGORIES_CSV.name, OCCUPATION_CATEGORIES_CSV.parent)
+    return read_rule_rows(OCCUPATIONS_CSV.name, OCCUPATIONS_CSV.parent)
 
 
 def read_new_occupations() -> list[str]:
@@ -81,7 +80,7 @@ def read_new_occupations() -> list[str]:
         raise SystemExit(f"{NEW_OCCUPATIONS_CSV} is missing: run python clean.py first.")
     listed = {row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)}
     # A text written by an earlier run, before clean.py ran again, is in the table already: it is not asked twice.
-    in_table = {row["occupation"] for row in _table_rows()}
+    in_table = {row["text"] for row in _table_rows()}
     return sorted(listed - in_table - {""})
 
 
@@ -95,8 +94,11 @@ def read_person_categories() -> list[tuple[str, str]]:
 
 
 def read_reviewed_examples() -> list[tuple[str, str]]:
-    """Return (occupation, category) of the table's rows, leaving out those this command wrote."""
-    return [(row["occupation"], row["category"]) for row in _table_rows() if not row["source"].startswith(SOURCE_MARK)]
+    """Return (text, category) of the table's rows that give a category, leaving out those this command wrote."""
+    rows = _table_rows()
+    return [
+        (row["text"], row["category"]) for row in rows if row["category"] and not row["source"].startswith(SOURCE_MARK)
+    ]
 
 
 def _system_prompt(categories: list, examples: list, order: str) -> list[dict]:
@@ -159,17 +161,15 @@ def ask_claude(client: anthropic.Anthropic, model: str, texts: list[str], prompt
 
 
 def _agreed_answer(text: str, first: dict, second: dict) -> str | None:
-    """Return the Sonnet answer when its two answers agree and a word rule naming a category does not differ."""
+    """Return the Sonnet answer when its two answers agree."""
     answer = first.get(text)
     if answer is None or answer == UNSURE or answer != second.get(text):
-        return None
-    if category_of_last_word(text) not in ("OTHER", answer):
         return None
     return answer
 
 
 def find_doubtful(texts: list[str], first: dict, second: dict) -> list[str]:
-    """Return the texts whose two answers differ, are UNSURE or missing, or differ from a word rule that names one."""
+    """Return the texts whose two answers differ, are UNSURE or missing."""
     return [text for text in texts if _agreed_answer(text, first, second) is None]
 
 
@@ -178,14 +178,13 @@ def settle_category(text: str, first: dict, second: dict, opus: dict, today: str
     agreed = _agreed_answer(text, first, second)
     if agreed is not None:
         return Decision(text, agreed, "sonnet", f"{SOURCE_MARK} {today}: proposed, {SONNET}, two answers agree")
-    word_rule = category_of_last_word(text)
-    earlier = {first.get(text), second.get(text), word_rule} - {None, UNSURE}
+    earlier = {first.get(text), second.get(text)} - {None, UNSURE}
     final = opus.get(text)
     if final is not None and final in earlier:
         source = f"{SOURCE_MARK} {today}: proposed, {OPUS} after a doubt, as an earlier answer"
         return Decision(text, final, "opus", source)
-    held = f"{SOURCE_MARK} {today}: held, the models did not agree; no row, the category of its last listed word"
-    return Decision(text, word_rule, "held", held)
+    held = f"{SOURCE_MARK} {today}: held, the models did not agree; no row, no category"
+    return Decision(text, "", "held", held)
 
 
 def categorize(client: anthropic.Anthropic, texts: list[str]) -> list[Decision]:
@@ -205,18 +204,18 @@ def categorize(client: anthropic.Anthropic, texts: list[str]) -> list[Decision]:
 
 
 def append_table_rows(decisions: list[Decision]) -> None:
-    """Add one row per decision not held to the end of occupation_categories.csv, in the file's own line endings.
+    """Add one row per decision not held to the end of occupations.csv, in the file's own line endings.
 
-    A held text gets no row: the models did not agree, so a person decides, and clean.py gives it the category of
-    its last listed word meanwhile.
+    A row gives the text its category only: the text and its status stay as filed. A held text gets no row: the
+    models did not agree, so a person decides, and clean.py gives it no category meanwhile.
     """
-    raw = OCCUPATION_CATEGORIES_CSV.read_bytes()
+    raw = OCCUPATIONS_CSV.read_bytes()
     line_end = "\r\n" if b"\r\n" in raw else "\n"
-    with open(OCCUPATION_CATEGORIES_CSV, "a", encoding="utf-8", newline="") as handle:
+    with open(OCCUPATIONS_CSV, "a", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator=line_end)
         for decision in decisions:
             if decision.how != "held":
-                writer.writerow([decision.occupation, decision.category, decision.source])
+                writer.writerow([decision.occupation, "", "", decision.category, decision.source])
 
 
 def main() -> None:
@@ -244,7 +243,7 @@ def main() -> None:
         pd.DataFrame(report, columns=["occupation", "category", "how", "source"]), CATEGORIZED_OCCUPATIONS_CSV
     )
     held = sum(decision.how == "held" for decision in decisions)
-    logger.info("Added %s rows to %s", len(decisions) - held, OCCUPATION_CATEGORIES_CSV.name)
+    logger.info("Added %s rows to %s", len(decisions) - held, OCCUPATIONS_CSV.name)
     if held:
         logger.info("Held, no row, for a person to read: %s (%s)", held, CATEGORIZED_OCCUPATIONS_CSV.name)
     logger.info("Next: python clean.py")

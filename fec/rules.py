@@ -5,7 +5,7 @@ identity_rules.csv       who a filer is: two filings of one person, two names of
 address_rules.csv        an address corrected, an address or a house pair read and left as filed, a filing abroad
 employer_rules.csv       which company a text names: one company, spellings of one, two read and kept apart
 filing_corrections.csv   reviewed cells of one filing, and the previous employer of the donor of that filing
-occupation_categories.csv  the category of each occupation text
+occupations.csv          what an occupation text means: its wording, the status it states, its category
 
 A row names a filing by its sub_id, a donor by a filing of theirs (anchor_sub_id), or a text as it reads. No
 module reads a file of data/rules when it is imported: clean.py and loader.py call read_rules, changes.py and
@@ -24,9 +24,10 @@ from fec.cleaning.contributor_names import NameRule, build_name_rules
 from fec.cleaning.filing_corrections import build_filing_corrections
 from fec.cleaning.work.company_evidence import WorkRules, work_rules
 from fec.cleaning.work.company_names import build_company_names
+from fec.cleaning.work.occupations import build_occupations
 from fec.common.settings import RULES_DIR
 from fec.matching.identity_rules import IdentityRules, build_identity_rules
-from fec.vocabulary.work_words import VALID_CATEGORIES
+from fec.vocabulary.work_words import STATUS_WORDS, VALID_CATEGORIES
 
 
 @dataclass(frozen=True)
@@ -80,7 +81,8 @@ RULE_FILES = {
         "sub_id name contributor_employer contributor_occupation occupation_category previous_employer note source",
         {"": Action("sub_id", "sub_id")},
     ),
-    "occupation_categories.csv": ("occupation category source", {"": Action("occupation category", "occupation")}),
+    # A row says at least one of occupation, status and category; build_occupations checks the table as a whole.
+    "occupations.csv": ("text occupation status category source", {"": Action("text", "text")}),
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
@@ -88,7 +90,8 @@ _KNOWN_VALUES = {
     ("identity_rules.csv", "review_status"): {"verified_fec", "verified_web", "proposed"},
     ("identity_rules.csv", "entity_type"): {"ORGANIZATION", "COMMITTEE/PAC"},
     ("filing_corrections.csv", "occupation_category"): VALID_CATEGORIES,
-    ("occupation_categories.csv", "category"): VALID_CATEGORIES,
+    ("occupations.csv", "category"): VALID_CATEGORIES,
+    ("occupations.csv", "status"): STATUS_WORDS,
 }
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -130,6 +133,8 @@ def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> 
     for (file_name, column), known in _KNOWN_VALUES.items():
         if file_name == name and row[column] and row[column] not in known:
             raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
+    if name == "occupations.csv" and not (row["occupation"] or row["status"] or row["category"]):
+        raise ValueError(f"{where} gives the text no occupation, status or category")
     if row.get("review_status") == "proposed" and row["action"] != "merge_keys":
         raise ValueError(f"{where} is proposed: only a merge_keys row can wait as a proposal")
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
@@ -154,7 +159,7 @@ class Rules:
     contributor_names: dict[str, dict[str, NameRule]]  # identity_rules.csv: name_fix and entity_type rows
     address_rules: pd.DataFrame  # address_rules.csv: fix rows
     foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
-    work: WorkRules  # employer_rules.csv and occupation_categories.csv
+    work: WorkRules  # employer_rules.csv and occupations.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
     previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
 
@@ -164,14 +169,14 @@ def read_rules(folder: Path = RULES_DIR) -> Rules:
     identity = read_rule_rows("identity_rules.csv", folder)
     addresses = read_rule_rows("address_rules.csv", folder)
     corrections = read_rule_rows("filing_corrections.csv", folder)
-    categories = {row["occupation"]: row["category"] for row in read_rule_rows("occupation_categories.csv", folder)}
-    work = work_rules(build_company_names(read_rule_rows("employer_rules.csv", folder)), categories)
+    occupations = build_occupations(read_rule_rows("occupations.csv", folder))
+    work = work_rules(build_company_names(read_rule_rows("employer_rules.csv", folder)), occupations)
     return Rules(
         identity=build_identity_rules(identity),
         contributor_names=build_name_rules(identity),
         address_rules=build_address_fixes(rows_of(addresses, "fix")),
         foreign_filings=filings_abroad(addresses),
         work=work,
-        filing_corrections=build_filing_corrections(corrections, work.company_names),
+        filing_corrections=build_filing_corrections(corrections, work),
         previous_employers=tuple(row for row in corrections if row["previous_employer"]),
     )

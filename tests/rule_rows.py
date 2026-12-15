@@ -15,6 +15,7 @@ from fec.cleaning.contributor_names import build_name_rules
 from fec.cleaning.filing_corrections import build_filing_corrections
 from fec.cleaning.work.company_evidence import WorkRules, work_rules
 from fec.cleaning.work.company_names import CompanyNames, build_company_names
+from fec.cleaning.work.occupations import Occupations, build_occupations
 from fec.matching.identity_rules import IdentityRules, build_identity_rules
 from fec.rules import RULE_FILES, Rules, read_rule_rows
 
@@ -41,9 +42,17 @@ def company_names(*rows: tuple[str, ...]) -> CompanyNames:
     return build_company_names(rule_rows("employer_rules.csv", *written))
 
 
-def work(*company_rows: tuple[str, ...], categories: dict[str, str] | None = None) -> WorkRules:
-    """Return the work rules of these company name rows and occupation categories (none by default)."""
-    return work_rules(company_names(*company_rows), categories or {})
+def occupations(*rows: dict) -> Occupations:
+    """Read rows of occupations.csv, each a dict of the cells it fills."""
+    return build_occupations(rule_rows("occupations.csv", *({"source": "test"} | row for row in rows)))
+
+
+def work(
+    *company_rows: tuple[str, ...], categories: dict[str, str] | None = None, occupation_rows: tuple = ()
+) -> WorkRules:
+    """Return the work rules of these company name rows, occupation categories and occupation rows (none by default)."""
+    category_rows = [{"text": text, "category": category} for text, category in (categories or {}).items()]
+    return work_rules(company_names(*company_rows), occupations(*category_rows, *occupation_rows))
 
 
 def _identity_rows(*rows: dict) -> list[dict]:
@@ -71,7 +80,7 @@ def address_fixes(*rows: dict) -> pd.DataFrame:
 def filing_corrections(*rows: dict, company_rows: tuple = ()) -> pd.DataFrame:
     """Read filing corrections, each row a dict of the cells it fills."""
     written = ({"source": "test"} | row for row in rows)
-    return build_filing_corrections(rule_rows("filing_corrections.csv", *written), company_names(*company_rows))
+    return build_filing_corrections(rule_rows("filing_corrections.csv", *written), work(*company_rows))
 
 
 def no_rules() -> Rules:

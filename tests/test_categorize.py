@@ -2,7 +2,6 @@ import json
 from types import SimpleNamespace
 
 from fec.categorize import pipeline as categorize
-from fec.cleaning.work.occupation_categories import category_of_last_word
 
 TODAY = "2026-12-13"
 
@@ -24,19 +23,13 @@ def test_unsure_and_missing_answers_are_doubtful():
     assert categorize.find_doubtful(["GP", "VCIO"], first, dict(first)) == ["GP", "VCIO"]
 
 
-def test_an_answer_against_the_word_rule_is_doubtful():
-    # NURSE is a listed word: an agreed answer that is not its category is checked by Opus.
-    first = {"NIGHT NURSE": "EDUCATION"}
-    assert categorize.find_doubtful(["NIGHT NURSE"], first, dict(first)) == ["NIGHT NURSE"]
-
-
 def test_opus_stands_only_beside_an_earlier_answer():
     first, second = {"AD EXECUTIVE": "SALES / MARKETING"}, {"AD EXECUTIVE": "EXECUTIVE / C-SUITE"}
     agreed = categorize.settle_category("AD EXECUTIVE", first, second, {"AD EXECUTIVE": "SALES / MARKETING"}, TODAY)
     assert (agreed.category, agreed.how) == ("SALES / MARKETING", "opus")
     other = categorize.settle_category("AD EXECUTIVE", first, second, {"AD EXECUTIVE": "CONSULTING"}, TODAY)
     assert other.how == "held"
-    assert other.category == category_of_last_word("AD EXECUTIVE")
+    assert other.category == ""
 
 
 def _reply(model, stop_reason, answers):
@@ -67,18 +60,21 @@ def test_a_refusal_or_another_model_gives_no_answer():
 
 
 def test_rows_are_appended_in_the_file_line_endings(tmp_path, monkeypatch):
-    table = tmp_path / "occupation_categories.csv"
-    table.write_bytes(b"occupation,category,source\r\nACTUARY,INSURANCE,reviewed\r\n")
-    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
+    table = tmp_path / "occupations.csv"
+    table.write_bytes(b"text,occupation,status,category,source\r\nACTUARY,,,INSURANCE,reviewed\r\n")
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
     decision = categorize.Decision("PIANO TEACHER", "EDUCATION", "sonnet", "categorize.py 2026-12-13: x, y")
     categorize.append_table_rows([decision])
-    assert table.read_bytes().endswith(b'PIANO TEACHER,EDUCATION,"categorize.py 2026-12-13: x, y"\r\n')
+    assert table.read_bytes().endswith(b'PIANO TEACHER,,,EDUCATION,"categorize.py 2026-12-13: x, y"\r\n')
 
 
 def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
-    table = tmp_path / "occupation_categories.csv"
-    table.write_text("occupation,category,source\nACTUARY,INSURANCE,reviewed\nTUTOR,EDUCATION,categorize.py x\n")
-    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
+    table = tmp_path / "occupations.csv"
+    table.write_text(
+        "text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nTUTOR,,,EDUCATION,categorize.py x\n"
+        "ATTY,ATTORNEY,,,reviewed\n"
+    )
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
     assert categorize.read_reviewed_examples() == [("ACTUARY", "INSURANCE")]
 
 
@@ -99,12 +95,10 @@ class _FakeClient:
 
 
 def test_a_second_run_before_clean_writes_no_row_twice_and_a_held_text_gets_none(tmp_path, monkeypatch):
-    table = tmp_path / "occupation_categories.csv"
-    table.write_text("occupation,category,source\nACTUARY,INSURANCE,reviewed\n")
+    table = tmp_path / "occupations.csv"
+    table.write_text("text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\n")
     new_occupations = tmp_path / "new_occupations.csv"
-    new_occupations.write_text(
-        "contributor_occupation,occupation_category,rows\nPIANO TEACHER,OTHER,2\nZORBLAT,OTHER,1\n"
-    )
+    new_occupations.write_text("contributor_occupation,rows,amount\nPIANO TEACHER,2,500\nZORBLAT,1,250\n")
     report = tmp_path / "categorized_occupations.csv"
     client = _FakeClient(
         {
@@ -112,7 +106,7 @@ def test_a_second_run_before_clean_writes_no_row_twice_and_a_held_text_gets_none
             categorize.OPUS: {"ZORBLAT": "LEGAL"},
         }
     )
-    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
     monkeypatch.setattr(categorize, "NEW_OCCUPATIONS_CSV", new_occupations)
     monkeypatch.setattr(categorize, "CATEGORIZED_OCCUPATIONS_CSV", report)
     monkeypatch.setattr(categorize.anthropic, "Anthropic", lambda: client)
@@ -123,7 +117,7 @@ def test_a_second_run_before_clean_writes_no_row_twice_and_a_held_text_gets_none
     categorize.main()
 
     rows = table.read_text().splitlines()
-    assert [row.split(",")[0] for row in rows] == ["occupation", "ACTUARY", "PIANO TEACHER"]
+    assert [row.split(",")[0] for row in rows] == ["text", "ACTUARY", "PIANO TEACHER"]
     assert "proposed" in rows[2]
     # The held text stays in the report of the run that asked it, and is asked again on the next run.
     assert "ZORBLAT" in report.read_text()

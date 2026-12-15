@@ -355,8 +355,9 @@ def test_split_self_marker_and_previous_employer():
     assert split_self_marker("SELF; JACK A FRYDRYCH APLC") == (True, "JACK A FRYDRYCH APLC")
     assert split_self_marker("SELF EMPLOYED AND TOTAL REALTY") == (True, "TOTAL REALTY")
     assert split_self_marker("CONSULTANT (SELF-EMPLOYED)") == (True, "CONSULTANT")
-    # SELF alone is a status spelling, read before the marker is looked for.
-    assert clean_box_text(pd.Series(["SELF", "SSELF", "SELFF"]), employer=True).tolist() == ["SELF-EMPLOYED"] * 3
+    # SELF alone is a status spelling of occupations.csv, read before the marker is looked for.
+    spelled = clean_box_text(pd.Series(["SELF", "SSELF"]), employer=True, occupations=_work().occupations)
+    assert spelled.tolist() == ["SELF-EMPLOYED"] * 2
     assert split_self_marker("ACME LLC") == (False, "")
     rules = work(categories=WORK_CATEGORIES)
     assert company_named("SELF; JACK A FRYDRYCH APLC", rules) == "JACK A FRYDRYCH APLC"
@@ -364,22 +365,32 @@ def test_split_self_marker_and_previous_employer():
     assert company_named("SELF EMPLOYED; DENTIST", rules) == ""  # a trade, no company
 
 
-def test_an_unlisted_occupation_takes_the_category_of_its_last_listed_word():
-    from fec.cleaning.work.occupation_categories import categorize_occupations, category_of
+def test_an_occupation_with_no_row_has_no_category():
+    from fec.cleaning.work.occupations import categorize_occupations, category_of
 
     table = {"ATTORNEY": "LEGAL"}
-    assert category_of("ATTORNEY", table) == "LEGAL"  # in the table
-    assert category_of("PEDIATRIC CARDIAC SURGEON", table) == "MEDICAL / HEALTHCARE"  # SURGEON
-    assert category_of("QUANTUM TOPOLOGIST", table) == "OTHER"  # no listed word
+    assert category_of("ATTORNEY", table) == "LEGAL"  # its row
+    # No guess from a word (SURGEON) and no OTHER, which is a job that fits no category: no category until a row.
+    assert category_of("PEDIATRIC CARDIAC SURGEON", table) == ""
     assert category_of("", table) == "NO OCCUPATION"  # no occupation filed is not a job that fits no category
     found = categorize_occupations(pd.Series([" attorney", "QUANTUM TOPOLOGIST"]), table)
-    assert found.tolist() == ["LEGAL", "OTHER"]
+    assert found.tolist() == ["LEGAL", ""]
 
 
-def test_every_category_of_the_word_table_is_a_known_category():
-    from fec.vocabulary.work_words import OCCUPATION_CATEGORY_WORDS, VALID_CATEGORIES
+def test_occupations_csv_reads_a_text_once_and_gives_one_job_one_category():
+    from tests.rule_rows import occupations
 
-    assert set(OCCUPATION_CATEGORY_WORDS.values()) <= VALID_CATEGORIES
+    read = occupations(*WORK_OCCUPATION_ROWS)
+    assert read.readings["ATTY"] == "ATTORNEY" and read.readings["PRIVATE"] == ""
+    assert read.statuses == {"SELF": "SELF-EMPLOYED", "SSELF": "SELF-EMPLOYED", "UNEMPLOYED": "NOT EMPLOYED"}
+    # A wording that is read again as another text: ATTY would read ATTORNEY, then ATTORNEY AT LAW.
+    with pytest.raises(ValueError, match="read again"):
+        occupations({"text": "ATTY", "occupation": "ATTORNEY"}, {"text": "ATTORNEY", "occupation": "ATTORNEY AT LAW"})
+    # One job, two categories: ATTY shows ATTORNEY, whose own row says LEGAL.
+    with pytest.raises(ValueError, match="two categories"):
+        occupations(
+            {"text": "ATTY", "occupation": "ATTORNEY", "category": "OTHER"}, {"text": "ATTORNEY", "category": "LEGAL"}
+        )
 
 
 def test_status_word_reads_a_slip_and_leaves_other_words():
@@ -405,8 +416,9 @@ def test_status_word_reads_a_slip_and_leaves_other_words():
     ):
         assert status_word(word) is None, word
     # The slip is read where a work box is cleaned, in the form the tables use.
-    employers = clean_box_text(pd.Series(["Self Employeed", "ACME LLC"]), employer=True)
-    occupations = clean_box_text(pd.Series(["UN EMPLOYED", "RETIRED"]), employer=False)
+    read = _work().occupations
+    employers = clean_box_text(pd.Series(["Self Employeed", "ACME LLC"]), employer=True, occupations=read)
+    occupations = clean_box_text(pd.Series(["UN EMPLOYED", "RETIRED"]), employer=False, occupations=read)
     assert employers.tolist() == ["SELF-EMPLOYED", "ACME LLC"]
     assert occupations.tolist() == ["NOT EMPLOYED", "RETIRED"]
 
@@ -422,8 +434,22 @@ WORK_CATEGORIES = {
     "VOLUNTEER": "NONPROFIT / PHILANTHROPY",
     "WEALTH MANAGEMENT": "FINANCE / INVESTMENT",
 }
+# Rows of occupations.csv the work tests read: a status spelling, a text written out, a text that names no job.
+WORK_OCCUPATION_ROWS = (
+    {"text": "SELF", "occupation": "SELF-EMPLOYED", "status": "SELF-EMPLOYED"},
+    {"text": "SSELF", "occupation": "SELF-EMPLOYED", "status": "SELF-EMPLOYED"},
+    {"text": "UNEMPLOYED", "occupation": "NOT EMPLOYED", "status": "NOT EMPLOYED"},
+    {"text": "ATTY", "occupation": "ATTORNEY", "category": "LEGAL"},
+    {"text": "DR", "occupation": "DOCTOR"},
+    {"text": "PRIVATE", "occupation": "[CLEAR]"},
+    {"text": "COMPANY", "occupation": "[CLEAR]"},
+)
 # Company names the work tests read as reviewed: a company name, and a second spelling of one.
 WORK_COMPANY_ROWS = (("WOLF, RIFKIN", "WOLF RIFKIN"), ("SKY MANAGEMENT CORPORATION", "SKY MANAGEMENT", "spelling"))
+
+
+def _work():
+    return work(*WORK_COMPANY_ROWS, categories=WORK_CATEGORIES, occupation_rows=WORK_OCCUPATION_ROWS)
 
 
 def _read(rows):
@@ -437,7 +463,7 @@ def _read(rows):
     df["entity_type"] = "INDIVIDUAL"
     df["contributor_last_name"] = df["contributor_name"].str.split(", ").str[0]
     df["contributor_first_name"] = df["contributor_name"].str.split(", ").str[1]
-    read_work(df, work(*WORK_COMPANY_ROWS, categories=WORK_CATEGORIES))
+    read_work(df, _work())
     # What the employer box reads: the company, or the work status read_work took out of it.
     employer = df["contributor_employer"].fillna("").where(df["_work_status"].eq(""), df["_work_status"])
     return list(zip(employer, df["contributor_occupation"].fillna("")))
@@ -473,7 +499,7 @@ def test_a_company_one_letter_from_a_job_noun_is_still_an_employer():
 
 
 def test_a_field_is_kept_as_filed_not_written_out_as_a_job():
-    from fec.cleaning.work.occupation_categories import category_of
+    from fec.cleaning.work.occupations import category_of
 
     # LAW was rewritten to LAWYER and MED to MEDICAL DOCTOR: jobs the filings do not name.
     assert _read([("A, B", "ACME LLC", "LAW"), ("A, B", "SELF", "MED")]) == [
@@ -481,7 +507,7 @@ def test_a_field_is_kept_as_filed_not_written_out_as_a_job():
         ("SELF-EMPLOYED", "MED"),
     ]
     assert category_of("LAW", WORK_CATEGORIES) == "LEGAL"
-    assert category_of("MED", WORK_CATEGORIES) == "OTHER"
+    assert category_of("MED", WORK_CATEGORIES) == ""
 
 
 def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
@@ -699,17 +725,6 @@ def test_placeholder_employers_are_one_list():
     ]
 
 
-def test_occupation_corrections_are_one_table():
-    from fec.vocabulary.work_words import OCCUPATION_CORRECTIONS, TEXT_CORRECTIONS
-
-    # No correction leads to another listed form: a filed value is corrected in one step.
-    assert not [
-        k for k, v in OCCUPATION_CORRECTIONS.items() if v in OCCUPATION_CORRECTIONS and OCCUPATION_CORRECTIONS[v] != v
-    ]
-    assert OCCUPATION_CORRECTIONS["ATTY"] == "ATTORNEY" and "ATTY" in TEXT_CORRECTIONS
-    assert OCCUPATION_CORRECTIONS["XXX"] is None and "XXX" not in TEXT_CORRECTIONS
-
-
 def test_a_name_is_read_once_from_its_three_boxes():
     from fec.cleaning.contributor_names import read_name
 
@@ -776,11 +791,26 @@ def test_reviewed_filing_cells_replace_or_clear():
     df = pd.DataFrame({"sub_id": ["10", "11", "12", "1"], "contributor_employer": "FILED"})
     for column in rows.columns.drop("contributor_employer"):
         df[column] = "FILED"
-    apply_filing_corrections(df, rows)
+    apply_filing_corrections(df, rows, {})
     assert df["contributor_employer"][0] == "SMITH AND JONES LLC"
     assert pd.isna(df["contributor_employer"][1])
     assert df["contributor_employer"][2] == "S&P GLOBAL"
     assert df["contributor_employer"][3] == "FILED"
+
+
+def test_a_corrected_occupation_takes_its_own_category_unless_the_row_gives_one():
+    from fec.cleaning.filing_corrections import apply_filing_corrections, build_filing_corrections
+
+    reviewed = rule_rows(
+        "filing_corrections.csv",
+        {"sub_id": "1", "contributor_occupation": "ATTY", "contributor_employer": "ACME LLC", "source": "test"},
+        {"sub_id": "2", "contributor_occupation": "ATTY", "occupation_category": "OTHER", "source": "test"},
+    )
+    df = pd.DataFrame({"sub_id": ["1", "2", "3"], "contributor_occupation": "FILER", "occupation_category": "SALES"})
+    df["contributor_employer"] = "ACME LLC"
+    apply_filing_corrections(df, build_filing_corrections(reviewed, _work()), WORK_CATEGORIES)
+    assert df["contributor_occupation"].tolist() == ["ATTORNEY", "ATTORNEY", "FILER"]
+    assert df["occupation_category"].tolist() == ["LEGAL", "OTHER", "SALES"]
 
 
 def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):

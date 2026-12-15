@@ -16,7 +16,6 @@ from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.committees import read_committees
 from fec.common.settings import RULES_DIR
 from fec.common.text import stripped_text
-from fec.common.words import words
 from fec.rules import Rules
 from fec.vocabulary.work_words import VALID_CATEGORIES
 
@@ -37,21 +36,21 @@ def _find_unreadable_amount(df: pd.DataFrame) -> pd.Series:
 
 
 def _find_unknown_category(df: pd.DataFrame) -> pd.Series:
-    return ~stripped_text(df["occupation_category"]).isin(VALID_CATEGORIES)
+    # An empty category is an occupation no row of occupations.csv reads yet.
+    category = stripped_text(df["occupation_category"])
+    return category.ne("") & ~category.isin(VALID_CATEGORIES)
 
 
 def _find_category_not_the_table(df: pd.DataFrame, rules: Rules) -> pd.Series:
-    # Read from the reviewed files alone: a filing with a reviewed category has it; an occupation of the category
-    # table has the table's category, an empty one NO OCCUPATION. A field-less occupation (BROKER) may take the
-    # field of the donor's other filings, and a text not in the table its last word's: neither is checked here.
+    # Read from the reviewed files alone: a filing with a reviewed category has it; an occupation has the category
+    # of its row of occupations.csv, none without a row, and an empty one NO OCCUPATION.
     reviewed = rules.filing_corrections["occupation_category"]
     reviewed = stripped_text(df["sub_id"]).map(reviewed[reviewed.ne("")])
     occupation = stripped_text(df["contributor_occupation"])
-    from_table = occupation.map(rules.work.categories).where(occupation.ne(""), "NO OCCUPATION")
-    from_table = from_table.where(~occupation.isin(words("fieldless_occupations")))
+    from_table = occupation.map(rules.work.occupations.categories).fillna("").where(occupation.ne(""), "NO OCCUPATION")
     expected = reviewed.fillna(from_table)
     category = stripped_text(df["occupation_category"])
-    return _find_people(df) & expected.notna() & category.ne(expected)
+    return _find_people(df) & category.ne(expected)
 
 
 def _find_company_beside_another_status(df: pd.DataFrame) -> pd.Series:

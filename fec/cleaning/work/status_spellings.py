@@ -1,6 +1,6 @@
 """A status word filed with a slip (RETIERD, SE;F EMPLOYED, SELF-EMPLO) is read as that status.
 
-A different word for the same thing (MYSELF, JOBLESS) stays for data/config/status_spellings.csv.
+A different word for the same thing (MYSELF, JOBLESS) is a row of data/rules/occupations.csv (status column).
 """
 
 import re

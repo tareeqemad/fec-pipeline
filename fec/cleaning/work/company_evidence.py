@@ -12,6 +12,7 @@ import pandas as pd
 
 from fec.cleaning.work.company_names import CompanyNames, employer_rule_key
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
+from fec.cleaning.work.occupations import Occupations
 from fec.common.words import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, words
 from fec.vocabulary.work_words import (
     JOB_TITLE_HEADS,
@@ -41,20 +42,22 @@ class WorkRules:
 
     # The reviewed company names (employer_rules.csv).
     company_names: CompanyNames
-    # Each reviewed occupation text and its category (occupation_categories.csv).
-    categories: dict[str, str]
+    # What each occupation text means (occupations.csv).
+    occupations: Occupations
     # The texts a reviewed row names as a company, and the texts that name a job.
     companies: frozenset[str]
     jobs: frozenset[str]
 
 
-def work_rules(company_names: CompanyNames, categories: dict[str, str]) -> WorkRules:
-    """Build what the work steps read from the reviewed company names and occupation categories."""
+def work_rules(company_names: CompanyNames, occupations: Occupations) -> WorkRules:
+    """Build what the work steps read from the reviewed company names and occupation texts."""
     companies = set(company_names.renamed) | words("known_company_occupations")
     companies |= {employer_rule_key(name) for name in companies}
     # NOT_REAL_EMPLOYER holds the roles, occupations, titles, sectors and placeholders filed as employers.
-    jobs = {text for text, category in categories.items() if category != "OTHER"} | STATUS_WORDS | NOT_REAL_EMPLOYER
-    return WorkRules(company_names, categories, frozenset(companies), frozenset(jobs))
+    # A text that states a status (MYSELF) names no company.
+    jobs = {text for text, category in occupations.categories.items() if category != "OTHER"}
+    jobs |= STATUS_WORDS | NOT_REAL_EMPLOYER | set(occupations.statuses)
+    return WorkRules(company_names, occupations, frozenset(companies), frozenset(jobs))
 
 
 def _is_job(text: str, jobs: frozenset[str]) -> bool:

@@ -12,7 +12,7 @@ from fec.cleaning.addresses.standard_form import standard_address
 from fec.cleaning.work.company_evidence import WorkRules
 from fec.cleaning.work.company_names import reviewed_employer_name
 from fec.cleaning.work.employer_status import classify_employer_status, current_employer_name
-from fec.cleaning.work.occupation_categories import categorize_occupations
+from fec.cleaning.work.occupations import categorize_occupations
 from fec.common.columns import ADDRESS_COLUMNS
 from fec.common.log import get_logger
 from fec.common.settings import REFERENCE_DIR
@@ -81,7 +81,7 @@ def new_donor_rows(people: pd.DataFrame, filed_keys: set[str], work: WorkRules) 
     first = new["first_name"].where(new["first_name"].ne("") | comma.eq(""), first_part)
     last = new["last_name"].where(new["last_name"].ne("") | comma.eq(""), last_part)
 
-    category = categorize_occupations(new["occupation"], work.categories)
+    category = categorize_occupations(new["occupation"], work.occupations.categories)
     status = [classify_employer_status(*job) for job in zip(new["employer"], new["occupation"], category, strict=True)]
     company = [current_employer_name(*job) for job in zip(status, new["employer"], strict=True)]
     employer = [reviewed_employer_name(name, work.company_names) if name else "" for name in company]

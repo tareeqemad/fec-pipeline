@@ -1,9 +1,9 @@
 """A filing's employer and occupation: each box spelled first, then the two settled together.
 
 In order in this file:
-    clean_box_text              spelling of one box: entities, keying noise, statuses filed with a slip
+    clean_box_text              spelling of one box: entities, keying noise, its row of occupations.csv, statuses
+                                filed with a slip
     split_self_marker           SELF written beside something else (SELF - ACME LLC, CONSULTANT (SELF-EMPLOYED))
-    normalize_occupation_style  separators, joiners, the CO- prefix, compounds, plurals
     settle_work_pair            the two boxes read together, one rule after another
     read_work                   every person's filed pair, each distinct (employer, occupation, filer name) once
 """
@@ -16,25 +16,21 @@ import pandas as pd
 from fec.cleaning.work.company_evidence import COMPANY_LEVELS, Filings, WorkRules, company_evidence_level
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
 from fec.cleaning.work.employer_status import collapse_doubled_letters, is_job_title, is_real_employer
+from fec.cleaning.work.occupations import Occupations, categorize_occupations, read_occupation
 from fec.cleaning.work.retired import read_retired
 from fec.cleaning.work.status_spellings import status_word
-from fec.common.files import read_rows
-from fec.common.settings import CONFIG_DIR
 from fec.common.text import filled_text, name_words_without_initials, upper_dots_as_spaces, upper_text
-from fec.common.words import FIRM_WORDS, LEGAL_SUFFIX_RE, ordered_words, word_map, words
+from fec.common.words import FIRM_WORDS, LEGAL_SUFFIX_RE, word_map, words
 from fec.vocabulary.work_words import (
     ADMIN_NOTE_EMPLOYER_RE,
     JOBS_AS_EMPLOYER,
     JUNK_EMPLOYER_RE,
     MISSING_VALUES,
-    OCCUPATION_SPELLINGS,
     REFUSAL_EMPLOYERS,
     ROLE_AS_EMPLOYER,
     SECTOR_AS_EMPLOYER,
     SKIP_EMPLOYERS,
-    STATUS_SPELLINGS,
     STATUS_WORDS,
-    TEXT_CORRECTIONS,
 )
 
 # --- One box: spelling and keying noise ---
@@ -48,8 +44,11 @@ _WORD_DIGITS_RE = r"(\b[A-Z]{3,})\d+\b"
 _FORM_MENU_PREFIXES = words("form_menu_prefixes")
 
 
-def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
-    """Clean an employer or occupation box with its spelling map; in an employer, trailing digits go before a status."""
+def clean_box_text(series: pd.Series, employer: bool, occupations: Occupations) -> pd.Series:
+    """Clean an employer or occupation box and read it in occupations.csv; in an employer, trailing digits go first.
+
+    An employer text is read for the status it states (MYSELF), an occupation text for its wording (ATTY).
+    """
     cleaned = series.astype("string").str.strip().str.upper()
     for entity, text in _HTML_ENTITIES.items():
         cleaned = cleaned.str.replace(entity, text, regex=False)
@@ -65,12 +64,15 @@ def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
     # trailing punctuation, then double spaces
     cleaned = cleaned.str.replace(r"[\.\,\;\:\/\\]+\s*$", "", regex=True).str.strip()
     cleaned = cleaned.str.replace(r"\s{2,}", " ", regex=True).str.strip()
-    spellings = STATUS_SPELLINGS if employer else OCCUPATION_SPELLINGS
+    if employer:
+        spellings = occupations.statuses
+    else:
+        spellings = {text: wording or np.nan for text, wording in occupations.readings.items()}
     cleaned = cleaned.replace(_JUNK_TO_NAN).replace(spellings)
     # A status filed with a slip (RETIERD, SELF EMPLOYEED) is read as that status, in the form the tables use:
     # UNEMPLOYED is NOT EMPLOYED.
     statuses = {text: status_word(text) for text in cleaned.dropna().unique()}
-    slips = {text: STATUS_SPELLINGS.get(status, status) for text, status in statuses.items() if status}
+    slips = {text: occupations.statuses.get(status, status) for text, status in statuses.items() if status}
     return cleaned.replace(slips).astype(object)
 
 
@@ -114,55 +116,6 @@ def firm_after_self_marker(rest: str, work: WorkRules) -> str:
         and not _PERSON_TITLES & set(rest.split())
     )
     return rest if named else ""
-
-
-# --- Occupation style ---
-
-# Titles combined with "/"; longest first so VICE PRESIDENT wins.
-_TITLES = sorted(ordered_words("occupation_titles"), key=len, reverse=True)
-_TITLE_ALT = "|".join(re.escape(title) for title in _TITLES)
-# whole string = TITLE (& | AND | -) TITLE
-_TITLE_PAIR_RE = re.compile(rf"^({_TITLE_ALT})\s*(?:&|\bAND\b|-)\s*({_TITLE_ALT})$")
-# CO before a role word is the co- prefix.
-_CO_PREFIX_RE = re.compile(r"\bCO\s*-?\s*(?=(?:" + "|".join(ordered_words("co_prefix_roles")) + r")\b)")
-# Compound spellings of the same words, anywhere.
-_COMPOUNDS = [
-    (re.compile(row["pattern"]), row["replacement"]) for row in read_rows(CONFIG_DIR / "occupation_compounds.csv")
-]
-# Role nouns de-pluralized as the last word, never after OF.
-_ROLE_NOUNS = words("role_nouns")
-# Last word ending in S, without the S.
-_LAST_WORD_RE = re.compile(r"([A-Z]+)S$")
-
-
-def _depluralize_last_word(value: str) -> str:
-    if " OF " in f" {value} ":
-        return value
-    match = _LAST_WORD_RE.search(value)
-    if not match:
-        return value
-    singular = match.group(1)
-    if singular not in _ROLE_NOUNS:
-        return value
-    # The plural must be the whole last word.
-    start = match.start(1)
-    if start and value[start - 1].isalpha():
-        return value
-    return value[:start] + singular
-
-
-def normalize_occupation_style(value: str) -> str:
-    """Apply every style rule to one occupation string."""
-    # Separator spacing; short abbreviations like R&D stay tight.
-    text = re.sub(r"\s*/+\s*", "/", value)
-    text = re.sub(r"\s*&\s*", " & ", text)
-    text = re.sub(r"\b([A-Z]{1,2}) & ([A-Z]{1,2})\b", r"\1&\2", text)
-    for regex, replacement in _COMPOUNDS:
-        text = regex.sub(replacement, text)
-    text = _CO_PREFIX_RE.sub("CO-", text)
-    text = _TITLE_PAIR_RE.sub(r"\1/\2", text)
-    text = _depluralize_last_word(text)
-    return re.sub(r"\s{2,}", " ", text).strip()
 
 
 # --- The two boxes together ---
@@ -219,7 +172,8 @@ def _clear_boxes_naming_nothing(employer: str, occupation: str, work: WorkRules)
         occupation = ""
     occupation = re.sub(r"^([A-Z ]+?)\s+\d+$", r"\1", occupation)
     if names_no_employer(employer):
-        if employer_rule_key(occupation) == employer_rule_key(employer) and occupation not in work.categories:
+        same_text = employer_rule_key(occupation) == employer_rule_key(employer)
+        if same_text and occupation not in work.occupations.categories:
             occupation = ""
         employer = documented_employer_name(employer, work.company_names) or ""
     return employer, occupation
@@ -269,9 +223,9 @@ def _move_job_out_of_employer(employer: str, occupation: str, filings: Filings, 
         occupation == "SELF-EMPLOYED"
         or (occupation not in _SWAP_JOBS and filings.level(occupation, 1, work) in COMPANY_LEVELS)
     ):
-        return occupation, TEXT_CORRECTIONS.get(employer, employer)  # ATTORNEY | WOLF RIFKIN LLP
+        return occupation, employer  # ATTORNEY | WOLF RIFKIN LLP
     if employer in _JOBS:
-        return _move_job_as_employer(employer, occupation, work.categories)
+        return _move_job_as_employer(employer, occupation, work.occupations.categories)
     if employer in SECTOR_AS_EMPLOYER:
         return "", occupation  # HEALTHCARE | NURSE
     return employer, occupation
@@ -324,19 +278,11 @@ def _fill_from_status(employer: str, occupation: str, work: WorkRules) -> tuple[
     # SELF-EMPLOYED says how a donor works, not what they do: it never fills an empty occupation.
     if not occupation and employer in ("RETIRED", "NOT EMPLOYED"):
         occupation = employer
+    # A text the other box gave the occupation (ATTORNEYS filed as the employer) is read as the occupation box is;
+    # a text of the occupation box reads as itself again, as no wording of occupations.csv reads on.
     if occupation and company_evidence_level(occupation, work) not in ("legal_form", "reviewed"):
-        occupation = read_occupation_spelling(occupation)
+        occupation = read_occupation(occupation, work.occupations)
     return employer, occupation
-
-
-def read_occupation_spelling(occupation: str) -> str:
-    """Return an occupation in the table's style, then its reviewed spelling: MANAGIN PARTNERS, MANAGING PARTNER.
-
-    The reviewed spellings are read once more after the style step, so a plural, a spacing or a compound of a listed
-    text needs no row of its own.
-    """
-    styled = normalize_occupation_style(occupation)
-    return TEXT_CORRECTIONS.get(styled, styled)
 
 
 def settle_work_pair(
@@ -358,7 +304,7 @@ def settle_work_pair(
 def companies_named(texts: pd.Series, work: WorkRules) -> pd.Series:
     """Return the company each employer text names, read as the employer box is; '' for a status or a job."""
     filed = pd.Series(texts.dropna().astype(str).unique())
-    spelled = clean_box_text(filed, employer=True).fillna("")
+    spelled = clean_box_text(filed, employer=True, occupations=work.occupations).fillna("")
     alone = Filings(pd.Series(dtype=str), pd.Series(dtype=str))
     read = (settle_work_pair(text, "", ("", "", ""), alone, work)[0] for text in spelled)
     named = {text: (company if is_real_employer(company) else "") for text, company in zip(filed, read, strict=True)}
@@ -371,10 +317,10 @@ def company_named(text: str, work: WorkRules) -> str:
 
 
 def read_work(df: pd.DataFrame, work: WorkRules) -> None:
-    """Set the work fields of every person from the employer and occupation they filed."""
+    """Set the work fields of every person from the employer and occupation they filed, and the category."""
     rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
-    employers = clean_box_text(df.loc[rows, "contributor_employer"], employer=True)
-    occupations = clean_box_text(df.loc[rows, "contributor_occupation"], employer=False)
+    employers = clean_box_text(df.loc[rows, "contributor_employer"], employer=True, occupations=work.occupations)
+    occupations = clean_box_text(df.loc[rows, "contributor_occupation"], employer=False, occupations=work.occupations)
     # RETIRED, read in both boxes (see fec.cleaning.work.retired).
     filed = list(zip(filled_text(employers), filled_text(occupations), strict=True))
     retired = {pair: read_retired(*pair, work) for pair in set(filed)}
@@ -394,6 +340,7 @@ def read_work(df: pd.DataFrame, work: WorkRules) -> None:
     df.loc[rows, "contributor_employer"] = employer.where(~is_status & employer.ne(""), np.nan)
     occupation = pd.Series([read[key][1] or np.nan for key in keys], index=rows, dtype=object)
     df.loc[rows, "contributor_occupation"] = occupation
+    df.loc[rows, "occupation_category"] = categorize_occupations(occupation, work.occupations.categories)
     df.loc[rows, "previous_employer"] = boxes["previous"].replace("", np.nan).astype(object)
     df["_retired_marker"] = boxes["said_retired"].reindex(df.index, fill_value=False)
     # A one- or two-letter employer names nothing, unless a reviewed rule of this donor says what it is (NM, TH):

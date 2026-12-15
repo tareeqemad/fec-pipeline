@@ -1,7 +1,7 @@
 """The reports clean.py writes after the cleaned file: what is still to be read by a person.
 
 Written in this order by main in fec/cleaning/pipeline.py:
-write_new_occupations        data/reports/new_occupations.csv, texts not yet in the category table, rosters too
+write_new_occupations        data/reports/new_occupations.csv, occupations with no category yet, rosters too
 write_employer_spellings     data/reports/employer_spellings.csv, company names that may be one company
 write_identity_proposals     data/reports/identity_proposals.csv, donors that may be one person, not joined
 """
@@ -27,16 +27,22 @@ from fec.matching.proposals import identity_proposals
 logger = get_logger(__name__)
 
 
-def write_new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame, categories: dict[str, str]) -> None:
-    """List the occupations the category table does not have yet, with the category each took and its rows.
+def write_new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame) -> None:
+    """List the occupations no row of occupations.csv gives a category, most money first, with their filings.
 
-    The rows are the filings and the roster people the filings do not know (new_donor_rows), whose job the loader
-    loads like a filing's.
+    The filings and the roster people the filings do not know (new_donor_rows), whose job the loader loads like a
+    filing's.
     """
     people = pd.concat([df[df["entity_type"].eq("INDIVIDUAL")], roster_donors], ignore_index=True)
-    occupation = people["contributor_occupation"].fillna("")
-    new = people[occupation.ne("") & ~occupation.isin(categories)]
-    report = new.groupby(["contributor_occupation", "occupation_category"]).size().reset_index(name="rows")
+    occupation = filled_text(people["contributor_occupation"])
+    new = people[occupation.ne("") & filled_text(people["occupation_category"]).eq("")]
+    amount = pd.to_numeric(new["contribution_receipt_amount"], errors="coerce").fillna(0)
+    report = (
+        new.assign(amount=amount)
+        .groupby("contributor_occupation")
+        .agg(filings=("sub_id", "size"), amount=("amount", "sum"))
+    )
+    report = report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
     write_csv_atomic(report, NEW_OCCUPATIONS_CSV)
     if len(report):
         logger.info("New occupations: %s (data/reports/new_occupations.csv)", f"{len(report):,}")

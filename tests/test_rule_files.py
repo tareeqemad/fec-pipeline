@@ -59,7 +59,7 @@ WHOLE_ROWS = {
     ],
     "employer_rules.csv": [{"action": "spelling", "variant": "GOOGLE LLC", "canonical": "GOOGLE"}],
     "filing_corrections.csv": [{"sub_id": "7", "previous_employer": "ACME"}],
-    "occupation_categories.csv": [{"occupation": "LAWYER", "category": "LEGAL"}],
+    "occupations.csv": [{"text": "LAWYER", "category": "LEGAL"}],
 }
 REVIEWED = {"review_status": "verified_fec", "reviewed_at": "2026-01-01"}
 
@@ -98,7 +98,11 @@ def test_an_unknown_action_or_value_stops_the_run():
             _whole("identity_rules.csv", WHOLE_ROWS["identity_rules.csv"][0]) | {"review_status": "guess"},
         )
     with pytest.raises(ValueError, match="unknown category"):
-        rule_rows("occupation_categories.csv", {"occupation": "LAWYER", "category": "LAWYERS", "source": "test"})
+        rule_rows("occupations.csv", {"text": "LAWYER", "category": "LAWYERS", "source": "test"})
+    with pytest.raises(ValueError, match="unknown status"):
+        rule_rows("occupations.csv", {"text": "MYSELF", "status": "SELF", "source": "test"})
+    with pytest.raises(ValueError, match="no occupation, status or category"):
+        rule_rows("occupations.csv", {"text": "LAWYER", "source": "test"})
 
 
 def test_a_file_with_other_columns_stops_the_run(tmp_path):

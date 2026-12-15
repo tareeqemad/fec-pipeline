@@ -12,14 +12,14 @@ no later step writes over it.
 import numpy as np
 import pandas as pd
 
+from fec.cleaning.work.company_evidence import WorkRules
 from fec.cleaning.work.company_names import CompanyNames, reviewed_employer_name
-from fec.cleaning.work.occupation_categories import categorize_occupations
-from fec.cleaning.work.work_fields import read_occupation_spelling
+from fec.cleaning.work.occupations import Occupations, categorize_occupations, read_occupation
 from fec.common.files import CLEAR
 from fec.vocabulary.work_words import STATUS_WORDS
 
-# The cells written here; the reviewed category is written by categorize_with_corrections, which
-# recategorize_occupations runs right after the corrections, and the previous employer by resolve_employers.
+# The cells written as the row gives them; the category is written here too, and the previous employer by
+# resolve_employers.
 _WRITTEN_HERE = ["contributor_employer", "contributor_occupation"]
 
 
@@ -29,26 +29,31 @@ def _review_employer_name(name: str, company_names: CompanyNames) -> str:
     return name
 
 
-def _read_occupation(occupation: str) -> str:
+def _read_occupation(occupation: str, occupations: Occupations) -> str:
     if occupation and occupation.upper() != CLEAR:
-        return read_occupation_spelling(occupation)
+        return read_occupation(occupation, occupations)
     return occupation
 
 
-def build_filing_corrections(rows: list[dict], company_names: CompanyNames) -> pd.DataFrame:
+def build_filing_corrections(rows: list[dict], work: WorkRules) -> pd.DataFrame:
     """Read filing_corrections.csv by sub_id; a reviewed employer and occupation are read as filed ones are."""
     columns = ["sub_id", *_WRITTEN_HERE, "occupation_category"]
     corrections = pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
     corrections["contributor_employer"] = corrections["contributor_employer"].map(
-        lambda name: _review_employer_name(name, company_names)
+        lambda name: _review_employer_name(name, work.company_names)
     )
-    # A reviewed occupation is read as a filed one is: FOUNDER / CEO is FOUNDER/CEO.
-    corrections["contributor_occupation"] = corrections["contributor_occupation"].map(_read_occupation)
+    # A reviewed occupation is read in occupations.csv as a filed one is.
+    corrections["contributor_occupation"] = corrections["contributor_occupation"].map(
+        lambda occupation: _read_occupation(occupation, work.occupations)
+    )
     return corrections
 
 
-def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
-    """Write the reviewed employer and occupation of each filing (build_filing_corrections)."""
+def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame, categories: dict[str, str]) -> None:
+    """Write the reviewed employer, occupation and category of each filing (build_filing_corrections).
+
+    A corrected occupation takes its own category, unless the row gives the filing a category.
+    """
     sub_ids = df["sub_id"].astype(str).str.strip()
     for column in _WRITTEN_HERE:
         cells = corrections.loc[corrections[column].ne(""), column]
@@ -56,6 +61,12 @@ def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> Non
         df.loc[found.index, column] = found.where(found.str.upper().ne(CLEAR), np.nan)
         if column == "contributor_employer":
             _set_work_status(df, found.index)
+        if column == "contributor_occupation":
+            occupation = df.loc[found.index, column]
+            df.loc[found.index, "occupation_category"] = categorize_occupations(occupation, categories)
+    reviewed = corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]
+    found = sub_ids[sub_ids.isin(reviewed.index)].map(reviewed)
+    df.loc[found.index, "occupation_category"] = found
 
 
 def _set_work_status(df: pd.DataFrame, corrected: pd.Index) -> None:
@@ -65,10 +76,3 @@ def _set_work_status(df: pd.DataFrame, corrected: pd.Index) -> None:
     is_status = employer.isin(STATUS_WORDS)
     df.loc[corrected, "_work_status"] = employer.where(is_status, "")
     df.loc[corrected[is_status.to_numpy()], "contributor_employer"] = np.nan
-
-
-def categorize_with_corrections(df: pd.DataFrame, corrections: pd.DataFrame, categories: dict[str, str]) -> pd.Series:
-    """Return the category of each occupation, a reviewed category for the filing first."""
-    reviewed = corrections["occupation_category"]
-    reviewed = df["sub_id"].astype(str).str.strip().map(reviewed[reviewed.ne("")])
-    return categorize_occupations(df["contributor_occupation"], categories).where(reviewed.isna(), reviewed)

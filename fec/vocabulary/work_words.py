@@ -6,15 +6,10 @@ is here.
 
 import re
 
-from fec.common.files import CLEAR, read_map
-from fec.common.settings import CONFIG_DIR
 from fec.common.words import ordered_words, words
 
 # Occupations that are really life statuses.
 STATUS_WORDS = words("status_words")
-# A text that means a status, in either work box: MYSELF, JOBLESS. A status filed with a slip (RETIERD) is read by
-# fec.cleaning.work.status_spellings. No HOMEMAKER: the work fields read it with the occupation.
-STATUS_SPELLINGS = read_map(CONFIG_DIR / "status_spellings.csv")
 # A box that holds no answer at all (N/A, NONE, INFORMATION REQUESTED): emptied when the text is first read.
 MISSING_VALUES = words("missing_values")
 # Values that are not occupations: the statuses, and an empty box.
@@ -36,34 +31,10 @@ ROLE_AS_EMPLOYER = words("roles")
 # Industry words instead of a company: employer nulled.
 SECTOR_AS_EMPLOYER = words("sectors")
 # The shared answer to "is this string a company?".
-NOT_REAL_EMPLOYER = (
-    SKIP_EMPLOYERS
-    | REFUSAL_EMPLOYERS
-    # A text that only spells a status (SLEF, MYSELF) names no company.
-    | frozenset(STATUS_SPELLINGS)
-    | JOBS_AS_EMPLOYER
-    | ROLE_AS_EMPLOYER
-    | SECTOR_AS_EMPLOYER
-)
+NOT_REAL_EMPLOYER = SKIP_EMPLOYERS | REFUSAL_EMPLOYERS | JOBS_AS_EMPLOYER | ROLE_AS_EMPLOYER | SECTOR_AS_EMPLOYER
 # The last word of a job title names the job (MANAGER, ATTORNEY); the words before it only qualify it (SENIOR).
 JOB_TITLE_HEADS = words("job_title_main_words")
 JOB_TITLE_MODIFIERS = words("job_title_extra_words")
 
-_nan = float("nan")
-# Occupation corrections: a filed spelling, abbreviation or typo and the occupation it means; [CLEAR] marks a
-# placeholder that means no occupation. Applied when the text is first read.
-OCCUPATION_CORRECTIONS = {
-    written: (None if occupation == CLEAR else occupation)
-    for written, occupation in read_map(CONFIG_DIR / "occupation_corrections.csv").items()
-}
-# The same corrections without the placeholders, for text replacement.
-TEXT_CORRECTIONS = {written: occupation for written, occupation in OCCUPATION_CORRECTIONS.items() if occupation}
-# The status spellings first; occupation rows override them.
-OCCUPATION_SPELLINGS = {
-    **STATUS_SPELLINGS,
-    **{written: (_nan if occupation is None else occupation) for written, occupation in OCCUPATION_CORRECTIONS.items()},
-}
-# The category a word gives an unlisted occupation text: SURGEON, MEDICAL / HEALTHCARE.
-OCCUPATION_CATEGORY_WORDS = read_map(CONFIG_DIR / "occupation_category_words.csv")
 # Every category an occupation can take.
 VALID_CATEGORIES = words("category_names")

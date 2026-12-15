@@ -2013,3 +2013,79 @@ Left for the owner:
 - GitHub's `full-run` job runs `changes.py --base origin/main`, which exits 1 on the 18 splits above, so the
   check on this branch is red until those rows are read or the score goes.
 - Code in `fec/`: 8,181 lines before, 8,238 after (57 added, none removed; the plan counted none for this branch).
+
+## Redesign, branch 4: one table for what an occupation text means (2026-12-15)
+
+What a work text means was spread over four files (`occupation_categories.csv`, `occupation_corrections.csv`,
+`status_spellings.csv`, `occupation_compounds.csv`), a last-word table (`occupation_category_words.csv`), the
+style code (separators, compounds, the CO- prefix, title pairs, plurals), a second correction read after it, and
+two steps that took a value from the donor's other filings. It is now one reviewed table,
+`data/rules/occupations.csv`, with the columns `text`, `occupation` (the wording shown when it differs; `[CLEAR]`
+when the text names no job), `status` (a work status the text states, read in either box), `category` and
+`source`. The table is checked when read: one row per text; a wording a row gives is not read again as another
+text; every row showing one wording gives it one category. The run stops and names the rows otherwise.
+
+How it was built (a one-off script, not kept): the 3,021 category rows with their sources; the 692 correction rows,
+the note kept as the source and the category of the wording they give; the 21 status rows (occupation and status
+both the status word); and 198 rows for the readings only the style code made (ATTORNEYS is ATTORNEY, CEO AND
+FOUNDER is CEO/FOUNDER), recorded from a full run of the code before this branch, each with the source "read by
+the code until 2026-12 (occupation style code), not read by a person" and placed last in the file, most money
+first ($4.94M of filings filed one of those texts). Seven texts were both a category row and a correction (CFP,
+COUNCIL MEMBER, DDS, FUND RAISING, FUND-RAISING, OTHER, VENTURE CAPITALIST): their own category was never shown,
+as the correction always applied; each kept the correction, its source names the old row, and every category
+agreed with the wording's. Two correction rows give a company (BORN AND BROWN, OMNINET) and have no category.
+
+Gone: the style code, the compounds and the last-word table, the second correction read, `recategorize_occupations`
+(the category is set once in `read_work`, and a corrected occupation takes its category in
+`apply_filing_corrections`), `fill_occupation_from_donor` (it wrote a job the filing does not name),
+`categorize_from_donor` with the lists `fieldless_occupations` and `categories_without_a_field`, the gate's
+exception for them, and the word lists only the style code read (`occupation_titles`, `co_prefix_roles`,
+`role_nouns`). A text with no row is shown as filed with no category (OTHER is a job that fits no category, not a
+text nobody read); the gate allows the empty category; `new_occupations.csv` lists those texts, most money first.
+`categorize.py` writes its rows to the new table and its held texts get no category in place of the last word's.
+
+Measured against ddbb1ff (`changes.py --base ddbb1ff`, the key cache of that commit kept): 336 filings of 78
+donors change, in exactly the three expected groups, and nothing else:
+
+| What changed | Filings | Donors |
+| --- | --- | --- |
+| The job the donor's other filings gave goes back to what was filed (SELF EMPLOYED, an empty or unread box): occupation and category; 144 of them now read `self_employed` in place of `active` | 164 | 46 |
+| A field-less occupation takes its own text's category (ADVISOR CONSULTING, not FINANCE / INVESTMENT: 84; ANALYST MANAGEMENT: 59; BROKER FINANCE / INVESTMENT: 10; ASSOCIATE, AGENT) | 165 | 29 |
+| No category in place of the last word's or OTHER (ACMIO 3, REMD 3, MANAGING MEMBER/CO-FOUNDER 1) | 7 | 3 |
+
+No donor key moved, no address changed and no map point was lost. The 198 code-made readings, now applied when
+the occupation box is first read, changed no filing. The final read of the occupation stays for a text the other
+box gave it: without it 4 filings (EXEC and FINANCIAL ADVISORS filed as the employer) would show as filed.
+Roster people the filings do not know whose occupation has no row (27, such as US SENATOR) now load with no
+category, in place of their last word's or OTHER, and are listed in `new_occupations.csv` with no money.
+
+Not done here, left to the next branches of the plan: the rows for statuses and jobs filed in the employer box
+(branch 5 reads both boxes in this table), the reviewed category of a filing before matching (21 rows of
+`filing_corrections.csv` give one; before, it was also applied before matching; measured, removing that moved no
+donor key), and `categorize.py`'s two orderings and Opus (branch 10).
+
+Checked again by the reviewer on the same day: ruff, 238 tests (2 xfails, the same two as before), a second full
+run (`clean.py`, `geocode.py --cache-only`) byte-identical to the first, and every changed cell grouped against
+the two boxes of `data/raw/contributions.csv`: 164 + 165 + 7 = 336, nothing outside the three groups. The golden
+file's 15 changed filings are among the 336 and hold the same cells. Known limit until branch 5: a filing's
+category is looked up by the wording shown, so the category written on a row that gives a wording counts only
+through the check (every row showing one wording gives one category) and the wording's own row. Two rows give a
+wording with no row of its own (BORN AND BROWN, OMNINET, both companies): such a filing would have no category and
+be listed in `new_occupations.csv`.
+
+Left for the owner:
+
+- The 198 rows no person read are the last rows of `data/rules/occupations.csv`, most money first. One to read
+  first: `PUBLIC AFFAIRS, COMMUNICATIONS/ PR` is shown without PR, as the reviewed row beside it already did.
+- Three texts of filings have no category until a row exists: MANAGING MEMBER/CO-FOUNDER (the wording of a reviewed
+  filing correction; the table has MANAGING MEMBER & CO-FOUNDER), REMD, ACMIO. 27 roster occupations too
+  (`data/reports/new_occupations.csv`, 30 texts).
+- The website and the chatbot must show a filing with no category (NULL): the question is still open. `loader.py`
+  was not run here (no PostgreSQL server).
+- `CLAUDE.md` was not edited by this branch and still describes what went: line 14 (`occupation_corrections.csv`
+  in the rule on the job a donor filed), the row of step 2b, line 162, the items on occupation categories, typos
+  and field-less occupations under "Decisions worth knowing", `status_spellings.csv` under "One kind of decision
+  has one file", and `fill_occupation_from_donor` at the end. All of these are now `data/rules/occupations.csv`.
+
+Code in `fec/`: 8,238 lines before, 8,136 after (102 removed; the plan counted 240, which assumed the work reader's
+own style checks went too: they are branch 5's).

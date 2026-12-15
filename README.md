@@ -106,7 +106,7 @@ two), run `clean.py` and `geocode.py` again, then `changes.py`.
 | --- | --- | --- |
 | `pull.py` | Asks the FEC for one committee's contributions, adds the new ones to `data/raw/contributions.csv` and removes the ones the FEC replaced with an amended report (listed in `data/raw/replaced_filings.csv`). The three lines are AIPAC, DMFI and UDP | minutes |
 | `clean.py` | Cleans names, employers, occupations and addresses, gives every person one donor key, sets each person's work status and the previous employer on each retired filing (as of that filing), and checks the result | about 2 minutes |
-| `categorize.py` | Gives each occupation in `data/reports/new_occupations.csv` a category with Claude and adds it as a row of `data/rules/occupation_categories.csv`, with its source. Sonnet 5.5 answers twice; when the two answers differ, or differ from the category of the text's last listed word, Opus 5.5 reads it; when the models still do not agree, the text keeps the category of its last listed word and is marked held. What it decided is listed in `data/reports/categorized_occupations.csv`. `python categorize.py --try "PIANO TEACHER"` shows the answer and writes nothing | seconds; cents a month |
+| `categorize.py` | Gives each occupation in `data/reports/new_occupations.csv` a category with Claude and adds it as a row of `data/rules/occupations.csv`, with its source. Sonnet 5.5 answers twice; when the two answers differ, Opus 5.5 reads it; when the models still do not agree, the text gets no row and no category and is marked held. What it decided is listed in `data/reports/categorized_occupations.csv`. `python categorize.py --try "PIANO TEACHER"` shows the answer and writes nothing | seconds; cents a month |
 | `geocode.py` | Checks each new address with the Census batch geocoder (2,000 to a request), which also gives most map points; what it does not place is asked of OpenStreetMap one address at a time. Addresses seen before come from the cache. Writes `data/reports/address_review.csv` and `data/reports/house_spellings.csv`. `--cache-only` asks no map service: an address the cache lacks stays without a point | seconds; long only when OpenStreetMap has many addresses to answer |
 | `changes.py` | Compares the cleaned file with the one on `main` and writes `data/reports/changes.csv` and `changes_summary.csv`, most important first: two earlier donors now one (`joined`) or one now two (`split`), with the names, places, ZIP codes and employers of each side; filings the FEC removed; new filings joined to an earlier donor with no shared street, ZIP or employer; earlier filings that show another value (one row per donor and column); new filings and new donors per committee. It stops (exit 1) while a `joined` or `split` row has no reviewed row, and names the row to write. `--base` names another branch or commit, `--base-file` a file. GitHub runs it on every push | about 10 seconds |
 | `loader.py --reset` | Replaces every table in `fec_db` with the new data, all or nothing | about a minute |
@@ -139,7 +139,7 @@ After `clean.py`, read its warnings:
 
 | Warning | What to do |
 | --- | --- |
-| `New occupations: N` | Run `python categorize.py`, then `python clean.py` again. A misspelled or shortened occupation still belongs in `data/config/occupation_corrections.csv`; a category you disagree with is changed in its row of `data/rules/occupation_categories.csv` (write your own source) |
+| `New occupations: N` | Run `python categorize.py`, then `python clean.py` again. The report lists the occupations no row of `data/rules/occupations.csv` gives a category, most money first; until a row exists they have no category. A misspelled or shortened occupation is a row there with its wording in `occupation`; a category you disagree with is changed in its row (write your own source) |
 | `Company names that may be one company: N pairs` | Open `data/reports/employer_spellings.csv`, one row per pair. `kind` says what parts them: THE or a legal form (any donors), or one donor's two names a typing slip apart, one starting with the other (`ARDEA`, `ARDEA PARTNERS`), a second organisation after `/`, `;` or DBA, the initials of the other (`BMA`, `BRAMAN MANAGEMENT ASSOCIATION`), or the same words with some written short (`ROBICO MGMT`, `ROBICO MANAGEMENT`; the short words are the list `company_short_words` of `data/config/words.csv`). Each side has its filings, first and last date, how many donors file it and its reviewed name if a row gives one; `cut_at_38` marks a side filed at the FEC's 38 characters, which may be cut. Code joins none of them. Read who files each name, then add a row to `data/rules/employer_rules.csv`: `spelling` when they are one firm, `apart` when they are not or nothing proves it (with `anchor_sub_id` for that donor only); either row takes the pair off the list |
 | `Donors that may be one person, not joined: N` | Open `data/reports/identity_proposals.csv`, most money first. `proposed_merge`: a `merge_keys` row of `data/rules/identity_rules.csv` whose `review_status` is `proposed`, which joins nobody until it is read; read its `evidence` and `source`, then write `verified_web` or `verified_fec` in its `review_status` to join the two donors, or delete the row to leave them apart. `no_shared_proof`: two donors with one name and no shared street, ZIP5 or employer, which code never joins; read both sides (and the distance between the homes), and when the filings or the FEC's records prove one person, add a `merge_keys` row to `data/rules/identity_rules.csv` with its source. `one_name_one_city`: one name in one city whose filings no proof links; a `separate` row with the two ZIP codes splits it when it is two people. A row nobody writes leaves the donors as they are |
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
@@ -157,9 +157,8 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 
 | To do this | Add a row to | A row looks like |
 | --- | --- | --- |
-| Give an occupation its category | `data/rules/occupation_categories.csv` | `DMD,MEDICAL / HEALTHCARE,why` |
-| Fix a misspelled or shortened occupation | `data/config/occupation_corrections.csv` | `ATTORNY,ATTORNEY,typo` |
-| Say a word names no field, so the donor's other filings at the employer give it | `data/config/words.csv`, list `fieldless_occupations` | `fieldless_occupations,BROKER,,` |
+| Give an occupation its category | `data/rules/occupations.csv` (`text,occupation,status,category,source`) | `DMD,,,MEDICAL / HEALTHCARE,why` |
+| Fix a misspelled or shortened occupation (`[CLEAR]`: the text names no job) | the same file; every row showing one wording gives it one category | `ATTORNY,ATTORNEY,,LEGAL,typo` |
 | Join two spellings of one company | `data/rules/employer_rules.csv`, action `spelling` | `GOOGLE LLC,GOOGLE,why,spelling,` |
 | Keep two names apart after reading them | `data/rules/employer_rules.csv`, action `apart` (with `anchor_sub_id`: for that donor only) | `COMPASS,COMPASS INC,why,apart,` |
 | Rename a company, and say the text is a company | the same file, action `rename` | `SPGI,S&P GLOBAL,why,rename,` |
@@ -167,16 +166,16 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Fix the employer or occupation of one filing (a title in the employer box) | `data/rules/filing_corrections.csv`, by `sub_id` | see the rows there |
 | Fix how a name is written, give a committee the name the FEC registers now, or say a name is an organisation | `data/rules/identity_rules.csv`, action `name_fix` (of one filing by `sub_id`, or of a name as it reads by `name_a`, to `canonical_name`) or `entity_type` (`ORGANIZATION` or `COMMITTEE/PAC` when the filing reads otherwise) | see the rows there |
 | Fix an address, of every filing at it or of one (`match_sub_id`) | `data/rules/address_rules.csv`, action `fix` | see the rows there |
-| Say a text in the employer box is a work status (NOT EMOLOYED) | `data/config/status_spellings.csv` | `NOT EMOLOYED,NOT EMPLOYED,why` |
+| Say a text is a work status (NOT EMOLOYED), in either box | `data/rules/occupations.csv`, columns `occupation` and `status` | `NOT EMOLOYED,NOT EMPLOYED,NOT EMPLOYED,NOT EMPLOYED,why` |
 | Say an address or a house pair was read and stays as filed | `data/rules/address_rules.csv`, action `left_as_filed` (`street`, `city`, `state`, `zip`; a house pair adds `other_street`, `other_zip` and `anchor_sub_id`) | see the rows there |
 | Join two donors, keep two apart, or hold a filing | `data/rules/identity_rules.csv`: a `merge_keys` row names one filing of each donor (`sub_id_a`, `sub_id_b`), as `identity_proposals.csv` gives them (`anchor_sub_id_a`, `anchor_sub_id_b`) | see the rows there |
 | Name a retired donor's previous employer | `data/rules/filing_corrections.csv`, column `previous_employer` of a row naming one of the donor's filings | see the rows there |
 | Give a company its office address | `data/reference/employer_locations.csv`. When a rule joins two spellings, the loader puts their offices under the reviewed name: no second edit | see the rows there |
 | Add a state or territory, or change its map bounds | `data/reference/us_states.csv`, the one list of states | see the rows there |
 
-How an occupation is read, in order: its spelling is corrected, an empty one takes the donor's one role at the
-employer, it gets its category from the table (else from its last listed word, else OTHER; an empty occupation is NO OCCUPATION), and last a word that
-names no field takes the donor's field at the employer. The job a donor filed is never replaced by another one.
+How an occupation is read: its text is looked up in `data/rules/occupations.csv`, which gives the wording shown and
+the category; a text with no row is shown as filed with no category, and an empty occupation is NO OCCUPATION. The
+donor's other filings never give a filing a job or a category: the job a donor filed is never replaced by another.
 
 ## 7. Where things are
 

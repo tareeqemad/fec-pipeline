@@ -11,7 +11,7 @@ Steps, in the order main runs them:
                                     (clean_names), the reviewed names and types
           clean_addresses           USPS form and reviewed address rules (cleaning/addresses)
           recipient_committee       committee names; only the cleaned and working columns stay
-          read_work                 business names, then the work fields of each person, then their category
+          read_work                 business names, then the work fields of each person and their category
        b. identify_donors           one donor key per person (fec/matching)
        c. standardize_donors        one name, job and address spelling per donor (fec/matching)
     3. resolve_employers            each filing's employer status, the previous employer of each retired filing
@@ -45,7 +45,6 @@ from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_ato
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, QUALITY_GATES_JSON, RAW_CSV, REPORTS_DIR
 from fec.common.text import stripped_text
-from fec.matching.donor_work import recategorize_occupations
 from fec.matching.name_compare import extract_generational_suffix
 from fec.matching.pipeline import identify_donors, standardize_donors
 from fec.rules import Rules, read_rules
@@ -81,8 +80,6 @@ def clean_records(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     logger.info("[3/5] Reading the work fields")
     normalize_business_names(df, rules.work.company_names)
     read_work(df, rules.work)
-    # Donors are matched on the category of the occupation as it now reads.
-    recategorize_occupations(df, rules.filing_corrections, rules.work.categories)
     return df
 
 
@@ -131,7 +128,7 @@ def main() -> pd.DataFrame:
     _save_donor_keys(cleaned)
     filed_keys = set(output["donor_key"])
     roster_donors = new_donor_rows(read_rosters(filed_keys), filed_keys, rules.work)
-    write_new_occupations(output, roster_donors, rules.work.categories)
+    write_new_occupations(output, roster_donors)
     write_employer_spellings(output, df, rules.work.company_names)
     write_identity_proposals(cleaned, rules.identity.proposed_merges)
     _print_summary(output, time.perf_counter() - start)

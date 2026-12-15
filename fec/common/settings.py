@@ -83,7 +83,7 @@ SCHEMA_SQL = PROJECT_ROOT / "fec" / "database" / "schema.sql"
 
 # Reviewed decisions, every row with its source: the five files of data/rules, read by fec/rules.py. categorize.py
 # adds rows to the occupation table.
-OCCUPATION_CATEGORIES_CSV = RULES_DIR / "occupation_categories.csv"
+OCCUPATIONS_CSV = RULES_DIR / "occupations.csv"
 
 # Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"
