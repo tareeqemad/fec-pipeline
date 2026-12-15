@@ -195,6 +195,26 @@ def street_reading(street: str) -> str:
     return " ".join(name) + " | " + " ".join(directions)
 
 
+def fill_number_only_streets(df: pd.DataFrame) -> None:
+    """Give a house number filed alone (2655) the one street its donor files at that number in that ZIP.
+
+    Runs after matching, by donor key, so it cannot change who a donor is. With no such street, or two, the number
+    stays as filed and is listed in house_spellings.csv (the owner, 2026-12-15).
+    """
+    donor, zips = _read_text(df, "donor_key"), _read_text(df, "contributor_zip")
+    street = _read_text(df, "contributor_street_1")
+    people = df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed") & zips.ne("")
+    alone = people & street.str.isdigit()
+    named = people & ~street.str.isdigit() & street.ne("")
+    house = street.map(house_number)
+    key = donor + "|" + zips + "|" + house
+    streets = pd.DataFrame({"key": key[named], "street": street[named]}).drop_duplicates()
+    one_street = streets[~streets["key"].duplicated(keep=False)].set_index("key")["street"]
+    found = key.map(one_street)
+    fill = alone & found.notna()
+    df.loc[fill, "contributor_street_1"] = found[fill]
+
+
 def align_houses(df: pd.DataFrame) -> None:
     """One donor's spellings of one house, in one ZIP, take the spelling the donor files most.
 
@@ -223,6 +243,34 @@ def align_place(df: pd.DataFrame) -> None:
     _fill_blank(df, "contributor_zip", _build_key(df, home, "contributor_city", "contributor_state"), at_home)
     _set_city_most_filed(df, home, at_home)
     _fill_blank(df, "contributor_state", _build_key(df, home, "contributor_city", "contributor_zip"), at_home)
+
+
+def settle_zip_by_city(df: pd.DataFrame) -> None:
+    """One donor's house filed under one city and two ZIPs: a ZIP that is no USPS ZIP of the city is a slip.
+
+    The key is the filed name, street, city and state. A ZIP that USPS does not give the city takes the one ZIP of
+    the same house that it does, when that ZIP is filed as often or more (BEVERLY HILLS 90310 once beside 90210 29
+    times). Two ZIPs that both belong to the city, or two cities, stay as filed and are listed in
+    house_spellings.csv (the owner, 2026-12-15).
+    """
+    name, street, city, zips = (_read_text(df, f"contributor_{field}") for field in ("name", "street_1", "city", "zip"))
+    people = df["entity_type"].eq("INDIVIDUAL") & name.ne("") & street.ne("") & city.ne("") & zips.ne("")
+    in_city = pd.Series([town in zip_place(code)[1] for town, code in zip(city, zips, strict=True)], index=df.index)
+    key = _build_key(df, name, street, city, "contributor_state")
+    right = _one_zip_per_key(key, zips, people & in_city)
+    counts = pd.DataFrame({"key": key[people], "zip": zips[people]}).value_counts()
+    right_zip = key.map(right)
+    slip = people & ~in_city & right_zip.notna()
+    filed_right = _count_of(counts, [key, right_zip.fillna("")])
+    filed_slip = _count_of(counts, [key, zips])
+    settle = slip & (filed_right >= filed_slip)
+    df.loc[settle, "contributor_zip"] = right_zip[settle]
+
+
+def _one_zip_per_key(key: pd.Series, zips: pd.Series, eligible: pd.Series) -> pd.Series:
+    # The ZIP of each key that has exactly one among the eligible filings.
+    choices = pd.DataFrame({"key": key[eligible], "zip": zips[eligible]}).drop_duplicates()
+    return choices[~choices["key"].duplicated(keep=False)].set_index("key")["zip"]
 
 
 def _set_city_most_filed(df: pd.DataFrame, key: pd.Series, eligible: pd.Series) -> None:

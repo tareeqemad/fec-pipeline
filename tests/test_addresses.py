@@ -276,3 +276,41 @@ def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(mon
     }
     monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
     assert house_spellings.find_house_spellings(df, {}, plus4).empty
+
+
+def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
+    from fec.cleaning.addresses.donor_addresses import settle_zip_by_city
+
+    df = pd.DataFrame(
+        {
+            "entity_type": "INDIVIDUAL",
+            "contributor_name": "KHODARI, ALBERT",
+            "contributor_street_1": "203 N MAPLE DR",
+            "contributor_city": "BEVERLY HILLS",
+            "contributor_state": "CA",
+            "contributor_zip": ["90210", "90210", "90310"],
+        }
+    )
+    settle_zip_by_city(df)
+    assert df["contributor_zip"].tolist() == ["90210", "90210", "90210"]
+
+
+def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number():
+    from fec.cleaning.addresses.donor_addresses import fill_number_only_streets
+
+    df = pd.DataFrame(
+        {
+            "entity_type": "INDIVIDUAL",
+            "identity_status": "confirmed",
+            "donor_key": ["k", "k", "m", "m", "m"],
+            "contributor_street_1": ["2655", "2655 E LAKE OF THE ISLES PKWY", "70", "70 FIVE TREES", "70 OAK ST"],
+            "contributor_zip": "55408",
+        }
+    )
+    fill_number_only_streets(df)
+    # Donor m files two streets at 70: the number stays as filed.
+    assert df["contributor_street_1"].tolist()[:3] == [
+        "2655 E LAKE OF THE ISLES PKWY",
+        "2655 E LAKE OF THE ISLES PKWY",
+        "70",
+    ]

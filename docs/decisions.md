@@ -1368,3 +1368,22 @@ from the donor's own filings and not yet read by the owner. KAVANA's TSDE is lef
 
 Effect: 14 filings of 8 donors; two of them take a map point a few metres from the old one. The house report went
 from 118 to 110 pairs.
+
+## Two fills from the donor's own filings, agreed by the owner (2026-12-15)
+
+The owner answered the two questions of the root-fix review: yes, if convinced. Both were measured on the whole
+file and every changed filing read beside what the donor filed; no donor key changed.
+
+- **A ZIP that is no USPS ZIP of the filed city** (`settle_zip_by_city`, in `clean_addresses` after
+  `align_place`): one donor's house under one name, street, city and state, filed with a ZIP USPS does not give
+  that city, takes the one ZIP of the same house that it does, when that ZIP is filed as often or more. 21
+  filings of 14 donors ($451,136): KHODARI 90310 to 90210, GOLDSTEIN, LAWRENCE 33148 to 33418, CHANIN 20714 to
+  20814, WEINSTOCK 33180 to 33480. Five of the slips were no USPS ZIP at all (11376, 11567, 80114, 33148, 36210),
+  which had no centre and no county. Two ZIPs that both belong to the city, and two cities, stay as filed in
+  the house report. The ZIP+4 is not used.
+- **A house number filed alone** (`fill_number_only_streets`, in `standardize_donors` after `align_houses`, by
+  donor key): it takes the one street the donor files at that number in that ZIP. 46 filings of 20 donors
+  (SMITH, COLIN 2655 E LAKE OF THE ISLES PKWY; ETKIN, BRUCE 70 FIVE TREES), and they take a map point. A number with
+  no such street, or with two, stays as filed.
+
+The house report went from 110 to 76 pairs.

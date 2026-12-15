@@ -25,7 +25,7 @@ Steps, in order:
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.addresses.donor_addresses import align_houses, unify_units
+from fec.cleaning.addresses.donor_addresses import align_houses, fill_number_only_streets, unify_units
 from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.work.company_names import canonicalize_current_employers
 from fec.common.log import get_logger
@@ -105,6 +105,8 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     canonicalize_current_employers(df)
     # After matching, so a street spelling never changes who a donor is; before the units, which key on the street.
     align_houses(df)
+    # A house number filed alone takes the donor's one street at that number, before the units key on the street.
+    fill_number_only_streets(df)
     unify_units(df, donor="donor_key")
     fill_occupation_from_donor(df)
     settle_retired_employer(df)
