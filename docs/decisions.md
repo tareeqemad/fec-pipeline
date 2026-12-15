@@ -1445,3 +1445,21 @@ Seen and left for the owner: 27 rows of `address_rules.csv` cite `data/reports/r
 and 112 cite case IDs (A0010), and the file is gone, so their evidence cannot be opened; the raw file writes
 `is_individual` four ways (f, False, t, True) because two writers filled it over time, which `clean.py` reads
 either way.
+
+## One form for the FEC's person flag in the raw file (2026-12-15)
+
+`data/raw/contributions.csv` wrote `is_individual` four ways: `True` and `False` from `pull.py` (it writes the
+API's boolean), and `t` and `f` on 170,029 older rows from an earlier writer (2021-12 to 2025-11). The owner
+agreed to one form. The `t` and `f` rows now read `True` and `False`, the same in the golden sample
+(`tests/fixtures/golden_raw.csv`, 6,451 rows); every other field of every line is the same character for
+character. `_prepare_records` reads `True` alone. The output is the same byte for byte.
+
+## Rule sources that pointed at deleted files (2026-12-15)
+
+112 rows of `address_rules.csv` cited the review of 2026-10-13 or 2026-10-28 by a case ID (A0010) and a file under
+`data/reports/review/` or `address_review_cases` that no longer exists (reports are not kept in git). Read again,
+98 of them carry their links in the source itself (the filing's image on docquery.fec.gov, a professional or
+official page) and the other 14 state their reason from the donor's own filings ("the same donor files SAINT 19
+of 26 times"); none rests on the lost file alone. The pointers to the deleted files went from 51 sources (and one
+each in `employer_name_rules.csv` and `filing_corrections.csv`); the reasons and links stay, and the case IDs stay
+as labels of their review. Same output.
