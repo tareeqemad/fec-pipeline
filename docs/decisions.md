@@ -1084,3 +1084,21 @@ Measured on the whole file, by sub_id against `main`: `employer_status`, the com
 `previous_employer`, the occupation, its category and the donor key are all the same. 56,344 employer cells change,
 all to empty. In the reports, `identity_proposals.csv` no longer shows NOT EMPLOYED as an employer where the code
 had written it, and `employer_spellings.csv` loses two pairs from not-employed filings (ARTIMUS, NYU).
+
+## Rule files written as the output reads them (2026-12-15)
+
+- 127 `canonical` names of global rows of `employer_name_rules.csv` were written in a form the code rewrote when it
+  read them: a loose `&` (MO'S BAGELS & DELI), periods (L.M. COHEN & CO.), commas (PACHULSKI, STANG, ZIEHL &
+  JONES), or a name another row renames again (IDEAL FASTENER CORPORATION, CHURCHILLFORGE PROPERTIES). Each is now
+  the name the output shows. Rows tied to one donor (`anchor_sub_id`) were left: their name is read in that donor's
+  context.
+- 34 `rename` rows then named a variant the code already reads as its canonical (GIBSON, DUNN AND CRUTCHER;
+  J.S. HELD; BED, BATH & BEYOND): they went.
+- Notes that named code that no longer exists: `skip_employers_own` pointed at `status_words` (it is
+  `status_spellings`), and three rows of `entity_overrides.csv` at `_NAME_CORRECTIONS` (it is
+  `contributor_name_rules.csv`).
+- Measured and left: PHYSICAN in `skip_employers_own`. It is in the employer box of one filing, whose occupation
+  says PHYSICIAN; read as no company, it gives the right result. In the occupation box the slip is a row of
+  `occupation_corrections.csv`.
+
+The output is the same byte for byte.

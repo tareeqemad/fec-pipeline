@@ -551,10 +551,10 @@ status_words,HOMEMAKER,
 status_words,HOUSEWIFE,
 status_words,STUDENT,
 skip_employers_own,NOT DISCLOSED,
-skip_employers_own,RETIRED.,Status slips are read by fec.cleaning.work.status_words.
-skip_employers_own,SELF EMPLOYED,Status slips are read by fec.cleaning.work.status_words.
-skip_employers_own,NOT APPLICAABLE,Status slips are read by fec.cleaning.work.status_words.
-skip_employers_own,PHYSICAN,Status slips are read by fec.cleaning.work.status_words.
+skip_employers_own,RETIRED.,Status slips are read by fec.cleaning.work.status_spellings.
+skip_employers_own,SELF EMPLOYED,Status slips are read by fec.cleaning.work.status_spellings.
+skip_employers_own,NOT APPLICAABLE,Status slips are read by fec.cleaning.work.status_spellings.
+skip_employers_own,PHYSICAN,Status slips are read by fec.cleaning.work.status_spellings.
 skip_employers_own,NAN,
 refusal_employers,PRIVATE,
 refusal_employers,CONFIDENTIAL,
