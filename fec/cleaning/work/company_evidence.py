@@ -17,6 +17,7 @@ from fec.vocabulary.tables import words
 from fec.vocabulary.work_words import (
     JOB_TITLE_HEADS,
     JOB_TITLE_MODIFIERS,
+    MISSING_VALUES,
     NOT_REAL_EMPLOYER,
     ROLE_AS_EMPLOYER,
     STATUS_WORDS,
@@ -29,8 +30,8 @@ _LEGAL_FORM_END_RE = re.compile(r"\b(?:" + "|".join(LEGAL_FORMS) + r")$")
 _CO_AFTER_WORD_RE = re.compile(r"\b[A-Z0-9]{2,}\s+CO$")
 # Words that mark an organisation when a proper name stands beside them.
 ORGANISATION_WORDS = words("organisation_words")
-# Common words that name no company on their own.
-_FILLER_WORDS = words("filler_words")
+# Common words that name no company on their own, and the words that hold no answer (EMPLOYED, NONE).
+_FILLER_WORDS = words("filler_words") | MISSING_VALUES
 _WORDS_RE = re.compile(r"[A-Z0-9][A-Z0-9'&-]*")
 _PART_SPLIT_RE = re.compile(r"\s*(?:/|,|;| AND | & )\s*")
 

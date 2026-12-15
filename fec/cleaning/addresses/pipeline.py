@@ -7,8 +7,8 @@ Steps, in order (clean_addresses):
     4. apply_address_rules     reviewed corrections (data/rules/address_rules.csv)
     5. unify_state, settle_state_and_zip, unify_street_types, unify_street_spacing, align_place,
        settle_zip_by_city, unify_units
-                               one spelling per donor and place (donor_addresses.py); a ZIP that is no USPS ZIP
-                               of the filed city takes the house's own ZIP of that city
+                               one spelling per filed name and place, before matching (donor_addresses.py); a
+                               ZIP that is no USPS ZIP of the filed city takes the house's own ZIP of that city
 """
 
 from __future__ import annotations

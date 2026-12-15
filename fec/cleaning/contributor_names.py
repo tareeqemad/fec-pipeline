@@ -13,10 +13,9 @@ from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
 from fec.common.text import upper_text
 from fec.vocabulary.tables import words
 
-RULE_TYPES = ("exact_name", "sub_id", "committee_name")
-# Trailing junk on committee names, but not a legal form or a generation alone: ACME, INC.
-_KEPT_TAILS = "|".join(sorted(words("committee_tail_kept")))
-_COMM_TAIL_RE = re.compile(r",\s+(?!(?:" + _KEPT_TAILS + r")\s*$)[A-Z][A-Z.\s]{0,30}$")
+RULE_TYPES = ("exact_name", "sub_id")
+# The words after a comma that ends a committee name: TEAM HAGERTY, BILL SEN.
+_COMM_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
 
 
 def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> None:
@@ -34,7 +33,7 @@ def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> 
 
 
 def read_contributor_name_rules(path: Path = CONTRIBUTOR_NAME_RULES_CSV) -> dict[str, dict[str, str]]:
-    """Read contributor_name_rules.csv: per type, the filed name, sub_id or committee name, and what it becomes."""
+    """Read contributor_name_rules.csv: per type, the filed name or the sub_id, and what it becomes."""
     rules = {rule_type: {} for rule_type in RULE_TYPES}
     for number, row in enumerate(read_rows(path), start=2):
         _add_name_rule(rules, number, row)
@@ -52,7 +51,10 @@ _ONLY_A_TITLE = words("pure_title")
 
 
 def preclean_name_punctuation(df: pd.DataFrame) -> None:
-    """Remove backticks, semicolons, stray dots, collapse double commas."""
+    """Remove backticks, semicolons and stray dots from the filed name, collapse double commas.
+
+    The first-name box needs no step of its own: read_name drops the same characters from it.
+    """
     df["contributor_name"] = (
         df["contributor_name"]
         .astype(str)
@@ -67,14 +69,6 @@ def preclean_name_punctuation(df: pd.DataFrame) -> None:
         .str.replace(r"\b([A-Z])\.([A-Z]{2,})", r"\1 \2", regex=True)
         .str.strip()
         .str.replace(r"\s+", " ", regex=True)
-    )
-    df["contributor_first_name"] = (
-        df["contributor_first_name"]
-        .astype("string")
-        .str.replace("[`;]", "", regex=True)
-        .str.replace(r"^\.+\s*", "", regex=True)
-        .str.strip()
-        .replace("", pd.NA)
     )
 
 
@@ -159,8 +153,8 @@ def _remove_periods(name: str) -> str:
     return re.sub(r"\s+", " ", name).strip()
 
 
-def clean_names(df: pd.DataFrame, committee_names: dict[str, str]) -> None:
-    """Read every person's name once; committees have no first or last name, and a reviewed committee name wins."""
+def clean_names(df: pd.DataFrame) -> None:
+    """Read every person's name once; a committee's name loses its tail after a comma and its periods."""
     people = df.index[df["entity_type"].eq("INDIVIDUAL")]
     columns = ("contributor_name", "contributor_first_name", "contributor_last_name")
     boxes = [upper_text(df.loc[people, column]) for column in columns]
@@ -178,7 +172,6 @@ def clean_names(df: pd.DataFrame, committee_names: dict[str, str]) -> None:
         .str.strip()
         .str.rstrip(",")
         .str.strip()
-        .replace(committee_names)
         .map(_remove_periods)
     )
 

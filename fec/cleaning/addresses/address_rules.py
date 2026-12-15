@@ -56,11 +56,9 @@ def _find_rule_filings(df: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.
     return mask
 
 
-def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> int:
-    """Apply the rules (read_address_rules) in file order and return the filings changed."""
-    columns = list(FIXED.values())
+def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
+    """Apply the rules (read_address_rules) in file order."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
-    before = df[columns].fillna("")
     sub_ids = stripped_text(df["sub_id"])
     unused = []
     for rule in rules.itertuples(index=False):
@@ -74,4 +72,3 @@ def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> int:
     # A rule that matches nothing is mistyped or no longer needed.
     if unused:
         logger.warning("WARNING: %s address rules matched no filing: %s", len(unused), "; ".join(unused[:5]))
-    return int(df[columns].fillna("").ne(before).any(axis=1).sum())

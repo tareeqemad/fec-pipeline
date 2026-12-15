@@ -123,7 +123,7 @@ def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
 
     rules = read_rules()
     cleaned = clean_and_match(raw, rules, earlier_keys=earlier_keys)
-    resolved = resolve_employers(cleaned, rules.previous_employers, rules.work)[[*CLEAN_COLUMNS, "employer_status"]]
+    resolved = resolve_employers(cleaned, rules.previous_employers, rules.work)[list(CLEAN_COLUMNS)]
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 

@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning.work.company_evidence import WorkRules
-from fec.cleaning.work.employer_status import classify_employer_statuses, current_employer_name
-from fec.cleaning.work.work_fields import companies_named, company_named
+from fec.cleaning.work.employer_status import classify_employer_statuses, current_employer_name, is_real_employer
+from fec.cleaning.work.work_fields import company_named
 from fec.common.files import CLEAR
 from fec.common.log import get_logger
 from fec.common.settings import PREVIOUS_EMPLOYERS_CSV
@@ -52,15 +52,20 @@ def _reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, 
     return found
 
 
-def _company_named_by_each_filing(df: pd.DataFrame, status: pd.Series, work: WorkRules) -> pd.Series:
+def _company_named_by_each_filing(df: pd.DataFrame, status: pd.Series) -> pd.Series:
     """Return the company each filing names: a working filing's employer, a retired filing's own company."""
     named = pd.Series("", index=df.index, dtype=object)
     # A self-employed filing counts when its employer box names a company (NJ MANAGEMENT CORP).
     working = status.isin(["active", "self_employed"])
-    named[working] = companies_named(df.loc[working, "contributor_employer"], work)
+    named[working] = _company_or_nothing(df.loc[working, "contributor_employer"])
     retired = status.eq("retired")
-    named[retired] = companies_named(df.loc[retired, "previous_employer"], work)
+    named[retired] = _company_or_nothing(df.loc[retired, "previous_employer"])
     return named
+
+
+def _company_or_nothing(texts: pd.Series) -> pd.Series:
+    # The cleaned boxes were read once by read_work: a text that names a company stays as it is.
+    return texts.map(lambda text: str(text).strip() if is_real_employer(text) else "")
 
 
 def _company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
@@ -86,7 +91,7 @@ def previous_employers(
     """Return the previous employer on each retired filing of a person, as of that filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
     retired = people & status.eq("retired")
-    named = _company_named_by_each_filing(df[people], status[people], work)
+    named = _company_named_by_each_filing(df[people], status[people])
     earlier = _company_named_earlier(df[people], named)
     own = named.reindex(df.index, fill_value="")
     own_or_earlier = own.where(own.ne(""), earlier.reindex(df.index, fill_value=""))

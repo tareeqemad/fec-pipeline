@@ -79,8 +79,6 @@ def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
 _TAIL_RE = re.compile(r"[-,/(:]\s*SELF[\s-]*EMPLOY\w*\W*$")
 # SELF written before a name or trade: "SELF - ACME LLC", "SELF EMPLOYED; DENTIST".
 _PREFIX_RE = re.compile(r"^SELF(?:[\s-]*EMPLOY\w*)?(?:\s+AND)?[\s,;:/()-]+(?=\S)")
-# The whole box is a SELF marker: SELF, SELFF.
-_SELF_MARKER_ALONE = words("self_marker_alone")
 # A word making the text beside the marker a firm.
 _FIRM_WORD_RE = re.compile(r"\b(?:" + "|".join(sorted(FIRM_WORDS)) + r")\b")
 _PERSON_TITLES = words("person_titles")
@@ -96,7 +94,7 @@ def split_self_marker(value: object) -> tuple[bool, str]:
     if match := _TAIL_RE.search(upper):
         return True, upper[: match.start()].strip(" ,;:/()-")
     letters = collapse_doubled_letters(re.sub(r"[^A-Z]", "", upper))
-    marked = upper.startswith("SELF:") or letters.startswith("SELFEMPLOY") or upper in _SELF_MARKER_ALONE
+    marked = upper.startswith("SELF:") or letters.startswith("SELFEMPLOY")
     return marked, ""
 
 

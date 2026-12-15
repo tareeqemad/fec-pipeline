@@ -22,29 +22,38 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec.cleaning.addresses.donor_addresses import five_digit_zip, read_address_words, zip_place
+from fec.cleaning.addresses.donor_addresses import (
+    ORDINAL_ENDING,
+    ORDINAL_ENDINGS,
+    five_digit_zip,
+    read_address_words,
+    zip_place,
+)
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
-from fec.vocabulary.tables import words
+from fec.vocabulary.tables import ordered_words, words
 from fec.vocabulary.work_words import MISSING_VALUES
 
 _UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **read_address_words("unit")}
 _UNIT_TYPES |= {short: short for short in OCCUPANCY_TYPE_ABBREVIATIONS.values()}
+# A unit word typed before the street: UNIT 8606 7485 VICTORY LANE.
+_UNIT_FIRST = "(?:" + "|".join(re.escape(word) for word in _UNIT_TYPES if word != "#") + ")"
 _NUMBERS = read_address_words("number")
 _ORDINALS = read_address_words("ordinal")
 # USPS Publication 28: these designators stand without an id
 _NEEDS_NO_ID = words("needs_no_id")
-# Placeholders written in the street box.
-_NOT_A_STREET = words("not_a_street")
+# Placeholders written in the street box: a box that holds no answer (N/A, NONE), or HOME.
+_NOT_A_STREET = MISSING_VALUES | words("not_a_street")
 # A number after one of these road types is the road (HIGHWAY 101), not a unit.
 _NUMBERED_ROAD_TYPES = words("numbered_road_types")
 # The country written after the city in a street box.
 _COUNTRY_WORDS = words("country_words")
 # Words that start a street's name but that the parser reads as a street type before it: BEACH 137TH ST
 _NAME_WORDS_READ_AS_TYPES = words("name_words_read_as_types")
-# P 0 BOX: a zero typed for the letter O, only before BOX.
-_PO_BOX = re.compile(r"^(?:P ?O|P ?0(?= ?BOX)|POST OFFICE|P ?O ?B)(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$")
-_CARE_OF = re.compile(r"^(?:C/O|CARE OF|ATTN|ATTENTION)\b")
+# PO BOX 12, P 0 BOX 12, POB 12: the box and its number.
+_PO_BOX = re.compile(r"^(?:" + "|".join(ordered_words("po_box_patterns")) + r")(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$")
+# C/O, ATTN: a line or the rest of a line that names who receives the mail, not where.
+_CARE_OF = "(?:" + "|".join(map(re.escape, ordered_words("care_of_words"))) + r")\b"
 
 
 def _strip_punctuation(text: str) -> str:
@@ -54,9 +63,7 @@ def _strip_punctuation(text: str) -> str:
 def _to_ordinal(number: str) -> str:
     if not number.isdigit():
         return _ORDINALS.get(number, number)
-    if number[-2:] in ("11", "12", "13"):
-        return number + "TH"
-    return number + {"1": "ST", "2": "ND", "3": "RD"}.get(number[-1], "TH")
+    return number + (ORDINAL_ENDINGS.get(number[-2:]) or ORDINAL_ENDINGS[number[-1]])
 
 
 def _build_street(tagged: list) -> str | None:
@@ -95,7 +102,7 @@ def _build_street(tagged: list) -> str | None:
 def _build_unit(text: str) -> str:
     parts, kind = [], ""
     for word in text.replace("#", " # ").split():
-        number = re.fullmatch(r"(\d+)(?:ST|ND|RD|TH)", _ORDINALS.get(word, word))
+        number = re.fullmatch(rf"(\d+){ORDINAL_ENDING}", _ORDINALS.get(word, word))
         if word in _UNIT_TYPES:
             if _UNIT_TYPES[word] == "FL" and parts and parts[-1].startswith("# "):
                 parts[-1] = "FL " + parts[-1][2:]  # 5TH FLOOR
@@ -111,14 +118,14 @@ def _build_unit(text: str) -> str:
 
 def _strip_line_extras(text: str) -> str:
     # C/O JFI 410 PARK AVENUE; C/O MICHAEL MADDIN 3257 PARKLAND, the street cut after one word
-    text = re.sub(r"^(?:C/O|CARE OF|ATTN|ATTENTION)\b\D*(?=\d+ \S)", "", text)
+    text = re.sub(rf"^{_CARE_OF}\D*(?=\d+ \S)", "", text)
     # 13764RIVOLI
-    text = re.sub(r"^(\d+)(?!(?:ST|ND|RD|TH)\b)([A-Z]{3,})\b", r"\1 \2", text)
+    text = re.sub(rf"^(\d+)(?!{ORDINAL_ENDING}\b)([A-Z]{{3,}})\b", r"\1 \2", text)
     # the unit typed first
-    text = re.sub(r"^((?:UNIT|APT|STE|SUITE) [\w-]+) (\d+ [A-Z].*)$", r"\2 \1", text)
+    text = re.sub(rf"^({_UNIT_FIRST} [\w-]+) (\d+ [A-Z].*)$", r"\2 \1", text)
     if text[:1].isdigit():
         # 100 POND ST C/O IRVING KEMPNER
-        text = re.sub(r"(?<=\w) (?:C/O|ATTN)\b.*$", "", text)
+        text = re.sub(rf"(?<=\w) {_CARE_OF}.*$", "", text)
     return text
 
 
@@ -213,12 +220,12 @@ def standard_street(street_1: str, street_2: str, city: str, state: str, zipcode
     # 22649 SHAKER BLVD BEACHWOOD OH 441: the place typed after the street
     words = _drop_place_after_street(words, city, state, zipcode)
     # BOX 137 alone on the first line
-    street_1 = re.sub(r"^(?:BOX|POB|P O B) (?=\d+$)", "PO BOX ", " ".join(words))
+    street_1 = re.sub(r"^BOX (?=\d+$)", "PO BOX ", " ".join(words))
     # A house number filed alone, its street left out (2655): the house, not a unit, kept as filed.
     if street_1.isdigit() and not street_2:
         return street_1, ""
     first, second = parse_line(street_1), parse_line(street_2)
-    if first is None and second and second[0] and _CARE_OF.match(street_1):
+    if first is None and second and second[0] and re.match(_CARE_OF, street_1):
         return second  # C/O a company, then the street
     one = first if first is not None else (street_1, "")
     two = second if second is not None else _read_unnamed_second_line(street_2)
@@ -297,20 +304,18 @@ def standard_address(street_1: str, street_2: str, city: str, state: str, zipcod
     return (*standard_street(street_1, street_2, town, state, five), town, state, zipcode)
 
 
-def standardize_addresses(df: pd.DataFrame, foreign_filings: frozenset[str]) -> int:
-    """Rewrite every US address in its standard form; return how many filings changed."""
+def standardize_addresses(df: pd.DataFrame, foreign_filings: frozenset[str]) -> None:
+    """Rewrite every US address in its standard form."""
     us_rows = ~foreign_address_mask(df, foreign_filings)
     if not us_rows.any():
-        return 0
+        return
     columns = list(ADDRESS_FIELDS)
-    before = df.loc[us_rows, columns].fillna("").astype(str)
-    filed = before.apply(upper_text)
+    filed = df.loc[us_rows, columns].fillna("").astype(str).apply(upper_text)
     distinct = filed.drop_duplicates()
     standard = {address: standard_address(*address) for address in distinct.itertuples(index=False, name=None)}
     after = pd.DataFrame([standard[address] for address in filed.itertuples(index=False, name=None)], index=filed.index)
     for position, column in enumerate(columns):
         df.loc[us_rows, column] = after[position].replace("", np.nan).astype(object)
-    return int((before != df.loc[us_rows, columns].fillna("").astype(str)).any(axis=1).sum())
 
 
 def clear_non_street(df: pd.DataFrame) -> None:

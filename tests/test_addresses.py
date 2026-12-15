@@ -28,7 +28,7 @@ def test_address_rule_can_clear_the_street(tmp_path):
         }
     )
 
-    assert address_rules.apply_address_rules(df, address_rules.read_address_rules(rules_csv)) == 2
+    address_rules.apply_address_rules(df, address_rules.read_address_rules(rules_csv))
     assert df["contributor_street_1"].isna().tolist() == [True, False]
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
@@ -81,13 +81,15 @@ def test_standard_address_follows_usps_with_no_table_of_ours():
             "contributor_zip": ["362011234", "SW1A 2AA"],
         }
     )
-    assert standardize_addresses(df, frozenset()) == 1
+    standardize_addresses(df, frozenset())
     assert df.loc[0, ["contributor_street_1", "contributor_street_2"]].tolist() == [
         "123 E 13TH ST",
         "APT 4",
     ]
     assert df.loc[1, "contributor_street_1"] == "10 Downing St"  # foreign: as filed
-    assert standardize_addresses(df, frozenset()) == 0  # the standard form is stable
+    once = df.copy()
+    standardize_addresses(df, frozenset())
+    pd.testing.assert_frame_equal(df, once)  # the standard form is stable
 
 
 def _house_filings():

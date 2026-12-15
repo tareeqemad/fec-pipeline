@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 
-# The cleaned columns, in this order; clean.py writes them and employer_status
+# The cleaned columns, in this order: what clean.py writes.
 CLEAN_COLUMNS = (
     "sub_id",
     "transaction_id",
@@ -26,12 +26,13 @@ CLEAN_COLUMNS = (
     "contribution_receipt_date",
     "contribution_receipt_amount",
     "previous_employer",
+    "employer_status",
 )
 
 DONOR_COORDINATES = ("latitude", "longitude")
 
-# what the loader reads: the file after the last stage
-LOADED_COLUMNS = CLEAN_COLUMNS + DONOR_COORDINATES + ("employer_status",)
+# What the loader reads: the file after the last stage, where geocode.py writes the map point before the work status.
+LOADED_COLUMNS = (*CLEAN_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
 
 
 class ContractError(ValueError):

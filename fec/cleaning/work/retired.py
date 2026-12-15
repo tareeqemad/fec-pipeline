@@ -13,7 +13,6 @@ from fec.common.text import upper_dots_as_spaces
 from fec.vocabulary.tables import ordered_words, words
 from fec.vocabulary.work_words import STATUS_WORDS
 
-_RETIRED_WORDS = words("retired_words")
 _WORD_RE = re.compile(r"[A-Z][A-Z']*")
 # RETIREDPHYSICIAN: the space was dropped.
 _GLUED_RE = re.compile(r"^RETIRED([A-Z]{4,})$")
@@ -31,14 +30,14 @@ _SUFFIX_RE = re.compile(rf"[\s,;:/(-]*\(?\s*{_PARTLY}(?P<word>[A-Z]+)\s*\)?\.?$"
 _NAME_BEFORE_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(words("name_joining_words")))) + r")$")
 # Parts of one occupation text: "OFFICE MANAGER, RETIRED NURSE", "VOLUNTEER (RETIRED ATTORNEY)"
 _PART_RE = re.compile(r"\s*(?:[,;:()]|/|\s-\s)\s*")
-# "I'M RETIRED", "SELF RETIRED": the rest names nothing.
+# "I'M RETIRED", "SELF, RETIRED TEACHER": the rest names nothing.
 _NO_ROLE = words("no_role")
 _NOTHING = _NO_ROLE | STATUS_WORDS
 
 
 def _is_retired_word(word: str) -> bool:
-    # RETIRED, a known variant, or a slip away from it.
-    return word in _RETIRED_WORDS or (word.isalpha() and status_word(word) == "RETIRED")
+    # RETIRED, or a slip away from it (RETIREE, RETIRD).
+    return word.isalpha() and status_word(word) == "RETIRED"
 
 
 def split_retired(value: object) -> tuple[bool, str]:

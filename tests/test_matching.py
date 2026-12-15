@@ -408,3 +408,12 @@ def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_com
     # A legal form apart is one employer, as matching compares it.
     acme = filings("2 OAK AVE", "90210", "ACME LLC")
     assert share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME")))
+
+
+def test_l_before_a_vowel_is_part_of_the_surname():
+    from fec.matching.donor_names import _choose_surname
+
+    # surname_prefix_initials_before_a_vowel: L ESPERANCE is one surname; L SMITH is an initial and SMITH.
+    assert _choose_surname(["L ESPERANCE"], ["JOHN"]) == ("L ESPERANCE", "")
+    assert _choose_surname(["L SMITH"], ["JOHN"]) == ("SMITH", "L")
+    assert _choose_surname(["O NEIL"], ["JOHN"]) == ("O NEIL", "")

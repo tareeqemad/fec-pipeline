@@ -27,6 +27,10 @@ def read_address_words(kind: str) -> dict[str, str]:
     return {row["word"]: row["short"] for row in read_rows(CONFIG_DIR / "address_words.csv") if row["kind"] == kind}
 
 
+# The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
+ORDINAL_ENDINGS = read_address_words("ordinal_ending")
+# Any of these endings, in a regular expression: 78TH, 1ST.
+ORDINAL_ENDING = "(?:" + "|".join(sorted(set(ORDINAL_ENDINGS.values()))) + ")"
 # NORTH and N are one direction, written N.
 _DIRECTIONS = {**DIRECTIONAL_REPLACEMENTS, **{short: short for short in DIRECTIONAL_REPLACEMENTS.values()}}
 # Longest first, so that NE83 reads NE and 83, not N and E83.
@@ -175,7 +179,7 @@ def _read_street_word(word: str) -> list[str]:
         if number != word and number.isdigit():
             return [direction, number]  # W78 is W 78
     word = _STREET_WORDS.get(word, word)
-    ordinal = re.fullmatch(r"(\d+)(?:ST|ND|RD|TH)", word)
+    ordinal = re.fullmatch(rf"(\d+){ORDINAL_ENDING}", word)
     if ordinal:
         return [ordinal.group(1)]  # 78TH and 78
     return [STREET_TYPE_ABBREVIATIONS.get(word, word)]  # CIRCLE and CIR

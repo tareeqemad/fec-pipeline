@@ -241,7 +241,7 @@ def reviewed_employer_name(
     return _tidy_employer_name(name)
 
 
-def canonicalize_current_employers(df: pd.DataFrame, company_names: CompanyNames) -> int:
+def canonicalize_current_employers(df: pd.DataFrame, company_names: CompanyNames) -> None:
     """Apply the reviewed names to the current employer; never fill a missing one, never choose between two names."""
     scoped = _scoped_employer_rules(df, company_names)
     values = df.loc[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna(), "contributor_employer"]
@@ -255,10 +255,10 @@ def canonicalize_current_employers(df: pd.DataFrame, company_names: CompanyNames
     names = pd.Series(names, index=rows, dtype=object)
     different = names.ne(values)
     df.loc[rows[different], "contributor_employer"] = names[different]
-    return int(different.sum()) + _name_short_employers(df, scoped)
+    _name_short_employers(df, scoped)
 
 
-def _name_short_employers(df: pd.DataFrame, scoped: dict) -> int:
+def _name_short_employers(df: pd.DataFrame, scoped: dict) -> None:
     """Give a short employer kept aside (NM) the name a reviewed rule of this donor gives it; the others stay empty."""
     aside = df["_short_employer"].dropna()
     aside = aside[
@@ -271,7 +271,6 @@ def _name_short_employers(df: pd.DataFrame, scoped: dict) -> int:
         dtype=object,
     ).dropna()
     df.loc[names.index, "contributor_employer"] = names
-    return len(names)
 
 
 # What starts a second organisation written after the first one in one box.

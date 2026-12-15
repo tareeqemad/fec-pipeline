@@ -1574,3 +1574,62 @@ Same output byte for byte; `changes.py` against `main` exits 0 with no row.
   output into PostgreSQL 16 on every push (job `load`).
 
 Same output byte for byte.
+
+## Branch 5: what changes nothing goes, the lists left in code move out (2026-12-15)
+
+Each item was taken out and the whole file run again (`clean.py`, `geocode.py --cache-only`); the cleaned file,
+every report, the quality gates and the key cache are the same byte for byte as before the branch.
+
+- Word lists deleted: `self_marker_alone` (SELF and SELFF are rows of `status_spellings.csv`, read before the
+  marker is looked for; SSELF, filed by nobody, became a row there too), `skip_employers_own`,
+  `not_real_employer_own`, `committee_tail_kept` (the guard fires on no filing: no committee in the file ends
+  with a comma and one of its seven words; the 20 filed names that do, DEMOCRACY ENGINE, LLC among them, are
+  organisations), `retired_words` (a slip of RETIRED is read by `status_word`), and the four category names no
+  code writes (CONGRESSIONAL CAMPAIGN, SENATE CAMPAIGN, POLITICAL ACTION COMMITTEE, PARTY ORGANIZATION).
+- Kept, though the plan listed them: `no_role` and `name_joining_words`. The whole file does not touch them today,
+  but each decides a text a later pull can bring, and no other table answers it: without `no_role`, SELF, RETIRED
+  TEACHER would read as a working SELF; without `name_joining_words`, BOARD OF RETIRED (a name cut at 38
+  characters) would read as a retired BOARD OF. Their unit tests stay. The second `reviewed_employer_name` call
+  in `_fill_from_status` stays too: it gives the reviewed name to a company read out of the occupation box
+  (PRESIDENT, RELAY HUMAN CLOUD, INC). The file did not change without it only because the donor step after
+  matching names every employer again, and a later step must not be what makes an earlier one right.
+- A `missing_values` word is in no other list, and a test says so: EMPLOYED left `filler_words` and NA, N/A,
+  NONE, UNKNOWN left `not_a_street`; both readers now read `missing_values` beside their own words.
+- HOUSEWIFE is no longer taken out of the statuses that are no occupation: `status_spellings` writes it
+  HOMEMAKER when the box is first read, so the exception met no text. Measured on a full run: nothing changes.
+- The committee name rule type went: its two rows are `exact_name` rows, applied with the other name rows.
+- Code with no effect: the first-name half of `preclean_name_punctuation` (`read_name` drops the same
+  characters), the second reading of every employer in `previous_employer.py` (the cleaned box is used as it
+  stands when it names a company), the counts three steps returned to nobody, two working columns the column
+  filter could not keep, and in `standard_form.py` the POB and P O B before a number (the PO box pattern reads them).
+- Lists moved out of the code: the care-of words and the PO box spellings (`word_lists.csv`), the ordinal endings
+  (`address_words.csv`, kind `ordinal_ending`, read by `standard_form.py` and `donor_addresses.py`), the unit words
+  typed before a street (now the one unit table: checked on all 25,452 distinct filed addresses, both lines,
+  the same standard form), and the four Nominatim kinds of `providers.py`.
+- `fec/cleaning/reports.py` writes the three reports; `CLEAN_COLUMNS` holds `employer_status`, so no stage spells
+  the cleaned columns by hand. The docstrings of `fec/cleaning/pipeline.py`, `fec/matching/pipeline.py`,
+  `donor_work.py` and `proposals.py` follow the code's order.
+- Not done here: the literal statuses of `fill_occupation_from_donor` (branch 11 deletes the step), and the
+  word-list rows said to match nothing beyond those named above (no list of them was kept; finding them takes a
+  run per row). The plan asked for one commit per list; the branch is one commit, measured as a whole.
+
+The review ran it again: base commit 2029ea4 and the branch, each with the key cache of `main`, `clean.py` then
+`geocode.py --cache-only`. The cleaned file (228,031 filings), the six reports and the key cache are the same
+bytes; `changes.py --base 2029ea4` says no change and exits 0; 216 tests pass, 3 xfail as before. The address
+reader was compared on the 25,452 distinct filed addresses, each also with its two street lines swapped: 0 of
+50,904 differ.
+
+What the same output does not show, measured by reading invented texts with both versions:
+
+| Text, were it filed | Before | Now |
+| --- | --- | --- |
+| DISABLED, HOME MANAGER, STAY-AT-HOME MOM, PHILANTHROPIST or RET alone in the employer box (0 filings each) | no company, status `missing` | kept as the employer, status `active` |
+| RETIREFT in either box (0 filings) | retired | not read as retired |
+| A committee filed as ACME PAC, INC or SMITH FOR CONGRESS, JR (0 filings) | the tail stays | the tail is cut, as any other tail |
+| LOT 5 123 MAIN ST, FL 3 200 PARK AVE, ROOM 4 12 OAK ST (0 filings) | left as typed | 123 MAIN ST, LOT 5: every unit word of the unit table is read before a street, not four of them |
+| 100 POND ST ATTENTION BOB (0 filings) | left as typed | 100 POND ST: the four care-of words are read in every place |
+| SSELF alone in the occupation box (0 filings) | SSELF | SELF-EMPLOYED |
+
+Left for the owner: the first two rows. If one of those texts is ever filed, the answer is a row of
+`status_spellings.csv` (a status) or a word of `roles` (a job in the employer box), read where the box is first
+read; no list of their own.

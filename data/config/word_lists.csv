@@ -211,7 +211,6 @@ filler_words,STATE,
 filler_words,CITY,
 filler_words,COUNTY,
 filler_words,SELF,
-filler_words,EMPLOYED,
 filler_words,REAL,
 filler_words,CORPORATE,
 filler_words,GLOBAL,
@@ -351,13 +350,7 @@ person_titles,ESQ,
 person_titles,JR,
 person_titles,SR,
 person_titles,CPA,
-retired_words,RETIRED,
-retired_words,RETIRE,
-retired_words,RETIREE,
-retired_words,RETIRD,
-retired_words,RETIREFT,
-retired_words,RETIREF,
-no_role,I'M,
+no_role,I'M,"a part beside RETIRED that names no current role: I'M RETIRED, SELF, RETIRED TEACHER (kept 2026-12-15: status_spellings.csv answers a whole box only)"
 no_role,IM,
 no_role,I AM,
 no_role,SELF,
@@ -550,12 +543,6 @@ status_words,UNEMPLOYED,
 status_words,HOMEMAKER,
 status_words,HOUSEWIFE,
 status_words,STUDENT,
-skip_employers_own,NOT DISCLOSED,
-skip_employers_own,RETIRED.,Status slips are read by fec.cleaning.work.status_spellings.
-skip_employers_own,SELF EMPLOYED,Status slips are read by fec.cleaning.work.status_spellings.
-skip_employers_own,NOT APPLICAABLE,Status slips are read by fec.cleaning.work.status_spellings.
-skip_employers_own,PHYSICAN,Status slips are read by fec.cleaning.work.status_spellings.
-skip_employers_own,NAN,
 refusal_employers,PRIVATE,
 refusal_employers,CONFIDENTIAL,
 refusal_employers,PREFER NOT TO ANSWER,
@@ -736,14 +723,8 @@ refusal_employers,MORE INFORMATION NEEDED,"a request for the donor's details, no
 refusal_employers,MORE INFO REQUESTED,"a request for the donor's details, not a company"
 refusal_employers,INFO NEEDED,"a request for the donor's details, not a company"
 refusal_employers,NEED MORE INFO,"a request for the donor's details, not a company"
-not_real_employer_own,DISABLED,"a request for the donor's details, not a company"
 refusal_employers,CHOOSE NOT TO DISCLOSE,"a request for the donor's details, not a company"
 refusal_employers,MANY ORGANIZATIONS,"a request for the donor's details, not a company"
-not_real_employer_own,HOME MANAGER,status / housewife variants (the status typos come from the sets below)
-not_real_employer_own,STAY-AT-HOME MOM,status / housewife variants (the status typos come from the sets below)
-not_real_employer_own,PHILANTHROPIST,A job title in the employer box; the rest come from the sets below.
-not_real_employer_own,RET,"No company, and no retirement either: RET can be short for another word (moved from employer_status.py, 2026-12-15)"
-not_real_employer_own,BLANK,a form placeholder (moved from employer_status.py 2026-12-15)
 swap_job_titles,MANAGER,
 swap_job_titles,DIRECTOR,
 swap_job_titles,EXECUTIVE,
@@ -1019,10 +1000,6 @@ categories_without_a_field,STUDENT,
 not_a_street,HOME,a placeholder written in the street box; it is no street
 not_a_street,YES,
 not_a_street,NO ADDRESS,
-not_a_street,NA,
-not_a_street,N/A,
-not_a_street,NONE,
-not_a_street,UNKNOWN,
 not_a_street,RETIRED,
 not_a_street,USA,
 not_a_street,UNITED STATES OF AMERICA,
@@ -1143,10 +1120,6 @@ category_names,NONPROFIT / PHILANTHROPY,
 category_names,OTHER,no category fits or the text names no job
 category_names,NO OCCUPATION,not a person's job: the occupation box is empty
 category_names,POLITICAL COMMITTEE,not a person: set from the contributor type
-category_names,CONGRESSIONAL CAMPAIGN,not a person: set from the contributor type
-category_names,SENATE CAMPAIGN,not a person: set from the contributor type
-category_names,POLITICAL ACTION COMMITTEE,not a person: set from the contributor type
-category_names,PARTY ORGANIZATION,not a person: set from the contributor type
 category_names,ORGANIZATION,not a person: set from the contributor type
 jobs_as_employer,MEDICAL DOCTOR,professions
 jobs_as_employer,CHIROPRACTOR,
@@ -1432,24 +1405,14 @@ partly_retired_words,MOSTLY,
 partly_retired_words,PARTIALLY,
 partly_retired_words,PARTLY,
 partly_retired_words,NOW,
-self_marker_alone,SELF,"the whole employer box says self-employed (moved from work_fields.py, 2026-12-15)"
-self_marker_alone,SSELF,
-self_marker_alone,SELFF,
 form_menu_prefixes,--CHOOSE--,"a web form's unchosen menu left before the text: --CHOOSE--AEI (moved from work_fields.py, 2026-12-15)"
 office_words_after_name,REP,"an office after the comma names a campaign: CLAUDIA REP (moved from entity_types.py, 2026-12-15)"
 office_words_after_name,SEN,
-name_joining_words,OF,"RETIRED after one of these ends a cut organisation name and stays (moved from retired.py, 2026-12-15)"
+name_joining_words,OF,"RETIRED after one of these ends a cut organisation name and stays: BOARD OF RETIRED (moved from retired.py, 2026-12-15)"
 name_joining_words,FOR,
 name_joining_words,THE,
 name_joining_words,AND,
 name_joining_words,&,
-committee_tail_kept,INC,"a whole committee name tail after a comma that is kept: ACME, INC (moved from contributor_names.py, 2026-12-15)"
-committee_tail_kept,LLC,
-committee_tail_kept,LLP,
-committee_tail_kept,CORP,
-committee_tail_kept,JR,
-committee_tail_kept,SR,
-committee_tail_kept,PA,
 committee_title_periods,MR,"a period after one of these in a committee name goes (moved from contributor_names.py, 2026-12-15)"
 committee_title_periods,MRS,
 committee_title_periods,MS,
@@ -1472,12 +1435,30 @@ country_words,USA,"the country written in a street box after the city (moved fro
 country_words,US,
 categories_not_for_a_job,NO OCCUPATION,"categorize.py offers the model none of these: an empty box or a contributor type, not a job (2026-12-15)"
 categories_not_for_a_job,POLITICAL COMMITTEE,
-categories_not_for_a_job,CONGRESSIONAL CAMPAIGN,
-categories_not_for_a_job,SENATE CAMPAIGN,
-categories_not_for_a_job,POLITICAL ACTION COMMITTEE,
-categories_not_for_a_job,PARTY ORGANIZATION,
 categories_not_for_a_job,ORGANIZATION,
 foreign_state_code,ZZ,"the FEC's state code for an address abroad: a filing with it is foreign, and every foreign filing ends with it (2026-12-15)"
 company_name_separators,/,"a second organisation written after the first: SUMMIT HEALTH / VILLAGEMD is two names, not a longer spelling of one (supervisor review of employer_spellings.csv, 2026-12-15)"
 company_name_separators,;,
 company_name_separators,DBA,
+care_of_words,C/O,"who receives the mail, written before or after the street: C/O JFI 410 PARK AVENUE (moved from standard_form.py, 2026-12-15)"
+care_of_words,CARE OF,
+care_of_words,ATTN,
+care_of_words,ATTENTION,
+po_box_patterns,P ?O,"regular expressions: the spellings of PO before BOX and its number; a zero typed for the letter O only before BOX (moved from standard_form.py, 2026-12-15)"
+po_box_patterns,P ?0(?= ?BOX),
+po_box_patterns,POST OFFICE,
+po_box_patterns,P ?O ?B,
+nominatim_area_categories,boundary,"a Nominatim answer of this class is an area or a road, not the address (moved from providers.py, 2026-12-15)"
+nominatim_area_categories,highway,
+nominatim_area_categories,landuse,
+nominatim_place_categories,building,"a Nominatim answer of this class with no house number is the place itself (moved from providers.py, 2026-12-15)"
+nominatim_place_categories,amenity,
+nominatim_place_categories,shop,
+nominatim_place_categories,office,
+nominatim_place_categories,tourism,
+nominatim_place_categories,historic,
+nominatim_house_types,house,"a Nominatim answer of this type with no house number is the house itself (moved from providers.py, 2026-12-15)"
+nominatim_house_types,building,
+nominatim_house_types,apartments,
+nominatim_house_address_types,house,"a Nominatim answer of this address type with no house number is the house itself (moved from providers.py, 2026-12-15)"
+nominatim_house_address_types,building,

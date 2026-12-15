@@ -346,13 +346,14 @@ def test_read_retired_keeps_job_and_company():
 
 
 def test_split_self_marker_and_previous_employer():
-    from fec.cleaning.work.work_fields import company_named, split_self_marker
+    from fec.cleaning.work.work_fields import clean_box_text, company_named, split_self_marker
 
     assert split_self_marker("SELF - ACME LLC") == (True, "ACME LLC")
     assert split_self_marker("SELF; JACK A FRYDRYCH APLC") == (True, "JACK A FRYDRYCH APLC")
     assert split_self_marker("SELF EMPLOYED AND TOTAL REALTY") == (True, "TOTAL REALTY")
     assert split_self_marker("CONSULTANT (SELF-EMPLOYED)") == (True, "CONSULTANT")
-    assert split_self_marker("SELF") == (True, "")
+    # SELF alone is a status spelling, read before the marker is looked for.
+    assert clean_box_text(pd.Series(["SELF", "SSELF", "SELFF"]), employer=True).tolist() == ["SELF-EMPLOYED"] * 3
     assert split_self_marker("ACME LLC") == (False, "")
     rules = work(categories=WORK_CATEGORIES)
     assert company_named("SELF; JACK A FRYDRYCH APLC", rules) == "JACK A FRYDRYCH APLC"
@@ -905,3 +906,27 @@ def test_a_company_word_written_short_is_its_own_kind_and_a_word_may_mean_two():
     assert _pairs_to_read([("a", "BERMAN ENT"), ("a", "BERMAN ENTERPRISES")])[0][2] == "short word"
     assert _pairs_to_read([("a", "ABRAMS ENT"), ("a", "ABRAMS ENTERTAINMENT")])[0][2] == "short word"
     assert _pairs_to_read([("a", "ATLANTIC ENT"), ("a", "ATLANTIC ENERGY")]) == []
+
+
+def test_a_missing_value_is_written_in_no_other_list():
+    from fec.vocabulary.tables import word_list_rows
+
+    missing = {row["word"] for row in word_list_rows() if row["list"] == "missing_values"}
+    elsewhere = {(row["list"], row["word"]) for row in word_list_rows() if row["list"] != "missing_values"}
+    assert not {(name, word) for name, word in elsewhere if word in missing}
+
+
+def test_a_legal_form_that_is_also_a_word_is_no_proof_of_a_company():
+    from fec.cleaning.work.company_evidence import has_legal_form_token
+
+    # legal_forms_also_words: PA is Pennsylvania, CO Colorado, PC a computer; LLC is a company only.
+    filed = pd.Series(["SMITH, JOHN PA", "JONES CO", "DELL PC", "ACME LLC"])
+    assert has_legal_form_token(filed).tolist() == [False, False, False, True]
+
+
+def test_iv_ends_a_surname_only_after_a_comma():
+    from fec.cleaning.contributor_names import read_name
+
+    # endings_after_a_comma: SMITH, IV is the fourth; SMITH IV may be the name itself.
+    assert read_name("SMITH, JOHN", "JOHN", "SMITH, IV") == ("SMITH, JOHN", "JOHN", "SMITH")
+    assert read_name("SMITH IV, JOHN", "JOHN", "SMITH IV") == ("SMITH IV, JOHN", "JOHN", "SMITH IV")

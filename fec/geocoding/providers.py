@@ -29,6 +29,11 @@ RETRIES = 2
 
 # Nominatim answers of these kinds are an area or a road, not the address itself.
 _AREA_TYPES = words("nominatim_area_types")
+_AREA_CATEGORIES = words("nominatim_area_categories")
+# Without a house number, an answer of these kinds is the place itself: a building, a shop, an office.
+_PLACE_CATEGORIES = words("nominatim_place_categories")
+_HOUSE_TYPES = words("nominatim_house_types")
+_HOUSE_ADDRESS_TYPES = words("nominatim_house_address_types")
 _HOUSE_NUMBER = re.compile(r"^\s*(\d+[A-Z]?(?:[-/]\d+[A-Z]?)?(?:\s+\d/\d)?)\b", re.IGNORECASE)
 _last_nominatim_request = float("-inf")
 
@@ -89,19 +94,14 @@ def _is_address_result(result: dict, street: str) -> bool:
     category = result.get("category", result.get("class", ""))
     kind = result.get("type", "")
     address_type = result.get("addresstype", "")
-    if category in {"boundary", "highway", "landuse"} or address_type in _AREA_TYPES:
+    if category in _AREA_CATEGORIES or address_type in _AREA_TYPES:
         return False
     if kind in _AREA_TYPES and category != "building":
         return False
     number = str((result.get("address") or {}).get("house_number") or "")
     if not _is_same_house_number(street, number):
         return False
-    return bool(
-        number
-        or category in {"building", "amenity", "shop", "office", "tourism", "historic"}
-        or kind in {"house", "building", "apartments"}
-        or address_type in {"house", "building"}
-    )
+    return bool(number or category in _PLACE_CATEGORIES or kind in _HOUSE_TYPES or address_type in _HOUSE_ADDRESS_TYPES)
 
 
 def _read_nominatim_results(results: object, street: str, state: str, zipcode: str) -> dict | None:

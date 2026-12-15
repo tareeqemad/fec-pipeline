@@ -16,10 +16,10 @@ STATUS_WORDS = words("status_words")
 STATUS_SPELLINGS = read_map(CONFIG_DIR / "status_spellings.csv")
 # A box that holds no answer at all (N/A, NONE, INFORMATION REQUESTED): emptied when the text is first read.
 MISSING_VALUES = words("missing_values")
-# Values that are not occupations; HOUSEWIFE becomes HOMEMAKER.
-SKIP_OCCUPATIONS = (STATUS_WORDS - {"HOUSEWIFE"}) | {""}
+# Values that are not occupations: the statuses, and an empty box.
+SKIP_OCCUPATIONS = STATUS_WORDS | {""}
 # Texts that leave a work box open: the statuses, the missing values and a few placeholders.
-SKIP_EMPLOYERS = SKIP_OCCUPATIONS | MISSING_VALUES | words("skip_employers_own")
+SKIP_EMPLOYERS = SKIP_OCCUPATIONS | MISSING_VALUES
 # An employer box that names no employer: a missing value, a refusal (PRIVATE), a placeholder (VARIOUS).
 REFUSAL_EMPLOYERS = MISSING_VALUES | words("refusal_employers")
 # Structural junk checked against the whole uppercased employer value: symbols, dates, numbers, masked digits.
@@ -36,12 +36,10 @@ ROLE_AS_EMPLOYER = words("roles")
 SECTOR_AS_EMPLOYER = words("sectors")
 # The shared answer to "is this string a company?".
 NOT_REAL_EMPLOYER = (
-    words("not_real_employer_own")
-    | SKIP_EMPLOYERS
+    SKIP_EMPLOYERS
     | REFUSAL_EMPLOYERS
-    # A text that only spells a status (SLEF, UCLA RETIRED, RETIREFT) names no company.
+    # A text that only spells a status (SLEF, MYSELF) names no company.
     | frozenset(STATUS_SPELLINGS)
-    | words("retired_words")
     | JOBS_AS_EMPLOYER
     | ROLE_AS_EMPLOYER
     | SECTOR_AS_EMPLOYER
@@ -66,5 +64,5 @@ OCCUPATION_SPELLINGS = {
 }
 # The category a word gives an unlisted occupation text: SURGEON, MEDICAL / HEALTHCARE.
 OCCUPATION_CATEGORY_WORDS = read_map(CONFIG_DIR / "occupation_category_words.csv")
-# The employer a status occupation gives when the employer box names none.
+# Every category an occupation can take.
 VALID_CATEGORIES = words("category_names")

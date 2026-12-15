@@ -1,25 +1,28 @@
 """Give every person one donor key and make each donor's filings consistent.
 
-Steps, in order:
+Steps, in the order the code runs them:
     identify_donors
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
         2. match_donors                 score name pairs and join the same person on proof: a shared street,
-                                        ZIP5 or employer (matcher.py, phases.py); a pair with none is written
-                                        in _unproven_with, and each filing's profile in _profile_id, for
-                                        data/reports/identity_proposals.csv (proposals.py)
-        3. apply_donor_key              write the key on every matched filing, committee and organisation
+                                        ZIP5 or employer (matcher.py, phases.py)
+        3. apply_donor_key              write the key on every matched filing, committee and organisation;
+                                        each filing's profile goes in _profile_id and a pair with no proof in
+                                        _unproven_with, for data/reports/identity_proposals.csv (proposals.py)
         4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv)
         5. apply_curated_key_merges     reviewed merges (data/rules/donor_identity_rules.csv)
         6. hold_unproven_filings        filings whose owner is not proven count toward nobody
-        7. validate_separations         stop if a reviewed separation was joined
+        7. _validate_generational_suffixes, validate_separations
+                                        stop if a JR and a SR, or a reviewed separation, were joined
     standardize_donors
         1. canonicalize_donor_names     one surname and given name per donor
            apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it
-        2. canonicalize_current_employers, align_houses (one spelling of one house), unify_units
-        3. the donor work steps in the order donor_work.py lists them
-        4. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
-           categorized again, then categorize_from_donor
-        5. canonicalize_committee_names
+        2. canonicalize_current_employers   the reviewed company names, a rule of the donor first
+        3. align_houses, fill_number_only_streets, unify_units   one spelling of one house and its units
+        4. fill_occupation_from_donor, settle_retired_employer   (donor_work.py)
+        5. apply_filing_corrections, once: no later step writes over a reviewed cell; then
+           recategorize_occupations and categorize_from_donor
+        6. canonicalize_committee_names
+        7. the person columns of a committee or an organisation are emptied
 """
 
 import numpy as np
@@ -61,7 +64,7 @@ def identify_donors(
 ) -> pd.DataFrame:
     """Assign one donor_key to each identity; earlier_keys keeps keys stable."""
     df_clean = df_clean.reset_index(drop=True)
-    # Hold rules and network classification can change this status later.
+    # The hold rules change this status later.
     df_clean["identity_status"] = "confirmed"
     hold_group = held_groups(df_clean, identity_rules)
     # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.

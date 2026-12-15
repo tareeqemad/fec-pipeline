@@ -1,6 +1,6 @@
 """List the donors that may be one person but share no proof, for a person to read (identity_proposals.csv).
 
-Two kinds of rows, most money first:
+Three kinds of rows, most money first:
     no_shared_proof     two donors whose names scored as one person, with no shared street, ZIP5 or employer:
                         matching did not join them. A reviewed merge_keys row joins them.
     proof_below_line    two donors who share a street, ZIP5 or employer but scored under the line (a common name

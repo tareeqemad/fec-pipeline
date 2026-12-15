@@ -38,6 +38,9 @@ order, in its docstring: start reading there.
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
+`fec/cleaning/reports.py` writes the reports of step 2. `CLEAN_COLUMNS` (`fec/common/columns.py`) is what `clean.py`
+writes, `employer_status` included; no stage spells the columns by hand (2026-12-15).
+
 `resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
 employers itself (`resolve_employers` in `fec/cleaning/work/previous_employer.py`) and runs the checks once.
 
@@ -106,7 +109,8 @@ review. This file keeps only what holds today.
 ## Word lists, in short
 
 Every word list is a list of `data/config/word_lists.csv`, read with `words()` or `ordered_words()`. A list name
-the file lacks stops the run. A word of `missing_values` is written in no other list. Lists that look alike are
+the file lacks stops the run. A word of `missing_values` is written in no other list (a test checks it; a reader
+that needs those words reads `MISSING_VALUES` beside its own list). Lists that look alike are
 kept apart for a measured reason (GARTNER once became no employer when two were merged): read the word-list
 section of `docs/decisions.md` before merging or moving words between lists.
 

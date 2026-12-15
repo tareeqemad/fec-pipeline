@@ -2,10 +2,12 @@
 
 Steps, in the order standardize_donors runs them (fec/matching/pipeline.py):
     1. fill_occupation_from_donor   an empty or SELF-EMPLOYED occupation takes the donor's one role at the employer
-    2. recategorize_occupations     every category is read again from the occupation as it now stands
-    3. settle_retired_employer      a retired filing's employer is RETIRED; its company is the previous employer
+    2. settle_retired_employer      a retired filing's employer is RETIRED; its company is the previous employer
+       (then the reviewed filing corrections, fec/cleaning/filing_corrections.py)
+    3. recategorize_occupations     every category is read again from the occupation as it now stands
     4. categorize_from_donor        an occupation naming no field (BROKER) takes the donor's field at the employer
 
+recategorize_occupations also runs once in clean_records, before matching, which reads the category.
 Steps 1 and 4 work the same way: a "job" is one donor at one employer, and a value is taken from the donor's
 other filings of that job only when they all agree on it.
 """
