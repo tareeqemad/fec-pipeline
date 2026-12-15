@@ -144,7 +144,7 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 def test_a_house_under_two_streets_is_listed_with_its_evidence():
     from fec.geocoding.house_spellings import find_house_spellings
 
-    found = find_house_spellings(_house_filings(), {}).set_index("donor_key")
+    found = find_house_spellings(_house_filings(), {}, pd.Series(dtype=str)).set_index("donor_key")
 
     # Before align_houses, the house of a1 is listed too; after it only the two-street houses would remain.
     assert set(found.index) == {"a1", "b2", "c3", "d4", "e5"}
@@ -222,9 +222,57 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(monkeypatch):
             "longitude": None,
         }
     )
-    read = {("k", "62701", "10 E MAIN ST", "10 W MAIN ST"), ("k", "62701", "10 W MAIN ST", "10 E MAIN ST")}
+    read = {
+        ("k", "10 E MAIN ST", "62701", "10 W MAIN ST", "62701"),
+        ("k", "10 W MAIN ST", "62701", "10 E MAIN ST", "62701"),
+    }
     monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
-    found = house_spellings.find_house_spellings(df, {})
+    found = house_spellings.find_house_spellings(df, {}, pd.Series(dtype=str))
     assert list(found["donor_key"]) == ["m"]
     # The spelling filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
     assert list(found[["state", "sub_id_a", "sub_id_b"]].iloc[0]) == ["IL", "4", "3"]
+
+
+def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
+    from fec.cleaning.addresses.donor_addresses import house_number
+    from fec.cleaning.addresses.standard_form import standard_street
+    from fec.geocoding.coordinate_checks import is_street_address
+    from fec.matching.proof import proof_of_filings
+
+    # Kept as the street, not read as a unit; listed by its house number; never sent to a map.
+    assert standard_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
+    assert house_number("2655") == "2655"
+    assert not is_street_address("2655")
+    filings = pd.DataFrame({"contributor_street_1": ["2655"], "contributor_zip": [""], "contributor_employer": [""]})
+    assert proof_of_filings(filings).streets == frozenset()
+
+
+def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(monkeypatch):
+    from fec.geocoding import house_spellings
+
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3"],
+            "donor_key": "k",
+            "contributor_name": "DOE, JOHN",
+            "entity_type": "INDIVIDUAL",
+            "identity_status": "confirmed",
+            "contributor_street_1": "203 N MAPLE DR",
+            "contributor_street_2": None,
+            "contributor_city": "BEVERLY HILLS",
+            "contributor_state": "CA",
+            "contributor_zip": ["90210", "90210", "90310"],
+            "contribution_receipt_date": ["2024-01-01", "2024-02-01", "2025-01-01"],
+            "latitude": None,
+            "longitude": None,
+        }
+    )
+    plus4 = pd.Series({"1": "1234", "2": "1234", "3": ""})
+    found = house_spellings.find_house_spellings(df, {}, plus4)
+    assert list(found[["zip_a", "zip_b", "plus4_a", "plus4_b"]].iloc[0]) == ["90210", "90310", "1234", ""]
+    read = {
+        ("k", "203 N MAPLE DR", "90210", "203 N MAPLE DR", "90310"),
+        ("k", "203 N MAPLE DR", "90310", "203 N MAPLE DR", "90210"),
+    }
+    monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
+    assert house_spellings.find_house_spellings(df, {}, plus4).empty

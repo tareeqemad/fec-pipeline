@@ -27,10 +27,11 @@ def addresses_left_as_filed() -> set[str]:
 
 
 def house_pairs_left_as_filed() -> set[tuple]:
-    """Return (donor_key, zip, street, other street) for each house pair read, both ways round."""
+    """Return (donor_key, street, zip, other street, other zip) for each house pair read, both ways round."""
     pairs = set()
     for row in _read_rows():
         if row["other_street"]:
-            pairs.add((row["donor_key"], row["zip"], row["street"], row["other_street"]))
-            pairs.add((row["donor_key"], row["zip"], row["other_street"], row["street"]))
+            other_zip = row["other_zip"] or row["zip"]
+            pairs.add((row["donor_key"], row["street"], row["zip"], row["other_street"], other_zip))
+            pairs.add((row["donor_key"], row["other_street"], other_zip, row["street"], row["zip"]))
     return pairs

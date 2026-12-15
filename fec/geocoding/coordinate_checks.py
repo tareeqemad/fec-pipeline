@@ -10,11 +10,15 @@ STREET_LEVEL_SOURCES = words("street_level_geocode_sources")
 
 
 def is_street_address(street: str) -> bool:
-    """Return whether the street can have a map point: not empty, not a PO box, a clear house number."""
+    """Return whether the street can have a map point: not empty, not a PO box, a clear house number.
+
+    A house number alone (2655) names no street, so no map can place it: a lookup would return some other
+    street's house with that number.
+    """
     street = street.strip()
     is_po_box = re.match(r"^P[.\s]*O[.\s]*BOX\b", street, re.IGNORECASE)
     starts_with_punctuation = re.match(r"^[^A-Z0-9\s]+\d", street, re.IGNORECASE)
-    return bool(street) and not is_po_box and not starts_with_punctuation
+    return bool(street) and not street.isdigit() and not is_po_box and not starts_with_punctuation
 
 
 def is_us_state(state: str) -> bool:
