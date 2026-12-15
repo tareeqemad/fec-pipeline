@@ -1775,3 +1775,63 @@ bytes as the engineer's output; `geocode.py --cache-only` looked up nothing (19,
 rows with a point, as before); the reports did not change; `clean.py` logged no address rule that matched nothing,
 moved or changed no cell, so each of the 498 rows changes a cell of a filing as filed. All 194 changed cells were
 read beside `data/raw/contributions.csv` (18 groups of one donor and one filed line).
+
+## Branch 9: per-donor rows name filings, not keys or name prefixes (2026-12-15)
+
+A donor key is a name the run gives a group of filings; a reviewed row that names a key stops reaching its donor
+when the key changes (the no-cache invariance test: KANE, PRICE, BRIAN split and GAHFI lost his reviewed name).
+Every row about one donor now names a filing of theirs, which `pull.py` moves when the FEC re-issues it.
+
+| File | Before | Now |
+| --- | --- | --- |
+| `donor_identity_rules.csv`, `merge_keys` (362 rows) | `donor_key_a`, `donor_key_b`, applied after the keys were named (`apply_curated_key_merges`, `resolve_donor_key`) | `sub_id_a`, `sub_id_b`: matching joins the profiles of the two filings after its phases, before keys are named (`join_reviewed_merges`) |
+| `donor_identity_rules.csv`, `merge_names` (11 rows) | every profile whose name starts with `name_a`, from a state of `state_a` (`_apply_force_merges`, `is_reviewed_name`) | 11 `merge_keys` rows between the first filing of the group's first profile and of each other profile it joined; the action went |
+| `donor_identity_rules.csv`, `donor_name` (21 rows) | `donor_key_a` | `anchor_sub_id`: the donor of that filing |
+| `addresses_left_as_filed.csv` (5 house pairs) | `donor_key` | `anchor_sub_id` |
+| `leaders.csv`, `key_accomplices.csv` | keys followed through the merge rows | the donor's key as the cache keeps it; every roster key was already a key of the output, so the following did nothing |
+| `data/cache/donor_keys.csv` | the matcher's key before the reviewed merges (2,083 filings carried the key a merge row dropped) | the donor's key: those 2,083 filings take the key their donor is written under; `keep_earlier_keys` only names groups |
+
+How each key became a filing (script kept outside the repository): the filings the key named in the cache of
+`main`, the one whose name and ZIP are the row's first; a key no filing carries today, from the newest key cache
+in git history that had it (76 rows); else the row's own name and ZIP. Every row was then checked: its two
+filings were one donor in the output of `main`, so no row joins anyone new. Read by hand and noted in the row:
+
+- FUCHS, RUSSELL / FUCHS, RUSS (PALM BEACH GARDENS 33410): the row's key 2ff69ec23157 now names FUCHS, RUSSELL of
+  FAIRFIELD CT 06824, another profile; anchoring on it would have joined Fairfield to Palm Beach Gardens. Anchored
+  on the row's own name and ZIP: both are already one donor.
+- KADISH, SIDNEY / KADISH, SID: the row's ZIP 02459 is SIDNEY's other address (210 NAHANTON ST); SID files once,
+  from 121 HIGHLAND ST, WEST NEWTON 02465, beside the SIDNEY of the row's key. Anchored there.
+- Four rows (FEINSTEIN, LEONARD; PRICE, STEVEN; MARTUS, JAY; SCHNEUR, EUGENE) had one side whose key no filing
+  carries and the other side the whole donor: a key rename, not a join. Kept, on two filings of the donor; they
+  change nothing. No row was deleted.
+- `merge_names`: the name prefix swept in no filing beyond the names read: MICHAN, CARLOS DAVID is the middle name
+  the row was written for. KHODAR, ALBERT and MICHAN, CARLOS DAVID were already joined by matching.
+
+Measured: with the new rules and the converted cache, `clean.py` and `geocode.py --cache-only` give the same bytes
+as the commit before this branch (output and every report), and the cache they write is the one they read. `changes.py`: no change.
+`changes.py` now reads a join as reviewed when `merge_keys` rows link a filing of each earlier key; a renamed key
+needs no review, since no row names a key. The quality check "every sub_id a rule names is a filing" and
+`pull.py` read one list of anchor columns (`RULE_SUB_ID_COLUMNS`). The no-cache invariance test passes; its mark
+went.
+
+Review, run again from the start: of the 362 `merge_keys` rows, 361 name two filings of the donor their first key
+named in the earlier output and FUCHS is the one that had drifted (above); all 373 rows join two confirmed
+people's filings that were already one donor, the 21 `donor_name` rows and the 5 house pairs name a filing of the
+donor their key named, and the 2,083 changed cache rows each hold the key their filing has in the output. The
+output and the six reports of `clean.py` and `geocode.py --cache-only` are the bytes of the commit before this
+branch, run beside it. With an empty key cache, on the whole file: the same 20,550 groups of filings, 380 under
+another key, and no other cell differs; before, reviewed merges and names were lost there. That run then stops
+at the rosters, as it did before: `leaders.csv` and `key_accomplices.csv` still name a donor by key (KOHR, HOWARD
+and LEVY, EDWARD took new keys), so the key cache is still needed for them.
+
+Left for the owner:
+
+- The rosters name donors by key. A sub_id column there would free them from the key cache; not done here, since
+  the website reads the same keys.
+- FUCHS, RUSSELL of FAIRFIELD CT (3 filings, key 2ff69ec23157) and of PALM BEACH GARDENS FL (18 filings) are two
+  donors, as before: the row never joined them. KADISH, SIDNEY at 210 NAHANTON ST (3 filings) and at 121 HIGHLAND
+  ST (5 filings, SID included) are two donors, as before. Either pair joins with a `merge_keys` row if read as one.
+- The name, city and ZIP columns of a `merge_keys` row are what the reader wrote, not what the code reads: only the
+  two filings decide.
+- A `merge_keys` row that names a held filing or an organisation joins nobody and logs a warning; a row whose
+  filing is gone fails the check "every sub_id a rule names is a filing".

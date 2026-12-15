@@ -169,7 +169,7 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Fix an address, of every filing at it or of one (`match_sub_id`) | `data/rules/address_rules.csv` | see the rows there |
 | Say a text in the employer box is a work status (NOT EMOLOYED) | `data/config/status_spellings.csv` | `NOT EMOLOYED,NOT EMPLOYED,why` |
 | Say an address or a house pair was read and stays as filed | `data/rules/addresses_left_as_filed.csv` | `FAIRWAY DR,STAMFORD,CT,06903,,,why` |
-| Join two donors, keep two apart, or hold a filing | `data/rules/donor_identity_rules.csv` | see the rows there |
+| Join two donors, keep two apart, or hold a filing | `data/rules/donor_identity_rules.csv`: a `merge_keys` row names one filing of each donor (`sub_id_a`, `sub_id_b`), as `identity_proposals.csv` gives them (`anchor_sub_id_a`, `anchor_sub_id_b`) | see the rows there |
 | Name a retired donor's previous employer | `data/rules/previous_employers.csv` | see the rows there |
 | Give a company its office address | `data/reference/employer_locations.csv`. When a rule joins two spellings, the loader puts their offices under the reviewed name: no second edit | see the rows there |
 | Add a state or territory, or change its map bounds | `data/reference/us_states.csv`, the one list of states | see the rows there |
@@ -188,7 +188,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
 | `data/reference/` | Committees, company offices, leaders, states, ZIP centres and ZIP counties |
-| `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors change key and reviewed merges come apart |
+| `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors take new keys (the same people, joined the same way), and the roster files, which name a donor by key, stop the run |
 | `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `categorize`, `geocoding`, `changes`, `database` |
 
 Each folder's `pipeline.py` lists its steps in order at the top; start reading there.

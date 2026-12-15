@@ -1,4 +1,4 @@
-"""Assign donor keys and apply reviewed merges."""
+"""Name the donor groups matching found: a key per group, the earlier key when the group had one."""
 
 import hashlib
 from itertools import combinations
@@ -6,7 +6,7 @@ from itertools import combinations
 import pandas as pd
 
 from fec.common.log import get_logger
-from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate, resolve_donor_key
+from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate
 from fec.matching.name_compare import normalize_committee_name
 from fec.matching.scoring import Profile
 
@@ -47,7 +47,10 @@ def apply_donor_key(df: pd.DataFrame, matched_keys: pd.Series) -> None:
 
 
 def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[str]:
-    """Give new keys their earlier names (skip: held filings claim none); return earlier keys left unused."""
+    """Give each group the earlier key its filings had (skip: held filings claim none); return earlier keys unused.
+
+    It only names the groups: who is one donor was decided in matching, reviewed merges included.
+    """
     people = df["entity_type"].eq("INDIVIDUAL") & ~skip
     new_keys = df.loc[people, "donor_key"]
     old_keys = df.loc[people, "sub_id"].astype(str).map(earlier)
@@ -65,17 +68,6 @@ def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[
             rename[new] = _short_hash(f"split|{new}")
     df.loc[people, "donor_key"] = new_keys.map(lambda key: rename.get(key, key))
     return sorted(set(pairs["old"]) - taken)
-
-
-def apply_curated_key_merges(df: pd.DataFrame, key_merges: dict[str, str]) -> None:
-    """Repoint verified duplicate keys to their preferred key."""
-    # A rule naming two keys that are both gone merges nobody.
-    present = set(df["donor_key"])
-    missing = sorted(drop for drop, keep in key_merges.items() if drop not in present and keep not in present)
-    if missing:
-        logger.warning("WARNING: %s donor merge rules found no donor: %s", len(missing), ", ".join(missing[:5]))
-    merged = df["donor_key"].isin(key_merges)
-    df.loc[merged, "donor_key"] = df.loc[merged, "donor_key"].map(lambda key: resolve_donor_key(key, key_merges))
 
 
 def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series, held_filings: dict[str, str]) -> None:

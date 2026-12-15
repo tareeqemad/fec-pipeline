@@ -2,6 +2,10 @@
 
 from collections.abc import Iterable
 
+# The columns of data/rules that name a filing by its sub_id. pull.py moves them to the filing the FEC re-issues,
+# and the quality checks stop on one that names no filing.
+RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
+
 # The cleaned columns, in this order: what clean.py writes.
 CLEAN_COLUMNS = (
     "sub_id",

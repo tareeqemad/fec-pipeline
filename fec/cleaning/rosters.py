@@ -16,7 +16,6 @@ from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.columns import ADDRESS_COLUMNS
 from fec.common.log import get_logger
 from fec.common.settings import REFERENCE_DIR
-from fec.matching.identity_rules import resolve_donor_key
 
 logger = get_logger(__name__)
 
@@ -62,15 +61,14 @@ def _check_donor_keys(people: pd.DataFrame, filed_keys: set[str]) -> None:
         raise ValueError(f"{filer['name'].tolist()} file as donors: write create_if_missing=false in the roster CSV")
 
 
-def read_rosters(filed_keys: set[str], key_merges: dict[str, str]) -> pd.DataFrame:
-    """Return the people of both rosters, each under the donor key that survives the reviewed merges.
+def read_rosters(filed_keys: set[str]) -> pd.DataFrame:
+    """Return the people of both rosters, each under their donor key.
 
-    filed_keys are the donor keys of the cleaned filings; key_merges the reviewed merges clean.py applied.
+    filed_keys are the donor keys of the cleaned filings. A roster person who files is named by their donor's key,
+    which the key cache keeps from one run to the next; one who does not file has a key of their own.
     """
     people = pd.concat([_read_roster(roster, prefix) for roster, prefix in ROSTERS.items()], ignore_index=True)
     people = people.fillna("").rename(columns={"committee_id": "card_committee"})
-    # Follow merged keys, so that an old roster key creates no second donor.
-    people["donor_key"] = people["donor_key"].map(lambda key: resolve_donor_key(key, key_merges) if key else "")
     _check_donor_keys(people, filed_keys)
     return people
 

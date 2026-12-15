@@ -251,8 +251,8 @@ def test_a_fieldless_occupation_takes_the_field_of_the_donors_other_filings():
     assert df["contributor_occupation"].tolist()[0] == "BROKER"
 
 
-def test_a_reviewed_name_merge_joins_only_its_reviewed_states():
-    reviewed = identity_rules({"action": "merge_names", "name_a": "FAIN, RICHARD", "state_a": "FL NC"})
+def test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only():
+    reviewed = identity_rules({"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"})
     rows = [
         _row(1, "FAIN, RICHARD", "RICHARD", "FAIN", "MIAMI", "FL", "33156", "1 BAY RD", employer="RCL"),
         _row(2, "FAIN, RICHARD", "RICHARD", "FAIN", "BOONE", "NC", "28607", "2 HILL RD", employer="RCL CRUISES"),
@@ -265,11 +265,12 @@ def test_a_reviewed_name_merge_joins_only_its_reviewed_states():
     assert len(set(_identify(rows)["donor_key"])) == 3
 
 
-def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key():
+def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
     from fec.matching import donor_names
 
     df = pd.DataFrame(
         {
+            "sub_id": ["1", "2", "3"],
             "entity_type": ["INDIVIDUAL", "INDIVIDUAL", "INDIVIDUAL"],
             "donor_key": ["a", "a", "b"],
             "contributor_name": ["WEINGARTEN, JOEL", "WEINGARTEN, YOEL", "WEINGARTEN, YOEL"],
@@ -277,17 +278,18 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key():
             "contributor_last_name": ["WEINGARTEN"] * 3,
         }
     )
-    donor_names.apply_reviewed_donor_names(df, {"a": "WEINGARTEN, JOEL"})
+    # The row names filing 2: its donor is a.
+    donor_names.apply_reviewed_donor_names(df, {"2": "WEINGARTEN, JOEL"})
     assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
     assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]
 
 
-def test_a_donor_name_rule_needs_one_row_per_key_and_a_name_with_one_comma():
-    joel = {"action": "donor_name", "donor_key_a": "a", "canonical_name": "WEINGARTEN, JOEL"}
-    assert identity_rules(joel).donor_names == {"a": "WEINGARTEN, JOEL"}
-    with pytest.raises(ValueError, match="one row per key"):
+def test_a_donor_name_rule_needs_one_row_per_filing_and_a_name_with_one_comma():
+    joel = {"action": "donor_name", "anchor_sub_id": "1", "canonical_name": "WEINGARTEN, JOEL"}
+    assert identity_rules(joel).donor_names == {"1": "WEINGARTEN, JOEL"}
+    with pytest.raises(ValueError, match="one row per filing"):
         identity_rules(joel, joel | {"canonical_name": "WEINGARTEN, YOEL"})
-    with pytest.raises(ValueError, match="one row per key"):
+    with pytest.raises(ValueError, match="one row per filing"):
         identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
 
 
@@ -342,9 +344,10 @@ def test_a_shared_employer_joins_two_cities():
 
 def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
     apart = _keys(_identify(_two_cities()))
-    merge = identity_rules({"action": "merge_keys", "donor_key_a": apart["601"], "donor_key_b": apart["602"]})
+    assert apart["601"] != apart["602"]
+    merge = identity_rules({"action": "merge_keys", "sub_id_a": "601", "sub_id_b": "602"})
     keys = _keys(_identify(_two_cities(), merge))
-    assert keys["601"] == keys["602"] == apart["601"]
+    assert keys["601"] == keys["602"]
 
 
 def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
@@ -423,5 +426,5 @@ def test_a_merge_keys_row_gives_no_committee_name():
     # A committee's name is a row of contributor_name_rules.csv, read before matching.
     with pytest.raises(ValueError, match="canonical_name"):
         identity_rules(
-            {"action": "merge_keys", "donor_key_a": "a", "donor_key_b": "b", "canonical_name": "SCHIFF FOR SENATE"}
+            {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2", "canonical_name": "SCHIFF FOR SENATE"}
         )

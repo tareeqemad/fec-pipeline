@@ -22,7 +22,7 @@ from fec.vocabulary.work_words import VALID_CATEGORIES
 RULE_FILES = {
     "address_rules.csv": (("match_street", "match_state", "match_zip", "match_unit", "match_sub_id"), ("street",)),
     "addresses_left_as_filed.csv": (
-        ("street", "city", "state", "zip", "other_street", "other_zip", "donor_key"),
+        ("street", "city", "state", "zip", "other_street", "other_zip", "anchor_sub_id"),
         ("street", "zip"),
     ),
     "contributor_name_rules.csv": (("rule_type", "sub_id", "raw_value"), ("rule_type", "corrected_value")),
@@ -30,8 +30,8 @@ RULE_FILES = {
         (
             "action",
             "group",
-            "donor_key_a",
-            "donor_key_b",
+            "sub_id_a",
+            "sub_id_b",
             "name_a",
             "name_b",
             "city_a",
@@ -43,6 +43,7 @@ RULE_FILES = {
             "sub_id",
             "street_a",
             "canonical_name",
+            "anchor_sub_id",
         ),
         ("action", "review_status", "reviewed_at"),
     ),
@@ -123,10 +124,10 @@ def test_every_link_to_the_fec_individual_contributions_names_its_period():
 
 
 def test_every_rule_file_reads_without_an_invalid_or_conflicting_row():
-    # Each reader stops on a row without its fields or source, a duplicate key (one donor_name row per key, one
+    # Each reader stops on a row without its fields or source, a duplicate key (one donor_name row per filing, one
     # address rule per match) or two rows that contradict each other.
     rules = read_rules()
-    assert rules.identity.key_merges and rules.work.company_names.aliases and len(rules.filing_corrections)
+    assert rules.identity.merges and rules.work.company_names.aliases and len(rules.filing_corrections)
     assert read_addresses_left_as_filed()
 
 

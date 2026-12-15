@@ -224,13 +224,19 @@ def canonicalize_donor_names(df: pd.DataFrame) -> None:
 
 
 def apply_reviewed_donor_names(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
-    """Show a donor under the reviewed name when their filings carry two forms of it (JOEL and YOEL)."""
+    """Show a donor under the reviewed name when their filings carry two forms of it (JOEL and YOEL).
+
+    reviewed_names: a filing of the donor -> the name, as read_identity_rules reads the donor_name rows.
+    """
     people = df["entity_type"].eq("INDIVIDUAL")
-    unused = sorted(set(reviewed_names) - set(df.loc[people, "donor_key"]))
+    donor_of_filing = dict(zip(df.loc[people, "sub_id"].astype(str), df.loc[people, "donor_key"], strict=True))
+    unused = sorted(set(reviewed_names) - set(donor_of_filing))
     if unused:
-        logger.warning("WARNING: %s donor name rules found no donor: %s", len(unused), ", ".join(unused[:5]))
-    for donor_key, name in reviewed_names.items():
-        selected = people & df["donor_key"].eq(donor_key)
+        logger.warning("WARNING: %s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
+    for sub_id, name in reviewed_names.items():
+        if sub_id not in donor_of_filing:
+            continue
+        selected = people & df["donor_key"].eq(donor_of_filing[sub_id])
         last_name, _, first_name = name.partition(",")
         df.loc[selected, "contributor_name"] = name
         df.loc[selected, "contributor_last_name"] = last_name.strip()

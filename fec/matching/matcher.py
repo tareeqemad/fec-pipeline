@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import pandas as pd
 
+from fec.common.log import get_logger
 from fec.common.text import stripped_text
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
 from fec.matching.identity_rules import IdentityRules, split_zip
@@ -27,6 +28,7 @@ PHASES = (
     score_name_formats,
     score_compound_surnames,
 )
+logger = get_logger(__name__)
 # Generic categories support no match; retirement is scored separately.
 _GENERIC_OCC_CATEGORIES = words("generic_occupation_categories")
 
@@ -36,7 +38,8 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> tu
 
     Returns the donor key of each individual's filing, its profile id (one name in one place), and the pairs that
     scored as one person with no shared street, ZIP5 or employer, each as the row labels of the first filing of
-    its two profiles.
+    its two profiles. The reviewed merges join the profiles of their two filings after the phases, before the
+    keys are named.
     """
     profiles, profile_ids = build_profiles(individuals, identity_rules.zip_split_names)
     name_groups = defaultdict(list)
@@ -50,11 +53,11 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> tu
     context = MatchContext(name_groups, profiles, union_find, component_suffixes, identity_rules)
     for phase in PHASES:
         phase(context)
+    join_reviewed_merges(union_find, individuals["sub_id"], profile_ids, identity_rules.merges)
 
     components = defaultdict(set)
     for profile_id in union_find.parent:
         components[union_find.find(profile_id)].add(profile_id)
-    _apply_force_merges(components, profiles, identity_rules.name_merges)
     first_filing = {profile_id: label for label, profile_id in profile_ids[~profile_ids.duplicated()].items()}
     unproven = [(first_filing[profile_a], first_filing[profile_b]) for profile_a, profile_b in context.unproven]
     return profile_ids.map(keys_for_groups(components)), profile_ids, unproven
@@ -150,22 +153,19 @@ class UnionFind:
         return True
 
 
-def is_reviewed_name(name: str, state: str, reviewed: tuple) -> bool:
-    """Tell whether a name and state are a merge_names row's person: the name's start, from a reviewed state."""
-    return any(name.startswith(start) and state in states for start, states in reviewed)
+def join_reviewed_merges(
+    union_find: UnionFind, sub_ids: pd.Series, profile_ids: pd.Series, merges: tuple[tuple[str, str], ...]
+) -> None:
+    """Join the profiles of the two filings of each merge_keys row: the owner read them as one person.
 
-
-def _apply_force_merges(components: dict, profiles: dict, name_merges: dict[str, tuple]) -> None:
-    root_of = {profile_id: root for root, members in components.items() for profile_id in members}
-    for reviewed in name_merges.values():
-        roots = sorted(
-            {
-                root_of[profile_id]
-                for profile_id, profile in profiles.items()
-                if is_reviewed_name(profile.name, profile.state, reviewed)
-            }
-        )
-        for other_root in roots[1:]:
-            for profile_id in components.pop(other_root):
-                components[roots[0]].add(profile_id)
-                root_of[profile_id] = roots[0]
+    A row whose filing is not matched here (held, or not in these filings) joins nobody.
+    """
+    profile_of_filing = dict(zip(sub_ids.astype(str), profile_ids, strict=True))
+    unmatched = 0
+    for sub_id_a, sub_id_b in merges:
+        if sub_id_a in profile_of_filing and sub_id_b in profile_of_filing:
+            union_find.union(profile_of_filing[sub_id_a], profile_of_filing[sub_id_b])
+        else:
+            unmatched += 1
+    if unmatched:
+        logger.warning("WARNING: %s donor merge rules name a filing that is not matched", unmatched)

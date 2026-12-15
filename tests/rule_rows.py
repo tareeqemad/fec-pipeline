@@ -22,8 +22,8 @@ EMPLOYER_NAME_COLUMNS = ["variant", "canonical", "source", "action", "anchor_sub
 IDENTITY_COLUMNS = [
     "action",
     "group",
-    "donor_key_a",
-    "donor_key_b",
+    "sub_id_a",
+    "sub_id_b",
     "name_a",
     "name_b",
     "city_a",
@@ -38,6 +38,7 @@ IDENTITY_COLUMNS = [
     "sub_id",
     "street_a",
     "canonical_name",
+    "anchor_sub_id",
 ]
 ADDRESS_COLUMNS = [
     "match_street",

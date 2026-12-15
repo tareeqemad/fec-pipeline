@@ -4,18 +4,18 @@ Steps, in the order the code runs them:
     identify_donors
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
         2. match_donors                 score name pairs and join the same person on proof: a shared street,
-                                        ZIP5 or employer (matcher.py, phases.py)
+                                        ZIP5 or employer (matcher.py, phases.py); then the reviewed merges join
+                                        the donors of their two filings (data/rules/donor_identity_rules.csv)
         3. apply_donor_key              write the key on every matched filing, committee and organisation;
                                         each filing's profile goes in _profile_id and a pair with no proof in
                                         _unproven_with, for data/reports/identity_proposals.csv (proposals.py)
-        4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv)
-        5. apply_curated_key_merges     reviewed merges (data/rules/donor_identity_rules.csv)
-        6. hold_unproven_filings        filings whose owner is not proven count toward nobody
-        7. _validate_generational_suffixes, validate_separations
+        4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv): it names groups only
+        5. hold_unproven_filings        filings whose owner is not proven count toward nobody
+        6. _validate_generational_suffixes, validate_separations
                                         stop if a JR and a SR, or a reviewed separation, were joined
     standardize_donors
         1. canonicalize_donor_names     one surname and given name per donor
-           apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it
+           apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it, by a filing
         2. canonicalize_current_employers   the reviewed company names, a rule of the donor first
         3. align_houses, fill_number_only_streets, unify_units   one spelling of one house and its units
         4. fill_occupation_from_donor, settle_retired_employer   (donor_work.py)
@@ -32,7 +32,6 @@ from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.work.company_names import canonicalize_current_employers
 from fec.common.log import get_logger
 from fec.matching.donor_keys import (
-    apply_curated_key_merges,
     apply_donor_key,
     hold_unproven_filings,
     keep_earlier_keys,
@@ -76,7 +75,6 @@ def identify_donors(
             )
     # Saved by clean.py so the next run reuses these keys: it reads those of the matched filings, no others.
     df_clean["_matched_key"] = df_clean["donor_key"].where(matched)
-    apply_curated_key_merges(df_clean, identity_rules.key_merges)
     hold_unproven_filings(df_clean, hold_group, identity_rules.held_filings)
     _validate_generational_suffixes(df_clean)
     validate_separations(df_clean, identity_rules)

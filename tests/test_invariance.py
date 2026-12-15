@@ -38,11 +38,6 @@ def test_the_order_of_the_rows_changes_nothing():
     assert _changed_rows(read_expected(), as_text(clean_sample(reversed_raw, earlier_keys))) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="without the key cache KANE, STEVEN (3 filings) and PRICE, BRIAN (30) split in two, and GAHFI, ALBERT "
-    "is written GAHFI, MENACHEM ALBERT on 3 filings and GAHFI, ALBERT MENACHEM on 1",
-)
 def test_without_the_key_cache_the_donors_and_their_names_are_the_same():
     raw, _ = read_sample()
     expected = read_expected()

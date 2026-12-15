@@ -127,7 +127,7 @@ def find_house_spellings(
     place = ["contributor_street_1", "contributor_zip"]
     street_and_zip = filings["contributor_street_1"] + " " + filings["contributor_zip"]
     places_per_house = street_and_zip.groupby([filings[column] for column in group]).transform("nunique")
-    read = house_pairs_left_as_filed(left_as_filed)
+    read = house_pairs_left_as_filed(left_as_filed, dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True)))
     rows = []
     for (donor_key, state, number), own in filings[places_per_house > 1].groupby(group):
         described = {spot: _describe_street(part, cache, plus4) for spot, part in own.groupby(place)}

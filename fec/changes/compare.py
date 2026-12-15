@@ -10,8 +10,8 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate, resolve_donor_key
-from fec.matching.matcher import is_reviewed_name
+from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate
+from fec.matching.matcher import UnionFind
 from fec.matching.proof import proof_of_filings, share_proof
 from fec.matching.scoring import Profile
 
@@ -62,14 +62,18 @@ def find_renames(keys: pd.DataFrame) -> list[tuple[str, str]]:
     return renames
 
 
-def keys_named_by_rules(identity_rules: IdentityRules) -> set[str]:
-    """Return every donor key a merge_keys or donor_name row of donor_identity_rules.csv names."""
-    return set(identity_rules.key_merges) | set(identity_rules.key_merges.values()) | set(identity_rules.donor_names)
+def keys_joined_by_rules(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> UnionFind:
+    """Join the earlier donor keys of the two filings of each merge_keys row of donor_identity_rules.csv."""
+    joined = UnionFind()
+    for sub_id_a, sub_id_b in merges:
+        if sub_id_a in before.index and sub_id_b in before.index:
+            joined.union(before.at[sub_id_a, "donor_key"], before.at[sub_id_b, "donor_key"])
+    return joined
 
 
-def is_reviewed_join(earlier_keys: list[str], key_merges: dict[str, str]) -> bool:
-    """Tell whether merge_keys rows of donor_identity_rules.csv join these earlier keys into one."""
-    return len({resolve_donor_key(key, key_merges) for key in earlier_keys}) == 1
+def is_reviewed_join(earlier_keys: list[str], joined: UnionFind) -> bool:
+    """Tell whether merge_keys rows join these earlier keys into one (joined: keys_joined_by_rules)."""
+    return len({joined.find(key) for key in earlier_keys}) == 1
 
 
 def _profiles(df: pd.DataFrame) -> list[Profile]:
@@ -104,7 +108,7 @@ def describe_keys(df: pd.DataFrame, keys: list[str]) -> str:
     return " || ".join(f"{key}: {describe_donor(df[df['donor_key'].eq(key)])}" for key in keys)
 
 
-def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, key_merges: dict[str, str]) -> list[dict]:
+def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, joined: UnionFind) -> list[dict]:
     """List every join of earlier keys, with the evidence of each earlier key and whether a row reviews it."""
     rows = []
     for after_key, earlier in find_joins(keys):
@@ -120,7 +124,7 @@ def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, key
                 "filings": len(filings),
                 "money": money(filings).sum(),
                 "evidence": describe_keys(before, earlier),
-                "reviewed": "yes" if is_reviewed_join(earlier, key_merges) else "no",
+                "reviewed": "yes" if is_reviewed_join(earlier, joined) else "no",
             }
         )
     return rows
@@ -170,15 +174,11 @@ def split_rows(
     return rows
 
 
-def rename_rows(
-    before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, identity_rules: IdentityRules
-) -> list[dict]:
+def rename_rows(after: pd.DataFrame, keys: pd.DataFrame) -> list[dict]:
     """List every earlier key whose filings all moved to one new key.
 
-    A rename moves no filing between donors, so it needs no review, unless a row of donor_identity_rules.csv names
-    the old key: that row no longer reaches the donor until it names the new key.
+    A rename moves no filing between donors and no reviewed row names a key, so it needs no review.
     """
-    named = keys_named_by_rules(identity_rules)
     rows = []
     for before_key, after_key in find_renames(keys):
         filings = after[after["donor_key"].eq(after_key)]
@@ -193,13 +193,12 @@ def rename_rows(
                 "filings": len(filings),
                 "money": money(filings).sum(),
                 "evidence": describe_donor(filings),
-                "reviewed": "no" if before_key in named else "",
             }
         )
     return rows
 
 
-def status_change_rows(before: pd.DataFrame, after: pd.DataFrame, key_merges: dict[str, str]) -> list[dict]:
+def status_change_rows(before: pd.DataFrame, after: pd.DataFrame, joined: UnionFind) -> list[dict]:
     """List the old filings whose identity status changed, per donor key before and after.
 
     A held filing now confirmed under the key of an earlier donor joins that donor: it needs a merge_keys row
@@ -220,7 +219,7 @@ def status_change_rows(before: pd.DataFrame, after: pd.DataFrame, key_merges: di
         filings = after.loc[group.index]
         reviewed = ""
         if kind == "held to confirmed" and after_key in earlier_donors:
-            reviewed = "yes" if is_reviewed_join([before_key, after_key], key_merges) else "no"
+            reviewed = "yes" if is_reviewed_join([before_key, after_key], joined) else "no"
         rows.append(
             {
                 "kind": kind,
@@ -260,7 +259,8 @@ def unanchored_new_filing_rows(before: pd.DataFrame, after: pd.DataFrame, identi
     """List each new place of an earlier donor that shares no street, ZIP5 or employer with the donor's others.
 
     A place is a name in a city and state, as matching builds a profile: a new filing at a place the donor already
-    filed from joins nothing. A new place joins only on proof, or on a merge_keys or merge_names row.
+    filed from joins nothing. A new place joins only on proof, or on a merge_keys row: a donor holding a filing a
+    merge_keys row names is reviewed.
     """
     earlier_keys = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     added = after.loc[after.index.difference(before.index)]
@@ -269,7 +269,8 @@ def unanchored_new_filing_rows(before: pd.DataFrame, after: pd.DataFrame, identi
         & added["identity_status"].eq("confirmed")
         & added["donor_key"].isin(earlier_keys)
     ]
-    reviewed_keys = set(identity_rules.key_merges) | set(identity_rules.key_merges.values())
+    anchors = {sub_id for pair in identity_rules.merges for sub_id in pair}
+    reviewed_keys = set(after.loc[after.index.intersection(list(anchors)), "donor_key"])
     rows = []
     for (donor_key, name, city, state), new_filings in joined.groupby(
         ["donor_key", "contributor_name", "contributor_city", "contributor_state"]
@@ -284,8 +285,7 @@ def unanchored_new_filing_rows(before: pd.DataFrame, after: pd.DataFrame, identi
             proof_of_filings(donor[at_place]), proof_of_filings(donor[~at_place])
         ):
             continue
-        name_merged = any(is_reviewed_name(name, state, group) for group in identity_rules.name_merges.values())
-        reviewed = donor_key in reviewed_keys or name_merged
+        reviewed = donor_key in reviewed_keys
         rows.append(
             {
                 "kind": "new filing, no shared street, ZIP or employer",

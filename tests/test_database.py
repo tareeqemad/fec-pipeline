@@ -197,7 +197,7 @@ def test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_fili
     (tmp_path / "key_accomplices.csv").write_text(cards, encoding="utf-8")
     monkeypatch.setattr(rosters, "REFERENCE_DIR", tmp_path)
 
-    people = rosters.read_rosters({"known"}, {})
+    people = rosters.read_rosters({"known"})
     assert people["card_committee"].tolist() == ["", "", "AIPAC"]
     rows = rosters.new_donor_rows(
         people, {"known"}, work(("ACME INC", "ACME", "spelling"), categories={"ATTORNEY": "LEGAL"})
@@ -211,9 +211,9 @@ def test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_fili
     assert (richard["contributor_street_1"], richard["contributor_street_2"]) == ("2 OAK AVE", "STE 5")
 
     with pytest.raises(ValueError, match=r"Unknown donor_key for .*DOE, JANE"):
-        rosters.read_rosters({"other"}, {})
+        rosters.read_rosters({"other"})
     with pytest.raises(ValueError, match=r"ROE, RICHARD.*file as donors"):
-        rosters.read_rosters({"known", "new"}, {})
+        rosters.read_rosters({"known", "new"})
 
 
 def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():

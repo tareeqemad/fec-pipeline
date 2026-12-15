@@ -23,6 +23,7 @@ from pathlib import Path
 import requests
 from tqdm import tqdm
 
+from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.committees import committee_id_to_name
 from fec.common.log import get_logger
 from fec.common.settings import (
@@ -38,8 +39,6 @@ from fec.pull.rows import COLUMNS, FIELDS, build_row
 logger = get_logger(__name__)
 
 PER_PAGE = 100
-# The columns of a rules file or the donor key cache that name one filing.
-SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id")
 
 
 def read_existing_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
@@ -140,7 +139,7 @@ def _follow_new_ids(new_id_of: dict[str, str]) -> None:
         if not path.exists():
             continue
         columns, rows = _read_csv(path)
-        anchors = [column for column in columns if column in SUB_ID_COLUMNS]
+        anchors = [column for column in columns if column in RULE_SUB_ID_COLUMNS]
         changed = False
         for row in rows:
             for column in anchors:

@@ -10,14 +10,14 @@ Steps, in order (main):
     3. join_rows, split_rows  earlier keys now one donor, an earlier key now two; with the evidence of each side
                               and whether a merge_keys or separate row of donor_identity_rules.csv reviews it;
                               a split whose keys share no street, ZIP5 or employer waits for the owner
-    4. rename_rows            an earlier key whose filings all moved to one new key
+    4. rename_rows            an earlier key whose filings all moved to one new key (needs no review)
     5. status_change_rows     old filings held now, or confirmed now; a held filing joining an earlier donor
     6. removed_rows           filings no longer in the file, per earlier donor
     7. unanchored_new_filing_rows   new filings joined to an earlier donor with no shared street, ZIP5 or employer
     8. changed_value_rows     old filings showing another value, one row per donor, column and change
     9. new_filing_rows        per committee: new filings of earlier donors, and new donors
    10. write_csv_atomic       data/reports/changes.csv and data/reports/changes_summary.csv
-   11. stop_on_unreviewed     exit 1 while a row of steps 3, 4, 5 or 7 says reviewed "no"
+   11. stop_on_unreviewed     exit 1 while a row of steps 3, 5 or 7 says reviewed "no"
 
 The two files are compared as text, so the same two files always give the same report. A file compared with
 itself gives empty reports and exits 0.
@@ -34,6 +34,7 @@ import pandas as pd
 from fec.changes.compare import (
     changed_value_rows,
     join_rows,
+    keys_joined_by_rules,
     new_filing_rows,
     old_filing_keys,
     removed_rows,
@@ -73,11 +74,12 @@ def build_report(before: pd.DataFrame, after: pd.DataFrame, identity_rules: Iden
     identity_rules are the reviewed rows that may join or split earlier donors (read_identity_rules).
     """
     keys = old_filing_keys(before, after)
+    joined = keys_joined_by_rules(before, identity_rules.merges)
     rows = [
-        *join_rows(before, after, keys, identity_rules.key_merges),
+        *join_rows(before, after, keys, joined),
         *split_rows(before, after, keys, identity_rules),
-        *rename_rows(before, after, keys, identity_rules),
-        *status_change_rows(before, after, identity_rules.key_merges),
+        *rename_rows(after, keys),
+        *status_change_rows(before, after, joined),
         *removed_rows(before, after),
         *unanchored_new_filing_rows(before, after, identity_rules),
         *changed_value_rows(before, after),
@@ -106,13 +108,11 @@ def stop_on_unreviewed(report: pd.DataFrame) -> None:
     logger.error("%s donor identity changes have no reviewed row in donor_identity_rules.csv:", len(unreviewed))
     for _, row in unreviewed.iterrows():
         if row["kind"] == "joined":
-            needed = f"merge_keys rows joining {row['before']} (one person), or a separate row (two people)"
-        elif row["kind"] == "renamed":
-            needed = f"the rows naming {row['before']} written with {row['after']}"
+            needed = f"merge_keys rows joining a filing of each of {row['before']} (one person), or a separate row"
         elif row["kind"] == "held to confirmed":
-            needed = f"a merge_keys row joining {row['before']} and {row['after']} (one person), or a hold row"
+            needed = f"a merge_keys row joining filings of {row['before']} and {row['after']}, or a hold row"
         elif row["column"] == "sub_id":
-            needed = f"a merge_keys or merge_names row (one person), or a separate row (two people) for {row['after']}"
+            needed = f"a merge_keys row (one person), or a separate row (two people) for {row['after']}"
         else:
             needed = f"a separate row for {row['after']} (two people), or a merge_keys row joining them (one person)"
         logger.error("  %s %s, %s: %s", row["kind"], row["donor_key"], row["name"], needed)

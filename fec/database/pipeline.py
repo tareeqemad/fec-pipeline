@@ -117,7 +117,7 @@ def main() -> None:
     # which keeps the old database.
     with conn:
         filed_keys = set(df["donor_key"])
-        roster_people = read_rosters(filed_keys, rules.identity.key_merges)
+        roster_people = read_rosters(filed_keys)
         new_donors = new_donor_rows(roster_people, filed_keys, rules.work)
         _reload_tables(conn.cursor(), pd.concat([df, new_donors], ignore_index=True), offices, roster_people)
     conn.close()

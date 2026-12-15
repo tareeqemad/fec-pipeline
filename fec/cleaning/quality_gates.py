@@ -12,6 +12,7 @@ import pandas as pd
 
 from fec.cleaning.addresses.standard_form import zip_place
 from fec.cleaning.work.employer_status import is_real_employer
+from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.committees import read_committees
 from fec.common.settings import RULES_DIR
 from fec.common.text import stripped_text
@@ -160,7 +161,7 @@ def _checks(rules: Rules) -> tuple:
 
 
 def rule_rows_naming_no_filing(sub_ids: pd.Series, rules_dir: Path = RULES_DIR) -> list[str]:
-    """Return the place of each rule row whose sub_id (or anchor_sub_id, match_sub_id) is not one of these filings."""
+    """Return the place of each rule row whose sub_id (a column of RULE_SUB_ID_COLUMNS) names none of these filings."""
     filed = set(stripped_text(sub_ids))
     places = []
     for path in sorted(rules_dir.glob("*.csv")):
@@ -168,7 +169,7 @@ def rule_rows_naming_no_filing(sub_ids: pd.Series, rules_dir: Path = RULES_DIR) 
             reader = csv.DictReader(handle)
             for row in reader:
                 for column, value in row.items():
-                    if column.endswith("sub_id") and value.strip() and value.strip() not in filed:
+                    if column in RULE_SUB_ID_COLUMNS and value.strip() and value.strip() not in filed:
                         places.append(f"{path.name} line {reader.line_num}: {column} {value.strip()}")
     return places
 

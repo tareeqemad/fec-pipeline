@@ -116,6 +116,12 @@ section of `docs/decisions.md` before merging or moving words between lists.
 
 ## Donor matching, what is measured
 
+A row about one donor names a filing of theirs (`sub_id_a` and `sub_id_b` of a `merge_keys` row, `anchor_sub_id`
+of a `donor_name` row or of a house pair in `addresses_left_as_filed.csv`), never a donor key or a name prefix
+(2026-12-15): a key is a name the run gives, a filing stays itself (`pull.py` moves the anchor when the FEC
+re-issues it). Matching joins the two filings of a `merge_keys` row before keys are named, so the key cache only
+names groups. `docs/decisions.md`, "Branch 9: per-donor rows name filings".
+
 The review of 2026-12-12 read, against the FEC's filings to every committee, the 135 pairs of different keys
 with one name in one state and 214 joined groups. 15 of the 135 were one person (merged by `merge_keys` rows) and
 1 of the 214 was two people (SWARTZ, ROBERT, separated). That is the hardest slice, not a random sample: it says
@@ -216,7 +222,7 @@ official pages.
 - One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
   or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
   `donor_name` row of `donor_identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
-  per donor key, later filings included. A fuller form filed once or twice can be a slip (GLASSEE) or name a
+  per donor, named by one of their filings (`anchor_sub_id`), later filings included. A fuller form filed once or twice can be a slip (GLASSEE) or name a
   second person (CARLOS DAVID), so 12 donors keep two forms until someone reads them (`docs/decisions.md`,
   2026-12-14). Held filings keep what they say.
 - The committee that receives an earmarked gift reports it too, under the name it holds for the donor, with the

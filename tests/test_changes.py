@@ -111,11 +111,12 @@ def test_an_unreviewed_identity_change_stops():
 
 
 def test_reviewed_rows_let_the_identity_changes_pass():
-    merge = {"action": "merge_keys", "donor_key_a": "keyA", "donor_key_b": "keyB"}
+    # Filing 1 of keyA and filing 2 of keyB are one person.
+    merge = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
     apart = {"action": "separate", "name_a": "FRIEDMAN, HOWARD", "name_b": "FRIEDMAN, HOWARD"}
     apart |= {"city_a": "BALTIMORE", "state_a": "MA", "city_b": "PIKESVILLE", "state_b": "MA"}
-    # The new place of ROATH (filing 7) joins on a reviewed merge_names row.
-    same_person = {"action": "merge_names", "name_a": "ROATH, ROBERT", "state_a": "MA"}
+    # The new place of ROATH (filing 7) joins on a reviewed merge_keys row naming it and a filing of his home.
+    same_person = {"action": "merge_keys", "sub_id_a": "6", "sub_id_b": "7"}
     report = build_report(_frame(BEFORE), _after(), identity_rules(merge, apart, same_person))
     assert set(report.loc[report["column"].eq("donor_key"), "reviewed"]) == {"yes"}
     stop_on_unreviewed(report)
@@ -155,17 +156,14 @@ def test_a_split_kept_apart_for_want_of_proof_waits_for_the_owner():
     stop_on_unreviewed(report)
 
 
-def test_a_key_renamed_passes_unless_a_rule_names_the_old_key():
+def test_a_key_renamed_passes_even_when_a_rule_names_the_donor():
+    # A reviewed row names a filing, never a key: a new key for the same filings leaves it in force.
     before = [_filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST")]
     after = [dict(before[0], donor_key="keyB")]
-    report, renamed = _one_kind(before, after, "renamed")
+    named = identity_rules({"action": "donor_name", "anchor_sub_id": "1", "canonical_name": "LEVY, DAN"})
+    report, renamed = _one_kind(before, after, "renamed", named)
     assert list(zip(renamed["before"], renamed["after"], renamed["reviewed"])) == [("keyA", "keyB", "")]
     stop_on_unreviewed(report)
-    named = identity_rules({"action": "donor_name", "donor_key_a": "keyA", "canonical_name": "LEVY, DAN"})
-    report, renamed = _one_kind(before, after, "renamed", named)
-    assert list(renamed["reviewed"]) == ["no"]
-    with pytest.raises(SystemExit):
-        stop_on_unreviewed(report)
 
 
 def test_a_held_filing_that_joins_an_earlier_donor_stops_like_a_join():
@@ -178,7 +176,7 @@ def test_a_held_filing_that_joins_an_earlier_donor_stops_like_a_join():
     assert list(zip(joined["before"], joined["after"], joined["reviewed"])) == [("held1", "keyA", "no")]
     with pytest.raises(SystemExit):
         stop_on_unreviewed(report)
-    merge = identity_rules({"action": "merge_keys", "donor_key_a": "keyA", "donor_key_b": "held1"})
+    merge = identity_rules({"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"})
     report, joined = _one_kind(before, after, "held to confirmed", merge)
     assert list(joined["reviewed"]) == ["yes"]
     # A status change is listed once: not again as a changed value.

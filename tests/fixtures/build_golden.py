@@ -20,6 +20,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.files import read_pipeline_csv
 from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, RULES_DIR
 
@@ -49,7 +50,7 @@ def _sub_ids_named_in_rules() -> set:
     named = set()
     for path in RULES_DIR.glob("*.csv"):
         rules = pd.read_csv(path, dtype=str, keep_default_na=False)
-        for column in ("sub_id", "anchor_sub_id"):
+        for column in RULE_SUB_ID_COLUMNS:
             if column in rules.columns:
                 named |= set(rules[column]) - {""}
     return named

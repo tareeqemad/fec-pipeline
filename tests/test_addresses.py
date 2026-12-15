@@ -223,7 +223,7 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report():
             "longitude": None,
         }
     )
-    read = (_left_as_filed("k", "10 E MAIN ST", "62701", "10 W MAIN ST", ""),)
+    read = (_left_as_filed("1", "10 E MAIN ST", "62701", "10 W MAIN ST", ""),)
     found = house_spellings.find_house_spellings(df, {}, pd.Series(dtype=str), frozenset(), read)
     assert list(found["donor_key"]) == ["m"]
     # The spelling filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
@@ -244,8 +244,8 @@ def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
     assert proof_of_filings(filings).streets == frozenset()
 
 
-def _left_as_filed(donor_key, street, zip_code, other_street, other_zip):
-    """A row of addresses_left_as_filed.csv: a pair of one donor's house read and left as filed."""
+def _left_as_filed(anchor_sub_id, street, zip_code, other_street, other_zip):
+    """A row of addresses_left_as_filed.csv: a pair of the house of one filing's donor read and left as filed."""
     return {
         "street": street,
         "city": "",
@@ -253,7 +253,7 @@ def _left_as_filed(donor_key, street, zip_code, other_street, other_zip):
         "zip": zip_code,
         "other_street": other_street,
         "other_zip": other_zip,
-        "donor_key": donor_key,
+        "anchor_sub_id": anchor_sub_id,
         "source": "test",
     }
 
@@ -281,7 +281,7 @@ def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off():
     plus4 = pd.Series({"1": "1234", "2": "1234", "3": ""})
     found = house_spellings.find_house_spellings(df, {}, plus4, frozenset(), ())
     assert list(found[["zip_a", "zip_b", "plus4_a", "plus4_b"]].iloc[0]) == ["90210", "90310", "1234", ""]
-    read = (_left_as_filed("k", "203 N MAPLE DR", "90310", "203 N MAPLE DR", "90210"),)
+    read = (_left_as_filed("1", "203 N MAPLE DR", "90310", "203 N MAPLE DR", "90210"),)
     assert house_spellings.find_house_spellings(df, {}, plus4, frozenset(), read).empty
 
 

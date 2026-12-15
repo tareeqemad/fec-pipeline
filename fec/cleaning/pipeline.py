@@ -130,7 +130,7 @@ def main() -> pd.DataFrame:
     _save_if_gates_pass(output, rules)
     _save_donor_keys(cleaned)
     filed_keys = set(output["donor_key"])
-    roster_donors = new_donor_rows(read_rosters(filed_keys, rules.identity.key_merges), filed_keys, rules.work)
+    roster_donors = new_donor_rows(read_rosters(filed_keys), filed_keys, rules.work)
     write_new_occupations(output, roster_donors, rules.work.categories)
     write_employer_spellings(output, df, rules.work.company_names)
     write_identity_proposals(cleaned)
