@@ -201,7 +201,7 @@ def _read_status_words(employer: str, occupation: str) -> tuple[str, str]:
     if status_word(employer) == "SELF-EMPLOYED":
         employer = "SELF-EMPLOYED"
     if employer in _HOMEMAKER_EMPLOYER_VALUES:
-        employer = "NOT EMPLOYED"
+        employer = EMPLOYER_FROM_OCCUPATION["HOMEMAKER"]
         if occupation in ("", "NOT DISCLOSED", "NOT EMPLOYED"):
             occupation = "HOMEMAKER"
     employer = reviewed_employer_name(employer) if employer else ""

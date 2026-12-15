@@ -1038,3 +1038,23 @@ USPS ZIPs GeoNames does not list, and 11376, 11567, 23209 (filed with NC; a Virg
 no USPS ZIP at all: a slip in the filing, with no center to give.
 
 Measured on the whole file: 33 cells change (8 cities, 12 states, 13 ZIPs), no donor key.
+
+## One fact in one place, in the config and the reference files (2026-12-15)
+
+From the data audit of 2026-12-14 (one fact in two places, rows no code needs):
+
+| What | Was | Now |
+| --- | --- | --- |
+| NOT IN WORKFORCE, I AM RETIRED, SELF RETIRED, RETIRED MILITARY | `rename` rows of `employer_name_rules.csv`, a company file | `status_spellings.csv` |
+| RETIREFT | a `rename` row, and in `retired_words` | `retired_words` only |
+| REICH AND TRUAX (SEMI RETIRED) | a global `rename` row and REICH, VERONICA's filing row | the filing row only |
+| SLEF, SWLF | `status_spellings.csv` and `occupation_corrections.csv` | `status_spellings.csv` |
+| MOSTLY RETIRED | `status_spellings.csv`, while `read_retired` reads it the same | `read_retired` |
+| HOUSEWIFE in `employer_from_occupation.csv` | a row that never matches: HOUSEWIFE is HOMEMAKER first | gone |
+| A homemaker's employer | `employer_from_occupation.csv` and NOT EMPLOYED written in the code | the table |
+| Foreign cities | two lists always read together (`foreign_cities_no_us_state`, `more_foreign_cities`) | `foreign_cities` |
+| JAN KOUM and ARCHIE GOTTESMAN in the rosters | a donor key merged away, resolved by the loader | the surviving key |
+| 2,076 rows of `employer_locations.csv` with no address and no city | never published | gone |
+
+Measured: `contributions_cleaned.csv` is the same byte for byte; the offices the loader publishes
+(`publishable_offices` after `offices_under_reviewed_names`) are the same 8,848 rows as on `main`.

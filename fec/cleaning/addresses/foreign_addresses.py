@@ -19,8 +19,8 @@ ADDRESS_FIELDS = tuple(f"contributor_{field}" for field in ("street_1", "street_
 _COUNTRY_TAIL_RE = re.compile(
     r"(?:^|,\s*|\s)(?:" + "|".join(re.escape(country) for country in ordered_words("foreign_country_names")) + r")\.?$"
 )
-# Foreign localities without US namesakes, kept in two lists.
-_FOREIGN_CITIES = words("foreign_cities_no_us_state") | words("more_foreign_cities")
+# Foreign localities without US namesakes.
+_FOREIGN_CITIES = words("foreign_cities")
 # The FEC's state code for an address abroad.
 FOREIGN_STATE_CODE = ordered_words("foreign_state_code")[0]
 # Single filings abroad that look like US places, each reviewed by hand.

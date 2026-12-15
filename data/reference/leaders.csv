@@ -1,6 +1,6 @@
 donor_key,create_if_missing,leader_name,leader_street_1,leader_street_2,leader_city,leader_state,leader_zip,leader_employer,leader_occupation,committee_ids,address_lat,address_lng,image_path
 e038b2913c07,false,"RODAN, AMNON",6114 LA SALLE AVE,# 442,OAKLAND,CA,94611,RETIRED,RETIRED,"{AIPAC,AIEF}",37.8262989,-122.2102487,/images/people/amnon-rodan.jpg
-15c830ea8543,false,"GOTTESMAN, ARCHIE",95 CHRISTOPHER ST,# OS1,NEW YORK,NY,10014,JEWBELONG,CO-FOUNDER,{DMFI},40.733412,-74.0046981,/images/people/archie-gottesman.jpg
+84d3ee8938f7,false,"GOTTESMAN, ARCHIE",95 CHRISTOPHER ST,# OS1,NEW YORK,NY,10014,JEWBELONG,CO-FOUNDER,{DMFI},40.733412,-74.0046981,/images/people/archie-gottesman.jpg
 0e6f3ddecdd2,false,"GUNN, ANTON",PO BOX 290820,,COLUMBIA,SC,29229,SELF-EMPLOYED,CONSULTANT,{DMFI},34.1397225,-80.9084977,/images/people/anton-gunn.jpg
 69a2ada577ec,false,"HERNANDEZ, ALMA",1095 S MEYER AVE,,TUCSON,AZ,85701,ARIZONA STATE LEGISLATURE,REPRESENTATIVE,{DMFI},32.2082577,-110.9722628,/images/people/alma-hernandez.jpg
 b6fb55081b97,true,"KELLY, EDWARD",1750 NEW YORK AVE NW,STE 300,WASHINGTON,DC,20006,INTERNATIONAL ASSOCIATION OF FIRE FIGHTERS,GENERAL PRESIDENT,{DMFI},38.8961248,-77.0408944,/images/people/edward-kelly.jpg
