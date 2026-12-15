@@ -10,7 +10,7 @@ from fec.common.files import read_rows
 from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_NAME_RULES_CSV
 from fec.vocabulary.legal_forms import LEGAL_FORMS
-from fec.vocabulary.tables import ordered_words, words
+from fec.vocabulary.tables import CONFIG_DIR, ordered_words, words
 
 logger = get_logger(__name__)
 
@@ -240,6 +240,18 @@ def _name_short_employers(df: pd.DataFrame, scoped: dict) -> int:
 
 # What starts a second organisation written after the first one in one box.
 _SEPARATORS = words("company_name_separators")
+# A company word written short and a word it can stand for (ENT is ENTERTAINMENT or ENTERPRISES): read only to
+# find a pair for the report, word by word; no name is written out.
+_SHORT_WORDS = {(row["short"], row["word"]) for row in read_rows(CONFIG_DIR / "company_short_words.csv")}
+
+
+def _differ_by_short_words(key: str, other: str) -> bool:
+    """Tell whether two names have the same words but for words written short in one (ROBICO MGMT, MANAGEMENT)."""
+    words_a, words_b = key.split(), other.split()
+    if len(words_a) != len(words_b):
+        return False
+    differing = [(a, b) for a, b in zip(words_a, words_b, strict=True) if a != b]
+    return bool(differing) and all((a, b) in _SHORT_WORDS or (b, a) in _SHORT_WORDS for a, b in differing)
 
 
 def _is_slip(one: str, two: str) -> bool:
@@ -268,13 +280,16 @@ def _what_parts(key: str, other: str) -> str:
 
     "legal form", "slip", "shorter name" (one name starts with every word of the other), "second name after a
     separator" (ACME / BETA beside ACME: two organisations named together), "initials" (BMA beside BRAMAN
-    MANAGEMENT ASSOCIATION), or nothing. An apostrophe is no difference here (EDDIES, EDDIE'S OF ROLAND PARK).
+    MANAGEMENT ASSOCIATION), "short word" (ROBICO MGMT beside ROBICO MANAGEMENT), or nothing. An apostrophe is
+    no difference here (EDDIES, EDDIE'S OF ROLAND PARK).
     """
     key, other = key.replace("'", ""), other.replace("'", "")
     if key == other:
         return "legal form"
     if _is_slip(key, other):
         return "slip"
+    if _differ_by_short_words(key, other):
+        return "short word"
     shorter, longer = sorted((key, other), key=len)
     if longer.startswith(shorter + " "):
         rest = longer[len(shorter) :].split()

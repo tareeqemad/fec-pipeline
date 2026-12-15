@@ -163,8 +163,8 @@ def unify_units(df: pd.DataFrame, donor: str = "contributor_name") -> None:
 def house_number(street: str) -> str:
     """Return the house number a street starts with (6620 of 6620 N 24TH ST), or "" when it has none."""
     parts = street.split(maxsplit=1)
-    if len(parts) == 2 and parts[0][:1].isdigit():
-        return parts[0]
+    if street.isdigit() or (len(parts) == 2 and parts[0][:1].isdigit()):
+        return parts[0]  # a number filed alone is a house whose street was left out
     return ""
 
 

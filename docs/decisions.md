@@ -1300,3 +1300,43 @@ From the supervisors' root causes, the report changed; code still joins nothing:
 
 The report holds 150 pairs: 80 shorter name, 65 initials, 4 slips, 1 after a separator. The output is the same
 byte for byte.
+
+## Root fixes designed by three engineers and decided with Fable (2026-12-15)
+
+At the owner's request three software-engineer agents, each in a worktree of its own, measured a root fix for
+the five open items on the whole file from one lens each (correctness, simplicity, risk), and a supervisor (Fable)
+decided each item with them. Done:
+- **A house number filed alone** (2655 in the street box) is the house, kept as filed, no longer a unit `# 2655`
+  with an empty street (`standard_street`, when the second line is empty; a lone number on the second line is
+  still a unit). It is no proof in matching (`proof_of_filings`: two namesakes filing 2 share no street), it gets
+  no map point (`is_street_address`: a lookup could return another street's house with that number), and
+  `house_number` reads it so the house report lists it beside the donor's street at that number. 66 filings of
+  32 donors; no donor key changes. COLCHAMIRO, EVAN's 306 E93RD , 2A, read as 306 before, takes a row: 306 E 93RD
+  ST # 2A, with its map point.
+- **One street under two ZIPs** is listed: a house of the report is one donor's house number in one state, and
+  each side a place (street and ZIP), so `house_spellings.csv` has `zip_a` and `zip_b`;
+  `addresses_left_as_filed.csv` has `other_zip` for such a pair. Code joins nothing. 53 houses are filed under two
+  ZIPs (counted by exact street; the 57 of the earlier section counted otherwise).
+- **The filed ZIP+4** is shown beside each side (`plus4_a`, `plus4_b`), read from `data/raw` by sub_id; the
+  output keeps five digits. A +4 covers a block face or a building, not one house: 563 ZIP+4 codes are filed
+  with more than one street, and BURNSTEIN's E and W MERRILL ST share one. Evidence for a reader, never a rule.
+- **Company words written short** are a kind of the company report ("short word"): `company_short_words.csv`
+  gives each short word the words it can stand for (ENT is ENTERTAINMENT for one firm, ENTERPRISES for another),
+  compared word by word; no name is written out. 13 pairs.
+
+The reports: `house_spellings.csv` 118 pairs, `employer_spellings.csv` 163 pairs, `address_review.csv` 27.
+The output: 67 filings of 33 donors (the house number moves from the unit to the street, and COLCHAMIRO's row);
+no other cell, no donor key.
+
+Left, measured: applying the Census reading in code. Of today's pairs it would drop a unit or floor the donor
+filed in 4 of 7 (ISAACSON UNIT 304, GLASER 19TH FLOO), write a direction one never filed (MILLER), and clean.py
+would read what an online service wrote into the cache after an earlier run, so two runs could differ: against
+the rule that a run gives the same output every time.
+
+For the owner's word: settling in code a ZIP that is not one of the filed city's (21 filings of 14 donors at most,
+KHODARI 90310 to 90210), and giving a house number filed alone the donor's one street at that number (46 filings
+of 20 donors, after matching, no key changes).
+
+Found in passing and not measured as a change: street proof compares the street text without its ZIP, so 100
+MAIN ST in two states is a shared street (the owner's definition of proof; measure before asking); unit text left
+inside the street when the parse fails keeps 7 house pairs open (19TH FLOO, TSDE, BOX 366).

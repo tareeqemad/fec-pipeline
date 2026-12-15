@@ -214,6 +214,9 @@ def standard_street(street_1: str, street_2: str, city: str, state: str, zipcode
     words = _drop_place_after_street(words, city, state, zipcode)
     # BOX 137 alone on the first line
     street_1 = re.sub(r"^(?:BOX|POB|P O B) (?=\d+$)", "PO BOX ", " ".join(words))
+    # A house number filed alone, its street left out (2655): the house, not a unit, kept as filed.
+    if street_1.isdigit() and not street_2:
+        return street_1, ""
     first, second = parse_line(street_1), parse_line(street_2)
     if first is None and second and second[0] and _CARE_OF.match(street_1):
         return second  # C/O a company, then the street

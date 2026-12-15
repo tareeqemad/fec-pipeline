@@ -855,3 +855,12 @@ def test_initials_and_a_second_name_after_a_separator_are_listed_as_their_own_ki
     # An apostrophe is no difference: the two names are listed.
     filings = [("a", "EDDIES")] * 2 + [("a", "EDDIE'S OF ROLAND PARK")]
     assert _pairs_to_read(filings) == [("EDDIE'S OF ROLAND PARK", "EDDIES", "shorter name")]
+
+
+def test_a_company_word_written_short_is_its_own_kind_and_a_word_may_mean_two():
+    assert _pairs_to_read([("a", "ROBICO MGMT"), ("a", "ROBICO MANAGEMENT")]) == [
+        ("ROBICO MANAGEMENT", "ROBICO MGMT", "short word")
+    ]
+    assert _pairs_to_read([("a", "BERMAN ENT"), ("a", "BERMAN ENTERPRISES")])[0][2] == "short word"
+    assert _pairs_to_read([("a", "ABRAMS ENT"), ("a", "ABRAMS ENTERTAINMENT")])[0][2] == "short word"
+    assert _pairs_to_read([("a", "ATLANTIC ENT"), ("a", "ATLANTIC ENERGY")]) == []
