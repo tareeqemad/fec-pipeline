@@ -70,7 +70,7 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
     initial, _, rest = surname.partition(" ")
     if (
         rest
-        and len(initial.rstrip(".")) == 1
+        and len(initial) == 1
         and not (
             initial[0] in _PREFIX_INITIALS or (initial[0] in _PREFIX_INITIALS_BEFORE_A_VOWEL and rest[0] in "AEIOUH")
         )

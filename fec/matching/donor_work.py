@@ -16,7 +16,6 @@ import pandas as pd
 from fec.cleaning.filing_corrections import categorize_with_corrections
 from fec.cleaning.work.company_names import company_spelling_key
 from fec.cleaning.work.employer_status import is_real_employer
-from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.text import stripped_text, upper_text
 from fec.vocabulary.tables import words
 from fec.vocabulary.work_words import EMPLOYER_FROM_CATEGORY, EMPLOYER_FROM_OCCUPATION, SKIP_EMPLOYERS, SKIP_OCCUPATIONS
@@ -51,8 +50,8 @@ def fill_occupation_from_donor(df: pd.DataFrame) -> None:
     names_the_employer = occupation.map(company_spelling_key).eq(employer)
     known = ~vague & ~occupation.isin(SKIP_OCCUPATIONS) & ~names_the_employer
     found = _take_from_the_job(people, known, vague, "contributor_occupation")
+    # recategorize_occupations gives the filled occupations their category.
     df.loc[found.index, "contributor_occupation"] = found
-    df.loc[found.index, "occupation_category"] = categorize_occupations(found)
 
 
 def fill_status_employer(df: pd.DataFrame) -> None:

@@ -6,7 +6,6 @@ from fec.vocabulary.tables import CONFIG_DIR, read_rows
 # One table for the states: the database loads its code and name columns, the checks here read the rest.
 _STATES = read_rows(REFERENCE_DIR / "us_states.csv")
 US_STATES = frozenset(row["code"] for row in _STATES)
-US_STATE_NAMES = {row["code"]: row["name"].upper() for row in _STATES}
 US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
 # Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
 _BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")

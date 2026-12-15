@@ -15,9 +15,9 @@ filing names. Only retired filings carry a previous employer.
 
 import pandas as pd
 
-from fec.cleaning.filing_corrections import CLEAR
 from fec.cleaning.work.employer_status import classify_employer_statuses
 from fec.cleaning.work.work_fields import companies_named, company_named
+from fec.common.files import CLEAR
 from fec.common.log import get_logger
 from fec.common.settings import PREVIOUS_EMPLOYERS_CSV
 from fec.vocabulary.tables import read_rows
