@@ -36,7 +36,7 @@ from fec.common import settings as env
 from fec.common.files import read_rows, write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.settings import OCCUPATION_CATEGORIES_CSV, REPORTS_DIR
-from fec.vocabulary.tables import CONFIG_DIR, words
+from fec.vocabulary.tables import word_list_rows, words
 
 logger = get_logger(__name__)
 
@@ -83,7 +83,7 @@ _NOT_FOR_A_JOB = words("categories_not_for_a_job")
 
 def read_person_categories() -> list[tuple[str, str]]:
     """Return the categories a person's occupation can take, with their notes, from word_lists.csv."""
-    rows = read_rows(CONFIG_DIR / "word_lists.csv")
+    rows = word_list_rows()
     return [
         (row["word"], row["note"])
         for row in rows

@@ -20,10 +20,15 @@ def read_map(path: Path) -> dict:
 
 
 @cache
+def word_list_rows() -> tuple:
+    """Every row of word_lists.csv (list, word, note), read once."""
+    return tuple(read_rows(CONFIG_DIR / "word_lists.csv"))
+
+
+@cache
 def ordered_words(name: str) -> tuple:
     """One named word list from word_lists.csv, in file order; a name the file lacks is an error."""
-    rows = read_rows(CONFIG_DIR / "word_lists.csv")
-    found = tuple(row["word"] for row in rows if row["list"] == name)
+    found = tuple(row["word"] for row in word_list_rows() if row["list"] == name)
     if not found:
         raise KeyError(f"word_lists.csv has no list named {name}")
     return found

@@ -1428,3 +1428,20 @@ The output is the same byte for byte.
   stays.
 - **One way to read a column as text.** `fillna("").astype(str)` was written in 16 places; it is `filled_text` in
   `fec/common/text.py`, beside `stripped_text` and `upper_text`, which now build on it. Same output.
+
+## More code cleanup (2026-12-15)
+
+- Two guards only the tests reached went: `_apply_fec_types` asked whether `fec_entity_type` exists and
+  `_name_short_employers` whether `_short_employer` does; both columns are always there in a run
+  (`_prepare_records`, `read_work`). The tests give their frames the columns.
+- `clean_records` said it applied "record rules, then curated overrides", and its log line "[3/5] Applying
+  corrections"; it cleans names, types and addresses and reads the work fields. Both say so now.
+- `word_lists.csv` was read once for each list (about 60 times a run) and `employer_name_rules.csv` twice: each is
+  read once (`word_list_rows`, `_employer_rule_rows`); `categorize.py` reads the word lists the same way.
+
+Same output byte for byte.
+
+Seen and left for the owner: 27 rows of `address_rules.csv` cite `data/reports/review/source_review_2026-10-13.json`
+and 112 cite case IDs (A0010), and the file is gone, so their evidence cannot be opened; the raw file writes
+`is_individual` four ways (f, False, t, True) because two writers filled it over time, which `clean.py` reads
+either way.
