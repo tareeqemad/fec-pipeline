@@ -200,3 +200,31 @@ def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
     assert list(cleaned["contributor_city"]) == ["MADRID", "NASSAU BAHAMAS"]
     assert list(cleaned["contributor_state"]) == ["ZZ", "ZZ"]
     assert cleaned["contributor_zip"].isna().all()
+
+
+def test_a_house_pair_read_and_left_as_filed_leaves_the_report(monkeypatch):
+    from fec.geocoding import house_spellings
+
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3", "4"],
+            "donor_key": ["k", "k", "m", "m"],
+            "contributor_name": ["DOE, JOHN", "DOE, JOHN", "ROE, JANE", "ROE, JANE"],
+            "entity_type": "INDIVIDUAL",
+            "identity_status": "confirmed",
+            "contributor_street_1": ["10 E MAIN ST", "10 W MAIN ST", "5 OAK RD", "5 OAK LN"],
+            "contributor_street_2": None,
+            "contributor_city": "SPRINGFIELD",
+            "contributor_state": "IL",
+            "contributor_zip": "62701",
+            "contribution_receipt_date": ["2024-01-01", "2025-01-01", "2024-01-01", "2024-01-05"],
+            "latitude": None,
+            "longitude": None,
+        }
+    )
+    read = {("k", "62701", "10 E MAIN ST", "10 W MAIN ST"), ("k", "62701", "10 W MAIN ST", "10 E MAIN ST")}
+    monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
+    found = house_spellings.find_house_spellings(df)
+    assert list(found["donor_key"]) == ["m"]
+    # The spelling filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
+    assert list(found[["state", "sub_id_a", "sub_id_b"]].iloc[0]) == ["IL", "4", "3"]

@@ -223,6 +223,8 @@ official pages.
   spelling the donor files most; this step cannot change a donor key. Two streets that do not read alike (E and
   W, another type, another name) are never joined in code: `geocode.py` lists them in
   `data/reports/house_spellings.csv` with the distance of their map points, and a reviewed address rule decides.
+  A pair or an address read and left as filed is a row of `data/rules/addresses_left_as_filed.csv`
+  (2026-12-15), so the reports hold only what is still to be read.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

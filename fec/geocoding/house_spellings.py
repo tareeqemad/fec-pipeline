@@ -16,6 +16,7 @@ from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.places import distance_km
 from fec.common.settings import REPORTS_DIR
+from fec.geocoding.addresses_read import house_pairs_left_as_filed
 
 logger = get_logger(__name__)
 
@@ -23,6 +24,7 @@ HOUSE_SPELLINGS_CSV = REPORTS_DIR / "house_spellings.csv"
 COLUMNS = [
     "donor_key",
     "contributor_name",
+    "state",
     "zip",
     "house",
     "street_a",
@@ -37,6 +39,8 @@ COLUMNS = [
     "last_b",
     "same_month",
     "km_apart",
+    "sub_id_a",
+    "sub_id_b",
 ]
 
 
@@ -50,6 +54,7 @@ def _describe_street(filings: pd.DataFrame) -> dict:
         "last": dates.max(),
         "months": set(dates.str[:7]),
         "point": tuple(points.iloc[0]) if len(points) else None,
+        "sub_id": str(filings["sub_id"].iloc[0]),
     }
 
 
@@ -69,6 +74,8 @@ def _pair_row(house: tuple, street_a: str, a: dict, street_b: str, b: dict) -> l
         b["last"],
         bool(a["months"] & b["months"]),
         km_apart,
+        a["sub_id"],
+        b["sub_id"],
     ]
 
 
@@ -86,14 +93,18 @@ def find_house_spellings(df: pd.DataFrame) -> pd.DataFrame:
     filings = df[people].assign(house=house[people])
     group = ["donor_key", "contributor_zip", "house"]
     streets_per_house = filings.groupby(group)["contributor_street_1"].transform("nunique")
+    read = house_pairs_left_as_filed()
     rows = []
     for (donor_key, zipcode, number), own in filings[streets_per_house > 1].groupby(group):
         described = {text: _describe_street(part) for text, part in own.groupby("contributor_street_1")}
         # The spelling filed most first.
         order = sorted(described, key=lambda text: (-described[text]["filings"], text))
         name = own["contributor_name"].mode().iloc[0]
+        state = own["contributor_state"].mode().iloc[0]
         for street_a, street_b in combinations(order, 2):
-            house_id = (donor_key, name, zipcode, number)
+            if (donor_key, zipcode, street_a, street_b) in read:
+                continue
+            house_id = (donor_key, name, state, zipcode, number)
             rows.append(_pair_row(house_id, street_a, described[street_a], street_b, described[street_b]))
     found = pd.DataFrame(rows, columns=COLUMNS)
     return found.sort_values(["filings_b", "donor_key"], ascending=[False, True], kind="stable")

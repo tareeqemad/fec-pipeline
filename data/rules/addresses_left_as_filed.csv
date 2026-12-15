@@ -1,0 +1,5 @@
+street,city,state,zip,other_street,donor_key,source
+FAIRWAY DR,STAMFORD,CT,06903,,,"docs/decisions.md, address review of 2026-12-12: forms filed at different times may be a move on the same street, so no rule was written; left as filed"
+MANDARIN RD,JACKSONVILLE,FL,32223,,,"docs/decisions.md, address review of 2026-12-12: forms filed at different times may be a move on the same street, so no rule was written; left as filed"
+E 63RD ST,NEW YORK,NY,10065,,,"docs/decisions.md, address review of 2026-12-12: forms filed at different times may be a move on the same street, so no rule was written; left as filed"
+2243 SUNRISE FLATS ST,LAS VEGAS,NV,89135,,,"docs/decisions.md, address review of 2026-12-12: forms filed at different times may be a move on the same street, so no rule was written; left as filed"

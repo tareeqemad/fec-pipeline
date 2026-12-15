@@ -149,7 +149,7 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
     df = pd.DataFrame([key.split("|") for key in (new, old, corrected, "PO BOX 1|AUSTIN|TX|78701")], columns=columns)
-    df["sub_id"], df["contributor_street_2"] = ["1", "2", "3", "4"], ""
+    df["sub_id"], df["contributor_street_2"], df["donor_key"] = ["1", "2", "3", "4"], "", ["a", "b", "c", "d"]
 
     geocoding_pipeline.geocode_addresses(df, cache)
     assert asked == [[new, old, corrected]]  # a PO box is never sent
@@ -330,6 +330,7 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     df = pd.DataFrame(
         {
             "sub_id": ["1", "2"],
+            "donor_key": ["a", "b"],
             "contributor_street_1": ["10 MAIN ST", "20 NEW ST"],
             "contributor_street_2": ["", ""],
             "contributor_city": ["AUSTIN", "AUSTIN"],

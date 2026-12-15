@@ -32,6 +32,7 @@ from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_ato
 from fec.common.log import get_logger
 from fec.common.places import address_keys
 from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, REPORTS_DIR, load_env
+from fec.geocoding.addresses_read import addresses_left_as_filed
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
 from fec.geocoding.house_spellings import write_house_spellings
 from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError, census, census_batch, nominatim
@@ -145,14 +146,26 @@ def write_address_review(df: pd.DataFrame, cache: dict) -> None:
     """
     keys = address_keys(df)[~foreign_address_mask(df)]
     filings = keys.value_counts()
+    read = addresses_left_as_filed()
+    # A filing of the address and its donors, so that a rule can name them (match_sub_id).
+    first_sub_id = df.loc[keys.index, "sub_id"].groupby(keys).first()
+    donors = df.loc[keys.index, "donor_key"].groupby(keys).agg(lambda found: " ".join(sorted(set(found))))
     rows = [
-        (*key.split("|"), cache[key]["census_check"], cache[key].get("census_address", ""), filings[key])
+        (
+            *key.split("|"),
+            cache[key]["census_check"],
+            cache[key].get("census_address", ""),
+            filings[key],
+            donors[key],
+            first_sub_id[key],
+        )
         for key in filings.index
         if cache.get(key, {}).get("census_check") in ("Non_Exact", "Tie", "No_Match")
         and _can_have_point(key)
         and accepted_coordinates(key, cache[key]) is None
+        and key not in read
     ]
-    columns = ["street", "city", "state", "zip", "census_check", "census_address", "filings"]
+    columns = ["street", "city", "state", "zip", "census_check", "census_address", "filings", "donor_keys", "sub_id"]
     write_csv_atomic(pd.DataFrame(rows, columns=columns), ADDRESS_REVIEW_CSV)
     if rows:
         logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", ADDRESS_REVIEW_CSV.name)
