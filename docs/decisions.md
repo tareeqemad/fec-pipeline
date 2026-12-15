@@ -1135,3 +1135,28 @@ The output is the same byte for byte; the file is read by `geocode.py` only.
 
 Measured: 12 cells of the two SEATTLE filings (status, type, name, its boxes, employer, occupation, category,
 employer status) and the category of 6 COURT RECEIVER filings. Held filings: 86; unresolved: none.
+
+## The address lists read by agents under a supervisor (2026-12-15)
+
+At the owner's request the four lists that waited for a reader were read by Claude Code agents: one or two readers
+per list, then a supervisor (Fable) who checked every decision against the filings, made it "unsure" where the
+filings did not prove it, and named root causes. No home address was looked up: an address is decided only from the
+same donor's own filings and the Census reading kept in the geocode cache.
+
+Written for the two address lists (every row says it was proposed by a reader and a supervisor and not yet read by
+the owner):
+- `address_review.csv` (94): 16 fixes as rows of `address_rules.csv` (a slip filed beside the right form, a
+  number with no street, P 0 BOX for PO BOX, a care-of line cut short), 54 rows of `addresses_left_as_filed.csv`
+  (no house number, an office or a box the maps do not know, a move), 22 left for the owner. Two fixes matched no
+  filing when the rules run (the address in the report had been aligned after them) and were not kept.
+- `house_spellings.csv` (109): 73 slips as rows of `address_rules.csv` (one row per odd spelling), 5 rows of
+  `addresses_left_as_filed.csv` (two streets or a move), 21 unsure and 7 slips whose odd text holds a unit
+  (STE, FL, PH): a row for them must set the unit too, so they wait.
+
+The reports went from 94 to 29 addresses and from 109 to 29 house pairs (the three addresses new to the cache were
+looked up). One donor splits: BODZY, LESLEY's 2026 filings at 520 W 28TH ST, NEW YORK were joined to her Houston
+filings only through one filing that wrote 5104 CAROLINE ST with NEW YORK 10001; with that filing's own Houston ZIP
+nothing links them, so the pair is in `identity_proposals.csv` for the owner.
+
+The supervisors' root causes (the code changes that would settle these lists for the next pulls) are listed for the
+owner in the next section, with what each needs his word on.
