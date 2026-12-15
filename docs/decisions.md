@@ -1092,8 +1092,10 @@ had written it, and `employer_spellings.csv` loses two pairs from not-employed f
   JONES), or a name another row renames again (IDEAL FASTENER CORPORATION, CHURCHILLFORGE PROPERTIES). Each is now
   the name the output shows. Rows tied to one donor (`anchor_sub_id`) were left: their name is read in that donor's
   context.
-- 34 `rename` rows then named a variant the code already reads as its canonical (GIBSON, DUNN AND CRUTCHER;
-  J.S. HELD; BED, BATH & BEYOND): they went.
+- 34 `rename` rows then name a variant the code already reads as its canonical (GIBSON, DUNN AND CRUTCHER;
+  J.S. HELD; BED, BATH & BEYOND). They stay: a `rename` row also says the text is a company, and without it a
+  firm filed in the occupation box (WOLF, RIFKIN beside ATTORNEY) is no longer moved to the employer box. Today's
+  filings do not show it; the work-fields test does.
 - Notes that named code that no longer exists: `skip_employers_own` pointed at `status_words` (it is
   `status_spellings`), and three rows of `entity_overrides.csv` at `_NAME_CORRECTIONS` (it is
   `contributor_name_rules.csv`).
