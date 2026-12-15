@@ -1477,3 +1477,4 @@ categories_not_for_a_job,SENATE CAMPAIGN,
 categories_not_for_a_job,POLITICAL ACTION COMMITTEE,
 categories_not_for_a_job,PARTY ORGANIZATION,
 categories_not_for_a_job,ORGANIZATION,
+foreign_state_code,ZZ,"the FEC's state code for an address abroad: a filing with it is foreign, and every foreign filing ends with it (2026-12-15)"

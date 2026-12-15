@@ -1005,3 +1005,36 @@ category OTHER stays, waiting for the owner).
 Measured on the whole file: one cell changes. AUSPITZ, REUBEN's reviewed occupation MANAGING MEMBER & CO-FOUNDER is
 written MANAGING MEMBER/CO-FOUNDER, the form the style step gives every filed pair of titles. Removing the rows
 changed nothing more.
+
+## Addresses the owner found suspect (2026-12-15)
+
+The owner read the output for addresses the website places badly (`suspect-addresses.csv`, 61 rows) and listed
+four cleaning problems and one gap in a reference table.
+
+**Foreign addresses, one rule.** Twelve foreign filings of nine donors kept the US state and ZIP they were filed
+with: Madrid with IL and 28012 (a Madrid postcode, a ZIP of North Carolina), Efrat IL, Jerusalem NY, Kragujevac
+NY, Papara CA, Toronto OH, and three addresses in Israel filed with a real US ZIP (Netanya WA 98040, Rehovot CA
+95066, Savyon CA 91367), which put them in ZIP and distance searches near Mercer Island, Scotts Valley and Woodland
+Hills. Since 2026-12-15 every foreign filing (`foreign_address_mask`) keeps its street and city as filed and ends
+with the FEC's state code ZZ and no ZIP; the filed state and postcode stay in `data/raw`. The state ZZ itself now
+marks a filing foreign (it did not: NASSAU BAHAMAS was cleaned as a US address, and an address rule existed only to
+put its street back). Rolle (ZIP 00000) loses the placeholder ZIP.
+
+**One address, two spellings.** 1 PATRIOT PL, ZIP 02035, was filed FOXBORO and FOXBOROUGH by the KRAFT family and
+KRAFT GROUP LLC. Both are USPS names of the ZIP, so the code kept each as filed. A reviewed address rule gives the
+address the USPS primary city, FOXBORO (8 filings change). The owner's own check found no other city spelled two
+ways in one ZIP: the 265 ZIPs with two city names are neighbouring towns that share a ZIP.
+
+**US addresses with no ZIP, left as they are.** NAPA, CA (MARKS, GARY) was filed with no street and ZIP 00000.
+SIEGEL, PAULINA filed 1111 W 46TH ST, KCMO, MO with ZIP 60647, a Chicago ZIP, which the cleaning drops as another
+state's. Finding the right ZIP would mean looking up a private home address, which the owner's rule forbids; the
+website can place both by their city.
+
+**ZIP centers.** `zip_centroids.csv` comes from the Census ZCTAs, which leave out ZIPs of one building or of post
+office boxes. 68 ZIPs of the output had no center. 59 now have one from the GeoNames postal codes
+(https://download.geonames.org/export/zip/US.zip, CC BY 4.0, source `geonames_postal_2026` as the 272 rows added
+before), each checked to lie in the state USPS gives the ZIP. Nine stay without one: 00902, 33148 and 36210 are
+USPS ZIPs GeoNames does not list, and 11376, 11567, 23209 (filed with NC; a Virginia ZIP), 33450, 80114 and 86259 are
+no USPS ZIP at all: a slip in the filing, with no center to give.
+
+Measured on the whole file: 33 cells change (8 cities, 12 states, 13 ZIPs), no donor key.

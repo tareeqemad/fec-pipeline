@@ -177,3 +177,26 @@ def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
     )
     align_place(df)
     assert df["contributor_city"].tolist() == ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"]
+
+
+def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
+    from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, snapshot_foreign_addresses
+
+    filed = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "contributor_street_1": ["CALLE DOCTOR FOURQUET 33", "27 VERIDIAN CORPORATE CENTER"],
+            "contributor_street_2": [None, None],
+            "contributor_city": ["MADRID", "NASSAU BAHAMAS"],
+            "contributor_state": ["IL", "ZZ"],
+            "contributor_zip": ["28012", "00000"],
+        }
+    )
+    snapshot = snapshot_foreign_addresses(filed)
+    cleaned = filed.copy()
+    cleaned["contributor_street_1"] = ["CALLE DOCTOR FOURQUET", "27 VERIDIAN CORPORATE CTR"]
+    restore_foreign_addresses(cleaned, snapshot)
+    assert list(cleaned["contributor_street_1"]) == list(filed["contributor_street_1"])
+    assert list(cleaned["contributor_city"]) == ["MADRID", "NASSAU BAHAMAS"]
+    assert list(cleaned["contributor_state"]) == ["ZZ", "ZZ"]
+    assert cleaned["contributor_zip"].isna().all()
