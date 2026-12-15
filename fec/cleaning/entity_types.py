@@ -97,17 +97,17 @@ def read_entity_overrides() -> dict[str, str]:
 
 
 def apply_entity_overrides(df: pd.DataFrame) -> None:
-    """Apply the reviewed types by name; a person gets the LAST, FIRST name back."""
+    """Apply the reviewed types by name, once the reviewed names are written and before matching.
+
+    Every reviewed row names an organisation: it is matched as one and has no employer or occupation.
+    """
     reviewed = {employer_rule_key(name): kind for name, kind in read_entity_overrides().items()}
+    unknown = set(reviewed.values()) - {"ORGANIZATION", "COMMITTEE/PAC"}
+    if unknown:
+        raise ValueError(f"entity_overrides.csv names a type a name cannot be given here: {sorted(unknown)}")
     kind = df["contributor_name"].map(employer_rule_key).map(reviewed).dropna()
     _set_types(df, kind)
-    other = kind.index[kind.ne("INDIVIDUAL")]
-    df.loc[other, ["contributor_employer", "contributor_occupation"]] = np.nan
-    people = kind.index[kind.eq("INDIVIDUAL")]
-    parts = df.loc[people, "contributor_name"].fillna("").str.split(",", n=1)
-    df.loc[people, "contributor_last_name"] = parts.str[0].str.strip()
-    df.loc[people, "contributor_first_name"] = parts.str[1].fillna("").str.strip().str.lstrip(". ")
-    df.loc[people, "occupation_category"] = "OTHER"
+    df.loc[kind.index, ["contributor_employer", "contributor_occupation"]] = np.nan
 
 
 def normalize_business_names(df: pd.DataFrame) -> None:
