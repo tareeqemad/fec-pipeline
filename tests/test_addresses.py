@@ -144,7 +144,7 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 def test_a_house_under_two_streets_is_listed_with_its_evidence():
     from fec.geocoding.house_spellings import find_house_spellings
 
-    found = find_house_spellings(_house_filings()).set_index("donor_key")
+    found = find_house_spellings(_house_filings(), {}).set_index("donor_key")
 
     # Before align_houses, the house of a1 is listed too; after it only the two-street houses would remain.
     assert set(found.index) == {"a1", "b2", "c3", "d4", "e5"}
@@ -224,7 +224,7 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(monkeypatch):
     )
     read = {("k", "62701", "10 E MAIN ST", "10 W MAIN ST"), ("k", "62701", "10 W MAIN ST", "10 E MAIN ST")}
     monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
-    found = house_spellings.find_house_spellings(df)
+    found = house_spellings.find_house_spellings(df, {})
     assert list(found["donor_key"]) == ["m"]
     # The spelling filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
     assert list(found[["state", "sub_id_a", "sub_id_b"]].iloc[0]) == ["IL", "4", "3"]

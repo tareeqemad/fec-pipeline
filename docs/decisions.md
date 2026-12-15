@@ -1261,3 +1261,25 @@ the donor had one role at the employer, and the joined spellings give that emplo
 `addresses_left_as_filed.csv`, 262 here); `contributor_name_rules.csv` and `different_first_names.csv` had them
 from before (a line holding only `\r` became an empty line and went). Every data file now ends its lines with
 `\n` alone. Same output.
+
+## Address root fixes from the supervisors' review (2026-12-15)
+
+Done, measured on the whole file:
+- `house_spellings.csv` shows what the Census geocoder read for each spelling (`census_a`, `census_b`), taken from
+  the geocode cache. In 58 of the 109 pairs read today it named one spelling as the other; a reader now sees it
+  beside the distance. Code still joins nothing.
+- A zero typed for the letter O before BOX (P 0 BOX, P0 BOX) is read as a PO box. The two rows of
+  `address_rules.csv` written for them today went: the code gives the same address.
+- A care-of line whose street is cut after one word (C/O MICHAEL MADDIN 3257 PARKLAND) loses the care-of text as
+  the longer ones did: MADDIN's filing takes his 3257 PARKLAND DR, KOTT's reads 100 M, LAVIN's 1849 GRE (his
+  address rule now matches that text and gives 1849 GREEN BAY RD).
+- `address_words.csv`: FLO is a cut FL (GLASER's `# 19 # FLO` is `FL 19`), and nine street types typed with a
+  slip (SREET, STEEET, TERRAACE, CITCLE, AVED, BL, VLVD, BLOULEVARD, TARIL) read as the type when one donor's
+  spellings of a house are aligned. Today's address rules had already fixed the houses that had them; the rows
+  serve the next pulls.
+
+Measured and not done: leaving a rare USPS type unshortened (151 BEARS CLUB, not CLB). It also turned HL, RIV
+and VLG back into HILL, RIVER and VILLAGE on 171 filings, split one donor (BROSTOFF, HOWARD) and took 168 map
+points; for three pairs that rows already settle it is not worth it.
+
+Still open from the list: one donor's same house under two ZIPs (57 houses) and the filed ZIP+4 in the report.
