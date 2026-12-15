@@ -14,7 +14,7 @@ from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.cleaning.work.work_fields import read_occupation_spelling
 from fec.common.files import CLEAR
 from fec.common.settings import FILING_CORRECTIONS_CSV
-from fec.vocabulary.work_words import VALID_CATEGORIES
+from fec.vocabulary.work_words import STATUS_WORDS, VALID_CATEGORIES
 
 # Columns of the file that say about the row, not about the filing. The reviewed category is written by
 # categorize_with_corrections, which recategorize_occupations runs right after the corrections.
@@ -54,6 +54,17 @@ def apply_filing_corrections(df: pd.DataFrame) -> None:
         cells = rows.loc[rows[column].ne(""), column]
         found = sub_ids[sub_ids.isin(cells.index)].map(cells)
         df.loc[found.index, column] = found.where(found.str.upper().ne(CLEAR), np.nan)
+        if column == "contributor_employer":
+            _set_work_status(df, found.index)
+
+
+def _set_work_status(df: pd.DataFrame, corrected: pd.Index) -> None:
+    # A reviewed employer decides the work status too: a status it writes (SELF-EMPLOYED) leaves the box for the
+    # status column, as in read_work; a company or [CLEAR] leaves no status.
+    employer = df.loc[corrected, "contributor_employer"]
+    is_status = employer.isin(STATUS_WORDS)
+    df.loc[corrected, "_work_status"] = employer.where(is_status, "")
+    df.loc[corrected[is_status.to_numpy()], "contributor_employer"] = np.nan
 
 
 def categorize_with_corrections(df: pd.DataFrame) -> pd.Series:

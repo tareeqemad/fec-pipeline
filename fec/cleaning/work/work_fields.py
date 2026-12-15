@@ -384,7 +384,12 @@ def read_work(df: pd.DataFrame) -> None:
     last = upper_text(df.loc[rows, "contributor_last_name"])
     keys = list(zip(work["e"], work["o"], names, first, last, strict=True))
     read = {key: settle_work_pair(*key, filings) for key in set(keys)}
-    df.loc[rows, "contributor_employer"] = pd.Series([read[key][0] or np.nan for key in keys], index=rows, dtype=object)
+    employer = pd.Series([read[key][0] for key in keys], index=rows, dtype=object)
+    # A work status filed in the employer box (RETIRED, SELF-EMPLOYED) leaves it for its own column: the box
+    # holds a company or nothing, and classify_employer_status reads the status.
+    is_status = employer.isin(STATUS_WORDS)
+    df["_work_status"] = employer.where(is_status, "").reindex(df.index, fill_value="")
+    df.loc[rows, "contributor_employer"] = employer.where(~is_status & employer.ne(""), np.nan)
     occupation = pd.Series([read[key][1] or np.nan for key in keys], index=rows, dtype=object)
     df.loc[rows, "contributor_occupation"] = occupation
     df.loc[rows, "previous_employer"] = work["previous"].replace("", np.nan).astype(object)

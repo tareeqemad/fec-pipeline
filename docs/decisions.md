@@ -1399,3 +1399,18 @@ The owner asked for the remaining patches to go. Each step was measured on the w
 | The rosters (`leaders.csv`, `key_accomplices.csv`) loaded with their addresses as typed, so 777 THIRD AVE beside the filings' 777 3RD AVE made a second address | the loader reads roster addresses through `standard_address`, the form of the filings; one leader today |
 | Held filings take a temporary key (donor key and sub_id) during the donor steps, then their group key back | kept: it is three lines; the alternative is a test in eight steps |
 | Foreign addresses cleaned, then put back as filed | kept (measured earlier): it keeps them as filed through every step |
+
+## The work status out of the employer box, inside the cleaning too (2026-12-15)
+
+Since the morning the output's employer box held a company only, but inside the cleaning it still carried the
+status words (RETIRED, SELF-EMPLOYED, NOT EMPLOYED) until `resolve_employers` read the status and emptied them:
+`settle_retired_employer` wrote RETIRED into the box, and `classify_employer_status` read RETIRED from it.
+
+Now `read_work` takes a status out of the employer box into the working column `_work_status`, and the box holds a
+company or nothing from there on. `settle_retired_employer` marks a retired filing in that column (its company
+still goes to the previous employer), a reviewed correction that writes the employer box sets the column from
+what it writes (DENLOW's correction to JAMS, MEDIATOR clears the RETIRED of RETIRED JUDGE MEDIATOR, as before),
+and `classify_employer_status` reads the column first. `resolve_employers` now runs on the cleaned frame with its
+working columns, then the output columns are taken.
+
+The output is the same byte for byte.

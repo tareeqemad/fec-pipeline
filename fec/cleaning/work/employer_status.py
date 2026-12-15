@@ -66,13 +66,16 @@ def is_real_employer(employer: object) -> bool:
     return not _names_no_company(re.sub(r"\s+", " ", str(employer)).strip().upper())
 
 
-def classify_employer_status(employer: object, occupation: object = "", category: object = "") -> str:
-    """Return the work status a filing gives in its two boxes and its category; the company is not changed.
+def classify_employer_status(
+    employer: object, occupation: object = "", category: object = "", status: object = ""
+) -> str:
+    """Return the work status a filing gives: the status read from its employer box, its occupation, its category.
 
-    A status filed in either box counts: RETIRED as the employer beside LAWYER, or RETIRED as the occupation with
-    no employer. No status is written into the employer box for this.
+    status is what read_work took out of the employer box (RETIRED beside LAWYER); a roster gives its employer
+    text in employer instead. RETIRED as the occupation with no employer is retired too.
     """
-    employer_text, occupation_text, category_text = map(_read_status_text, (employer, occupation, category))
+    employer_text = _read_status_text(status) or _read_status_text(employer)
+    occupation_text, category_text = _read_status_text(occupation), _read_status_text(category)
     if "RETIRED" in (employer_text, category_text):
         return "retired"
     if {employer_text, occupation_text, category_text} & _NO_WORK_WORDS:
@@ -84,8 +87,8 @@ def classify_employer_status(employer: object, occupation: object = "", category
 
 def classify_employer_statuses(df: pd.DataFrame) -> pd.Series:
     """Classify every row in a frame."""
-    work = zip(df["contributor_employer"], df["contributor_occupation"], df["occupation_category"], strict=True)
-    statuses = [classify_employer_status(*fields) for fields in work]
+    columns = ["contributor_employer", "contributor_occupation", "occupation_category", "_work_status"]
+    statuses = [classify_employer_status(*fields) for fields in df[columns].itertuples(index=False, name=None)]
     return pd.Series(statuses, index=df.index)
 
 

@@ -140,7 +140,7 @@ def main() -> pd.DataFrame:
     df = read_pipeline_csv(RAW_CSV)
     logger.info("Reading: %s (%s rows)", os.path.relpath(RAW_CSV, env.PROJECT_ROOT), f"{len(df):,}")
     cleaned = clean_and_match(df, earlier_keys=_read_earlier_donor_keys())
-    output = resolve_employers(cleaned[list(CLEAN_COLUMNS)].copy())
+    output = resolve_employers(cleaned.copy())[[*CLEAN_COLUMNS, "employer_status"]]
     _assert_known_committees(output)
     _save_if_gates_pass(output)
     _save_donor_keys(cleaned)

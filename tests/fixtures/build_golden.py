@@ -86,8 +86,8 @@ def run_sample() -> pd.DataFrame:
     raw = read_pipeline_csv(SAMPLE_RAW)
     keys = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
     earlier_keys = dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
-    cleaned = clean_and_match(raw, earlier_keys=earlier_keys)[list(CLEAN_COLUMNS)].copy()
-    resolved = resolve_employers(cleaned)
+    cleaned = clean_and_match(raw, earlier_keys=earlier_keys)
+    resolved = resolve_employers(cleaned)[[*CLEAN_COLUMNS, "employer_status"]]
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 

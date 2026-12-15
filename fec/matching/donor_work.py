@@ -10,6 +10,7 @@ Steps 1 and 4 work the same way: a "job" is one donor at one employer, and a val
 other filings of that job only when they all agree on it.
 """
 
+import numpy as np
 import pandas as pd
 
 from fec.cleaning.filing_corrections import categorize_with_corrections
@@ -60,7 +61,7 @@ def recategorize_occupations(df: pd.DataFrame) -> None:
 
 
 def settle_retired_employer(df: pd.DataFrame) -> None:
-    """Make a retired filing's employer RETIRED; a company filed there becomes the previous employer.
+    """Mark a retired filing's work status RETIRED; a company filed in its employer box becomes the previous one.
 
     It runs after matching on purpose: matching reads the company in a retired filing's employer box as proof. Run
     before matching (measured 2026-12-14), one donor splits, joined only by UNIVERSITY OF CONNECTICUT there.
@@ -70,10 +71,11 @@ def settle_retired_employer(df: pd.DataFrame) -> None:
     said_retired = retired_category & retired_occupation
     # The filing said RETIRED beside a profession (RETIRED JUDGE MEDIATOR).
     said_retired |= df["_retired_marker"].fillna(False).astype(bool)
-    retired = df["entity_type"].eq("INDIVIDUAL") & said_retired & upper_text(df["contributor_employer"]).ne("RETIRED")
+    retired = df["entity_type"].eq("INDIVIDUAL") & said_retired & df["_work_status"].ne("RETIRED")
     company = retired & upper_text(df["previous_employer"]).eq("") & df["contributor_employer"].map(is_real_employer)
     df.loc[company, "previous_employer"] = df.loc[company, "contributor_employer"]
-    df.loc[retired, "contributor_employer"] = "RETIRED"
+    df.loc[retired, "contributor_employer"] = np.nan
+    df.loc[retired, "_work_status"] = "RETIRED"
 
 
 def categorize_from_donor(df: pd.DataFrame) -> None:

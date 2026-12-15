@@ -24,6 +24,8 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
             "contributor_state": ["IL"],
             "contributor_street_1": ["1 MAIN ST"],
             "contributor_street_2": [""],
+            # The working column clean_and_match leaves for resolve_employers.
+            "_work_status": [""],
         }
     )
     monkeypatch.setattr(cleaning_pipeline, "CLEANED_CSV", output)
@@ -397,7 +399,9 @@ def _read(rows):
     df["contributor_last_name"] = df["contributor_name"].str.split(", ").str[0]
     df["contributor_first_name"] = df["contributor_name"].str.split(", ").str[1]
     read_work(df)
-    return list(zip(df["contributor_employer"].fillna(""), df["contributor_occupation"].fillna("")))
+    # What the employer box reads: the company, or the work status read_work took out of it.
+    employer = df["contributor_employer"].fillna("").where(df["_work_status"].eq(""), df["_work_status"])
+    return list(zip(employer, df["contributor_occupation"].fillna("")))
 
 
 def test_wrong_results_the_audit_of_2026_11_29_found():
@@ -568,7 +572,8 @@ def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
             "donor_key": ["a", "b", "c", "d", "e", "f"],
             "identity_status": "confirmed",
             "entity_type": "INDIVIDUAL",
-            "contributor_employer": ["SELF-EMPLOYED", None, "RETIRED", None, "ACME LLC", "SELF-EMPLOYED"],
+            "contributor_employer": [None, None, None, None, "ACME LLC", None],
+            "_work_status": ["SELF-EMPLOYED", "", "RETIRED", "", "", "SELF-EMPLOYED"],
             "contributor_occupation": ["HOMEMAKER", "HOMEMAKER", "LAWYER", "RETIRED", "ATTORNEY", "ATTORNEY"],
             "occupation_category": ["HOMEMAKER", "HOMEMAKER", "LEGAL", "RETIRED", "LEGAL", "LEGAL"],
             "contribution_receipt_date": "2026-01-01",
