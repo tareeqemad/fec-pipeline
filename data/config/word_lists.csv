@@ -742,6 +742,8 @@ refusal_employers,MANY ORGANIZATIONS,"a request for the donor's details, not a c
 not_real_employer_own,HOME MANAGER,status / housewife variants (the status typos come from the sets below)
 not_real_employer_own,STAY-AT-HOME MOM,status / housewife variants (the status typos come from the sets below)
 not_real_employer_own,PHILANTHROPIST,A job title in the employer box; the rest come from the sets below.
+not_real_employer_own,RET,"No company, and no retirement either: RET can be short for another word (moved from employer_status.py, 2026-12-15)"
+not_real_employer_own,BLANK,a form placeholder (moved from employer_status.py 2026-12-15)
 swap_job_titles,MANAGER,
 swap_job_titles,DIRECTOR,
 swap_job_titles,EXECUTIVE,
@@ -758,6 +760,7 @@ swap_job_titles,CLAIMS,
 swap_job_titles,PAC MANAGER,
 swap_job_titles,INSURANCE AGENT,
 swap_job_titles,CASHIER,
+swap_job_titles,EXECUTIVE ASSISTANT,"filed in the employer box with the company in the occupation box: EMERSON-FLEMING, NOAM, 9 filings, read by hand 2026-11 (moved from filing_corrections.csv 2026-12-15)"
 final_short_occupations,MD,
 final_short_occupations,VP,
 final_short_occupations,PA,
@@ -1206,6 +1209,7 @@ jobs_as_employer,COMMUNITY VOLUNTEER,
 jobs_as_employer,FUNDRAISING CONSULTANT,
 jobs_as_employer,INSURANCE AGENT,
 jobs_as_employer,NON-PROFIT VOLUNTEER,
+jobs_as_employer,EXECUTIVE,"a rank, no company (moved from work_fields.py, 2026-12-15)"
 job_title_extra_words,COMPUTER,
 job_title_extra_words,SYSTEMS,
 job_title_extra_words,SYSTEM,
@@ -1428,3 +1432,41 @@ partly_retired_words,MOSTLY,
 partly_retired_words,PARTIALLY,
 partly_retired_words,PARTLY,
 partly_retired_words,NOW,
+self_marker_alone,SELF,"the whole employer box says self-employed (moved from work_fields.py, 2026-12-15)"
+self_marker_alone,SSELF,
+self_marker_alone,SELFF,
+form_menu_prefixes,--CHOOSE--,"a web form's unchosen menu left before the text: --CHOOSE--AEI (moved from work_fields.py, 2026-12-15)"
+office_words_after_name,REP,"an office after the comma names a campaign: CLAUDIA REP (moved from entity_types.py, 2026-12-15)"
+office_words_after_name,SEN,
+name_joining_words,OF,"RETIRED after one of these ends a cut organisation name and stays (moved from retired.py, 2026-12-15)"
+name_joining_words,FOR,
+name_joining_words,THE,
+name_joining_words,AND,
+name_joining_words,&,
+committee_tail_kept,INC,"a whole committee name tail after a comma that is kept: ACME, INC (moved from contributor_names.py, 2026-12-15)"
+committee_tail_kept,LLC,
+committee_tail_kept,LLP,
+committee_tail_kept,CORP,
+committee_tail_kept,JR,
+committee_tail_kept,SR,
+committee_tail_kept,PA,
+committee_title_periods,MR,"a period after one of these in a committee name goes (moved from contributor_names.py, 2026-12-15)"
+committee_title_periods,MRS,
+committee_title_periods,MS,
+committee_title_periods,DR,
+committee_title_periods,JR,
+committee_title_periods,SR,
+committee_title_periods,II,
+committee_title_periods,III,
+committee_title_periods,IV,
+endings_after_a_comma,IV,"a surname ending only when the surname box has a comma: SMITH, IV (moved from contributor_names.py, 2026-12-15)"
+endings_after_a_comma,V,
+surname_prefix_initials,O,"one letter before the surname that is part of it: O NEIL, D ANGELO (moved from donor_names.py, 2026-12-15)"
+surname_prefix_initials,D,
+surname_prefix_initials_before_a_vowel,L,"part of the surname only before a vowel or H: L ESPERANCE (moved from donor_names.py, 2026-12-15)"
+numbered_road_types,HWY,"a number after these is the road, not a unit: HIGHWAY 101 (moved from standard_form.py, 2026-12-15)"
+numbered_road_types,RTE,
+numbered_road_types,FWY,
+numbered_road_types,EXPY,
+country_words,USA,"the country written in a street box after the city (moved from standard_form.py, 2026-12-15)"
+country_words,US,

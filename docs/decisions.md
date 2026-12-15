@@ -881,3 +881,35 @@ Measured on the whole file: `contributions_cleaned.csv` is the same byte for byt
 `identity_proposals.csv` lists 44 more `no_shared_proof` pairs (230 in all, $1.75M on both sides of the new ones;
 27 with one name, 17 with a nickname or a variant, CAYRE, JOSEPH and CAYRE, JOE the largest at $760,100). Nothing
 was removed from the report. Each waits for a reviewed row like the others.
+
+## Word lists out of the code (2026-12-15)
+
+The owner's rule says no word list lives in the code. The audit of 2026-12-14 found these, now lists of
+`data/config/word_lists.csv` (or lists that already held the same words):
+
+| Was in | Words | Now |
+| --- | --- | --- |
+| `work_fields.py` | SELF, SSELF, SELFF (the whole box) | `self_marker_alone` |
+| `work_fields.py` | `--CHOOSE--` before the text | `form_menu_prefixes` |
+| `work_fields.py` | EXECUTIVE as a job in the employer box | `jobs_as_employer` |
+| `work_fields.py` | EMPLOYED beside the skipped employers | already in `missing_values`, so the test went |
+| `employer_status.py` | RET, BLANK | `not_real_employer_own` |
+| `employer_status.py` | STUDENT, HOMEMAKER, NOT EMPLOYED, HOUSEWIFE, UNEMPLOYED | `status_words` without RETIRED and SELF-EMPLOYED |
+| `employer_status.py` | SELF EMPLOYED (no cleaned employer reads so) | gone |
+| `entity_types.py` | REP, SEN after a comma | `office_words_after_name` |
+| `retired.py` | OF, FOR, THE, AND, & before RETIRED | `name_joining_words` |
+| `contributor_names.py` | INC, LLC, LLP, CORP, JR, SR, PA as a committee tail | `committee_tail_kept`, each as the whole tail |
+| `contributor_names.py` | MR, MRS, MS, DR, JR, SR, II, III, IV before a period | `committee_title_periods` |
+| `contributor_names.py` | IV, V after a comma | `endings_after_a_comma` |
+| `donor_names.py` | O, D; L before a vowel | `surname_prefix_initials`, `surname_prefix_initials_before_a_vowel` |
+| `standard_form.py` | NA, NONE as a unit | `missing_values` (a word of it is written in no other list) |
+| `standard_form.py` | HWY, RTE, FWY, EXPY | `numbered_road_types` |
+| `standard_form.py` | USA, US | `country_words` |
+
+The nine `filing_corrections.csv` rows of EMERSON-FLEMING, NOAM swapped the same filed pair by hand (EXECUTIVE
+ASSISTANT in the employer box, ALLEGIANCE STRATEGIES in the occupation box), because `swap_job_titles` lacked
+the title. The title is now in the list and the rows went, so the donor's next filing is read the same way.
+
+Measured on the whole file after each step: `contributions_cleaned.csv` is the same byte for byte. A committee
+tail is kept only when it is the whole tail: with INC to SR read as the start of a tail, as the code did, the output
+is the same too; read that way PA would keep PAT REP. and split two campaign committees.

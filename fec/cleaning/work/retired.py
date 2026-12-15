@@ -28,7 +28,7 @@ _PREFIX_RE = re.compile(rf"^\(?{_PARTLY}(?P<word>[A-Z]+)\)?(?:\s+FROM\b)?[\s,;:/
 # "DENTIST (RETIRED)".
 _SUFFIX_RE = re.compile(rf"[\s,;:/(-]*\(?\s*{_PARTLY}(?P<word>[A-Z]+)\s*\)?\.?$")
 # Keep RETIRED when it ends a truncated organisation name.
-_NAME_BEFORE_RE = re.compile(r"\b(?:OF|FOR|THE|AND|&)$")
+_NAME_BEFORE_RE = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(words("name_joining_words")))) + r")$")
 # Parts of one occupation text: "OFFICE MANAGER, RETIRED NURSE", "VOLUNTEER (RETIRED ATTORNEY)"
 _PART_RE = re.compile(r"\s*(?:[,;:()]|/|\s-\s)\s*")
 # "I'M RETIRED", "SELF RETIRED": the rest names nothing.

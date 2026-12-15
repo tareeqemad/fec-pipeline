@@ -18,11 +18,15 @@ from fec.common.log import get_logger
 from fec.common.text import WORD_TOKEN_RE
 from fec.matching.identity_rules import COMMITTEE_NAMES, DONOR_NAMES
 from fec.matching.name_compare import NICKNAME_MAP
+from fec.vocabulary.tables import words
 
 logger = get_logger(__name__)
 _ASIDE = re.compile(r"\([^()]*\)?")
 # The same count that makes a first name rare in canonicalize_donor_names.
 _FILED_ONCE_OR_TWICE = 2
+# One letter before the surname that is part of it: O NEIL, D ANGELO; L only before a vowel or H (L ESPERANCE).
+_PREFIX_INITIALS = words("surname_prefix_initials")
+_PREFIX_INITIALS_BEFORE_A_VOWEL = words("surname_prefix_initials_before_a_vowel")
 
 
 def canonicalize_committee_names(df: pd.DataFrame) -> None:
@@ -67,7 +71,9 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
     if (
         rest
         and len(initial.rstrip(".")) == 1
-        and not (initial[0] in "OD" or (initial[0] == "L" and rest[0] in "AEIOUH"))
+        and not (
+            initial[0] in _PREFIX_INITIALS or (initial[0] in _PREFIX_INITIALS_BEFORE_A_VOWEL and rest[0] in "AEIOUH")
+        )
     ):
         return rest.strip(), initial
     return surname, ""

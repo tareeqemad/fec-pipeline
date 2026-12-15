@@ -26,6 +26,7 @@ from fec.cleaning.addresses.donor_addresses import five_digit_zip, read_address_
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
 from fec.vocabulary.tables import words
+from fec.vocabulary.work_words import MISSING_VALUES
 
 _UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **read_address_words("unit")}
 _UNIT_TYPES |= {short: short for short in OCCUPANCY_TYPE_ABBREVIATIONS.values()}
@@ -35,6 +36,10 @@ _ORDINALS = read_address_words("ordinal")
 _NEEDS_NO_ID = words("needs_no_id")
 # Placeholders written in the street box.
 _NOT_A_STREET = words("not_a_street")
+# A number after one of these road types is the road (HIGHWAY 101), not a unit.
+_NUMBERED_ROAD_TYPES = words("numbered_road_types")
+# The country written after the city in a street box.
+_COUNTRY_WORDS = words("country_words")
 # Words that start a street's name but that the parser reads as a street type before it: BEACH 137TH ST
 _NAME_WORDS_READ_AS_TYPES = words("name_words_read_as_types")
 _PO_BOX = re.compile(r"^(?:P ?O|POST OFFICE|P ?O ?B)(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$")
@@ -97,7 +102,7 @@ def _build_unit(text: str) -> str:
                 kind = _UNIT_TYPES[word]  # PMB #333 is PMB 333
         elif len(word) == 1 and word.isalpha() and parts and not kind:
             parts[-1] += word  # APT 10 F is APT 10F
-        elif word not in ("NA", "NONE"):
+        elif word not in MISSING_VALUES:
             parts.append(f"{kind or '#'} {number.group(1) if number else word}")
             kind = ""
     return " ".join(dict.fromkeys(parts)) or (kind if kind in _NEEDS_NO_ID else "")
@@ -124,7 +129,7 @@ def _find_street_end(tagged: list[tuple[str, str]]) -> int:
         return cut
     word, before = tagged[cut][0], tagged[cut - 1]
     road_type = STREET_TYPE_ABBREVIATIONS.get(before[0])
-    numbered_road = word.isdigit() and road_type in ("HWY", "RTE", "FWY", "EXPY")
+    numbered_road = word.isdigit() and road_type in _NUMBERED_ROAD_TYPES
     cut_off_type = len(word) == 1 and word.isalpha() and before[1] == "StreetName"
     if not (numbered_road or cut_off_type):
         return cut
@@ -167,7 +172,7 @@ def _get_initials(text: str) -> str:
 
 def _repeats_the_place(text: str, city: str, state: str) -> bool:
     # The city, state and ZIP again, often cut by the field: BALT MD, NEW, # LA, ANTA GA3034, FL USA.
-    words = [word for word in re.sub(r"[#\d]", " ", text).split() if word not in ("USA", "US", state)]
+    words = [word for word in re.sub(r"[#\d]", " ", text).split() if word not in _COUNTRY_WORDS and word != state]
     rest = " ".join(words)
     if not rest:
         return bool(re.sub(r"[#\d ]", "", text))

@@ -45,6 +45,8 @@ _JUNK_TO_NAN = dict.fromkeys(MISSING_VALUES, np.nan)
 _HTML_ENTITIES = read_map(CONFIG_DIR / "html_entities.csv")
 # Trailing digits stuck to a word are keying noise: OWNER3, SELF EMPLOYED47.
 _WORD_DIGITS_RE = r"(\b[A-Z]{3,})\d+\b"
+# A web form's unchosen menu left before the text.
+_FORM_MENU_PREFIXES = words("form_menu_prefixes")
 
 
 def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
@@ -53,8 +55,8 @@ def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
     for entity, text in _HTML_ENTITIES.items():
         cleaned = cleaned.str.replace(entity, text, regex=False)
     cleaned = cleaned.str.replace(r"&[A-Z]+;", "", regex=True).str.replace(r"[{}]", "", regex=True)
-    # A web form's unchosen menu left before the text: --CHOOSE--AEI.
-    cleaned = cleaned.str.removeprefix("--CHOOSE--").str.strip()
+    for prefix in _FORM_MENU_PREFIXES:
+        cleaned = cleaned.str.removeprefix(prefix).str.strip()
     stripped = cleaned.str.replace(_WORD_DIGITS_RE, r"\1", regex=True)
     if employer:
         to_status = stripped.str.strip().isin(SKIP_EMPLOYERS).fillna(False)
@@ -79,6 +81,8 @@ def clean_box_text(series: pd.Series, employer: bool) -> pd.Series:
 _TAIL_RE = re.compile(r"[-,/(:]\s*SELF[\s-]*EMPLOY\w*\W*$")
 # SELF written before a name or trade: "SELF - ACME LLC", "SELF EMPLOYED; DENTIST".
 _PREFIX_RE = re.compile(r"^SELF(?:[\s-]*EMPLOY\w*)?(?:\s+AND)?[\s,;:/()-]+(?=\S)")
+# The whole box is a SELF marker: SELF, SELFF.
+_SELF_MARKER_ALONE = words("self_marker_alone")
 # A word making the text beside the marker a firm.
 _FIRM_WORD_RE = re.compile(r"\b(?:" + "|".join(sorted(FIRM_WORDS)) + r")\b")
 _PERSON_TITLES = words("person_titles")
@@ -94,7 +98,7 @@ def split_self_marker(value: object) -> tuple[bool, str]:
     if match := _TAIL_RE.search(upper):
         return True, upper[: match.start()].strip(" ,;:/()-")
     letters = collapse_doubled_letters(re.sub(r"[^A-Z]", "", upper))
-    marked = upper.startswith("SELF:") or letters.startswith("SELFEMPLOY") or upper in ("SELF", "SSELF", "SELFF")
+    marked = upper.startswith("SELF:") or letters.startswith("SELFEMPLOY") or upper in _SELF_MARKER_ALONE
     return marked, ""
 
 
@@ -236,7 +240,7 @@ def _split_self_employed(employer: str, occupation: str) -> tuple[str, str]:
 
 def _settle_same_text(employer: str, occupation: str, first: str, last: str) -> tuple[str, str]:
     same_text = employer_rule_key(employer) == employer_rule_key(occupation)
-    if not employer or employer in SKIP_EMPLOYERS or employer == "EMPLOYED" or not same_text:
+    if not employer or employer in SKIP_EMPLOYERS or not same_text:
         return employer, occupation
     if occupation in _JOBS or occupation in SECTOR_AS_EMPLOYER or is_job_title(occupation):
         return "", occupation
@@ -269,7 +273,7 @@ def _move_job_out_of_employer(employer: str, occupation: str, filings: Filings) 
         or (occupation not in _SWAP_JOBS and filings.level(occupation, 1) in COMPANY_LEVELS)
     ):
         return occupation, TEXT_CORRECTIONS.get(employer, employer)  # ATTORNEY | WOLF RIFKIN LLP
-    if employer in _JOBS or employer == "EXECUTIVE":
+    if employer in _JOBS:
         return _move_job_as_employer(employer, occupation)
     if employer in SECTOR_AS_EMPLOYER:
         return "", occupation  # HEALTHCARE | NURSE
