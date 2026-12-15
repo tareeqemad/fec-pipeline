@@ -1104,3 +1104,18 @@ had written it, and `employer_spellings.csv` loses two pairs from not-employed f
   `occupation_corrections.csv`.
 
 The output is the same byte for byte.
+
+## Reports a reader can close (2026-12-15)
+
+`address_review.csv` and `house_spellings.csv` listed every item on every run, also those read and left as filed:
+the address review of 2026-12-12 left FAIRWAY DR, MANDARIN RD, E 63RD ST and 2243 SUNRISE FLATS ST as filed (a move
+on one street), and they came back each time. `employer_spellings.csv` already had its answer (`apart`); these two
+had none.
+
+- `data/rules/addresses_left_as_filed.csv`: a row with street, city, state and ZIP takes an address off
+  `address_review.csv`; a row with a donor key, a ZIP and two streets takes a house pair off `house_spellings.csv`.
+  Each row has its source. The four addresses of 2026-12-12 are its first rows; the review now lists 94.
+- The reports give what a rule needs: `address_review.csv` the donor keys and a sub_id of each address,
+  `house_spellings.csv` the state and a sub_id of each street (`match_state`, `match_sub_id` of an address rule).
+
+The output is the same byte for byte; the file is read by `geocode.py` only.
