@@ -18,7 +18,8 @@ Steps, in the order main runs them:
     4. _save_if_gates_pass          the quality checks (a known committee among them), then
                                     data/output/contributions_cleaned.csv
     5. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
-    6. the reports of fec/cleaning/reports.py: new occupations, employer spellings, identity proposals
+    6. the reports of fec/cleaning/reports.py: new occupations (of the rosters too), employer spellings, identity
+       proposals
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from fec.cleaning.contributor_names import apply_name_corrections, clean_names, 
 from fec.cleaning.entity_types import classify_entities, normalize_business_names
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.reports import write_employer_spellings, write_identity_proposals, write_new_occupations
+from fec.cleaning.rosters import new_donor_rows, read_rosters
 from fec.cleaning.work.previous_employer import resolve_employers
 from fec.cleaning.work.work_fields import read_work
 from fec.common import settings as env
@@ -127,7 +129,9 @@ def main() -> pd.DataFrame:
     logger.info("[5/5] Checking data and saving")
     _save_if_gates_pass(output, rules)
     _save_donor_keys(cleaned)
-    write_new_occupations(output, rules.work.categories)
+    filed_keys = set(output["donor_key"])
+    roster_donors = new_donor_rows(read_rosters(filed_keys, rules.identity.key_merges), filed_keys, rules.work)
+    write_new_occupations(output, roster_donors, rules.work.categories)
     write_employer_spellings(output, df, rules.work.company_names)
     write_identity_proposals(cleaned)
     _print_summary(output, time.perf_counter() - start)

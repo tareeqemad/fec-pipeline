@@ -14,7 +14,6 @@ from psycopg2.extras import execute_values
 from fec.vocabulary.tables import CONFIG_DIR, read_map, words
 
 DOTTED_INITIALS = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
-SHORT_CAPITALS = re.compile(r"[A-Z][A-Z&.]{1,4}")
 # Each table, its key and the text columns people read.
 CASED_COLUMNS = {
     "donors": ("donor_id", ("first_name", "last_name")),
@@ -50,10 +49,6 @@ def cased_name(name: object) -> object:
     """Write a stored name, place or job in normal capitals; an empty value stays as it is."""
     if not isinstance(name, str) or not name.strip():
         return name
-    # A whole name with a reviewed spelling, like DSCC written out in full.
-    spelling = _spellings().get(name.upper())
-    if spelling:
-        return spelling
     small_words = words("name_small_words")
     cased = []
     for index, word in enumerate(name.split()):
@@ -72,7 +67,7 @@ def _name_word(word: str) -> str:
 
 
 def _cased_word(word: str) -> str:
-    """One word of a name: acronyms kept, ActBlue, McDonald, O'Brien, 31st, 4B; Mac names are spellings."""
+    """One word of a name: listed acronyms kept (name_acronyms), ActBlue, McDonald, O'Brien, 31st, 4B."""
     if word[:1].isdigit():
         return re.sub(r"^(\d+)(ST|ND|RD|TH)$", lambda match: match[1] + match[2].lower(), word)
     spelling = _spellings().get(word.upper())
@@ -80,19 +75,8 @@ def _cased_word(word: str) -> str:
         return spelling
     if not word or word in words("name_acronyms") or DOTTED_INITIALS.fullmatch(word):
         return word
-    if _reads_as_acronym(word):
-        return word
     lower = word.lower()
     if re.match(r"mc[a-z]", lower):
         return "Mc" + lower[2].upper() + lower[3:]
     cased = lower[:1].upper() + lower[1:]
     return re.sub(r"^([ODL])'([a-z])", lambda match: f"{match[1]}'{match[2].upper()}", cased)
-
-
-def _reads_as_acronym(word: str) -> bool:
-    """Short, all capitals and without a vowel, like LLC or MDC; Y counts as a vowel in LYNN."""
-    if word.rstrip(".") in words("name_abbreviations") or not SHORT_CAPITALS.fullmatch(word):
-        return False
-    letters = re.sub(r"[^A-Z]", "", word)
-    vowels = "AEIOUY" if len(letters) > 3 else "AEIOU"
-    return not any(letter in vowels for letter in letters)

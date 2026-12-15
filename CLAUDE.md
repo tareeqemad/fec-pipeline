@@ -32,7 +32,7 @@ order, in its docstring: start reading there.
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
+| 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config`, the rosters of `data/reference` (for the new-occupations report) | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json`, the filed ZIP+4 in `data/raw` (house report only) | latitude and longitude columns, `data/reports/address_review.csv`, `data/reports/house_spellings.csv` |
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
@@ -223,8 +223,11 @@ official pages.
   same day and amount and an earmark memo. That record settled DENNIS and ISHOFSKY on 2026-12-14: read it
   before holding a filing as a joint name.
 - An empty occupation has the category NO OCCUPATION, not OTHER (2026-12-14): OTHER is a job that fits no category.
-- Roster people (`leaders.csv`, `key_accomplices.csv`) are read as rows shaped like filings and go through the
-  same loaders as the filings.
+- Roster people (`leaders.csv`, `key_accomplices.csv`, read by `fec/cleaning/rosters.py`): one the filings know is
+  that donor, and the roster adds only an image, committees and card text (`create_if_missing=false`). One the
+  filings do not know is read as a row shaped like a filing, the employer under its reviewed name and the
+  occupation categorized like a filing's, and goes through the same loaders; its occupations not in the table are
+  listed in `new_occupations.csv` (2026-12-15).
 - The address rules run once, before the alignment (2026-12-15: the second, city-only pass only undid a step that
   gave one donor's ZIP the city filed most there, across streets; both went). Addresses are aligned twice.
   Before matching, by filed name (`clean_addresses`): those steps feed the matcher
@@ -247,6 +250,12 @@ official pages.
   `address_rules.csv` with `match_sub_id`, so `filing_corrections.csv` holds only the work cells. The FEC's own
   entity type, contributor ID and image number are columns of `data/raw/contributions.csv`; the database's
   `zcta_state_rel` table is filled from `zcta_county_rel.csv` (a county's FIPS code starts with its state's).
+- In the geocode cache, `source` names who placed a point and `lookup_status` says how the last lookup one by one
+  ended (`found`, `not_found`, `transient_fail`); an address no lookup found is not asked again, takes a Census
+  point when the Census gives one, and is listed in `address_review.csv` until then (2026-12-15).
+- A stored name is shown in capitals only when its word is in `name_acronyms` of `word_lists.csv`; no rule guesses
+  an acronym from its letters. `data/config/name_spellings.csv` changes capitals only (ActBlue), never the words
+  (2026-12-15).
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 
@@ -278,7 +287,8 @@ official pages.
   their legal forms: the donor identity review of 2026-10-24 read them as filed. Add a `spelling` row only after
   reading who files each spelling.
 - Offices follow the reviewed names in code (`offices_under_reviewed_names`, at load): when spellings join, their
-  office rows join, one row per address, and the reviewed name's own primary office stays primary.
+  office rows join, one row per address, and the reviewed name's own primary office stays primary. Only the
+  primary office, when publishable, is loaded, in the standard form of the filings (unit in `street_2`).
   `data/reference/employer_locations.csv` needs no edit for a join.
 - `data/reference/us_states.csv` is the one list of states: code, name, territory mark and map bounds. The
   database loads its first three columns. It replaced two word lists and `state_bounds.csv` on 2026-11-29, when

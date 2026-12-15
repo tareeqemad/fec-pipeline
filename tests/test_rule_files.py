@@ -14,6 +14,7 @@ from fec.common.settings import RULES_DIR
 from fec.geocoding.addresses_read import read_addresses_left_as_filed
 from fec.matching.identity_rules import REQUIRED_FIELDS, VALID_REVIEW_STATUSES
 from fec.rules import read_rules
+from fec.vocabulary.tables import CONFIG_DIR
 from fec.vocabulary.work_words import VALID_CATEGORIES
 
 # Each file of data/rules: the columns that say which case a row decides (two rows may not decide the same one),
@@ -131,3 +132,10 @@ def test_every_rule_file_reads_without_an_invalid_or_conflicting_row():
 
 def test_every_category_in_the_occupation_table_is_a_known_category():
     assert set(read_occupation_categories().values()) <= VALID_CATEGORIES
+
+
+def test_a_shown_spelling_changes_only_the_capitals():
+    # name_spellings.csv says how a word is shown (ActBlue, MacArthur); it adds no word the filing does not have.
+    with open(CONFIG_DIR / "name_spellings.csv", encoding="utf-8", newline="") as handle:
+        spellings = list(csv.DictReader(handle))
+    assert all(row["shown_as"].upper() == row["written_as"] for row in spellings)

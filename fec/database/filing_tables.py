@@ -10,15 +10,7 @@ import pandas as pd
 from psycopg2.extras import execute_values
 
 from fec.cleaning.work.employer_status import current_employer_name, referenced_employers
-from fec.database.offices import office_address
-
-ADDRESS_COLUMNS = [
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_city",
-    "contributor_state",
-    "contributor_zip",
-]
+from fec.common.columns import ADDRESS_COLUMNS
 
 # Stored as previous_self_employed, never as a company in employers.
 PREVIOUS_SELF_EMPLOYED = "SELF-EMPLOYED"
@@ -46,8 +38,9 @@ def to_rows(frame: pd.DataFrame) -> list[tuple]:
 
 
 def load_donors(cur: Any, df: pd.DataFrame) -> None:
-    """Load each donor as named on their latest filing and add donor_id to df."""
-    latest = df.sort_values("contribution_receipt_date", ascending=False).drop_duplicates("donor_key")
+    """Load each donor as named on their latest filing (the higher sub_id on one day) and add donor_id to df."""
+    order = ["contribution_receipt_date", "sub_id"]
+    latest = df.sort_values(order, ascending=False).drop_duplicates("donor_key")
     latest = latest.sort_values("donor_key")
     # A committee or organization has only a full name; it is stored as the last name.
     unnamed = latest["contributor_last_name"].isna() & latest["entity_type"].ne("INDIVIDUAL")
@@ -98,7 +91,7 @@ def load_addresses(cur: Any, df: pd.DataFrame, offices: list[dict]) -> dict:
     columns = [*ADDRESS_COLUMNS, "latitude", "longitude"]
     donor_addresses = df.drop_duplicates(columns).sort_values(ADDRESS_COLUMNS, kind="stable")
     from_filings = donor_addresses["sub_id"].notna()
-    office_addresses = [(*office_address(office), office["latitude"], office["longitude"]) for office in offices]
+    office_addresses = [(*office["address"], office["latitude"], office["longitude"]) for office in offices]
     # An address keeps the first coordinates found for it: a filing's, then a company office's, then a roster's.
     in_order = [
         *to_rows(donor_addresses.loc[from_filings, columns]),
@@ -145,8 +138,7 @@ def load_donor_addresses(cur: Any, df: pd.DataFrame) -> None:
 
 def load_employments(cur: Any, df: pd.DataFrame) -> None:
     """Load each donor's distinct employments and add donor_employment_id to df."""
-    # A roster person whose job the filings already give has no employer status of their own.
-    individuals = df[df["entity_type"].eq("INDIVIDUAL") & df["employer_status"].notna()]
+    individuals = df[df["entity_type"].eq("INDIVIDUAL")]
     rows = to_rows(individuals.drop_duplicates(EMPLOYMENT_KEY)[EMPLOYMENT_KEY])
 
     inserted = execute_values(
@@ -198,12 +190,8 @@ def load_contributions(cur: Any, df: pd.DataFrame) -> None:
 
 
 def link_employer_offices(cur: Any, offices: list[dict], employer_ids: dict, address_ids: dict) -> None:
-    """Give each company the address of its primary office, then delete the office addresses nothing uses."""
-    rows = [
-        (employer_ids[office["employer_name"]], address_ids[address_key(office_address(office))])
-        for office in offices
-        if office["is_primary"]
-    ]
+    """Give each company the address of its primary office."""
+    rows = [(employer_ids[office["employer_name"]], address_ids[address_key(office["address"])]) for office in offices]
     execute_values(
         cur,
         """
@@ -216,8 +204,3 @@ def link_employer_offices(cur: Any, offices: list[dict], employer_ids: dict, add
         template="(%s::int, %s::int)",
         page_size=5000,
     )
-    cur.execute("""
-        DELETE FROM addresses a
-        WHERE NOT EXISTS (SELECT 1 FROM donor_addresses d WHERE d.address_id = a.address_id)
-          AND NOT EXISTS (SELECT 1 FROM employers e WHERE e.address_id = a.address_id)
-    """)

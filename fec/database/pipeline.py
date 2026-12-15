@@ -10,8 +10,9 @@ Steps, in order (main -> _reload_tables), all in one transaction:
     5. load_reference_tables, load_roster_tables
     6. case_stored_text, refresh_donor_profiles, grant_read_access
 
-The people of the rosters are added to the filings as rows without a contribution
-(read_roster_people), so steps 3 and 4 load their donors, addresses and jobs too.
+The roster people the filings do not know are added to the filings as rows without a contribution
+(new_donor_rows), so steps 3 and 4 load their donors, addresses and jobs too; a roster person who files is
+that donor, and adds only an image, committees and a card (step 5).
 Each loader of step 2 to 4 adds the IDs it created to these rows as a new column,
 so that the next loader can use them.
 """
@@ -23,6 +24,7 @@ from typing import Any
 import pandas as pd
 import psycopg2
 
+from fec.cleaning.rosters import new_donor_rows, read_rosters
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, get_db_config, load_env
 from fec.database.display_names import case_stored_text
@@ -42,7 +44,7 @@ from fec.database.reference_tables import (
     load_occupation_categories,
     load_reference_tables,
 )
-from fec.database.rosters import load_roster_tables, read_roster_people
+from fec.database.rosters import load_roster_tables
 from fec.database.schema import (
     check_reader_role,
     create_schema,
@@ -63,7 +65,7 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
-def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
+def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict], roster_people: pd.DataFrame) -> None:
     logger.info("[1/6] Checking database")
     check_reader_role(cur)
     verify_extensions(cur)
@@ -89,7 +91,7 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
 
     logger.info("[5/6] Loading reference and roster data")
     load_reference_tables(cur)
-    load_roster_tables(cur, df[df["roster"].notna()])
+    load_roster_tables(cur, roster_people, dict(zip(df["donor_key"], df["donor_id"], strict=True)))
 
     logger.info("[6/6] Casing names, updating views and read access")
     case_stored_text(cur)
@@ -114,8 +116,10 @@ def main() -> None:
     # One transaction from the drop to the grants: `with conn` commits at the end, and rolls back on a failure,
     # which keeps the old database.
     with conn:
-        roster_people = read_roster_people(df, rules.identity.key_merges, rules.work.categories)
-        _reload_tables(conn.cursor(), pd.concat([df, roster_people], ignore_index=True), offices)
+        filed_keys = set(df["donor_key"])
+        roster_people = read_rosters(filed_keys, rules.identity.key_merges)
+        new_donors = new_donor_rows(roster_people, filed_keys, rules.work)
+        _reload_tables(conn.cursor(), pd.concat([df, new_donors], ignore_index=True), offices, roster_people)
     conn.close()
 
     minutes, seconds = divmod(round(time.perf_counter() - total_start), 60)

@@ -29,6 +29,15 @@ CLEAN_COLUMNS = (
     "employer_status",
 )
 
+# The five boxes of a filed address, in the order standard_address takes and returns them.
+ADDRESS_COLUMNS = [
+    "contributor_street_1",
+    "contributor_street_2",
+    "contributor_city",
+    "contributor_state",
+    "contributor_zip",
+]
+
 DONOR_COORDINATES = ("latitude", "longitude")
 
 # What the loader reads: the file after the last stage, where geocode.py writes the map point before the work status.

@@ -1682,3 +1682,48 @@ its name, so a name row joins nothing the `merge_keys` row did not: each of the 
 Left for the owner: the three cases of the table above, should one be filed (a row answers each); and the 5 rows of
 `contributor_name_rules.csv` that give a type and leave the name as it is, which are name rows only because the
 type lives in that file.
+
+## Branch 7: each stage after clean answers its own question once (2026-12-15)
+
+Audit #21, #23, #24, #25. The cleaned file did not change by one byte (`changes.py` against 2d5bde3: no change).
+The database was loaded from the same file before and after into PostgreSQL 16 and compared by donor key, address
+and company name.
+
+| Part | Before | Now | Measured |
+| --- | --- | --- | --- |
+| Geocode cache | `source` held either who placed the point or how a lookup ended (`not_found`, `transient_fail`) | `source` only names who placed the point; `lookup_status` says how the last lookup one by one ended. A one-off conversion moved 1,026 entries (1,029 with a status in all), kept every one of the 18,650 points with its value and source, and every accepted point the same | 0 coordinates changed |
+| An address no lookup found | took no later Census point | takes one, like an address with no point | the 20 such addresses whose Census check had matched were asked again: none has a Census point at the filed house number and ZIP (Queens numbers written 7342 for 73-42, another ZIP), so none moved |
+| `address_review.csv` | only what the Census did not find exactly | also what no lookup found (column `lookup_status`) | 28 rows, now 33: 5 the Census found exactly at no accepted point |
+| Rosters | every roster person became a row; a person who files carried the roster's address and names into the donor's rows | a person who files adds only image, committees and card; one row per person the filings do not know, employer under its reviewed name, status read like a filing's | 2 roster addresses no longer linked to donors who file (1 WORLD TRADE CTR FL 65; 5588 LN LAKE RD); 4 roster employers take the reviewed or tidy name (BLACKSTONE, BLOOMBERG, US HOUSE OF REPRESENTATIVES, US DEPARTMENT OF STATE); Jeffrey Epstein's card, with no job in the roster, has an employment `missing` / NO OCCUPATION, as a filing with empty boxes |
+| `leaders.csv` WULIGER, TIMOTHY | `create_if_missing=true`, though he files 73 times | `false`; the loader now stops on such a row | |
+| `new_occupations.csv` | filings only | the roster people the filings do not know too | 32 roster texts listed |
+| Offices | every publishable office inserted as typed, the non-primary ones deleted again after; a fallback primary that never fired (0 companies) | only the publishable primary office is inserted, in the standard form | the same 8,177 companies have an office; 3,348 offices have their unit in `street_2`, 749 a standard street, 27 the USPS city (MC LEAN); 316 offices now share the donor address of the same text, with its point (at most 2.7 km from the office's own); 6 donor PO boxes lose the point a non-primary office at the same box gave them |
+| Shown names | a short word with no vowel was read as an acronym; DSCC, DCCC, NRSC, NRCC were written out | the acronyms are `name_acronyms` in `word_lists.csv`: 828 words added, those the old rule showed in capitals less the USPS street short forms filed mostly in streets (PLZ, PH, CV) and the words filed mostly as a person's name (HY, SY, WM), less BY, DRY, FRY, SHY, SKY, SPY; FL stays (Florida in MARION COUNTY FL); the four committees and six initials (JJ, CP). `name_spellings.csv` changes capitals only (a test checks it); `name_abbreviations` went with the rule that read it | stored text that changes capitals only: 210 street_1, 60 street_2, 9 company names, 8 person names (8 Farther Pt, Ph A, Sky Management, Wm B); the four party committees are shown DSCC, DCCC, NRSC, NRCC |
+| `load_donors` | the latest filing by date, row order on a tie | by date, then the higher sub_id | the same names |
+
+The review of the branch loaded the base commit and the branch again into two databases and found the same counts.
+Read there, beside the table above:
+
+- The office of a company and a donor's address of the same text are one row of `addresses`, and a row keeps the
+  first point found for it, a filing's before an office's. So 316 offices now show the point of the filed address
+  in place of the one typed in `employer_locations.csv`: 265 within 100 m, 41 between 100 and 500 m, 8 between
+  500 m and 1 km, 2 farther (SHOLOM AND ZUCKERBROT REALTY LLC 2.7 km, MARC M KERNER MD APC 1.3 km). Three offices
+  with no point of their own take the filed one (COHEN AND MALAD, NVS, UNIV OF CA).
+- Every word that changed capitals was read: 52 street words (Plz, Ph, Cv, Hl, Rm, Pt, Bldg, Fwy and the like), six
+  company words (Sky, By, Vlg, Bldg, Hy-Vee, Fry-Wagner) and seven person names (Hy, Sy, Wm, Bry, Vyn, Lyn, Fry).
+  None was an acronym.
+- `clean.py` now reads the rosters for its report, so a roster row with an unknown donor key, or one that says
+  `create_if_missing=true` for a person who files, stops `clean.py` after the cleaned file is saved, where it
+  stopped only `loader.py` before.
+- The five address columns are named once, `ADDRESS_COLUMNS` in `fec/common/columns.py`.
+
+Left for the owner:
+
+- `name_acronyms` holds 828 words taken from what the old rule showed in capitals, not read one by one (LLLC and
+  VP. are among them). A word shown wrongly in capitals is fixed by deleting its row.
+- The 20 addresses the Census matched but placed at another house number or ZIP (Queens numbers filed 7342 for
+  73-42) have no point; reading a hyphenated house number as the same house is a change to
+  `_is_same_house_number` in `fec/geocoding/providers.py`, not made here.
+- The six donor PO boxes that lost the point of a non-primary office, and whether a primary office at a PO box
+  should give its point to a donor's box at all: `geocode.py` gives a PO box no point.
+- The roster files still hold an address, employer and occupation for the people who file; nothing reads them.

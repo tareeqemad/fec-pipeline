@@ -44,21 +44,22 @@ SAVE_CACHE_EVERY = 50
 
 
 def read_geocode_cache() -> dict:
-    """Read the cache: {"street|city|state|zip": {"lat", "lng", "source", "country"}}, or empty on a first run."""
+    """Read the cache of every earlier lookup by address "street|city|state|zip", or empty on a first run.
+
+    An entry holds a point (lat, lng, country) and its source, the service or person that placed it; the Census
+    batch check (census_check, and census_address when the Census corrected the address); and lookup_status, how
+    the last lookup one by one ended (found, not_found, transient_fail). An entry without a point has no source.
+    """
     if not GEOCODE_CACHE_JSON.exists():
         return {}
     return json.loads(GEOCODE_CACHE_JSON.read_text(encoding="utf-8"))
 
 
 def _needs_lookup(key: str, entry: dict | None) -> bool:
-    if entry is None:
-        return True
-    last_lookup = entry.get("lookup_status", entry.get("source"))
-    if last_lookup == "transient_fail":
-        return True
-    if last_lookup == "not_found":
+    # An address no lookup found is not asked again; one the services could not answer is.
+    if accepted_coordinates(key, entry) is not None:
         return False
-    return accepted_coordinates(key, entry) is None
+    return (entry or {}).get("lookup_status") != "not_found"
 
 
 def _look_up(key: str) -> dict | None:
@@ -87,14 +88,8 @@ def _look_up_and_record(key: str, cache: dict) -> str:
         entry, outcome = None, "transient_fail"
     else:
         outcome = "found" if entry else "not_found"
-    earlier = cache.get(key)
-    if entry:
-        cache[key] = entry
-    elif earlier and earlier.get("lat") is not None:
-        # Keep coordinates an earlier run stored; only note how this lookup ended.
-        cache[key] = {**earlier, "lookup_status": outcome}
-    else:
-        cache[key] = {"lat": None, "lng": None, "source": outcome}
+    # A point an earlier run stored is kept when this lookup finds none.
+    cache[key] = {**cache.get(key, {}), **(entry or {}), "lookup_status": outcome}
     return outcome
 
 
@@ -106,8 +101,8 @@ def _can_have_point(key: str) -> bool:
 def check_with_census(keys: list[str], cache: dict) -> None:
     """Check with the Census batch every address the cache holds no Census check for.
 
-    The answer is kept in the cache entry (census_check, census_address). An address with no accepted point yet
-    takes the Census point; a point an earlier lookup found is kept.
+    The answer is kept in the cache entry (census_check, census_address). An address with no accepted point yet,
+    one an earlier lookup did not find included, takes the Census point; a point an earlier lookup found is kept.
     """
     unchecked = [key for key in keys if "census_check" not in cache.get(key, {}) and _can_have_point(key)]
     for start in range(0, len(unchecked), CENSUS_BATCH_SIZE):
@@ -128,7 +123,7 @@ def check_with_census(keys: list[str], cache: dict) -> None:
 def _record_census_check(key: str, check: dict, cache: dict) -> None:
     entry = dict(cache.get(key) or {})
     point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": "census", "country": "US"}
-    if _needs_lookup(key, cache.get(key)) and accepted_coordinates(key, point) is not None:
+    if accepted_coordinates(key, entry) is None and accepted_coordinates(key, point) is not None:
         entry.update(point)
     entry["census_check"] = check["census_check"]
     # Only an address the Census corrected keeps what the Census found, for the review list.
@@ -140,7 +135,7 @@ def _record_census_check(key: str, check: dict, cache: dict) -> None:
 def write_address_review(
     df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str], left_as_filed: tuple[dict, ...]
 ) -> None:
-    """List the addresses no map found: the Census not exactly, and no other lookup at the house.
+    """List the addresses no map found: no lookup found them, or the Census did not find them exactly.
 
     An address OpenStreetMap or Google placed at its house number exists, even when the Census writes it another
     way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it; it is not listed, nor is an address a
@@ -152,22 +147,38 @@ def write_address_review(
     # A filing of the address and its donors, so that a rule can name them (match_sub_id).
     first_sub_id = df.loc[keys.index, "sub_id"].groupby(keys).first()
     donors = df.loc[keys.index, "donor_key"].groupby(keys).agg(lambda found: " ".join(sorted(set(found))))
-    rows = [
-        (
-            *key.split("|"),
-            cache[key]["census_check"],
-            cache[key].get("census_address", ""),
-            filings[key],
-            donors[key],
-            first_sub_id[key],
+    rows = []
+    for key in filings.index:
+        entry = cache.get(key, {})
+        not_found = entry.get("lookup_status") == "not_found"
+        census_missed = entry.get("census_check") in ("Non_Exact", "Tie", "No_Match")
+        if not (not_found or census_missed) or not _can_have_point(key) or key in read:
+            continue
+        if accepted_coordinates(key, entry) is not None:
+            continue
+        rows.append(
+            (
+                *key.split("|"),
+                entry.get("lookup_status", ""),
+                entry.get("census_check", ""),
+                entry.get("census_address", ""),
+                filings[key],
+                donors[key],
+                first_sub_id[key],
+            )
         )
-        for key in filings.index
-        if cache.get(key, {}).get("census_check") in ("Non_Exact", "Tie", "No_Match")
-        and _can_have_point(key)
-        and accepted_coordinates(key, cache[key]) is None
-        and key not in read
+    columns = [
+        "street",
+        "city",
+        "state",
+        "zip",
+        "lookup_status",
+        "census_check",
+        "census_address",
+        "filings",
+        "donor_keys",
+        "sub_id",
     ]
-    columns = ["street", "city", "state", "zip", "census_check", "census_address", "filings", "donor_keys", "sub_id"]
     write_csv_atomic(pd.DataFrame(rows, columns=columns), ADDRESS_REVIEW_CSV)
     if rows:
         logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", ADDRESS_REVIEW_CSV.name)

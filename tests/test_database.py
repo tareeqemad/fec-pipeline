@@ -10,8 +10,8 @@ from fec.common.settings import SCHEMA_SQL
 from fec.database import filing_tables
 from fec.database.display_names import cased_name
 from fec.database.filing_tables import load_addresses, load_employers, load_employments
-from fec.database.offices import offices_under_reviewed_names
-from tests.rule_rows import company_names
+from fec.database.offices import offices_under_reviewed_names, publishable_offices
+from tests.rule_rows import company_names, work
 
 
 def _schema_unique_columns() -> tuple[str, ...]:
@@ -181,13 +181,13 @@ def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
     assert list(offices["is_primary"]) == ["True", "False"]
 
 
-def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatch):
-    from fec.database import rosters
+def test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatch):
+    from fec.cleaning import rosters
 
     leaders = "donor_key,create_if_missing,leader_name,leader_street_1,leader_street_2,leader_city,leader_state"
     leaders += ",leader_zip,leader_employer,leader_occupation,committee_ids,address_lat,address_lng,image_path\n"
     leaders += 'known,false,"DOE, JANE",1 MAIN ST,,AUSTIN,TX,78701,ACME INC,ATTORNEY,{AIPAC},30.1,-97.7,jane.png\n'
-    leaders += 'new,true,"ROE, RICHARD",2 OAK AVE,,AUSTIN,TX,78702,ACME INC,ATTORNEY,,,,\n'
+    leaders += 'new,true,"ROE, RICHARD",2 OAK AVE STE 5,,AUSTIN,TX,78702,ACME INC,ATTORNEY,,,,\n'
     cards = "donor_key,create_if_missing,accomplice_name,accomplice_first_name,accomplice_last_name"
     cards += ",accomplice_street_1,accomplice_street_2,accomplice_city,accomplice_state,accomplice_zip"
     cards += ",accomplice_employer,accomplice_occupation,sign,subtitle,body_text,image_path,committee_id"
@@ -196,22 +196,37 @@ def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatc
     (tmp_path / "leaders.csv").write_text(leaders, encoding="utf-8")
     (tmp_path / "key_accomplices.csv").write_text(cards, encoding="utf-8")
     monkeypatch.setattr(rosters, "REFERENCE_DIR", tmp_path)
-    filings = pd.DataFrame({"donor_key": ["known"], "entity_type": ["INDIVIDUAL"]})
 
-    people = rosters.read_roster_people(filings, {}, {"ATTORNEY": "LEGAL"})
+    people = rosters.read_rosters({"known"}, {})
+    assert people["card_committee"].tolist() == ["", "", "AIPAC"]
+    rows = rosters.new_donor_rows(
+        people, {"known"}, work(("ACME INC", "ACME", "spelling"), categories={"ATTORNEY": "LEGAL"})
+    )
 
-    jane, richard, richard_card = people.to_dict("records")
-    assert (jane["contributor_first_name"], jane["contributor_last_name"]) == ("JANE", "DOE")
-    assert (jane["latitude"], jane["contributor_zip"], jane["image_path"]) == (30.1, "78701", "jane.png")
-    assert pd.isna(jane["employer_status"])  # the filings already give her job
-    assert (richard["contributor_employer"], richard["employer_status"]) == ("ACME INC", "active")
+    # Jane files: the roster adds no row for her. Richard's first roster row gives his job, read like a filing's.
+    [richard] = rows.to_dict("records")
+    assert (richard["contributor_first_name"], richard["contributor_last_name"]) == ("RICHARD", "ROE")
+    assert (richard["contributor_employer"], richard["employer_status"]) == ("ACME", "active")
     assert richard["occupation_category"] == "LEGAL"
-    assert pd.isna(richard_card["employer_status"])  # one job per person: the first roster's
-    assert (richard_card["contributor_first_name"], richard_card["card_committee"]) == ("RICHARD", "AIPAC")
+    assert (richard["contributor_street_1"], richard["contributor_street_2"]) == ("2 OAK AVE", "STE 5")
 
-    filings = pd.DataFrame({"donor_key": ["other"], "entity_type": ["INDIVIDUAL"]})
     with pytest.raises(ValueError, match=r"Unknown donor_key for .*DOE, JANE"):
-        rosters.read_roster_people(filings, {}, {"ATTORNEY": "LEGAL"})
+        rosters.read_rosters({"other"}, {})
+    with pytest.raises(ValueError, match=r"ROE, RICHARD.*file as donors"):
+        rosters.read_rosters({"known", "new"}, {})
+
+
+def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():
+    offices = pd.DataFrame(
+        [
+            {**_office("ACME", "848 BRICKELL AVE PH1", "True"), "address_trust": "verified"},
+            {**_office("ACME", "1 OTHER ST", "False"), "address_trust": "verified"},
+            {**_office("HIDDEN", "2 SECRET ST", "True"), "address_trust": "uncorroborated"},
+        ]
+    ).assign(employer_latitude="", employer_longitude="")
+    [acme] = publishable_offices(offices)
+    assert acme["employer_name"] == "ACME"
+    assert acme["address"] == ("848 BRICKELL AVE", "# PH1", "NEW YORK", "NY", None)
 
 
 @pytest.mark.parametrize(
@@ -228,7 +243,9 @@ def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatc
         ("KRAFT GROUP LLC", "Kraft Group LLC"),
         ("DEMOCRATIC MAJORITY FOR ISRAEL PAC", "Democratic Majority for Israel PAC"),
         ("SMITH JR", "Smith Jr"),
-        ("DSCC", "DSCC (Democratic Senatorial Campaign Committee)"),
+        ("DSCC", "DSCC"),
+        ("JW MARRIOTT", "JW Marriott"),
+        ("1 PLAZA PLZ STE 5", "1 Plaza Plz Ste 5"),
         ("1023 31ST ST NW STE 530", "1023 31st St NW Ste 530"),
         ("PO BOX 441146", "PO Box 441146"),
         ("APT 4B", "Apt 4B"),

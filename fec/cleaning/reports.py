@@ -1,7 +1,7 @@
 """The reports clean.py writes after the cleaned file: what is still to be read by a person.
 
 Written in this order by main in fec/cleaning/pipeline.py:
-write_new_occupations        data/reports/new_occupations.csv, texts not yet in the category table
+write_new_occupations        data/reports/new_occupations.csv, texts not yet in the category table, rosters too
 write_employer_spellings     data/reports/employer_spellings.csv, company names that may be one company
 write_identity_proposals     data/reports/identity_proposals.csv, donors that may be one person, not joined
 """
@@ -27,10 +27,15 @@ from fec.matching.proposals import identity_proposals
 logger = get_logger(__name__)
 
 
-def write_new_occupations(df: pd.DataFrame, categories: dict[str, str]) -> None:
-    """List the occupations the category table does not have yet, with the category each took and its filings."""
-    occupation = df["contributor_occupation"].fillna("")
-    new = df[df["entity_type"].eq("INDIVIDUAL") & occupation.ne("") & ~occupation.isin(categories)]
+def write_new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame, categories: dict[str, str]) -> None:
+    """List the occupations the category table does not have yet, with the category each took and its rows.
+
+    The rows are the filings and the roster people the filings do not know (new_donor_rows), whose job the loader
+    loads like a filing's.
+    """
+    people = pd.concat([df[df["entity_type"].eq("INDIVIDUAL")], roster_donors], ignore_index=True)
+    occupation = people["contributor_occupation"].fillna("")
+    new = people[occupation.ne("") & ~occupation.isin(categories)]
     report = new.groupby(["contributor_occupation", "occupation_category"]).size().reset_index(name="rows")
     write_csv_atomic(report, NEW_OCCUPATIONS_CSV)
     if len(report):

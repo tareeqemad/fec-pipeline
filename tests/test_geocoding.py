@@ -34,8 +34,8 @@ def test_an_accepted_census_point_is_not_looked_up_again():
 def test_only_new_failed_or_rejected_addresses_are_looked_up():
     needs_lookup = geocoding_pipeline._needs_lookup
     assert needs_lookup(AUSTIN, None)
-    assert needs_lookup(AUSTIN, {"lat": None, "lng": None, "source": "transient_fail"})
-    assert not needs_lookup(AUSTIN, {"lat": None, "lng": None, "source": "not_found"})
+    assert needs_lookup(AUSTIN, {"lookup_status": "transient_fail"})
+    assert not needs_lookup(AUSTIN, {"lookup_status": "not_found"})
     in_chicago = point(41.88, -87.63, "nominatim")
     assert needs_lookup(AUSTIN, in_chicago)  # outside Texas: rejected, so asked again
     assert not needs_lookup(AUSTIN, {**in_chicago, "lookup_status": "not_found"})
@@ -47,7 +47,7 @@ def test_coordinates_are_accepted_only_for_a_street_address_in_the_right_place()
     assert accepted_coordinates(AUSTIN, austin) == (30.2672, -97.7431)
     assert accepted_coordinates(AUSTIN, {"lat": 30.2672, "lng": -97.7431, "source": "google"}) == (30.2672, -97.7431)
     assert accepted_coordinates(AUSTIN, None) is None
-    assert accepted_coordinates(AUSTIN, {"lat": None, "lng": None, "source": "not_found"}) is None
+    assert accepted_coordinates(AUSTIN, {"lookup_status": "not_found"}) is None
     assert accepted_coordinates(AUSTIN, {**austin, "source": "zip_centroid"}) is None
     assert accepted_coordinates(AUSTIN, {**austin, "lat": 41.88, "lng": -87.63}) is None  # Chicago
     assert accepted_coordinates(AUSTIN, {**austin, "country": "MX"}) is None
@@ -127,11 +127,11 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
     assert cache == {
         moved: {**in_chicago, "lookup_status": "not_found"},
         kept: {"lat": 30.3, "lng": -97.7, "source": "google"},
-        found: {"lat": 30.2672, "lng": -97.7431, "source": "nominatim", "country": "US"},
-        missed: {"lat": None, "lng": None, "source": "not_found"},
-        down: {"lat": None, "lng": None, "source": "transient_fail"},
+        found: {**point(30.2672, -97.7431, "nominatim"), "lookup_status": "found"},
+        missed: {"lookup_status": "not_found"},
+        down: {"lookup_status": "transient_fail"},
     }
-    assert list(cache[found]) == ["lat", "lng", "source", "country"]
+    assert list(cache[found]) == ["lat", "lng", "source", "country", "lookup_status"]
 
     df = geocoding_pipeline.apply_coordinates(df, cache, frozenset())
     assert df["latitude"].iloc[0] == 30.2672 and df["longitude"].iloc[0] == -97.7431
@@ -164,10 +164,31 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     geocoding_pipeline.write_address_review(df, cache, frozenset(), ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
     # No map found 2 B ST: it is listed.
-    cache[old] = {"lat": None, "lng": None, "source": "not_found", "census_check": "No_Match"}
+    cache[old] = {"lookup_status": "not_found", "census_check": "No_Match"}
     geocoding_pipeline.write_address_review(df, cache, frozenset(), ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review["street"].tolist() == ["2 B ST"] and review["census_check"].tolist() == ["No_Match"]
+
+
+def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_until_then(tmp_path, monkeypatch):
+    missed = "2 B ST|AUSTIN|TX|78701"
+    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    df = pd.DataFrame(
+        [missed.split("|")],
+        columns=["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"],
+    )
+    df["sub_id"], df["contributor_street_2"], df["donor_key"] = "1", "", "a"
+    # The Census found it exactly but gave no point at its house: no map placed it, so it is listed.
+    cache = {missed: {"lookup_status": "not_found", "census_check": "Exact"}}
+    geocoding_pipeline.write_address_review(df, cache, frozenset(), ())
+    review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
+    assert review[["street", "lookup_status"]].values.tolist() == [["2 B ST", "not_found"]]
+
+    geocoding_pipeline._record_census_check(missed, {"census_check": "Exact", "lat": 30.2, "lng": -97.7}, cache)
+    assert accepted_coordinates(missed, cache[missed]) == (30.2, -97.7)
+    assert cache[missed]["source"] == "census"
+    geocoding_pipeline.write_address_review(df, cache, frozenset(), ())
+    assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
 
 
 def test_nothing_to_look_up_leaves_the_cache_file_alone(tmp_path, monkeypatch):

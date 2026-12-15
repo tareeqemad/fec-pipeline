@@ -1,7 +1,8 @@
-"""Company offices: read the publishable ones, each company with one primary office."""
+"""Company offices: each company's primary office, when it is publishable."""
 
 import pandas as pd
 
+from fec.cleaning.addresses.standard_form import standard_address
 from fec.cleaning.work.company_names import CompanyNames, reviewed_employer_name
 
 # How far a company address is proven; only the first two are published.
@@ -38,37 +39,26 @@ def offices_under_reviewed_names(locations: pd.DataFrame, company_names: Company
 
 
 def publishable_offices(locations: pd.DataFrame) -> list[dict]:
-    """Return the publishable offices in file order, each company with a primary office."""
+    """Return the primary office of each company, when it is publishable, in the standard form of the filings.
+
+    The office's street is read like a filed one: the unit goes to the second street line (848 BRICKELL AVE PH1 is
+    848 BRICKELL AVE, # PH1), so an office at a donor's address is that address.
+    """
     offices = []
     for row in locations.to_dict("records"):
-        street = _text_or_none(row["employer_address"])
-        city = _text_or_none(row["employer_city"])
-        state = _text_or_none(row["employer_state"])
         # A town alone is a location; a row with neither street nor town is not.
-        if row["address_trust"] not in PUBLISHABLE_ADDRESS_TRUST or (street is None and city is None):
+        has_place = bool(row["employer_address"].strip() or row["employer_city"].strip())
+        is_primary = row["is_primary"].lower() == "true"
+        if not (is_primary and has_place and row["address_trust"] in PUBLISHABLE_ADDRESS_TRUST):
             continue
+        filed = (row["employer_address"], "", row["employer_city"], row["employer_state"], row["employer_zip"])
+        street_1, street_2, city, state, zip_code = (_text_or_none(part) for part in standard_address(*filed))
         offices.append(
             {
                 "employer_name": row["employer_name"],
-                "street": street,
-                "city": city,
-                "state": state,
-                "zip_code": _text_or_none(row["employer_zip"]),
+                "address": (street_1, street_2, city, state, zip_code),
                 "latitude": _coordinate_or_none(row["employer_latitude"]),
                 "longitude": _coordinate_or_none(row["employer_longitude"]),
-                "is_primary": row["is_primary"].lower() == "true",
             }
         )
-
-    # When a company's primary office is not publishable, its first publishable office becomes primary.
-    companies_with_primary = {office["employer_name"] for office in offices if office["is_primary"]}
-    for office in offices:
-        if office["employer_name"] not in companies_with_primary:
-            office["is_primary"] = True
-            companies_with_primary.add(office["employer_name"])
     return offices
-
-
-def office_address(office: dict) -> tuple:
-    """Return the office as street_1, street_2, city, state and zip code; an office has no second street line."""
-    return (office["street"], None, office["city"], office["state"], office["zip_code"])
