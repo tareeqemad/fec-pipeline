@@ -11,6 +11,7 @@ import pandas as pd
 
 from fec.cleaning.work.company_names import reviewed_employer_name
 from fec.cleaning.work.occupation_categories import categorize_occupations
+from fec.cleaning.work.work_fields import read_occupation_spelling
 from fec.common.files import CLEAR
 from fec.common.settings import FILING_CORRECTIONS_CSV
 from fec.vocabulary.work_words import VALID_CATEGORIES
@@ -26,6 +27,12 @@ def _review_employer_name(name: str) -> str:
     return name
 
 
+def _read_occupation(occupation: str) -> str:
+    if occupation and occupation.upper() != CLEAR:
+        return read_occupation_spelling(occupation)
+    return occupation
+
+
 @lru_cache(maxsize=1)
 def _read_reviewed_filings() -> pd.DataFrame:
     rows = pd.read_csv(FILING_CORRECTIONS_CSV, dtype=str, keep_default_na=False)
@@ -34,6 +41,8 @@ def _read_reviewed_filings() -> pd.DataFrame:
     if unknown:
         raise ValueError(f"Invalid manual occupation category: {sorted(unknown)}")
     rows["contributor_employer"] = rows["contributor_employer"].map(_review_employer_name)
+    # A reviewed occupation is read as a filed one is: FOUNDER / CEO is FOUNDER/CEO.
+    rows["contributor_occupation"] = rows["contributor_occupation"].map(_read_occupation)
     return rows
 
 
