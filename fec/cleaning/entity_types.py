@@ -18,7 +18,7 @@ _FEC_ENTITY_TYPES = read_map(CONFIG_DIR / "fec_entity_types.csv")
 CATEGORY_OF_TYPE = {"ORGANIZATION": "ORGANIZATION", "COMMITTEE/PAC": "POLITICAL COMMITTEE"}
 _COMMITTEE_WORDS = words("committee_words")
 # A campaign before the comma or an office after it: TENNEY FOR CONGRESS, CLAUDIA REP.
-_CAMPAIGN_RE = re.compile(r" FOR [^,]+,|,.* (?:REP|SEN)\.?(?: |$)")
+_CAMPAIGN_RE = re.compile(r" FOR [^,]+,|,.* (?:" + "|".join(sorted(words("office_words_after_name"))) + r")\.?(?: |$)")
 # Keep campaign phrases such as ROB FOR PA intact.
 _FOR_STATE_RE = re.compile(r"\bFOR (?:" + "|".join(sorted(US_STATES)) + r")$")
 # Individual names in FEC "LASTNAME, F..." form.

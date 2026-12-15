@@ -12,8 +12,9 @@ from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
 from fec.vocabulary.tables import words
 
 RULE_TYPES = ("exact_name", "sub_id", "committee_name")
-# Trailing junk on committee names, but not legal suffixes.
-_COMM_TAIL_RE = re.compile(r",\s+(?!INC|LLC|LLP|CORP|JR|SR|PA\s*$)[A-Z][A-Z.\s]{0,30}$")
+# Trailing junk on committee names, but not a legal form or a generation alone: ACME, INC.
+_KEPT_TAILS = "|".join(sorted(words("committee_tail_kept")))
+_COMM_TAIL_RE = re.compile(r",\s+(?!(?:" + _KEPT_TAILS + r")\s*$)[A-Z][A-Z.\s]{0,30}$")
 
 
 def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> None:
@@ -39,6 +40,10 @@ def _read_name_rules() -> dict[str, dict]:
 _RULES = _read_name_rules()
 _TITLES = words("name_titles")
 _ENDINGS = words("name_endings")
+# IV and V end a surname only when its box has a comma: SMITH, IV.
+_ENDINGS_AFTER_A_COMMA = words("endings_after_a_comma")
+# An initial or a title before a period in a committee name: J. SMITH, DR. JONES.
+_TITLE_PERIOD_RE = re.compile(r"\b([A-Z]|" + "|".join(sorted(words("committee_title_periods"))) + r")\.")
 # A first-name box that holds only a title or a credential: MRS, MD.
 _ONLY_A_TITLE = words("pure_title")
 
@@ -124,7 +129,9 @@ def _drop_endings(last: str) -> str:
     # A generation or a credential after the surname: JR, III, MD. One word always stays.
     # IV and V count only when the surname box has a comma: SMITH, IV.
     family = last.replace(",", " ").split()
-    while len(family) > 1 and (_strip_periods(family[-1]) in _ENDINGS or ("," in last and family[-1] in ("IV", "V"))):
+    while len(family) > 1 and (
+        _strip_periods(family[-1]) in _ENDINGS or ("," in last and family[-1] in _ENDINGS_AFTER_A_COMMA)
+    ):
         family.pop()
     return " ".join(family)
 
@@ -145,7 +152,7 @@ def _without_periods(text: str) -> str:
 
 
 def _remove_periods(name: str) -> str:
-    name = re.sub(r"\b([A-Z]|MR|MRS|MS|DR|JR|SR|II|III|IV)\.", r"\1 ", name.replace("''", "'"))
+    name = _TITLE_PERIOD_RE.sub(r"\1 ", name.replace("''", "'"))
     return re.sub(r"\s+", " ", name).strip()
 
 

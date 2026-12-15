@@ -13,10 +13,11 @@ from fec.vocabulary.work_words import (
     JUNK_EMPLOYER_RE,
     NOT_REAL_EMPLOYER,
     SKIP_EMPLOYERS,
+    STATUS_WORDS,
 )
 
-_NO_WORK_CATEGORIES = frozenset({"STUDENT", "HOMEMAKER", "NOT EMPLOYED"})
-_NO_WORK_OCCUPATIONS = _NO_WORK_CATEGORIES | {"HOUSEWIFE", "UNEMPLOYED"}
+# The statuses of a donor with no work: NOT EMPLOYED, UNEMPLOYED, HOMEMAKER, HOUSEWIFE, STUDENT.
+_NO_WORK_WORDS = STATUS_WORDS - {"RETIRED", "SELF-EMPLOYED"}
 # a run of one letter, typed twice or more
 _DOUBLED_LETTER_RE = re.compile(r"([A-Z])\1+")
 _EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
@@ -46,11 +47,9 @@ def _names_no_company(upper: str) -> bool:
     # Ignore terminal punctuation on statuses/admin notes, not punctuation inside names.
     canonical = re.sub(r"\s*;\s*", "; ", upper).rstrip(" .;,:!?")
     letters = re.sub(r"[^A-Z0-9]", "", upper)
-    # RET is ambiguous (no company, and no invented retirement); one character or a form placeholder names none.
+    # One character names no company.
     return (
-        canonical == "RET"
-        or len(letters) < 2
-        or letters == "BLANK"
+        len(letters) < 2
         or canonical in NOT_REAL_EMPLOYER
         or bool(ADMIN_NOTE_EMPLOYER_RE.fullmatch(canonical))
         or bool(JUNK_EMPLOYER_RE.fullmatch(upper) or _EMAIL_RE.fullmatch(upper))
@@ -72,10 +71,9 @@ def classify_employer_status(employer: object, occupation: object = "", category
     employer_text, occupation_text, category_text = map(_read_status_text, (employer, occupation, category))
     if employer_text == "RETIRED":
         return "retired"
-    no_work = employer_text in _NO_WORK_OCCUPATIONS or occupation_text in _NO_WORK_OCCUPATIONS
-    if no_work or category_text in _NO_WORK_CATEGORIES:
+    if {employer_text, occupation_text, category_text} & _NO_WORK_WORDS:
         return "not_employed"
-    if employer_text in {"SELF-EMPLOYED", "SELF EMPLOYED"} or category_text == "SELF-EMPLOYED":
+    if "SELF-EMPLOYED" in (employer_text, category_text):
         return "self_employed"
     return "active" if is_real_employer(employer) else "missing"
 
