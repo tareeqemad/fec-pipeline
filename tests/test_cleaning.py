@@ -548,27 +548,33 @@ def test_an_apart_row_joins_nothing():
     assert reviewed_employer_name("COMPASS") == "COMPASS"
 
 
-def test_a_homemaker_or_student_has_one_employer_value():
-    from fec.matching.donor_work import fill_status_employer
+def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
+    from fec.cleaning.work.previous_employer import resolve_employers
 
     df = pd.DataFrame(
         {
+            "sub_id": ["1", "2", "3", "4", "5", "6"],
+            "donor_key": ["a", "b", "c", "d", "e", "f"],
+            "identity_status": "confirmed",
             "entity_type": "INDIVIDUAL",
-            "contributor_employer": ["SELF-EMPLOYED", "HOMEMAKER", None, "SELF-EMPLOYED", "ACME LLC", "SELF-EMPLOYED"],
-            "contributor_occupation": ["HOMEMAKER", "HOUSEWIFE", "HOMEMAKER", "STUDENT", "HOMEMAKER", "ATTORNEY"],
-            "occupation_category": ["HOMEMAKER", "HOMEMAKER", "HOMEMAKER", "STUDENT", "HOMEMAKER", "LEGAL"],
+            "contributor_employer": ["SELF-EMPLOYED", None, "RETIRED", None, "ACME LLC", "SELF-EMPLOYED"],
+            "contributor_occupation": ["HOMEMAKER", "HOMEMAKER", "LAWYER", "RETIRED", "ATTORNEY", "ATTORNEY"],
+            "occupation_category": ["HOMEMAKER", "HOMEMAKER", "LEGAL", "RETIRED", "LEGAL", "LEGAL"],
+            "contribution_receipt_date": "2026-01-01",
+            "previous_employer": "",
         }
     )
-    fill_status_employer(df)
-    # A company the homemaker named stays, and so does a self-employed attorney.
-    assert df["contributor_employer"].tolist() == [
-        "NOT EMPLOYED",
-        "NOT EMPLOYED",
-        "NOT EMPLOYED",
-        "STUDENT",
-        "ACME LLC",
-        "SELF-EMPLOYED",
+    resolve_employers(df)
+    # RETIRED beside LAWYER and RETIRED as the occupation are both retired; no status stays in the employer box.
+    assert df["employer_status"].tolist() == [
+        "not_employed",
+        "not_employed",
+        "retired",
+        "retired",
+        "active",
+        "self_employed",
     ]
+    assert df["contributor_employer"].fillna("").tolist() == ["", "", "", "", "ACME LLC", ""]
 
 
 def test_work_fields_are_read_from_the_filed_pair():
@@ -581,7 +587,8 @@ def test_work_fields_are_read_from_the_filed_pair():
         ("A, B", "UCLA RETIRED", "PROFESSOR"): ("RETIRED", "PROFESSOR"),
         # a status in one box fills the other
         ("A, B", "HOUSEWIFE", ""): ("NOT EMPLOYED", "HOMEMAKER"),
-        ("A, B", "NONE", "HOMEMAKER"): ("NOT EMPLOYED", "HOMEMAKER"),
+        # No status is written as the employer: HOMEMAKER gives the status (classify_employer_status).
+        ("A, B", "NONE", "HOMEMAKER"): ("", "HOMEMAKER"),
         ("A, B", "SELF EMPLOYEED", ""): ("SELF-EMPLOYED", ""),
         # an employer that names none
         ("A, B", "NOTYOURBUSINESS", "NOTYOURBUSINESS"): ("", ""),

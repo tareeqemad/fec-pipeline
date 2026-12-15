@@ -7,7 +7,7 @@ import pandas as pd
 
 from fec.cleaning.addresses.donor_addresses import zip_place
 from fec.cleaning.filing_corrections import categorize_with_corrections
-from fec.cleaning.work.employer_status import classify_employer_statuses, is_real_employer
+from fec.cleaning.work.employer_status import is_real_employer
 from fec.common.text import stripped_text
 from fec.matching.donor_work import categorize_from_donor
 from fec.vocabulary.work_words import VALID_CATEGORIES
@@ -40,8 +40,15 @@ def _find_category_differs(df: pd.DataFrame) -> pd.Series:
     return differs.reindex(df.index, fill_value=False)
 
 
-def _find_status_differs(df: pd.DataFrame) -> pd.Series:
-    return _find_people(df) & stripped_text(df["employer_status"]).ne(classify_employer_statuses(df))
+def _find_company_beside_another_status(df: pd.DataFrame) -> pd.Series:
+    status = stripped_text(df["employer_status"])
+    named = stripped_text(df["contributor_employer"]).ne("")
+    return _find_people(df) & named & ~status.isin(("active", "self_employed"))
+
+
+def _find_active_without_company(df: pd.DataFrame) -> pd.Series:
+    status = stripped_text(df["employer_status"])
+    return _find_people(df) & status.eq("active") & stripped_text(df["contributor_employer"]).eq("")
 
 
 def _find_previous_employer_not_retired(df: pd.DataFrame) -> pd.Series:
@@ -51,7 +58,7 @@ def _find_previous_employer_not_retired(df: pd.DataFrame) -> pd.Series:
 def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
     status = stripped_text(df["employer_status"])
     current, previous = stripped_text(df["contributor_employer"]), stripped_text(df["previous_employer"])
-    working = _find_people(df) & (status.eq("active") | (status.eq("self_employed") & current.ne("SELF-EMPLOYED")))
+    working = _find_people(df) & current.ne("")
     retired = _find_people(df) & status.eq("retired") & previous.ne("")
     real = {name: is_real_employer(name) for name in set(current[working]) | set(previous[retired])}
     current_is_real = current.map(real).fillna(True).astype(bool)
@@ -79,9 +86,9 @@ def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
     return names.str.contains(r"[`;\[\]@]")
 
 
-def _find_retired_without_retired_employer(df: pd.DataFrame) -> pd.Series:
+def _find_retired_category_not_retired(df: pd.DataFrame) -> pd.Series:
     retired = _find_people(df) & df["occupation_category"].eq("RETIRED")
-    return retired & stripped_text(df["contributor_employer"]).ne("RETIRED")
+    return retired & stripped_text(df["employer_status"]).ne("retired")
 
 
 def _find_null_surname_lost(df: pd.DataFrame) -> pd.Series:
@@ -96,7 +103,12 @@ CHECKS = (
     ("every contribution has a readable amount", _find_unreadable_amount, 0),
     ("every occupation category is a known one", _find_unknown_category, 0),
     ("the occupation category is the one of the occupation", _find_category_differs, 0),
-    ("employer_status is the one the work fields give", _find_status_differs, 0),
+    (
+        "the employer box names a company only on an active or self-employed filing",
+        _find_company_beside_another_status,
+        0,
+    ),
+    ("an active filing names its company", _find_active_without_company, 0),
     ("only a retired filing has a previous employer", _find_previous_employer_not_retired, 0),
     ("an employer or previous employer names an employer", _find_not_an_employer, 0),
     ("at least half the filings have a ZIP", lambda df: stripped_text(df["contributor_zip"]).eq(""), 0.5),
@@ -106,8 +118,7 @@ CHECKS = (
     ("the ZIP belongs to the state", _find_zip_of_another_state, 99),
     ("no street is an email address", _find_email_street, 0),
     ("no name holds ` ; [ ] or @", _find_odd_name_characters, 0),
-    # With the status check above, this also says a RETIRED category is never an active employer.
-    ("a RETIRED category has RETIRED as the employer", _find_retired_without_retired_employer, 0),
+    ("a RETIRED category is a retired filing", _find_retired_category_not_retired, 0),
     ("the surname NULL is kept", _find_null_surname_lost, 0),
 )
 

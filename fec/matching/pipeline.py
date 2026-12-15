@@ -48,7 +48,6 @@ from fec.matching.donor_names import (
 from fec.matching.donor_work import (
     categorize_from_donor,
     fill_occupation_from_donor,
-    fill_status_employer,
     recategorize_occupations,
     settle_retired_employer,
 )
@@ -115,7 +114,6 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     align_houses(df)
     unify_units(df, donor="donor_key")
     fill_occupation_from_donor(df)
-    fill_status_employer(df)
     settle_retired_employer(df)
     # The reviewed cells, once and after every automatic step: a correction never changes who the donor is.
     apply_filing_corrections(df)

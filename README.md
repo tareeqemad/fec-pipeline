@@ -126,7 +126,9 @@ Good to know:
 2. **Who is it**: decides whether each contributor is a person, an organization or a committee.
 3. **Work**: reads the employer and the occupation together (RETIRED, SELF-EMPLOYED, a job written in the employer
    box, a company written in the occupation box) and gives each occupation a category. The job a donor filed
-   is never replaced by another one.
+   is never replaced by another one. The work status (retired, self-employed, not employed, active) is the column
+   `employer_status`, read from both boxes; `contributor_employer` holds a company only, the one the donor works
+   at now.
 4. **Addresses**: writes every address in the standard USPS form.
 5. **Reviewed corrections**: applies the decisions in `data/rules/`.
 6. **Donors**: gives every filing of the same person the same donor key. Two people are never joined without
