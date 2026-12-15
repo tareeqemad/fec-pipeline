@@ -1221,3 +1221,20 @@ boroughs hold about 2,114. Nothing in the database named a county.
   `zcta_state_rel.csv` (an earlier list) are not in the 2020 file and get no county.
 - **In the database.** The table `zcta_county_rel` and the column `county` of the `giving` view, joined on the
   first five digits of the filed ZIP. No donor, address or filing changes.
+
+## The county of a ZIP outside the ZIP areas (2026-12-15)
+
+The ZIP areas of the Census leave out ZIPs of one building or of post office boxes. In the output 341 such ZIPs
+had no county: 41,921 filings, 40,926 of them committees (they file from boxes: 10602 White Plains, 04402 Bangor)
+and 991 of people.
+
+`zcta_county_rel.csv` has a `source` column now: `census_2020_zcta_county` for the rows of the Census file, and
+`geonames_postal_2026` for 326 ZIPs whose county comes from the GeoNames postal codes
+(https://download.geonames.org/export/zip/US.zip, CC BY 4.0), the source of their centre in `zip_centroids.csv`.
+Each is checked to lie in the state USPS gives the ZIP; its county name is the Census's for the same FIPS code.
+The loader reads the three columns it names, so nothing else changes.
+
+Still without a county, 232 filings of 15 ZIPs: six are no USPS ZIP (11376, 11567, 23209, 33450, 80114, 86259),
+four have no county in GeoNames (00902, 00919, 33148, 36210), and five are in Connecticut, where GeoNames gives the
+planning regions that replaced the counties in 2022, whose codes are not in the Census file of 2020 (06126, 06128,
+06721, 06836, 06838).
