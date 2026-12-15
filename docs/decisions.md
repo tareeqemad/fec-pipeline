@@ -1199,3 +1199,25 @@ owner in the next section, with what each needs his word on.
 | The Census already reads one spelling as the other in 58 of 109 house pairs, but the report does not show it | `house_spellings.py` | 58 pairs | no to show it; yes to apply it in code |
 | The filed ZIP+4 marks one delivery point and is in no report | `house_spellings.py` | 11 pairs | no |
 | P 0 BOX (a zero for O), a care-of line cut short, CLUB shortened to CLB, SREET and other type slips | `standard_form.py`, `address_words.csv` | small, each pull brings more | no: measure first |
+
+## The county of each ZIP, 2026-12-15
+
+The chatbot could not answer for a county (Westchester) or for a region made of counties (Long Island), and its
+count for New York City was the filings whose city reads NEW YORK: 1,595 donors, where the ZIPs of the five
+boroughs hold about 2,114. Nothing in the database named a county.
+
+- **Source.** The Census Bureau's 2020 relationship file of ZIP Code Tabulation Areas and counties,
+  `tab20_zcta520_county20_natl.txt` (6.8 MB, dated 2021-12-09):
+  https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt
+- **What was kept.** `data/reference/zcta_county_rel.csv`: one row per ZIP area with its county's FIPS code and
+  the name as the Census writes it (Westchester County, Orleans Parish, District of Columbia). 33,791 ZIP areas.
+- **One county per ZIP area.** 10,186 ZIP areas lie in more than one county. Each takes the county holding the
+  largest part of its land (`AREALAND_PART`), among the counties of the state `zcta_state_rel.csv` gives it; for
+  42 ZIP areas that is not the largest part overall, because the largest part lies across a state line. A filing
+  near a county line can so be named for the neighbouring county.
+- **What it does not cover.** ZIPs that are not ZIP areas (one building, a post office: 10055, 10104) have no
+  row. They have a center in `zip_centroids.csv` since the same day, from GeoNames (see "ZIP centers" above), but
+  no county: a table giving each such ZIP the ZIP area it lies in would close that; not done. 196 ZIP areas of
+  `zcta_state_rel.csv` (an earlier list) are not in the 2020 file and get no county.
+- **In the database.** The table `zcta_county_rel` and the column `county` of the `giving` view, joined on the
+  first five digits of the filed ZIP. No donor, address or filing changes.

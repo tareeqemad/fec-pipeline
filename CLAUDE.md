@@ -264,6 +264,11 @@ official pages.
   database loads its first three columns. It replaced two word lists and `state_bounds.csv` on 2026-11-29, when
   the five territories were added (filings come from PR and VI). Their codes are the Census Bureau's:
   https://www.census.gov/library/reference/code-lists/ansi/ansi-codes-for-states.html
+- `data/reference/zcta_county_rel.csv` gives each ZIP area one county (2026-12-15), so the chatbot can answer for
+  a county or for New York City's five. The `giving` view names it in its `county` column. A ZIP area in several
+  counties takes the one holding most of its land, so a filing near a county line can be named for its
+  neighbour. ZIPs of one building or a post office are in no ZIP area and get no county. See the section of
+  2026-12-15 in `docs/decisions.md`.
 - Effect on the output, measured against `main`: 6,261 employer and 374 previous-employer values take the joined
   spelling (11,004 distinct employers become 10,201). 35 occupations of 7 donors change through
   `fill_occupation_from_donor`, which fills an empty or SELF-EMPLOYED occupation only when the donor has one role at
