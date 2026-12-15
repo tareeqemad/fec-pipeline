@@ -16,53 +16,53 @@ type_tokens,WAY,
 type_tokens,TRL,
 type_tokens,PLZ,
 type_tokens,LOOP,
-more_foreign_cities,EFRAT,
-more_foreign_cities,BEIT SHEMESH,
-more_foreign_cities,BET SHEMESH,
-more_foreign_cities,RAMAT BEIT SHEMESH,
-more_foreign_cities,MAALE ADUMIM,
-more_foreign_cities,MA'ALE ADUMIM,
-more_foreign_cities,MEVASERET ZION,
-more_foreign_cities,ALON SHVUT,
-more_foreign_cities,NEVE DANIEL,
-more_foreign_cities,GUSH ETZION,
-more_foreign_cities,KARNEI SHOMRON,
-more_foreign_cities,GINOT SHOMRON,
-more_foreign_cities,ASHDOD,
-more_foreign_cities,BNEI BRAK,
-more_foreign_cities,HOLON,
-more_foreign_cities,BAT YAM,
-more_foreign_cities,HOD HASHARON,
-more_foreign_cities,RAMAT HASHARON,
-more_foreign_cities,GIVAT SHMUEL,
-more_foreign_cities,ZICHRON YAAKOV,
-more_foreign_cities,ZIKHRON YAAKOV,
-more_foreign_cities,CAESAREA,
-more_foreign_cities,KOCHAV YAIR,
-more_foreign_cities,TZUR YIGAL,
-more_foreign_cities,SHOHAM,
-more_foreign_cities,NES ZIONA,
-more_foreign_cities,YAVNE,
-more_foreign_cities,KIRYAT ONO,
-more_foreign_cities,ROSH HAAYIN,
-more_foreign_cities,PETACH TIKVA,
-more_foreign_cities,BEERSHEBA,
-more_foreign_cities,BEER SHEBA,
-more_foreign_cities,BE'ER SHEVA,
-more_foreign_cities,TZFAT,
-more_foreign_cities,SAFED,
-more_foreign_cities,KARMIEL,
-more_foreign_cities,NAHARIYA,
-more_foreign_cities,EILAT,
-more_foreign_cities,TIBERIAS,
-more_foreign_cities,HERZLIYA PITUACH,
-more_foreign_cities,HERTZLIYA,
-more_foreign_cities,RA'ANANA,
-more_foreign_cities,MODI'IN,
-more_foreign_cities,KFAR SAVA,
-more_foreign_cities,TEL AVIV-YAFO,
-more_foreign_cities,TEL AVIV YAFO,
-more_foreign_cities,TEL-AVIV,
+foreign_cities,EFRAT,
+foreign_cities,BEIT SHEMESH,
+foreign_cities,BET SHEMESH,
+foreign_cities,RAMAT BEIT SHEMESH,
+foreign_cities,MAALE ADUMIM,
+foreign_cities,MA'ALE ADUMIM,
+foreign_cities,MEVASERET ZION,
+foreign_cities,ALON SHVUT,
+foreign_cities,NEVE DANIEL,
+foreign_cities,GUSH ETZION,
+foreign_cities,KARNEI SHOMRON,
+foreign_cities,GINOT SHOMRON,
+foreign_cities,ASHDOD,
+foreign_cities,BNEI BRAK,
+foreign_cities,HOLON,
+foreign_cities,BAT YAM,
+foreign_cities,HOD HASHARON,
+foreign_cities,RAMAT HASHARON,
+foreign_cities,GIVAT SHMUEL,
+foreign_cities,ZICHRON YAAKOV,
+foreign_cities,ZIKHRON YAAKOV,
+foreign_cities,CAESAREA,
+foreign_cities,KOCHAV YAIR,
+foreign_cities,TZUR YIGAL,
+foreign_cities,SHOHAM,
+foreign_cities,NES ZIONA,
+foreign_cities,YAVNE,
+foreign_cities,KIRYAT ONO,
+foreign_cities,ROSH HAAYIN,
+foreign_cities,PETACH TIKVA,
+foreign_cities,BEERSHEBA,
+foreign_cities,BEER SHEBA,
+foreign_cities,BE'ER SHEVA,
+foreign_cities,TZFAT,
+foreign_cities,SAFED,
+foreign_cities,KARMIEL,
+foreign_cities,NAHARIYA,
+foreign_cities,EILAT,
+foreign_cities,TIBERIAS,
+foreign_cities,HERZLIYA PITUACH,
+foreign_cities,HERTZLIYA,
+foreign_cities,RA'ANANA,
+foreign_cities,MODI'IN,
+foreign_cities,KFAR SAVA,
+foreign_cities,TEL AVIV-YAFO,
+foreign_cities,TEL AVIV YAFO,
+foreign_cities,TEL-AVIV,
 needs_no_id,BSMT,
 needs_no_id,FRNT,
 needs_no_id,LBBY,
@@ -612,32 +612,32 @@ ok_short_employers,QC,
 ok_short_employers,F5,"F5, UW and KP are real names, kept as filed."
 ok_short_employers,UW,"F5, UW and KP are real names, kept as filed."
 ok_short_employers,KP,"F5, UW and KP are real names, kept as filed."
-foreign_cities_no_us_state,REHOVOT,Israel
-foreign_cities_no_us_state,NETANYA,Israel
-foreign_cities_no_us_state,HERZLIYA,Israel
-foreign_cities_no_us_state,HAIFA,Israel
-foreign_cities_no_us_state,TEL AVIV,Israel
-foreign_cities_no_us_state,RAANANA,Israel
-foreign_cities_no_us_state,MODIIN,Israel
-foreign_cities_no_us_state,ASHKELON,Israel
-foreign_cities_no_us_state,BEER SHEVA,Israel
-foreign_cities_no_us_state,PETAH TIKVA,Israel
-foreign_cities_no_us_state,RISHON LEZION,Israel
-foreign_cities_no_us_state,KFAR SABA,Israel
-foreign_cities_no_us_state,GIVATAYIM,Israel
-foreign_cities_no_us_state,RAMAT GAN,Israel
-foreign_cities_no_us_state,SAVYON,Israel
-foreign_cities_no_us_state,MONTREAL,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
-foreign_cities_no_us_state,OTTAWA,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
-foreign_cities_no_us_state,CALGARY,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
-foreign_cities_no_us_state,TOKYO,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,MUMBAI,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,DELHI,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,BANGALORE,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,SAO PAULO,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,MEXICO CITY,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,KRAGUJEVAC,"No US namesake, so flagged unconditionally."
-foreign_cities_no_us_state,PAPARA,"No US namesake, so flagged unconditionally."
+foreign_cities,REHOVOT,Israel
+foreign_cities,NETANYA,Israel
+foreign_cities,HERZLIYA,Israel
+foreign_cities,HAIFA,Israel
+foreign_cities,TEL AVIV,Israel
+foreign_cities,RAANANA,Israel
+foreign_cities,MODIIN,Israel
+foreign_cities,ASHKELON,Israel
+foreign_cities,BEER SHEVA,Israel
+foreign_cities,PETAH TIKVA,Israel
+foreign_cities,RISHON LEZION,Israel
+foreign_cities,KFAR SABA,Israel
+foreign_cities,GIVATAYIM,Israel
+foreign_cities,RAMAT GAN,Israel
+foreign_cities,SAVYON,Israel
+foreign_cities,MONTREAL,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
+foreign_cities,OTTAWA,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
+foreign_cities,CALGARY,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
+foreign_cities,TOKYO,"No US namesake, so flagged unconditionally."
+foreign_cities,MUMBAI,"No US namesake, so flagged unconditionally."
+foreign_cities,DELHI,"No US namesake, so flagged unconditionally."
+foreign_cities,BANGALORE,"No US namesake, so flagged unconditionally."
+foreign_cities,SAO PAULO,"No US namesake, so flagged unconditionally."
+foreign_cities,MEXICO CITY,"No US namesake, so flagged unconditionally."
+foreign_cities,KRAGUJEVAC,"No US namesake, so flagged unconditionally."
+foreign_cities,PAPARA,"No US namesake, so flagged unconditionally."
 missing_values,INFORMATION REQUESTED,
 missing_values,INFO REQUESTED,
 missing_values,INFORMATION REQUESTED PER BEST EFFORTS,

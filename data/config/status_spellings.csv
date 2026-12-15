@@ -4,7 +4,6 @@ MYSELF,SELF-EMPLOYED,
 SELFF,SELF-EMPLOYED,
 SELF EMPLOYED COMPANY OWNER,SELF-EMPLOYED,
 SOLE PROPRIETOR,SELF-EMPLOYED,
-MOSTLY RETIRED,RETIRED,
 UNEMPLOYED,NOT EMPLOYED,not employed
 NOT WORKING,NOT EMPLOYED,
 JOBLESS,NOT EMPLOYED,
@@ -13,3 +12,7 @@ UNEMPLOYMENT,NOT EMPLOYED,
 SLEF,SELF-EMPLOYED,a slip the status rule cannot read
 SELP,SELF-EMPLOYED,a slip the status rule cannot read
 SWLF,SELF-EMPLOYED,a slip the status rule cannot read
+NOT IN WORKFORCE,NOT EMPLOYED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
+I AM RETIRED,RETIRED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
+SELF RETIRED,RETIRED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
+RETIRED MILITARY,RETIRED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
