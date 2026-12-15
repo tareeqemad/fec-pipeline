@@ -17,7 +17,6 @@ import argparse
 import csv
 import math
 import os
-import re
 from datetime import date
 from pathlib import Path
 
@@ -40,6 +39,8 @@ from fec.pull.rows import COLUMNS, FIELDS, SOURCE_COLUMNS, build_row, build_sour
 logger = get_logger(__name__)
 
 PER_PAGE = 100
+# The columns of a rules file or the donor key cache that name one filing.
+SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id")
 
 
 def read_existing_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
@@ -62,7 +63,7 @@ def append_source_fields(path: Path, source_rows: list[dict]) -> None:
         return
     is_new = not path.exists() or path.stat().st_size == 0
     with open(path, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=SOURCE_COLUMNS)
+        writer = csv.DictWriter(handle, fieldnames=SOURCE_COLUMNS, lineterminator="\n")
         if is_new:
             writer.writeheader()
         writer.writerows(source_rows)
@@ -95,37 +96,46 @@ def find_replaced_filings(saved: list[dict], current_ids: set[str]) -> dict[str,
 
 
 def drop_replaced_filings(committee_id: str, period: int, current_ids: set[str]) -> None:
-    """Make this period's saved filings the ones the FEC has now; record what left and move the rules along."""
-    raw_bytes = RAW_CSV.read_bytes()
-    encoding = "utf-8-sig" if raw_bytes[:3] == b"\xef\xbb\xbf" else "utf-8"
-    raw_text = raw_bytes.decode(encoding)
-    newline = "\r\n" if "\r\n" in raw_text else "\n"
-    lines = raw_text.split(newline)
-    saved = list(csv.DictReader(lines))
-    # One filing per line, so lines can be dropped without rewriting the others.
-    if len(saved) != len([line for line in lines[1:] if line]):
-        raise PullError(f"{RAW_CSV} has a filing written over several lines; it was not changed")
+    """Make this period's saved filings the ones the FEC has now; record what left and move the rules along.
 
+    The record of what left is written first and the raw file last, so a run that stops half way leaves the
+    raw file as it was and can be run again.
+    """
+    columns, saved = _read_csv(RAW_CSV)
     this_period = (committee_id, str(period))
     in_period = [row for row in saved if (row["committee_id"], row["two_year_transaction_period"]) == this_period]
     replaced = find_replaced_filings(in_period, current_ids)
     if not replaced:
         return
 
-    # The file ends with an empty line that has no filing: the two sides differ by it.
-    kept = [lines[0]] + [line for row, line in zip(saved, lines[1:], strict=False) if row["sub_id"] not in replaced]
-    RAW_CSV.write_text(newline.join(kept) + newline, encoding=encoding, newline="")
     _record_replaced(committee_id, period, replaced, in_period)
     _follow_new_ids({old: new for old, new in replaced.items() if new})
+    _write_csv(RAW_CSV, columns, [row for row in saved if row["sub_id"] not in replaced])
     withdrawn = sum(1 for new in replaced.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(replaced) - withdrawn, withdrawn)
+
+
+def _read_csv(path: Path) -> tuple[list[str], list[dict]]:
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        return list(reader.fieldnames or []), list(reader)
+
+
+def _write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
+    """Write the whole file beside the old one, then put it in its place in one step."""
+    temporary = path.with_name(path.name + ".tmp")
+    with open(temporary, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(temporary, path)
 
 
 def _record_replaced(committee_id: str, period: int, replaced: dict[str, str], in_period: list[dict]) -> None:
     transactions = {row["sub_id"]: row["transaction_id"] for row in in_period}
     is_new = not REPLACED_FILINGS_CSV.exists() or REPLACED_FILINGS_CSV.stat().st_size == 0
     with open(REPLACED_FILINGS_CSV, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         if is_new:
             writer.writerow(["old_sub_id", "new_sub_id", "committee_id", "period", "transaction_id", "replaced_on"])
         for old, new in replaced.items():
@@ -133,16 +143,26 @@ def _record_replaced(committee_id: str, period: int, replaced: dict[str, str], i
 
 
 def _follow_new_ids(new_id_of: dict[str, str]) -> None:
-    """Point the reviewed rules and the donor key cache at the filing that replaced the one they named."""
+    """Point the reviewed rules and the donor key cache at the filing that replaced the one they named.
+
+    Only the columns that name a filing change. A source or a note keeps the sub_id that was read:
+    replaced_filings.csv says which filing took its place.
+    """
     if not new_id_of:
         return
     for path in [*sorted(RULES_DIR.glob("*.csv")), DONOR_KEYS_CSV]:
         if not path.exists():
             continue
-        text = path.read_bytes().decode("utf-8")
-        changed = re.sub(r"\b\d+\b", lambda number: new_id_of.get(number.group(), number.group()), text)
-        if changed != text:
-            path.write_bytes(changed.encode("utf-8"))
+        columns, rows = _read_csv(path)
+        anchors = [column for column in columns if column in SUB_ID_COLUMNS]
+        changed = False
+        for row in rows:
+            for column in anchors:
+                if row[column] in new_id_of:
+                    row[column] = new_id_of[row[column]]
+                    changed = True
+        if changed:
+            _write_csv(path, columns, rows)
 
 
 def pull_committee(committee_id: str, period: int) -> None:
@@ -171,7 +191,7 @@ def pull_committee(committee_id: str, period: int) -> None:
     logger.info("[START] %s / %s -> %s", committee_id, period, RAW_CSV)
     progress = tqdm(desc=f"{committee_id}/{period}", unit="pg")
     with open(RAW_CSV, "a", newline="", encoding="utf-8") as handle, progress:
-        writer = csv.writer(handle)
+        writer = csv.writer(handle, lineterminator="\n")
         if handle.tell() == 0:
             writer.writerow(COLUMNS)
         for page in iter_pages(session, params, seconds_between_requests):

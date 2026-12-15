@@ -1463,3 +1463,62 @@ official page) and the other 14 state their reason from the donor's own filings 
 of 26 times"); none rests on the lost file alone. The pointers to the deleted files went from 51 sources (and one
 each in `employer_name_rules.csv` and `filing_corrections.csv`); the reasons and links stay, and the case IDs stay
 as labels of their review. Same output.
+
+## The clean-up plan from the start (2026-12-15)
+
+The owner asked for the whole code to be shaken out "by the book", setting aside earlier design decisions, with the
+current output no yardstick: logic is. Four engineers (an architect, a data-quality reader, a minimalist and a
+test engineer) each wrote a plan, read the other three and objected with evidence; a judge ruled on every
+disagreement and wrote one plan. The rule it rests on: each fact is decided once, at the first point where
+everything it needs is known, and nothing later writes over it; a filing's own facts come from that filing, the
+reference tables and reviewed rows, never from a count over the whole file or the order of the rows. What does
+not bend: no join without proof, no guessed job or employer, no model inside clean.py, geocode.py or loader.py.
+
+The branches, in order (foundations first, identity changes last and each alone):
+
+1. `pull-safe-raw-file`: The next real pull cannot break or corrupt the raw file.
+2. `rules-read-as-arguments`: No data/rules file is read at import time, so tests can feed their own rows.
+3. `proof-tools`: The tools that judge every later branch exist and can fail.
+4. `changes-and-categorize-truth`: The last check before a merge cannot pass an identity change unseen, and categorize.py cannot write a row twice.
+5. `delete-what-changes-nothing`: Remove code and lists with no effect, and move the word lists still in the code into data/config, byte-identical.
+6. `one-home-per-decision`: One file for one kind of decision; files that duplicate another go.
+7. `geocode-and-loader-fixes`: Each stage after clean answers its own question once and rightly.
+8. `address-parser-slips`: The address reader loses and invents no part of a filed address.
+9. `anchor-rules-on-filings`: Every per-donor reviewed row points at filings, not at a hashed key or a name prefix. Byte-identical.
+10. `proposed-rows-not-applied`: A row nobody read is a proposal, in the file and in the code.
+11. `no-guessed-jobs`: No code and no row writes a job or employer the filing does not name.
+12. `corrections-first`: A reviewed cell is the filing's text from the first step, so matching sees it and nothing can overwrite it.
+13. `work-status-one-reader`: A work status is read once, from a table, into _work_status.
+14. `retired-company-read-once`: A retired filing's company, the category and the previous employer are each decided in one place.
+15. `work-fields-local`: What a filing's two boxes say depends on that filing alone.
+16. `foreign-by-rule`: A foreign address is marked once and never cleaned and restored.
+17. `match-profile-zip5`: No two filings join without proof, and the result does not depend on row order.
+18. `addresses-after-matching`: Nothing before matching compares two filings' addresses; one pass by donor key decides spelling.
+19. `match-reads-donor-only`: Name comparison and rarity read only the donor and the reference tables.
+20. `donor-name-column`: A filing keeps the name it filed; the donor's shown name is one separate fact.
+21. `fec-entity-type`: The entity type comes from the FEC's code for every filing, not from name patterns and counts.
+22. `stages-shape-and-docs`: The packages have the shape of the stages and the documents say what holds.
+
+Left for people: reading filings or public pages to prove one person, the FEC backfill of the entity type
+(it needs the owner's API key), and a real geocode.py run after the address branches.
+
+## Branch 1: the pull cannot break the raw file (2026-12-15)
+
+`pull.py` appended rows with the csv module's default line ending (CR LF) to a raw file whose lines end in LF;
+`drop_replaced_filings` then split the whole text on CR LF and stopped, after the new rows were appended and
+before any replaced filing was dropped. It also paired rows with physical lines, so a cell holding a line break or
+an empty line would have dropped the wrong filing, and it rewrote the raw file before the log and the rules.
+
+- Every writer of the pull writes LF. `drop_replaced_filings` reads and writes rows with the csv module and drops
+  a row by its own sub_id. It writes `replaced_filings.csv` first, moves the rules, and replaces the raw file last,
+  through a temporary file, so a stop half way leaves the raw file as it was.
+- The rules followed a new ID by replacing every number in the whole text, sources and notes included. Now only
+  the columns that name a filing change (`sub_id`, `anchor_sub_id`, `match_sub_id`); a source keeps the filing
+  that was read, and `replaced_filings.csv` says which took its place. For that, `contributor_name_rules.csv`
+  names its filing in a `sub_id` column (40 rows held it in `raw_value`).
+- Four rule files had quotes the csv module does not write (around texts with no comma); they now read the same
+  as the module writes them, so a rewrite changes only the cells it moves. `.gitattributes` keeps git from
+  changing the line endings of data and fixtures.
+- A test pulls twice into an LF file with a cell of two lines.
+
+Same output byte for byte.
