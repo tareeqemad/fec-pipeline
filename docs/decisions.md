@@ -1340,3 +1340,11 @@ of 20 donors, after matching, no key changes).
 Found in passing and not measured as a change: street proof compares the street text without its ZIP, so 100
 MAIN ST in two states is a shared street (the owner's definition of proof; measure before asking); unit text left
 inside the street when the parse fails keeps 7 house pairs open (19TH FLOO, TSDE, BOX 366).
+
+## One street rule for matching and the proof (2026-12-15)
+
+The guard of the same day ("a house number filed alone is no proof") was written in `proof_of_filings`, which the
+proposals and `changes.py` read, but matching builds its profiles' streets itself in `build_profiles`
+(`matcher.py`), so there a bare 2655 still counted as a street two namesakes could share. Both now read
+`streets_as_proof` in `proof.py`. Today no two names share a bare number, so the output is the same byte for byte;
+the rule holds for the next pulls.
