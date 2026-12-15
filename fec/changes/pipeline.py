@@ -9,13 +9,15 @@ Steps, in order (main):
     2. old_filing_keys        the donor key before and after of every old filing confirmed in both
     3. join_rows, split_rows  earlier keys now one donor, an earlier key now two; with the evidence of each side
                               and whether a merge_keys or separate row of donor_identity_rules.csv reviews it;
-                              a split identity_proposals.csv lists (no shared proof) waits for the owner
-    4. removed_rows           filings no longer in the file, per earlier donor
-    5. unanchored_new_filing_rows   new filings joined to an earlier donor with no shared street, ZIP5 or employer
-    6. changed_value_rows     old filings showing another value, one row per donor, column and change
-    7. new_filing_rows        per committee: new filings of earlier donors, and new donors
-    8. write_csv_atomic       data/reports/changes.csv and data/reports/changes_summary.csv
-    9. stop_on_unreviewed     exit 1 while a join, or a split not listed as a proposal, has no reviewed row
+                              a split whose keys share no street, ZIP5 or employer waits for the owner
+    4. rename_rows            an earlier key whose filings all moved to one new key
+    5. status_change_rows     old filings held now, or confirmed now; a held filing joining an earlier donor
+    6. removed_rows           filings no longer in the file, per earlier donor
+    7. unanchored_new_filing_rows   new filings joined to an earlier donor with no shared street, ZIP5 or employer
+    8. changed_value_rows     old filings showing another value, one row per donor, column and change
+    9. new_filing_rows        per committee: new filings of earlier donors, and new donors
+   10. write_csv_atomic       data/reports/changes.csv and data/reports/changes_summary.csv
+   11. stop_on_unreviewed     exit 1 while a row of steps 3, 4, 5 or 7 says reviewed "no"
 
 The two files are compared as text, so the same two files always give the same report. A file compared with
 itself gives empty reports and exits 0.
@@ -35,19 +37,18 @@ from fec.changes.compare import (
     new_filing_rows,
     old_filing_keys,
     removed_rows,
+    rename_rows,
     split_rows,
+    status_change_rows,
     unanchored_new_filing_rows,
 )
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV, PROJECT_ROOT, REPORTS_DIR
+from fec.common.settings import CHANGES_CSV, CHANGES_SUMMARY_CSV, CLEANED_CSV, PROJECT_ROOT
 from fec.matching.identity_rules import IdentityRules, read_identity_rules
 
 logger = get_logger(__name__)
 
-CHANGES_CSV = REPORTS_DIR / "changes.csv"
-SUMMARY_CSV = REPORTS_DIR / "changes_summary.csv"
-IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
 REPORT_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 
 
@@ -66,21 +67,7 @@ def read_cleaned_from_git(revision: str) -> pd.DataFrame:
     return read_cleaned(io.BytesIO(shown.stdout))
 
 
-def read_proposed_pairs(path: Path = IDENTITY_PROPOSALS_CSV) -> set[frozenset[str]]:
-    """Read the donor pairs clean.py kept apart for want of proof (identity_proposals.csv); none if absent."""
-    if not path.exists():
-        return set()
-    proposals = pd.read_csv(path, dtype=str, keep_default_na=False)
-    pairs = proposals[proposals["donor_key_b"].ne("")]
-    return {frozenset(pair) for pair in zip(pairs["donor_key_a"], pairs["donor_key_b"], strict=True)}
-
-
-def build_report(
-    before: pd.DataFrame,
-    after: pd.DataFrame,
-    identity_rules: IdentityRules,
-    proposed_pairs: set[frozenset[str]] | None = None,
-) -> pd.DataFrame:
+def build_report(before: pd.DataFrame, after: pd.DataFrame, identity_rules: IdentityRules) -> pd.DataFrame:
     """Compare two cleaned files and return the rows of changes.csv, identity changes first.
 
     identity_rules are the reviewed rows that may join or split earlier donors (read_identity_rules).
@@ -88,9 +75,11 @@ def build_report(
     keys = old_filing_keys(before, after)
     rows = [
         *join_rows(before, after, keys, identity_rules.key_merges),
-        *split_rows(before, after, keys, proposed_pairs or set(), identity_rules),
+        *split_rows(before, after, keys, identity_rules),
+        *rename_rows(before, after, keys, identity_rules),
+        *status_change_rows(before, after, identity_rules.key_merges),
         *removed_rows(before, after),
-        *unanchored_new_filing_rows(before, after),
+        *unanchored_new_filing_rows(before, after, identity_rules),
         *changed_value_rows(before, after),
         *new_filing_rows(before, after),
     ]
@@ -110,7 +99,7 @@ def summarize(report: pd.DataFrame) -> pd.DataFrame:
 
 
 def stop_on_unreviewed(report: pd.DataFrame) -> None:
-    """Exit 1, naming the rows to write, while a join or split of an earlier key has no reviewed row."""
+    """Exit 1, naming the rows to write, while an identity change has no reviewed row."""
     unreviewed = report[report["reviewed"].eq("no")]
     if unreviewed.empty:
         return
@@ -118,6 +107,12 @@ def stop_on_unreviewed(report: pd.DataFrame) -> None:
     for _, row in unreviewed.iterrows():
         if row["kind"] == "joined":
             needed = f"merge_keys rows joining {row['before']} (one person), or a separate row (two people)"
+        elif row["kind"] == "renamed":
+            needed = f"the rows naming {row['before']} written with {row['after']}"
+        elif row["kind"] == "held to confirmed":
+            needed = f"a merge_keys row joining {row['before']} and {row['after']} (one person), or a hold row"
+        elif row["column"] == "sub_id":
+            needed = f"a merge_keys or merge_names row (one person), or a separate row (two people) for {row['after']}"
         else:
             needed = f"a separate row for {row['after']} (two people), or a merge_keys row joining them (one person)"
         logger.error("  %s %s, %s: %s", row["kind"], row["donor_key"], row["name"], needed)
@@ -148,16 +143,16 @@ def main() -> None:
         earlier_name,
         f"{len(before):,}",
     )
-    report = build_report(before, after, read_identity_rules(), read_proposed_pairs())
-    waiting = report["reviewed"].eq("proposal").sum()
+    report = build_report(before, after, read_identity_rules())
+    waiting = report["reviewed"].eq("no shared proof").sum()
     if waiting:
         logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)
     summary = summarize(report)
     write_csv_atomic(report, CHANGES_CSV)
-    write_csv_atomic(summary, SUMMARY_CSV)
+    write_csv_atomic(summary, CHANGES_SUMMARY_CSV)
     if summary.empty:
         logger.info("No change.")
     else:
         logger.info("%s", summary.to_string(index=False))
-    logger.info("Saved: %s, %s", CHANGES_CSV.name, SUMMARY_CSV.name)
+    logger.info("Saved: %s, %s", CHANGES_CSV.name, CHANGES_SUMMARY_CSV.name)
     stop_on_unreviewed(report)

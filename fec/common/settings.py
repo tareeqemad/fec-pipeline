@@ -93,3 +93,14 @@ FOREIGN_FILINGS_CSV = RULES_DIR / "foreign_filings.csv"
 # Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"
 DONOR_KEYS_CSV = CACHE_DIR / "donor_keys.csv"
+
+# Reports written for a person to read, each by one command: clean.py, categorize.py, geocode.py, changes.py.
+NEW_OCCUPATIONS_CSV = REPORTS_DIR / "new_occupations.csv"
+EMPLOYER_SPELLINGS_CSV = REPORTS_DIR / "employer_spellings.csv"
+IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
+QUALITY_GATES_JSON = REPORTS_DIR / "quality_gates.json"
+CATEGORIZED_OCCUPATIONS_CSV = REPORTS_DIR / "categorized_occupations.csv"
+ADDRESS_REVIEW_CSV = REPORTS_DIR / "address_review.csv"
+HOUSE_SPELLINGS_CSV = REPORTS_DIR / "house_spellings.csv"
+CHANGES_CSV = REPORTS_DIR / "changes.csv"
+CHANGES_SUMMARY_CSV = REPORTS_DIR / "changes_summary.csv"

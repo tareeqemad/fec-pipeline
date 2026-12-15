@@ -22,3 +22,12 @@ def test_a_stage_refuses_a_file_missing_a_column():
 def test_a_stage_refuses_to_write_missing_extra_or_repeated_columns():
     with pytest.raises(ContractError, match="missing b; unexpected _work; duplicated a"):
         check_output("clean.py", ["a", "a", "_work"], ["a", "b"])
+
+
+def test_a_key_written_twice_in_a_map_stops_the_run(tmp_path):
+    from fec.vocabulary.tables import read_map
+
+    table = tmp_path / "nicknames.csv"
+    table.write_text("nickname,name\nBOB,ROBERT\nBOB,ROBERTA\n")
+    with pytest.raises(ValueError, match="'BOB' twice"):
+        read_map(table)

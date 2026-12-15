@@ -15,13 +15,12 @@ from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys, distance_km
-from fec.common.settings import RAW_CSV, REPORTS_DIR
+from fec.common.settings import HOUSE_SPELLINGS_CSV, RAW_CSV
 from fec.common.text import filled_text
 from fec.geocoding.addresses_read import house_pairs_left_as_filed
 
 logger = get_logger(__name__)
 
-HOUSE_SPELLINGS_CSV = REPORTS_DIR / "house_spellings.csv"
 COLUMNS = [
     "donor_key",
     "contributor_name",

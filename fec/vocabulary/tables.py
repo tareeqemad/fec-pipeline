@@ -11,12 +11,17 @@ CONFIG_DIR = DATA_DIR / "config"
 
 
 def read_map(path: Path) -> dict:
-    """First column to second, in file order."""
+    """First column to second, in file order; a key written twice stops the run, naming the file and the key."""
     rows = read_rows(path)
     if not rows:
         return {}
     key, value = list(rows[0])[:2]
-    return {row[key]: row[value] for row in rows}
+    found = {}
+    for row in rows:
+        if row[key] in found:
+            raise ValueError(f"{path.name} has {row[key]!r} twice: one decision is one row")
+        found[row[key]] = row[value]
+    return found
 
 
 @cache
