@@ -15,6 +15,7 @@ and the distance between their nearest two homes when the geocode cache places b
 import pandas as pd
 
 from fec.common.places import address_keys, distance_km
+from fec.common.text import filled_text
 from fec.geocoding.coordinate_checks import accepted_coordinates
 from fec.matching.matcher import UnionFind
 from fec.matching.proof import employers_as_proof, proof_of_filings, share_proof
@@ -97,8 +98,8 @@ def _money_then_first_date(part: pd.DataFrame) -> tuple[float, str]:
 def _parts_without_shared_proof(filings: pd.DataFrame) -> list[pd.DataFrame]:
     """Split one donor's filings into parts that no shared street, ZIP5 or employer links."""
     parts = UnionFind()
-    streets = filings["contributor_street_1"].fillna("").astype(str)
-    zips = filings["contributor_zip"].fillna("").astype(str).str[:5]
+    streets = filled_text(filings["contributor_street_1"])
+    zips = filled_text(filings["contributor_zip"]).str[:5]
     for street, zip5, employer in zip(streets, zips, filings["_employer_proof"], strict=True):
         if len(zip5) == 5:
             parts.union(("street", street), ("zip", zip5))

@@ -315,7 +315,7 @@ def standardize_addresses(df: pd.DataFrame) -> int:
 
 def clear_non_street(df: pd.DataFrame) -> None:
     """Street_1 that only repeats the donor's own name, or holds a placeholder (HOME, N/A), is no street."""
-    street = df["contributor_street_1"].fillna("").astype(str).str.upper()
+    street = upper_text(df["contributor_street_1"])
     first, last = upper_text(df["contributor_first_name"]), upper_text(df["contributor_last_name"])
     is_name = (
         ((street == first) & (first.str.len() >= 3))

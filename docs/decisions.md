@@ -1414,3 +1414,17 @@ and `classify_employer_status` reads the column first. `resolve_employers` now r
 working columns, then the output columns are taken.
 
 The output is the same byte for byte.
+
+## Unneeded CSV files and repeated code, checked (2026-12-15)
+
+- **Every CSV is read.** Each of the 39 files under `data/` is read by the code (the raw file, rules, config,
+  reference tables, caches); none is dead. `data/raw/replaced_filings.csv` is the log `pull.py` keeps of the
+  filings the FEC replaced, and `zcta_state_rel.csv` is read by the website and the chatbot.
+- **Rows another source gives, measured.** The three rows of `entity_overrides.csv` that restate the FEC's own type
+  (AMERICAN ISRAEL PUBLIC AFFAIRS COMMITTEE, HDS HERCULES, the NON FEDERAL fund) are needed: the FEC's type is kept
+  for 11% of the filings only, and without the rows their 10 filings ($51.6M) become committees.
+- **`foreign_filings.csv`** holds one reviewed filing (Toronto, Ontario, filed as TORONTO, OH): Toronto, OH is a
+  town, so code cannot tell, and as a row of `address_rules.csv` the filing would no longer be kept as filed. It
+  stays.
+- **One way to read a column as text.** `fillna("").astype(str)` was written in 16 places; it is `filled_text` in
+  `fec/common/text.py`, beside `stripped_text` and `upper_text`, which now build on it. Same output.

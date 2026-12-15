@@ -15,7 +15,7 @@ import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.common.log import get_logger
-from fec.common.text import WORD_TOKEN_RE
+from fec.common.text import WORD_TOKEN_RE, upper_text
 from fec.matching.identity_rules import COMMITTEE_NAMES, DONOR_NAMES
 from fec.matching.name_compare import NICKNAME_MAP
 from fec.vocabulary.tables import words
@@ -210,7 +210,7 @@ def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere
 def canonicalize_donor_names(df: pd.DataFrame) -> None:
     """Give each donor one surname and each of their given names one spelling."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    first_names = people["contributor_first_name"].fillna("").astype(str).str.upper()
+    first_names = upper_text(people["contributor_first_name"])
     words = Counter(name_words[0] for name_words in first_names.str.split() if name_words)
     rare = frozenset(word for word, count in words.items() if count <= _FILED_ONCE_OR_TWICE)
     filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]

@@ -8,7 +8,7 @@ import pandas as pd
 from fec.cleaning.work.company_evidence import COMPANY_LEVELS, ORGANISATION_WORDS, Filings, has_legal_form_token
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
 from fec.common.settings import FEC_SOURCE_CSV, RULES_DIR
-from fec.common.text import upper_text
+from fec.common.text import filled_text, upper_text
 from fec.vocabulary.geography import US_STATES
 from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
 from fec.vocabulary.tables import CONFIG_DIR, read_map, words
@@ -69,7 +69,7 @@ def classify_entities(df: pd.DataFrame) -> None:
 
     A name written LAST, FIRST is a person unless the evidence is certain: a surname can be BANK.
     """
-    names = df["contributor_name"].fillna("").astype(str)
+    names = filled_text(df["contributor_name"])
     flagged = df["is_individual"].astype(bool)
     certain, company = _find_company_evidence(df, names, flagged)
     committee = names.map(is_committee_name)

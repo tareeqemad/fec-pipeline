@@ -16,6 +16,7 @@ import pandas as pd
 import zipcodes
 from scourgify.address_constants import DIRECTIONAL_REPLACEMENTS, LONGHAND_STREET_TYPES, STREET_TYPE_ABBREVIATIONS
 
+from fec.common.text import filled_text
 from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_rows, words
 
 _TYPE_TOKENS = words("type_tokens")
@@ -45,7 +46,7 @@ _BUILDING_RE = re.compile(_word_re("building_words"))
 
 
 def _read_text(df: pd.DataFrame, column: str) -> pd.Series:
-    return df[column].fillna("").astype(str)
+    return filled_text(df[column])
 
 
 def _build_key(df: pd.DataFrame, *parts: str | pd.Series) -> pd.Series:
