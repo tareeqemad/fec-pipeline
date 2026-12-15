@@ -982,3 +982,26 @@ key becomes one new key: nobody is joined or split.
   the restore of the foreign addresses at the end keeps them as filed through every step, matching included.
 
 The output is the same byte for byte.
+
+## Occupation spellings read once more after the style step (2026-12-15)
+
+`occupation_corrections.csv` was read only when the text is first read, before the style step (compounds,
+plurals, CO-, slashes). So a plural or a compound of a listed text needed a row of its own, and three filing rows
+existed only because the plural was removed after the table was read (MANAGIN PARTNERS beside the row MANAGIN
+PARTNER). A reviewed occupation written by `filing_corrections.csv` skipped the style step, so the file and the
+output could spell one job two ways.
+
+Now `read_occupation_spelling` applies the style, then the reviewed spelling, and both the filed occupations and
+the reviewed occupations of `filing_corrections.csv` are read through it. The employer and occupation values of
+`filing_corrections.csv` are written as the output shows them (MONARCH CASINO AND RESORT INC, ALLIED UNIVERSAL,
+GOOD HEALTH INC DBA PREMIER PHARMACY SERVICES, EMERALD / COHEN AND COMPANY LLC, MANAGING MEMBER/CO-FOUNDER).
+
+Removed, because the style step now gives them: 25 rows of `occupation_corrections.csv` (CO CEO, CO FOUNDER,
+COFOUNDER, HOME MAKER, HOME-MAKER, NON PROFIT, NON-PROFIT, REALESTATE, VICE-PRESIDENT and 16 plurals such as
+ATTORNEYS and MANAGING PARTNERS); the filing rows of MANAGIN PARTNERS and COMMERICAL REAL ESTATE INVESTOR/DEVELOP;
+and the occupation cell of SINGER, KEVIN's row (COURT RECIEVER is a row of `occupation_corrections.csv`; his
+category OTHER stays, waiting for the owner).
+
+Measured on the whole file: one cell changes. AUSPITZ, REUBEN's reviewed occupation MANAGING MEMBER & CO-FOUNDER is
+written MANAGING MEMBER/CO-FOUNDER, the form the style step gives every filed pair of titles. Removing the rows
+changed nothing more.

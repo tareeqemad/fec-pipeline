@@ -328,8 +328,18 @@ def _fill_from_status(employer: str, occupation: str) -> tuple[str, str]:
     if not employer:
         employer = EMPLOYER_FROM_OCCUPATION.get(occupation, "")
     if occupation and company_evidence_level(occupation) not in ("legal_form", "reviewed"):
-        occupation = normalize_occupation_style(occupation)
+        occupation = read_occupation_spelling(occupation)
     return employer, occupation
+
+
+def read_occupation_spelling(occupation: str) -> str:
+    """Return an occupation in the table's style, then its reviewed spelling: MANAGIN PARTNERS, MANAGING PARTNER.
+
+    The reviewed spellings are read once more after the style step, so a plural, a spacing or a compound of a listed
+    text needs no row of its own.
+    """
+    styled = normalize_occupation_style(occupation)
+    return TEXT_CORRECTIONS.get(styled, styled)
 
 
 def settle_work_pair(

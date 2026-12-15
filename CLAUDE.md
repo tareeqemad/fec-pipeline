@@ -183,7 +183,9 @@ official pages.
   which only repaired four organisations matched as people, went), units by name and by donor key (38 filings), and the occupation categories
   before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
   went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
-- Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15); the code no longer
+- Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15), read when the text
+  is first read and again after the style step (2026-12-15), so a plural, spacing or compound of a listed text needs
+  no row of its own; the code no longer
   learns them from the filings, because one new listed text could silently switch off another text's fix. A new
   misspelling shows in the new-occupations report: add it there as a row with the note `typo`.
 - A category is a field (REAL ESTATE, LEGAL) or a rank (EXECUTIVE / C-SUITE, MANAGEMENT), read from the text of
