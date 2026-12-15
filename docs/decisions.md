@@ -1348,3 +1348,11 @@ proposals and `changes.py` read, but matching builds its profiles' streets itsel
 (`matcher.py`), so there a bare 2655 still counted as a street two namesakes could share. Both now read
 `streets_as_proof` in `proof.py`. Today no two names share a bare number, so the output is the same byte for byte;
 the rule holds for the next pulls.
+
+Measured the same day and not done: tying a street to its ZIP5 in the proof (100 MAIN ST in two states would no
+longer be shared). On the whole file it splits 6 donors (133 filings, $546,660): WEINER, ERIC (Palm Springs and
+Lake Worth FL), SIMON, BEN (Calabasas and Agoura Hills), THALHEIMER, RICHARD (Ross and San Rafael, $415,000),
+SATTER, STEWART (Lantana and Manalapan), NYE, TIMOTHY (Silvana and Arlington WA) and SASSOON, LILY (San Francisco
+and New York, $50). In five of them one street under two neighbouring ZIPs (a box ZIP, a town line) is one house,
+so the split would be wrong; only SASSOON may be two people, and she is in the house report. The street stays
+proof as it is.
