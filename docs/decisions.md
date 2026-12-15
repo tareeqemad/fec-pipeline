@@ -1538,6 +1538,22 @@ Seen and left: `apply_filing_corrections` fails on a column of `filing_correctio
 (never the case today); it goes with branch 12, which moves the corrections to the first step. Same output byte
 for byte.
 
+## Branch 4: changes.py sees every identity change, categorize.py writes a text once (2026-12-15)
+
+- `changes.py` let a split pass as "proposal" by reading `identity_proposals.csv` from disk, whatever its kind.
+  Now it decides from the two files it compares: a split whose sides share a street, ZIP5 or employer
+  (`share_proof`) stops the run unless a `separate` row covers it; a split with no shared proof is listed and
+  waits for a reading.
+- New kinds: `renamed` (every filing of an earlier key moved to one new key; it stops while a `merge_keys` or
+  `donor_name` row names the old key), `held to confirmed` (gated like a join) and `confirmed to held` (listed).
+  A new filing joined to an earlier donor with no shared proof stops the run.
+- `categorize.py` asked again about texts the table already had, so a second run wrote a second row that the
+  reader then kept in silence. It now skips them; a text the models did not agree on gets no row and stays in
+  the report; the rows it writes say "proposed" in their source. Whether `clean.py` applies them is branch 10.
+- `read_map` stops on a repeated key (no live file has one). The report paths are defined once, in
+  `fec/common/settings.py`.
+
+Same output byte for byte; `changes.py` against `main` exits 0 with no row.
 ## Branch 3: the tools that judge a change can fail (2026-12-15)
 
 - The golden sample is copied from `data/raw` line for line (a pandas round trip had written 100.0 for 100.00 and

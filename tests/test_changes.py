@@ -52,8 +52,8 @@ def _after():
     rows[1]["donor_key"] = "keyA"
     rows[3]["donor_key"] = "keyF"
     rows[4]["contributor_name"] = "ROATH, ROBERT"
-    # New filings of keyE: one shares nothing with the earlier filing, one shares the ZIP.
-    rows.append(_filing("7", "keyE", "ROATH, ROBERT", "SEATTLE", "98101", "9 PINE ST", employer="OTHER CO"))
+    # New filings of keyE: one from a new place that shares nothing with the donor's others, one from its home.
+    rows.append(_filing("7", "keyE", "ROATH, ROBERT", "SEATTLE", "98101", "9 PINE ST", employer="SEATTLE CO"))
     rows.append(_filing("8", "keyE", "ROATH, ROBERT", "NEWTON", "02459", "7 OAK ST", employer="OTHER CO"))
     # A new donor.
     rows.append(_filing("9", "keyG", "KATZ, ANDREW", "ANDOVER", "01810", "3 HILL RD"))
@@ -114,7 +114,9 @@ def test_reviewed_rows_let_the_identity_changes_pass():
     merge = {"action": "merge_keys", "donor_key_a": "keyA", "donor_key_b": "keyB"}
     apart = {"action": "separate", "name_a": "FRIEDMAN, HOWARD", "name_b": "FRIEDMAN, HOWARD"}
     apart |= {"city_a": "BALTIMORE", "state_a": "MA", "city_b": "PIKESVILLE", "state_b": "MA"}
-    report = build_report(_frame(BEFORE), _after(), identity_rules(merge, apart))
+    # The new place of ROATH (filing 7) joins on a reviewed merge_names row.
+    same_person = {"action": "merge_names", "name_a": "ROATH, ROBERT", "state_a": "MA"}
+    report = build_report(_frame(BEFORE), _after(), identity_rules(merge, apart, same_person))
     assert set(report.loc[report["column"].eq("donor_key"), "reviewed"]) == {"yes"}
     stop_on_unreviewed(report)
 
@@ -123,7 +125,7 @@ def test_a_file_compared_with_itself_writes_empty_reports(tmp_path, monkeypatch)
     cleaned = tmp_path / "cleaned.csv"
     _frame(BEFORE).reset_index().to_csv(cleaned, index=False)
     monkeypatch.setattr(changes_pipeline, "CHANGES_CSV", tmp_path / "changes.csv")
-    monkeypatch.setattr(changes_pipeline, "SUMMARY_CSV", tmp_path / "changes_summary.csv")
+    monkeypatch.setattr(changes_pipeline, "CHANGES_SUMMARY_CSV", tmp_path / "changes_summary.csv")
     monkeypatch.setattr(changes_pipeline, "read_identity_rules", IdentityRules)
     monkeypatch.setattr(sys, "argv", ["changes.py", "--base-file", str(cleaned), "--file", str(cleaned)])
     changes_pipeline.main()
@@ -131,11 +133,76 @@ def test_a_file_compared_with_itself_writes_empty_reports(tmp_path, monkeypatch)
     assert pd.read_csv(tmp_path / "changes_summary.csv").empty
 
 
-def test_a_split_kept_apart_for_want_of_proof_waits_for_the_owner():
-    from fec.changes.compare import is_proposed_split
+def _one_kind(before_rows, after_rows, kind, rules=None):
+    report = build_report(_frame(before_rows), _frame(after_rows), rules or IdentityRules())
+    return report, _kind(report, kind)
 
-    pairs = {frozenset(("a", "b")), frozenset(("b", "c"))}
-    # The proposals link all three keys: the split is the rule's, not an unreviewed change.
-    assert is_proposed_split(["a", "b", "c"], pairs)
-    # A key no proposal links to the others needs a reviewed row.
-    assert not is_proposed_split(["a", "b", "d"], pairs)
+
+def test_a_split_that_shares_proof_stops():
+    # keyC and keyF share the employer ACME LLP: the split needs a reviewed row.
+    report = build_report(_frame(BEFORE), _after(), IdentityRules())
+    assert list(_kind(report, "split")["reviewed"]) == ["no"]
+
+
+def test_a_split_kept_apart_for_want_of_proof_waits_for_the_owner():
+    before = [
+        _filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST", employer="ACME"),
+        _filing("2", "keyA", "LEVY, DAN", "AUSTIN", "78701", "2 OAK ST", employer="ZETA"),
+    ]
+    after = [dict(before[0]), dict(before[1], donor_key="keyB")]
+    report, split = _one_kind(before, after, "split")
+    assert list(split["reviewed"]) == ["no shared proof"]
+    stop_on_unreviewed(report)
+
+
+def test_a_key_renamed_passes_unless_a_rule_names_the_old_key():
+    before = [_filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST")]
+    after = [dict(before[0], donor_key="keyB")]
+    report, renamed = _one_kind(before, after, "renamed")
+    assert list(zip(renamed["before"], renamed["after"], renamed["reviewed"])) == [("keyA", "keyB", "")]
+    stop_on_unreviewed(report)
+    named = identity_rules({"action": "donor_name", "donor_key_a": "keyA", "canonical_name": "LEVY, DAN"})
+    report, renamed = _one_kind(before, after, "renamed", named)
+    assert list(renamed["reviewed"]) == ["no"]
+    with pytest.raises(SystemExit):
+        stop_on_unreviewed(report)
+
+
+def test_a_held_filing_that_joins_an_earlier_donor_stops_like_a_join():
+    before = [
+        _filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
+        dict(_filing("2", "held1", "LEVY, DAN AND RUTH", "BOSTON", "02116", "1 MAIN ST"), identity_status="held"),
+    ]
+    after = [dict(before[0]), dict(before[1], donor_key="keyA", identity_status="confirmed")]
+    report, joined = _one_kind(before, after, "held to confirmed")
+    assert list(zip(joined["before"], joined["after"], joined["reviewed"])) == [("held1", "keyA", "no")]
+    with pytest.raises(SystemExit):
+        stop_on_unreviewed(report)
+    merge = identity_rules({"action": "merge_keys", "donor_key_a": "keyA", "donor_key_b": "held1"})
+    report, joined = _one_kind(before, after, "held to confirmed", merge)
+    assert list(joined["reviewed"]) == ["yes"]
+    # A status change is listed once: not again as a changed value.
+    assert _kind(report, "old filing").empty
+
+
+def test_a_filing_held_now_is_listed_and_does_not_stop():
+    before = [
+        _filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
+        _filing("2", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
+    ]
+    after = [dict(before[0]), dict(before[1], donor_key="held1", identity_status="held")]
+    report, held = _one_kind(before, after, "confirmed to held")
+    assert list(zip(held["before"], held["after"], held["evidence"])) == [("keyA", "held1", "2")]
+    stop_on_unreviewed(report)
+
+
+def test_a_new_filing_joined_without_proof_stops():
+    before = [_filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST")]
+    after = [dict(before[0]), _filing("2", "keyA", "LEVY, DAN", "AUSTIN", "78701", "2 OAK ST", employer="ZETA")]
+    report, unanchored = _one_kind(before, after, "new filing, no shared street, ZIP or employer")
+    assert list(zip(unanchored["after"], unanchored["reviewed"])) == [("2", "no")]
+    with pytest.raises(SystemExit):
+        stop_on_unreviewed(report)
+    # A new filing from a place the donor already filed from joins nothing.
+    at_home = [dict(before[0]), _filing("2", "keyA", "LEVY, DAN", "BOSTON", "02116", "9 ELM ST", employer="ZETA")]
+    stop_on_unreviewed(build_report(_frame(before), _frame(at_home), IdentityRules()))

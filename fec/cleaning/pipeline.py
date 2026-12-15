@@ -55,7 +55,16 @@ from fec.common.columns import CLEAN_COLUMNS
 from fec.common.committees import committee_id_to_name
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, REPORTS_DIR
+from fec.common.settings import (
+    CLEANED_CSV,
+    DONOR_KEYS_CSV,
+    EMPLOYER_SPELLINGS_CSV,
+    IDENTITY_PROPOSALS_CSV,
+    NEW_OCCUPATIONS_CSV,
+    QUALITY_GATES_JSON,
+    RAW_CSV,
+    REPORTS_DIR,
+)
 from fec.common.text import filled_text, stripped_text
 from fec.geocoding.pipeline import read_geocode_cache
 from fec.matching.donor_work import recategorize_occupations
@@ -68,7 +77,6 @@ logger = get_logger(__name__)
 
 # Read while cleaning and matching, never written: FEC's own entity type, and what the filed name and work said.
 _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix", "_retired_marker", "_short_employer")
-IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
 
 
 def clean_and_match(df: pd.DataFrame, rules: Rules, earlier_keys: dict | None = None) -> pd.DataFrame:
@@ -173,7 +181,7 @@ def _write_new_occupations(df: pd.DataFrame, categories: dict[str, str]) -> None
     occupation = df["contributor_occupation"].fillna("")
     new = df[df["entity_type"].eq("INDIVIDUAL") & occupation.ne("") & ~occupation.isin(categories)]
     report = new.groupby(["contributor_occupation", "occupation_category"]).size().reset_index(name="rows")
-    write_csv_atomic(report, REPORTS_DIR / "new_occupations.csv")
+    write_csv_atomic(report, NEW_OCCUPATIONS_CSV)
     if len(report):
         logger.info("New occupations: %s (data/reports/new_occupations.csv)", f"{len(report):,}")
 
@@ -264,7 +272,7 @@ def _write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_n
         )
     report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     report = report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
-    write_csv_atomic(report, REPORTS_DIR / "employer_spellings.csv")
+    write_csv_atomic(report, EMPLOYER_SPELLINGS_CSV)
     if len(report):
         logger.info(
             "Company names that may be one company: %s pairs (data/reports/employer_spellings.csv)", len(report)
@@ -290,7 +298,7 @@ def _print_summary(df: pd.DataFrame, elapsed: float) -> None:
 
 def _save_if_gates_pass(output: pd.DataFrame, rules: Rules) -> None:
     quality = run_quality_gates(output, rules)
-    write_json_atomic(REPORTS_DIR / "quality_gates.json", {**quality, "stage": "clean"}, indent=2)
+    write_json_atomic(QUALITY_GATES_JSON, {**quality, "stage": "clean"}, indent=2)
     if not quality["passed"]:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", CLEANED_CSV)
         for issue in quality["issues"]:

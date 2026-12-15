@@ -32,7 +32,7 @@ from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, che
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys
-from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, REPORTS_DIR, load_env
+from fec.common.settings import ADDRESS_REVIEW_CSV, CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
 from fec.geocoding.addresses_read import addresses_left_as_filed, read_addresses_left_as_filed
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
 from fec.geocoding.house_spellings import write_house_spellings
@@ -41,8 +41,6 @@ from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError,
 logger = get_logger(__name__)
 
 SAVE_CACHE_EVERY = 50
-# Addresses no map found, for a person to read.
-ADDRESS_REVIEW_CSV = REPORTS_DIR / "address_review.csv"
 
 
 def read_geocode_cache() -> dict:
