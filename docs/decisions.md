@@ -913,3 +913,18 @@ the title. The title is now in the list and the rows went, so the donor's next f
 Measured on the whole file after each step: `contributions_cleaned.csv` is the same byte for byte. A committee
 tail is kept only when it is the whole tail: with INC to SR read as the start of a tail, as the code did, the output
 is the same too; read that way PA would keep PAT REP. and split two campaign committees.
+
+## A correction for the donor, not the filing: measured, not done (2026-12-15)
+
+`filing_corrections.csv` holds one row per filing, so a donor's next filing of the same text comes back
+uncorrected. Tried: a `scope` column whose `donor` rows hold for every filing of the donor with the same employer
+and occupation. Keyed on the text as it reads when the corrections run, it was wrong: by then the automatic steps
+have changed it (SHULMAN, JEFFREY's empty occupation beside VP had been filled with MANAGING DIRECTOR, so his row
+turned eight MANAGING DIRECTOR filings into VICE PRESIDENT, a job he did not file; ROSE, PAMELA's NONE filing took
+SELF-EMPLOYED). Done right it must key on the text as filed, carried through cleaning, and the quality gate, which
+reads the saved file without that text, would need it too. Left for the owner's decision.
+
+What the trial found is fixed with rows: three filings had the same filed text as a corrected filing of the same
+donor and no row (KRESS, MIMI BRODSKY's two COO, SANDY SPRING BUILDERS of 2026-01-09; KLEIN, JESSE's EXEC SEARCH of
+2026-09-20). SINGER, KEVIN's COURT RECIEVER row says OTHER while his COURT RECEIVER filing reads LEGAL from the
+category table: two readings of one job, left as they are until the owner decides the category of a court receiver.
