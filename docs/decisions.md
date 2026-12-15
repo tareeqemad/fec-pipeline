@@ -1160,3 +1160,19 @@ nothing links them, so the pair is in `identity_proposals.csv` for the owner.
 
 The supervisors' root causes (the code changes that would settle these lists for the next pulls) are listed for the
 owner in the next section, with what each needs his word on.
+
+## Root causes the supervisors named (2026-12-15, not yet done)
+
+| Cause | Where | Items it explains | Needs the owner's word |
+| --- | --- | --- | --- |
+| An `apart` row cannot hold for one donor, so a parent and its unit (WELLS FARGO, WELLS FARGO ADVISORS) read apart for one donor collides with a join proven for another | `read_names_kept_apart`, `company_names.py` | 36 company pairs kept apart, 5 left unsure | no: an `apart` row with `anchor_sub_id` |
+| The company report groups every longer form under the short name, so one item holds several pairs needing different answers | `_names_one_donor_may_mean_as_one`, `cleaning/pipeline.py` | 47 items, 19 left unsure | no: one report row per pair, with the reviewed name and the donor's existing rows |
+| A second organisation after `/`, `;`, AND or DBA is listed as a longer spelling | `_what_parts` | 13 items | no: the separators as a config list, the pair as its own kind |
+| Company words written short (MGMT, MFG, DEV, ASSOC) make another name | `_tidy_employer_name` | 14 items | yes if the output should write them out; no if only the report lists them |
+| A name cut at the FEC's 38 characters is offered as the firm's name | report | 19 + 11 items | no: flag it in the report |
+| An apostrophe hides a pair (EDDIES, EDDIE'S), initials are no relation (MLP, MILLENNIUM) | `_what_parts` | 9 + 82 pairs not listed | no: list them; a row decides |
+| A street box holding only a house number becomes a unit | `parse_line`, `standard_form.py` | 69 filings of 35 donors | yes: giving it the donor's one street at that house is a join in code |
+| One donor's same house under two ZIPs or cities is compared nowhere | `house_spellings.py` | 57 houses | no: list them |
+| The Census already reads one spelling as the other in 58 of 109 house pairs, but the report does not show it | `house_spellings.py` | 58 pairs | no to show it; yes to apply it in code |
+| The filed ZIP+4 marks one delivery point and is in no report | `house_spellings.py` | 11 pairs | no |
+| P 0 BOX (a zero for O), a care-of line cut short, CLUB shortened to CLB, SREET and other type slips | `standard_form.py`, `address_words.csv` | small, each pull brings more | no: measure first |
