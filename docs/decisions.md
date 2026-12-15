@@ -1135,3 +1135,26 @@ The output is the same byte for byte; the file is read by `geocode.py` only.
 
 Measured: 12 cells of the two SEATTLE filings (status, type, name, its boxes, employer, occupation, category,
 employer status) and the category of 6 COURT RECEIVER filings. Held filings: 86; unresolved: none.
+
+## The 44 pairs the score caps hid, read twice (2026-12-15)
+
+The 44 `no_shared_proof` pairs that `one-proof` brought into the report ($1.75M on both sides) were read as the
+pairs of 2026-12-14: a first reading of the filings and of professional or official pages, then a second, blind
+reading that tried to break each SAME. No home address was looked up. Where no page names both sides, the FEC's own
+earmark record may: the receiving committee reports the same gift under the name and address it holds for the
+donor (the method that settled DENNIS and ISHOFSKY).
+
+| Pair | Both readings | Proof |
+| --- | --- | --- |
+| HERSHBERG, MARC (Englewood NJ; Bay Harbor Islands FL) | SAME | founder and CEO of Topaz Capital Group, the employer of both sides (GRI, Commercial Observer) |
+| KABINOFF, DEBORAH / DEB (Sarasota; North Port FL) | SAME | GulfStar Homes, her firm, has its headquarters at side B's address (Patch 2020); she retired to Sarasota (Sarasota Magazine 2026) |
+| CAYRE, JOSEPH / JOE (Deal NJ; Brooklyn) | SAME | one gift of $87,979.26 to the Trump 47 Committee (2024-07-28) whose split to the RNC is reported under both addresses |
+| ZUSMAN, MICHAEL (Atlanta; Sunny Isles Beach) | SAME | AIPAC's earmark of $1,000 (2023-12-07) is reported by Waltz for Congress, with the earmark memo, under Sunny Isles; Waltz dates every AIPAC earmark 2024-01-01 |
+| DOFT, MICHAEL (Naples; New York) | SAME | two AIPAC gifts (2025-09-17 $2,000, 2025-10-22 $3,000) reported by Risch and Langworthy on the same days and amounts under New York, without a memo; no other Michael Doft files |
+| DANOFF, SCHUSTER, KATZIN | one SAME, one not | not written: no page or single gift ties both sides |
+| PINKUS, STEIN, COHN, FREEDMAN, GOLDSTEIN | DIFFERENT | two people (other professions or firms) |
+
+The other 32 were not proven and stay apart. Five `merge_keys` rows, each saying it was proposed by two readings and
+not yet read by the owner. Effect: 5 joins, 58 filings ($916,613); the joined donors show one name (CAYRE,
+JOSEPH; KABINOFF, DEBORAH; HERSHBERG, MARC A) and CAYRE's retired filings take MIDTOWN EQUITIES, filed by him, as
+the previous employer.
