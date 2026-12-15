@@ -146,13 +146,15 @@ reviews of the split pairs (58 joined by two readings of public pages) are in `d
    schema needs PostgreSQL 15 or later (`UNIQUE NULLS NOT DISTINCT`).
 6. Internal database IDs change on every load. Anything that points at a donor must use `donor_key`.
 
-## The 55 open filings
+## The 86 open filings
 
 53 filings are held and 2 are unresolved (counted 2026-11-30; the September pull brought four more joint MEYERS
 filings), on purpose. Since 2026-12-07 there are 86 held: seven HABER filings (2026-12-06) and 26 joint-name
 filings of ten households that had stood as donors of their own. They were researched again on 2026-11-11 and nothing
 proves an owner, so nothing was changed. The rows are in `data/rules/donor_identity_rules.csv` (`hold`).
 Since 2026-12-14 there are 84: the two ISHOFSKY, DAVID AVI filings are one man's (a first and a middle name).
+Since 2026-12-15 there are 86 held and none unresolved: the two SEATTLE POLITICAL NETWORK filings are held by
+`hold` rows, in place of a pattern in the code and the status `unresolved`, which went (the owner's choice).
 
 | Case | Filings | Why it is open |
 | --- | --- | --- |
@@ -160,7 +162,7 @@ Since 2026-12-14 there are 84: the two ISHOFSKY, DAVID AVI filings are one man's
 | GOLDSTEIN, RICHARD, retired, 200 SE Mizner Blvd, Boca Raton | 12 | Probably the Nixon Peabody attorney: his Boca filings stop in 2024-01 and these start in 2024-10 in the same ZIP, three of the same candidate committees, and he files as retired from Chevy Chase in 2025. Not proven: the name is common in Boca Raton. The closest case to proof, if the owner wants to restore one |
 | HEALTH, GOOD (Good Health Inc address) | 2 | A company name filed as a person. Eight payments of $1,875 came from that address in 2022 under several names, which suggests one pledge of the CEO, without proof |
 | VIOLIN, JON | 1 | Filed once from the address of Joan and George Violin; maybe a slip for JOAN, not proven |
-| SEATTLE POLITICAL NETWORK | 2 | No public trace of the name was found |
+| POLITICAL NETWORK, SEATTLE (held as filed, with RYAN SWANSON AND CLEVELAND PLLC, ATTORNEY) | 2 | No public trace of the name was found |
 
 Do not look up private people's home addresses to settle these; use the filings themselves and professional or
 official pages.

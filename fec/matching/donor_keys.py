@@ -1,4 +1,4 @@
-"""Assign donor keys, apply reviewed merges, and separate unresolved filings."""
+"""Assign donor keys and apply reviewed merges."""
 
 import hashlib
 from itertools import combinations

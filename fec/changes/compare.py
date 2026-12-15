@@ -1,8 +1,8 @@
 """Compare two cleaned files filing by filing: who changed owner, what changed, what is new.
 
 Both files are read as text, so a value compares as the file shows it. A filing is "old" when its sub_id is in
-both files. Only confirmed filings take part in the identity comparison: a held or unresolved filing counts toward
-nobody, and a change of its status is listed with the other changed columns.
+both files. Only confirmed filings take part in the identity comparison: a held filing counts toward nobody, and a
+change of its status is listed with the other changed columns.
 """
 
 from itertools import combinations
