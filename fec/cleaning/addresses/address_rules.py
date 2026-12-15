@@ -53,18 +53,9 @@ def _find_rule_filings(df: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.
     return mask
 
 
-def apply_address_rules(df: pd.DataFrame, *, city_only: bool = False) -> int:
-    """Apply the rules in file order and return the filings changed.
-
-    A rule that only sets the city runs again after the alignment steps (city_only), which may change the city.
-    """
+def apply_address_rules(df: pd.DataFrame) -> int:
+    """Apply the rules in file order and return the filings changed."""
     rules = _read_address_rules()
-    if city_only:
-        rules = rules[
-            rules["street"].str.upper().eq(rules["match_street"])
-            & rules["city"].ne("")
-            & rules[["unit", "state", "zip"]].eq("").all(axis=1)
-        ]
     columns = list(FIXED.values())
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     before = df[columns].fillna("")
@@ -78,8 +69,7 @@ def apply_address_rules(df: pd.DataFrame, *, city_only: bool = False) -> int:
             value = getattr(rule, field)
             if value:
                 df.loc[mask, column] = pd.NA if value == CLEAR else value
-    # A rule that matches nothing in the full pass is mistyped or no longer needed. In the city-only pass a miss
-    # only means the alignment has already rewritten that street.
-    if unused and not city_only:
+    # A rule that matches nothing is mistyped or no longer needed.
+    if unused:
         logger.warning("WARNING: %s address rules matched no filing: %s", len(unused), "; ".join(unused[:5]))
     return int(df[columns].fillna("").ne(before).any(axis=1).sum())

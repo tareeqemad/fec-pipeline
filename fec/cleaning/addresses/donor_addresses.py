@@ -223,8 +223,6 @@ def align_place(df: pd.DataFrame) -> None:
     _fill_blank(df, "contributor_zip", _build_key(df, home, "contributor_city", "contributor_state"), at_home)
     _set_city_most_filed(df, home, at_home)
     _fill_blank(df, "contributor_state", _build_key(df, home, "contributor_city", "contributor_zip"), at_home)
-    # the same donor in the same ZIP: a unit row with the city cut short takes the full one
-    _set_city_most_filed(df, _build_key(df, name, "contributor_zip"), people & _read_text(df, "contributor_zip").ne(""))
 
 
 def _set_city_most_filed(df: pd.DataFrame, key: pd.Series, eligible: pd.Series) -> None:

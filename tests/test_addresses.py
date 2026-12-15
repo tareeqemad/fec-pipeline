@@ -29,12 +29,8 @@ def test_address_rule_can_clear_the_street(monkeypatch, tmp_path):
         }
     )
 
-    assert address_rules.apply_address_rules(df, city_only=False) == 2
+    assert address_rules.apply_address_rules(df) == 2
     assert df["contributor_street_1"].isna().tolist() == [True, False]
-    assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
-    # The city-only rule also runs in the second pass; the clearing rule does not.
-    df.loc[1, "contributor_city"] = "SURFSIDE"
-    assert address_rules.apply_address_rules(df, city_only=True) == 1
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
 
@@ -163,3 +159,21 @@ def test_a_house_under_two_streets_is_listed_with_its_evidence():
     assert 0.04 < merrill["km_apart"] < 0.06
     broadway = found.loc["e5"]
     assert broadway["same_month"] and broadway["km_apart"] == ""  # BRODWAY has no map point
+
+
+def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
+    from fec.cleaning.addresses.donor_addresses import align_place
+
+    # Hidden Hills and Calabasas share ZIP 91302: the city filed at a street stays with that street.
+    df = pd.DataFrame(
+        {
+            "entity_type": ["INDIVIDUAL"] * 4,
+            "contributor_name": ["ROE, JANE", "ROE, JANE", "ROE, JANE", "DOE, JOHN"],
+            "contributor_street_1": ["1 SPUR LN", "1 SPUR LN", "2 PARK SORRENTO", "3 BRIDLE PATH"],
+            "contributor_city": ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"],
+            "contributor_state": ["CA"] * 4,
+            "contributor_zip": ["91302"] * 4,
+        }
+    )
+    align_place(df)
+    assert df["contributor_city"].tolist() == ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"]
