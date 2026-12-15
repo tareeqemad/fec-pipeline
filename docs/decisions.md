@@ -1058,3 +1058,29 @@ From the data audit of 2026-12-14 (one fact in two places, rows no code needs):
 
 Measured: `contributions_cleaned.csv` is the same byte for byte; the offices the loader publishes
 (`publishable_offices` after `offices_under_reviewed_names`) are the same 8,848 rows as on `main`.
+
+## The employer box holds a company only (2026-12-15)
+
+The owner asked whether `employer_from_occupation.csv` was a sound idea. It was not. When the employer box was
+empty and the occupation a status (RETIRED, HOMEMAKER, NOT EMPLOYED, SELF-EMPLOYED, STUDENT), the code wrote a
+status into the employer box (373 filings), only because `classify_employer_status` read RETIRED from that box
+alone. The output's employer column mixed two things: a company, or a status (56,306 filings: RETIRED 31,980,
+SELF-EMPLOYED 14,059, NOT EMPLOYED 10,249, STUDENT 18), while `employer_status` already said the status, and the
+database stores a company only (`current_employer_name`).
+
+Now:
+- `classify_employer_status` reads the status from either box and the category: RETIRED as the employer beside
+  LAWYER (658 filings give their profession that way) and RETIRED as the occupation with no employer are both
+  retired. No status is written into the box for it; `employer_from_occupation.csv` and `fill_status_employer`
+  went.
+- `resolve_employers` sets the status, then keeps in `contributor_employer` the company the status lets the donor
+  work at now (`current_employer_name`, as the loader did): a status word leaves the box, and so does a company on
+  a `not_employed` filing (38 filings, most a student's school: AMERICAN UNIVERSITY 16).
+- The quality checks say the same on the saved file: a company is named only on an active or self-employed filing,
+  an active filing names its company, a RETIRED category is a retired filing. The check that recomputed the status
+  from the saved boxes went: the boxes no longer hold it.
+
+Measured on the whole file, by sub_id against `main`: `employer_status`, the company the database gets,
+`previous_employer`, the occupation, its category and the donor key are all the same. 56,344 employer cells change,
+all to empty. In the reports, `identity_proposals.csv` no longer shows NOT EMPLOYED as an employer where the code
+had written it, and `employer_spellings.csv` loses two pairs from not-employed filings (ARTIMUS, NYU).

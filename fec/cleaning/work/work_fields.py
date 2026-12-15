@@ -23,7 +23,6 @@ from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_SUFFIX_RE
 from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, read_rows, words
 from fec.vocabulary.work_words import (
     ADMIN_NOTE_EMPLOYER_RE,
-    EMPLOYER_FROM_OCCUPATION,
     JOBS_AS_EMPLOYER,
     JUNK_EMPLOYER_RE,
     MISSING_VALUES,
@@ -201,7 +200,7 @@ def _read_status_words(employer: str, occupation: str) -> tuple[str, str]:
     if status_word(employer) == "SELF-EMPLOYED":
         employer = "SELF-EMPLOYED"
     if employer in _HOMEMAKER_EMPLOYER_VALUES:
-        employer = EMPLOYER_FROM_OCCUPATION["HOMEMAKER"]
+        employer = "NOT EMPLOYED"
         if occupation in ("", "NOT DISCLOSED", "NOT EMPLOYED"):
             occupation = "HOMEMAKER"
     employer = reviewed_employer_name(employer) if employer else ""
@@ -325,8 +324,6 @@ def _fill_from_status(employer: str, occupation: str) -> tuple[str, str]:
     # SELF-EMPLOYED says how a donor works, not what they do: it never fills an empty occupation.
     if not occupation and employer in ("RETIRED", "NOT EMPLOYED"):
         occupation = employer
-    if not employer:
-        employer = EMPLOYER_FROM_OCCUPATION.get(occupation, "")
     if occupation and company_evidence_level(occupation) not in ("legal_form", "reviewed"):
         occupation = read_occupation_spelling(occupation)
     return employer, occupation

@@ -194,6 +194,11 @@ official pages.
   ADVISER, ANALYST, ASSOCIATE) takes the field of the donor's other filings at the same employer, when they name
   exactly one (`categorize_from_donor`; 161 filings of 29 donors on 2026-11-15). The quality gate checks the same.
 - The work fields are read once, after the entity type is known.
+- `contributor_employer` in the output holds a company only; the work status a filing gave in either box
+  (RETIRED beside LAWYER, SELF-EMPLOYED, NOT EMPLOYED) is `employer_status` (2026-12-15). Inside the cleaning
+  the box still carries the status words as the filing gave them; `resolve_employers` reads the status, then
+  keeps the company alone. No status is written into the box from the occupation (`employer_from_occupation.csv`
+  went).
 - A person's name holds no period, in the name and in its two boxes (`read_name`, 2026-12-14): PHILIP H. and
   PHILIP H are one spelling. A reviewed name in `data/rules/` is written the same way, and a reviewed committee
   name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.

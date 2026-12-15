@@ -70,9 +70,4 @@ OCCUPATION_CATEGORIES = read_map(OCCUPATION_CATEGORIES_CSV)
 # The category a word gives an unlisted occupation text: SURGEON, MEDICAL / HEALTHCARE.
 OCCUPATION_CATEGORY_WORDS = read_map(CONFIG_DIR / "occupation_category_words.csv")
 # The employer a status occupation gives when the employer box names none.
-EMPLOYER_FROM_OCCUPATION = read_map(CONFIG_DIR / "employer_from_occupation.csv")
-EMPLOYER_FROM_CATEGORY = {
-    category: EMPLOYER_FROM_OCCUPATION[category]
-    for category in ("RETIRED", "NOT EMPLOYED", "HOMEMAKER", "STUDENT", "SELF-EMPLOYED")
-}
 VALID_CATEGORIES = words("category_names")

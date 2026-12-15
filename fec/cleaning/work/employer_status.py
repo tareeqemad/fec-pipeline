@@ -67,9 +67,13 @@ def is_real_employer(employer: object) -> bool:
 
 
 def classify_employer_status(employer: object, occupation: object = "", category: object = "") -> str:
-    """Classify work status without changing the reported company."""
+    """Return the work status a filing gives in its two boxes and its category; the company is not changed.
+
+    A status filed in either box counts: RETIRED as the employer beside LAWYER, or RETIRED as the occupation with
+    no employer. No status is written into the employer box for this.
+    """
     employer_text, occupation_text, category_text = map(_read_status_text, (employer, occupation, category))
-    if employer_text == "RETIRED":
+    if "RETIRED" in (employer_text, category_text):
         return "retired"
     if {employer_text, occupation_text, category_text} & _NO_WORK_WORDS:
         return "not_employed"

@@ -2,12 +2,11 @@
 
 Steps, in the order standardize_donors runs them (fec/matching/pipeline.py):
     1. fill_occupation_from_donor   an empty or SELF-EMPLOYED occupation takes the donor's one role at the employer
-    2. fill_status_employer         a status with no employer (RETIRED) is written as the employer too
-    3. recategorize_occupations     every category is read again from the occupation as it now stands
-    4. settle_retired_employer      a retired filing's employer is RETIRED; its company is the previous employer
-    5. categorize_from_donor        an occupation naming no field (BROKER) takes the donor's field at the employer
+    2. recategorize_occupations     every category is read again from the occupation as it now stands
+    3. settle_retired_employer      a retired filing's employer is RETIRED; its company is the previous employer
+    4. categorize_from_donor        an occupation naming no field (BROKER) takes the donor's field at the employer
 
-Steps 1 and 5 work the same way: a "job" is one donor at one employer, and a value is taken from the donor's
+Steps 1 and 4 work the same way: a "job" is one donor at one employer, and a value is taken from the donor's
 other filings of that job only when they all agree on it.
 """
 
@@ -18,7 +17,7 @@ from fec.cleaning.work.company_names import company_spelling_key
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.common.text import stripped_text, upper_text
 from fec.vocabulary.tables import words
-from fec.vocabulary.work_words import EMPLOYER_FROM_CATEGORY, EMPLOYER_FROM_OCCUPATION, SKIP_EMPLOYERS, SKIP_OCCUPATIONS
+from fec.vocabulary.work_words import SKIP_EMPLOYERS, SKIP_OCCUPATIONS
 
 # Occupations that name no field (BROKER), and the categories that are a rank or a status, not a field.
 _FIELDLESS_OCCUPATIONS = words("fieldless_occupations")
@@ -52,17 +51,6 @@ def fill_occupation_from_donor(df: pd.DataFrame) -> None:
     found = _take_from_the_job(people, known, vague, "contributor_occupation")
     # recategorize_occupations gives the filled occupations their category.
     df.loc[found.index, "contributor_occupation"] = found
-
-
-def fill_status_employer(df: pd.DataFrame) -> None:
-    """Write a status with no employer (RETIRED, HOMEMAKER) as the employer too; no company is inferred."""
-    status = df["contributor_occupation"].map(EMPLOYER_FROM_OCCUPATION)
-    status = status.fillna(df["occupation_category"].map(EMPLOYER_FROM_CATEGORY))
-    # A homemaker or a student who wrote SELF or HOMEMAKER as the employer has no employer either.
-    employer = df["contributor_employer"].fillna("")
-    no_work = df["occupation_category"].isin(("HOMEMAKER", "STUDENT")) & employer.isin(("SELF-EMPLOYED", "HOMEMAKER"))
-    fill = df["entity_type"].eq("INDIVIDUAL") & (employer.eq("") | no_work) & status.notna()
-    df.loc[fill, "contributor_employer"] = status[fill]
 
 
 def recategorize_occupations(df: pd.DataFrame) -> None:
