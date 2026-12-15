@@ -5,8 +5,10 @@ Steps, in order (clean_addresses):
     2. clear_non_street        a street box that holds the filer's own name or a placeholder
     3. _clean_zips             five-digit US ZIP codes
     4. apply_address_rules     reviewed corrections (data/rules/address_rules.csv)
-    5. unify_state, settle_state_and_zip, unify_street_types, unify_street_spacing, align_place, unify_units
-                               one spelling per donor and place (donor_addresses.py)
+    5. unify_state, settle_state_and_zip, unify_street_types, unify_street_spacing, align_place,
+       settle_zip_by_city, unify_units
+                               one spelling per donor and place (donor_addresses.py); a ZIP that is no USPS ZIP
+                               of the filed city takes the house's own ZIP of that city
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from fec.cleaning.addresses.donor_addresses import (
     align_place,
     five_digit_zip,
     settle_state_and_zip,
+    settle_zip_by_city,
     unify_state,
     unify_street_spacing,
     unify_street_types,
@@ -38,6 +41,7 @@ def clean_addresses(df: pd.DataFrame) -> pd.DataFrame:
     unify_street_types(df)
     unify_street_spacing(df)
     align_place(df)
+    settle_zip_by_city(df)
     unify_units(df)
     return df
 

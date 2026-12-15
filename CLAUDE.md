@@ -227,6 +227,10 @@ official pages.
   `data/reports/house_spellings.csv` with the distance of their map points, and a reviewed address rule decides.
   A pair or an address read and left as filed is a row of `data/rules/addresses_left_as_filed.csv`
   (2026-12-15), so the reports hold only what is still to be read.
+- Two fills from the donor's own filings, agreed by the owner on 2026-12-15: a ZIP that USPS does not give the
+  filed city takes the ZIP of the same house in that city when it is filed as often or more (`settle_zip_by_city`,
+  before matching, by filed name), and a house number filed alone takes the donor's one street at that number in
+  that ZIP (`fill_number_only_streets`, after matching, by donor key). Neither changed a donor key.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 
