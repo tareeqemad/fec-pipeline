@@ -1221,3 +1221,26 @@ boroughs hold about 2,114. Nothing in the database named a county.
   `zcta_state_rel.csv` (an earlier list) are not in the 2020 file and get no county.
 - **In the database.** The table `zcta_county_rel` and the column `county` of the `giving` view, joined on the
   first five digits of the filed ZIP. No donor, address or filing changes.
+
+## The company lists read by agents under a supervisor, and `apart` for one donor (2026-12-15)
+
+**Root fix first.** An `apart` row could hold only for every donor (`read_names_kept_apart` refused an
+`anchor_sub_id`), though the README already offered it for one donor. So a parent and its unit read apart for one
+donor (WELLS FARGO, WELLS FARGO ADVISORS) could not be written without colliding with a join proven for another
+donor. Now an `apart` row with `anchor_sub_id` holds for the donor of that filing only: the pair leaves the report
+for that donor, and a row of the same donor that joins it stops the run.
+
+**Then the rows.** The supervisor's final decisions on `employer_spellings.csv` (278 items: 168 one firm, 57
+apart, 53 left for the owner) are 199 `spelling` rows and 63 `apart` rows, each for its donor only and each saying
+it was proposed by a reader and a supervisor and not yet read by the owner. The 288 rows a model proposed on
+2026-12-14 were read again: 287 kept (their source says so), 1 left for the owner (B WOLF).
+
+Measured against `main`: 731 employer cells of 165 donors take the joined spelling and 6 previous employers follow
+it; the report went from 278 items to 55. Three donors' occupations return to what they filed (TANSMAN, AVI's
+SELF-EMPLOYED, RIMOKH, DAVID's SELF, SHACK, BRIAN's empty box): `fill_occupation_from_donor` filled them only while
+the donor had one role at the employer, and the joined spellings give that employer more than one.
+
+**Line endings.** Rows appended with Python's `csv` writer ended in `\r\n` (89 of `address_rules.csv`, 59 of
+`addresses_left_as_filed.csv`, 262 here); `contributor_name_rules.csv` and `different_first_names.csv` had them
+from before (a line holding only `\r` became an empty line and went). Every data file now ends its lines with
+`\n` alone. Same output.

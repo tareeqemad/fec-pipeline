@@ -521,6 +521,17 @@ def test_a_pair_a_person_kept_apart_leaves_the_list(monkeypatch):
     assert _pairs_to_read(filings) == []
 
 
+def test_a_pair_kept_apart_for_one_donor_leaves_the_list_for_that_donor_only(monkeypatch):
+    from fec.cleaning.work import company_names
+
+    # The row is anchored on filing 0, donor a: donor b's same pair is still listed.
+    filings = [("a", "WELLS FARGO"), ("a", "WELLS FARGO ADVISORS"), ("b", "WELLS FARGO"), ("b", "WELLS FARGO ADVISORS")]
+    monkeypatch.setattr(
+        company_names, "_APART_FOR_ONE_DONOR", [("0", frozenset(("WELLS FARGO", "WELLS FARGO ADVISORS")))]
+    )
+    assert _pairs_to_read(filings) == [("WELLS FARGO", "WELLS FARGO ADVISORS", "shorter name")]
+
+
 def test_rules_that_contradict_each_other_stop_the_run(monkeypatch):
     from fec.cleaning.work import company_names
 
