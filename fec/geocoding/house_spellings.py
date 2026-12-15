@@ -16,6 +16,7 @@ from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys, distance_km
 from fec.common.settings import RAW_CSV, REPORTS_DIR
+from fec.common.text import filled_text
 from fec.geocoding.addresses_read import house_pairs_left_as_filed
 
 logger = get_logger(__name__)
@@ -108,7 +109,7 @@ def _pair_row(house: tuple, place_a: tuple, a: dict, place_b: tuple, b: dict) ->
 
 def find_house_spellings(df: pd.DataFrame, cache: dict, plus4: pd.Series) -> pd.DataFrame:
     """Return one row per two places (street and ZIP) that one confirmed donor files at one house number."""
-    street = df["contributor_street_1"].fillna("").astype(str)
+    street = filled_text(df["contributor_street_1"])
     house = street.map(house_number)
     people = (
         df["entity_type"].eq("INDIVIDUAL")

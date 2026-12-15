@@ -9,6 +9,7 @@ import pandas as pd
 
 from fec.common.files import read_rows
 from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
+from fec.common.text import upper_text
 from fec.vocabulary.tables import words
 
 RULE_TYPES = ("exact_name", "sub_id", "committee_name")
@@ -160,14 +161,14 @@ def clean_names(df: pd.DataFrame) -> None:
     """Read every person's name once; committees have no first or last name."""
     people = df.index[df["entity_type"].eq("INDIVIDUAL")]
     columns = ("contributor_name", "contributor_first_name", "contributor_last_name")
-    boxes = [df.loc[people, column].fillna("").astype(str).str.upper() for column in columns]
+    boxes = [upper_text(df.loc[people, column]) for column in columns]
     filed = list(zip(*boxes, strict=True))
     read = {key: read_name(*key) for key in set(filed)}
     for position, column in enumerate(columns):
         df.loc[people, column] = pd.Series([read[key][position] or np.nan for key in filed], index=people, dtype=object)
 
+    # A committee's name boxes are emptied with every non-person's at the end of the donor steps.
     committees = df["entity_type"].eq("COMMITTEE/PAC")
-    df.loc[committees, ["contributor_first_name", "contributor_last_name"]] = np.nan
     df.loc[committees, "contributor_name"] = (
         df.loc[committees, "contributor_name"]
         .astype(str)

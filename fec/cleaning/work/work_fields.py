@@ -18,7 +18,7 @@ from fec.cleaning.work.company_names import documented_employer_name, employer_r
 from fec.cleaning.work.employer_status import collapse_doubled_letters, is_job_title, is_real_employer
 from fec.cleaning.work.retired import read_retired
 from fec.cleaning.work.status_spellings import status_word
-from fec.common.text import name_words_without_initials, upper_dots_as_spaces, upper_text
+from fec.common.text import filled_text, name_words_without_initials, upper_dots_as_spaces, upper_text
 from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_SUFFIX_RE
 from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, read_rows, words
 from fec.vocabulary.work_words import (
@@ -375,7 +375,7 @@ def read_work(df: pd.DataFrame) -> None:
     employers = clean_box_text(df.loc[rows, "contributor_employer"], employer=True)
     occupations = clean_box_text(df.loc[rows, "contributor_occupation"], employer=False)
     # RETIRED, read in both boxes (see fec.cleaning.work.retired).
-    filed = list(zip(employers.fillna("").astype(str), occupations.fillna("").astype(str), strict=True))
+    filed = list(zip(filled_text(employers), filled_text(occupations), strict=True))
     retired = {pair: read_retired(*pair) for pair in set(filed)}
     work = pd.DataFrame([retired[pair] for pair in filed], index=rows, columns=["e", "o", "previous", "said_retired"])
     names = upper_text(df.loc[rows, "contributor_name"])
@@ -384,13 +384,18 @@ def read_work(df: pd.DataFrame) -> None:
     last = upper_text(df.loc[rows, "contributor_last_name"])
     keys = list(zip(work["e"], work["o"], names, first, last, strict=True))
     read = {key: settle_work_pair(*key, filings) for key in set(keys)}
-    df.loc[rows, "contributor_employer"] = pd.Series([read[key][0] or np.nan for key in keys], index=rows, dtype=object)
+    employer = pd.Series([read[key][0] for key in keys], index=rows, dtype=object)
+    # A work status filed in the employer box (RETIRED, SELF-EMPLOYED) leaves it for its own column: the box
+    # holds a company or nothing, and classify_employer_status reads the status.
+    is_status = employer.isin(STATUS_WORDS)
+    df["_work_status"] = employer.where(is_status, "").reindex(df.index, fill_value="")
+    df.loc[rows, "contributor_employer"] = employer.where(~is_status & employer.ne(""), np.nan)
     occupation = pd.Series([read[key][1] or np.nan for key in keys], index=rows, dtype=object)
     df.loc[rows, "contributor_occupation"] = occupation
     df.loc[rows, "previous_employer"] = work["previous"].replace("", np.nan).astype(object)
     df["_retired_marker"] = work["said_retired"].reindex(df.index, fill_value=False)
     # A one- or two-letter employer names nothing, unless a reviewed rule of this donor says what it is (NM, TH):
     # the text is kept aside until the donors are known (canonicalize_current_employers).
-    short = employers.fillna("").astype(str)
+    short = filled_text(employers)
     dropped = short.str.len().between(1, 2) & df.loc[rows, "contributor_employer"].isna()
     df["_short_employer"] = short.where(dropped).reindex(df.index)

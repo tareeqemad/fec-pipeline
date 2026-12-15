@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 from psycopg2.extras import execute_values
 
+from fec.cleaning.addresses.standard_form import standard_address
 from fec.cleaning.work.employer_status import classify_employer_status, is_real_employer
 from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.common.log import get_logger
@@ -94,6 +95,16 @@ def read_roster_people(filings: pd.DataFrame) -> pd.DataFrame:
         contributor_occupation=people["occupation"].where(has_job, ""),
         employer_status=status.where(has_job, ""),
     )
+    # The roster's address in the standard form of the filings (777 THIRD AVE is 777 3RD AVE): one address row each.
+    address = [
+        "contributor_street_1",
+        "contributor_street_2",
+        "contributor_city",
+        "contributor_state",
+        "contributor_zip",
+    ]
+    standard = [standard_address(*parts) for parts in rows[address].itertuples(index=False, name=None)]
+    rows[address] = pd.DataFrame(standard, index=rows.index, columns=address)
     rows = rows.replace("", None)
     rows["occupation_category"] = categorize_occupations(rows["contributor_occupation"]).where(has_job)
     for column in ("latitude", "longitude"):

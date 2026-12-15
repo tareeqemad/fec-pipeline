@@ -55,6 +55,7 @@ from fec.common.committees import committee_id_to_name, read_committees
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, REPORTS_DIR
+from fec.common.text import filled_text
 from fec.geocoding.pipeline import read_geocode_cache
 from fec.matching.donor_work import recategorize_occupations
 from fec.matching.name_compare import extract_generational_suffix
@@ -140,7 +141,7 @@ def main() -> pd.DataFrame:
     df = read_pipeline_csv(RAW_CSV)
     logger.info("Reading: %s (%s rows)", os.path.relpath(RAW_CSV, env.PROJECT_ROOT), f"{len(df):,}")
     cleaned = clean_and_match(df, earlier_keys=_read_earlier_donor_keys())
-    output = resolve_employers(cleaned[list(CLEAN_COLUMNS)].copy())
+    output = resolve_employers(cleaned.copy())[[*CLEAN_COLUMNS, "employer_status"]]
     _assert_known_committees(output)
     _save_if_gates_pass(output)
     _save_donor_keys(cleaned)
@@ -231,7 +232,7 @@ def _pair_row(kind: str, name: str, other: str, own: pd.DataFrame, everyone: pd.
 
 
 def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
-    filed = raw.set_index(raw["sub_id"].astype(str))["contributor_employer"].fillna("").astype(str)
+    filed = raw.set_index(raw["sub_id"].astype(str))["contributor_employer"].pipe(filled_text)
     long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
     return set(output.loc[output["sub_id"].astype(str).isin(long_enough.index), "contributor_employer"].dropna())
 

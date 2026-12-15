@@ -9,6 +9,7 @@ from rapidfuzz.distance import OSA
 from fec.common.files import read_rows
 from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_NAME_RULES_CSV
+from fec.common.text import filled_text
 from fec.vocabulary.legal_forms import LEGAL_FORMS
 from fec.vocabulary.tables import CONFIG_DIR, ordered_words, words
 
@@ -210,7 +211,7 @@ def canonicalize_current_employers(df: pd.DataFrame) -> int:
     scoped = _scoped_employer_rules(df)
     values = df.loc[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna(), "contributor_employer"]
     rows = values.index
-    donors = df.loc[rows, "donor_key"].fillna("").astype(str)
+    donors = filled_text(df.loc[rows, "donor_key"])
     confirmed = df.loc[rows, "identity_status"].eq("confirmed")
     filings = zip(values, donors, confirmed, strict=True)
     names = [reviewed_employer_name(text, donor, scoped if known else None) for text, donor, known in filings]
