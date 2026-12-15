@@ -30,7 +30,8 @@ from fec.matching.name_compare import (
     is_surname_variant,
 )
 from fec.matching.name_rarity import people_with_name
-from fec.matching.scoring import MERGE_THRESHOLD, Evidence, Profile, compare_profiles
+from fec.matching.proof import share_proof
+from fec.matching.scoring import MERGE_THRESHOLD, Profile, compare_profiles
 
 if TYPE_CHECKING:
     from fec.matching.matcher import UnionFind
@@ -59,7 +60,7 @@ def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: i
         if (
             score > 0
             and root_a != root_b
-            and _share_proof(profile_a, profile_b)
+            and share_proof(profile_a.proof, profile_b.proof)
             and not identities_must_stay_separate(profile_a, profile_b)
         ):
             context.unproven.append((profile_id_a, profile_id_b))
@@ -73,7 +74,7 @@ def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: i
         return
     if identities_must_stay_separate(profile_a, profile_b):
         return
-    if not _share_proof(profile_a, profile_b):
+    if not share_proof(profile_a.proof, profile_b.proof):
         if root_a != root_b:
             context.unproven.append((profile_id_a, profile_id_b))
         return
@@ -87,8 +88,8 @@ def score_same_names(context: MatchContext) -> None:
     for profile_ids in context.name_groups.values():
         for profile_id_a, profile_id_b in combinations(profile_ids, 2):
             profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
-            evidence = compare_profiles(profile_a, profile_b, people_with_name(profile_a.norm_name))
-            _merge(context, profile_id_a, profile_id_b, evidence.score)
+            score = compare_profiles(profile_a, profile_b, people_with_name(profile_a.norm_name))
+            _merge(context, profile_id_a, profile_id_b, score)
 
 
 def _group_norms_by_name_part(name_groups: dict) -> tuple[dict, dict]:
@@ -113,15 +114,13 @@ def _score_group_pairs(
     profile_ids_a: list,
     profile_ids_b: list,
     profiles_match: Callable[[Profile, Profile], bool] | None = None,
-    adjust: Callable[[Evidence], int] | None = None,
 ) -> None:
     for profile_id_a in profile_ids_a:
         for profile_id_b in profile_ids_b:
             profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
             if profiles_match and not profiles_match(profile_a, profile_b):
                 continue
-            evidence = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
-            score = adjust(evidence) if adjust else evidence.score
+            score = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
             _merge(context, profile_id_a, profile_id_b, score)
 
 
@@ -130,42 +129,29 @@ def _score_bucket_pairs(
     buckets: dict,
     names_match: Callable[[str, str], bool],
     profiles_match: Callable[[Profile, Profile], bool] | None = None,
-    adjust: Callable[[Evidence], int] | None = None,
 ) -> None:
     for norm_names in buckets.values():
         for name_a, name_b in combinations(sorted(norm_names), 2):
             if names_match(name_a, name_b):
                 ids_a, ids_b = context.name_groups[name_a], context.name_groups[name_b]
-                _score_group_pairs(context, ids_a, ids_b, profiles_match, adjust)
+                _score_group_pairs(context, ids_a, ids_b, profiles_match)
 
 
 def _share_street(profile_a: Profile, profile_b: Profile) -> bool:
-    return bool(profile_a.streets & profile_b.streets)
+    return bool(profile_a.proof.streets & profile_b.proof.streets)
 
 
 def _share_zip5(profile_a: Profile, profile_b: Profile) -> bool:
-    return len(profile_a.zip5) == 5 and profile_a.zip5 == profile_b.zip5
+    return bool(profile_a.proof.zip5s & profile_b.proof.zip5s)
 
 
 def _share_employer(profile_a: Profile, profile_b: Profile) -> bool:
-    return bool(profile_a.norm_employers & profile_b.norm_employers)
-
-
-def _share_proof(profile_a: Profile, profile_b: Profile) -> bool:
-    """Tell whether two profiles share a street, a ZIP5 or an employer: what may join two names into one person."""
-    shared_place = _share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b)
-    return shared_place or _share_employer(profile_a, profile_b)
+    return bool(profile_a.proof.employers & profile_b.proof.employers)
 
 
 def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) -> bool:
     same_employer = _share_employer(profile_a, profile_b)
     return _share_street(profile_a, profile_b) or (_share_zip5(profile_a, profile_b) and same_employer)
-
-
-def _adjust_cross_name_score(evidence: Evidence) -> int:
-    if evidence.anchored:
-        return evidence.score
-    return min(evidence.score, MERGE_THRESHOLD - 1)
 
 
 def score_first_name_variants(context: MatchContext) -> None:
@@ -179,7 +165,7 @@ def score_first_name_variants(context: MatchContext) -> None:
         surname = name_a.split("|", 1)[0]
         return first_names_may_match(name_a, name_b, first_names_by_surname[surname])
 
-    _score_bucket_pairs(context, buckets, are_candidates, adjust=_adjust_cross_name_score)
+    _score_bucket_pairs(context, buckets, are_candidates)
 
 
 def _are_surname_variants(name_a: str, name_b: str) -> bool:
@@ -222,8 +208,8 @@ def score_name_formats(context: MatchContext) -> None:
             seen.add(pair)
             if not (_share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b)):
                 continue
-            evidence = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
-            _merge(context, profile_id_a, profile_id_b, evidence.score)
+            score = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
+            _merge(context, profile_id_a, profile_id_b, score)
 
 
 def _index_superset_names(name_groups: dict) -> tuple[dict, dict, dict]:

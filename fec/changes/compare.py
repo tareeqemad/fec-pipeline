@@ -8,6 +8,7 @@ nobody, and a change of its status is listed with the other changed columns.
 import pandas as pd
 
 from fec.matching.identity_rules import identities_must_stay_separate, resolve_donor_key
+from fec.matching.proof import proof_of_filings, share_proof
 from fec.matching.scoring import Profile
 
 # The columns that tell a donor's filings apart in the evidence of a join or a split.
@@ -174,19 +175,6 @@ def removed_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
     return rows
 
 
-def _shares_an_anchor(filing: pd.Series, old_filings: pd.DataFrame) -> bool:
-    # A shared street, ZIP5 or employer; an employer counts only when the filing names one it works at.
-    if filing["contributor_street_1"] and filing["contributor_street_1"] in set(old_filings["contributor_street_1"]):
-        return True
-    zip5 = filing["contributor_zip"][:5]
-    if zip5 and zip5 in set(old_filings["contributor_zip"].str[:5]):
-        return True
-    employed = old_filings[old_filings["employer_status"].eq("active")]
-    return filing["employer_status"] == "active" and filing["contributor_employer"] in set(
-        employed["contributor_employer"]
-    )
-
-
 def unanchored_new_filing_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
     """List each new filing of a person joined to an earlier donor with no shared street, ZIP5 or employer."""
     earlier_keys = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
@@ -202,7 +190,7 @@ def unanchored_new_filing_rows(before: pd.DataFrame, after: pd.DataFrame) -> lis
     for sub_id in joined.index:
         filing = joined.loc[[sub_id]]
         old_filings = old_by_donor.get(filing["donor_key"].iloc[0])
-        if old_filings is None or _shares_an_anchor(filing.iloc[0], old_filings):
+        if old_filings is None or share_proof(proof_of_filings(filing), proof_of_filings(old_filings)):
             continue
         rows.append(
             {

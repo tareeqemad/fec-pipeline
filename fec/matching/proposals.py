@@ -17,8 +17,7 @@ import math
 import pandas as pd
 
 from fec.geocoding.coordinate_checks import accepted_coordinates
-from fec.matching.name_compare import normalize_employer
-from fec.vocabulary.work_words import SKIP_EMPLOYERS
+from fec.matching.proof import employers_as_proof, proof_of_filings, share_proof
 
 EARTH_RADIUS_KM = 6371.0
 PROPOSAL_COLUMNS = [
@@ -52,8 +51,7 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict) -> pd.DataFra
     """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with and _profile_id)."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
     people["_address_key"] = _address_keys(people)
-    people["_employer_proof"] = _employer_proof(people["contributor_employer"])
-    people["_zip5"] = people["contributor_zip"].fillna("").astype(str).str[:5]
+    people["_employer_proof"] = employers_as_proof(people["contributor_employer"])
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
     rows = [*_no_shared_proof_rows(people, points), *_one_name_one_city_rows(people, points)]
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
@@ -64,13 +62,6 @@ def _address_keys(df: pd.DataFrame) -> pd.Series:
     # The key the geocode cache uses: street|city|state|zip, as geocode.py builds it.
     address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
     return address.fillna("").astype(str).agg("|".join, axis=1)
-
-
-def _employer_proof(employers: pd.Series) -> pd.Series:
-    """Return the employer as matching compares it, or empty when it names none (RETIRED, SELF-EMPLOYED)."""
-    upper = employers.fillna("").astype(str).str.strip().str.upper()
-    real = upper.ne("") & ~upper.isin(SKIP_EMPLOYERS)
-    return upper.where(real, "").map(lambda employer: normalize_employer(employer) if employer else "")
 
 
 def _no_shared_proof_rows(people: pd.DataFrame, points: dict) -> list[list]:
@@ -86,19 +77,11 @@ def _no_shared_proof_rows(people: pd.DataFrame, points: dict) -> list[list]:
     rows = []
     for key_a, key_b in sorted(pairs):
         side_a, side_b = by_key[key_a], by_key[key_b]
-        kind = "proof_below_line" if _share_proof(side_a, side_b) else "no_shared_proof"
+        kind = (
+            "proof_below_line" if share_proof(proof_of_filings(side_a), proof_of_filings(side_b)) else "no_shared_proof"
+        )
         rows.append(_proposal_row(kind, side_a, side_b, points))
     return rows
-
-
-def _share_proof(side_a: pd.DataFrame, side_b: pd.DataFrame) -> bool:
-    """Return whether two donors' filings share a street, a ZIP5 or an employer."""
-    for column in ("contributor_street_1", "_zip5", "_employer_proof"):
-        values_a = set(side_a[column].fillna("").astype(str)) - {""}
-        values_b = set(side_b[column].fillna("").astype(str)) - {""}
-        if values_a & values_b:
-            return True
-    return False
 
 
 def _one_name_one_city_rows(people: pd.DataFrame, points: dict) -> list[list]:

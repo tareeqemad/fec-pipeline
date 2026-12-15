@@ -391,3 +391,21 @@ def test_how_rare_a_name_is_comes_from_the_census_not_from_this_data():
     assert people_with_name("PRICE|STEVEN") > RARE_NAME_PEOPLE
     # A surname the Census does not list is held by fewer than 100 people.
     assert people_with_name("QXZWYLK|JOHN") < PEOPLE_WITH_UNLISTED_SURNAME
+
+
+def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():
+    from fec.matching.proof import proof_of_filings, share_proof
+
+    def filings(street, zip_code, employer):
+        return pd.DataFrame(
+            {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
+        )
+
+    home = filings("1 MAIN ST", "10001", "SELF-EMPLOYED")
+    assert share_proof(proof_of_filings(home), proof_of_filings(filings("1 MAIN ST", "90210", "")))
+    assert share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "10001", "")))
+    # SELF-EMPLOYED names no company: it proves nothing.
+    assert not share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "90210", "SELF-EMPLOYED")))
+    # A legal form apart is one employer, as matching compares it.
+    acme = filings("2 OAK AVE", "90210", "ACME LLC")
+    assert share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME")))

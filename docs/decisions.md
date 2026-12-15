@@ -862,3 +862,22 @@ by the owner". The other 10 (84 filings, $89,445) stay apart and are listed in `
 filed names follow their own donor again (GREGORY, RON; JACOBS, BILLY), and MILLER, MIRIAM's five Los Angeles
 filings no longer borrow RE INVESTMENT from her Tampa filings (they file LOADING...). 31 pairs left the
 `no_shared_proof` list: with a common name they no longer score as one person.
+
+## One definition of proof (2026-12-15)
+
+Proof (a shared street, ZIP5 or employer) was written four times: `_share_proof` in matching, `Evidence.anchored`
+in the score, `_share_proof` and `_employer_proof` in the proposals, and `_shares_an_anchor` in `changes.py`, which
+took the employer as filed and only when both filings were `active`, so a self-employed donor's company was proof
+in matching and no proof in the report. All four are now `fec/matching/proof.py`: `employers_as_proof` (the
+employer as matching compares it, empty for RETIRED, SELF-EMPLOYED and the other words that name none),
+`proof_of_filings` and `share_proof`.
+
+Two caps on the score went with them: `_adjust_cross_name_score` (a first-name variant without proof scored 49 at
+most) and the cap of `_limit_without_geography` (a pair with no shared place scored 49 at most unless a rare name
+shared an employer). Since `_merge` checks proof, neither could join or keep apart anyone; they only kept pairs
+that score as one person without proof out of the proposals report, against the rule that such pairs are listed.
+
+Measured on the whole file: `contributions_cleaned.csv` is the same byte for byte, `changes.py` finds no change.
+`identity_proposals.csv` lists 44 more `no_shared_proof` pairs (230 in all, $1.75M on both sides of the new ones;
+27 with one name, 17 with a nickname or a variant, CAYRE, JOSEPH and CAYRE, JOE the largest at $760,100). Nothing
+was removed from the report. Each waits for a reviewed row like the others.

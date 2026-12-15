@@ -114,8 +114,8 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
 
-Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`_share_proof` in
-`fec/matching/phases.py`); the same name in one state, however rare, never joins. That split 262 donors (666
+Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`share_proof` in
+`fec/matching/proof.py`, the one definition matching, the proposals and `changes.py` read); the same name in one state, however rare, never joins. That split 262 donors (666
 filings, $7.29M took a new key). The pairs that scored as one person without proof, and the 34 profiles of one name
 in one city whose filings no proof links, are in `data/reports/identity_proposals.csv`, most money first, with the
 distance between the homes; a `merge_keys` row joins a pair, a `separate` row with two ZIPs splits a profile.

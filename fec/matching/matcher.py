@@ -7,7 +7,7 @@ import pandas as pd
 from fec.common.text import stripped_text
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
 from fec.matching.identity_rules import NAME_MERGES, split_zip
-from fec.matching.name_compare import extract_middle, normalize_employer, normalize_name
+from fec.matching.name_compare import extract_middle, normalize_name
 from fec.matching.phases import (
     MatchContext,
     score_compound_surnames,
@@ -16,9 +16,9 @@ from fec.matching.phases import (
     score_same_names,
     score_surname_variants,
 )
+from fec.matching.proof import Proof, employers_as_proof
 from fec.matching.scoring import Profile
 from fec.vocabulary.tables import words
-from fec.vocabulary.work_words import SKIP_EMPLOYERS
 
 PHASES = (
     score_same_names,
@@ -76,12 +76,11 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 
     # Only a filed street, a real employer and a category naming a field can support a match.
     street = stripped_text(individuals["contributor_street_1"]).str.upper()
-    employer = stripped_text(individuals["contributor_employer"]).str.upper()
+    employer = employers_as_proof(individuals["contributor_employer"])
     category = stripped_text(individuals["occupation_category"]).str.upper()
-    real_employer = employer.ne("") & ~employer.isin(SKIP_EMPLOYERS)
     field = category.ne("") & category.ne("RETIRED") & ~category.isin(_GENERIC_OCC_CATEGORIES)
     streets = street[street.ne("")].groupby(profile_ids).agg(set)
-    employers = employer[real_employer].map(normalize_employer).groupby(profile_ids).agg(set)
+    employers = employer[employer.ne("")].groupby(profile_ids).agg(set)
     categories = category[field].groupby(profile_ids).agg(set)
     retired = set(profile_ids[category.eq("RETIRED")])
 
@@ -107,8 +106,11 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
             norm_name=normalize_name(filing.filed_name),
             middle=extract_middle(filing.filed_name),
             suffix=filing.suffix,
-            streets=streets.get(filing.profile_id, set()),
-            norm_employers=employers.get(filing.profile_id, set()),
+            proof=Proof(
+                streets=frozenset(streets.get(filing.profile_id, set())),
+                zip5s=frozenset({filing.zip5} if len(filing.zip5) == 5 else set()),
+                employers=frozenset(employers.get(filing.profile_id, set())),
+            ),
             occ_categories=categories.get(filing.profile_id, set()),
             retired=filing.profile_id in retired,
         )

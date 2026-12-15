@@ -1,11 +1,11 @@
 """Score the evidence shared by two donor profiles."""
 
 from dataclasses import dataclass, field
-from typing import NamedTuple
 
 from rapidfuzz.distance import Levenshtein
 
 from fec.matching.name_compare import filed_name_words
+from fec.matching.proof import Proof
 
 MERGE_THRESHOLD = 50  # a pair at this score is one donor, unless a rule separates it
 BLOCKED = -999  # two different full middle names: different people
@@ -37,17 +37,9 @@ class Profile:
     norm_name: str = ""
     middle: str = ""
     suffix: str = ""
-    streets: set = field(default_factory=set)
-    norm_employers: set = field(default_factory=set)
+    proof: Proof = field(default_factory=lambda: Proof(frozenset(), frozenset(), frozenset()))
     occ_categories: set = field(default_factory=set)
     retired: bool = False
-
-
-class Evidence(NamedTuple):
-    """Hold a pair's match score and which shared facts support it."""
-
-    score: int
-    anchored: bool  # a shared street, ZIP or employer stands behind the score
 
 
 def _score_middle_names(middle_a: str, middle_b: str) -> int:
@@ -66,28 +58,20 @@ def _score_middle_names(middle_a: str, middle_b: str) -> int:
     return 0 if Levenshtein.distance(middle_a, middle_b) == 1 else BLOCKED
 
 
-def _limit_without_geography(score: int, employer: bool, rare_name: bool) -> int:
-    # With no shared place, only a rare name and a shared employer can reach the threshold.
-    if employer and rare_name:
-        return score + SCORE_RARE_EMPLOYER_OK
-    return min(score, MERGE_THRESHOLD - 1)
-
-
-def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: float) -> Evidence:
-    """Return the match score of two profiles and the anchors behind it.
+def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: float) -> int:
+    """Return the match score of two profiles; whether they share proof is proof.py's question.
 
     people_with_name is how many people in the United States carry the name, so the score does not depend on who
     else files in this data.
     """
-    street = bool(profile_a.streets & profile_b.streets)
-    employer = bool(profile_a.norm_employers & profile_b.norm_employers)
+    street = bool(profile_a.proof.streets & profile_b.proof.streets)
+    employer = bool(profile_a.proof.employers & profile_b.proof.employers)
     state = bool(profile_a.state) and profile_a.state == profile_b.state
     zip_a, zip_b = profile_a.zip5, profile_b.zip5
     both_zips = len(zip_a) == 5 and len(zip_b) == 5
     zip5 = both_zips and zip_a == zip_b
     zip3 = both_zips and zip_a[:3] == zip_b[:3]
     has_geo = street or state or zip5 or zip3
-    anchored = street or zip5 or employer
     score = (
         street * SCORE_SAME_STREET + employer * SCORE_SAME_EMPLOYER + state * SCORE_SAME_STATE + zip3 * SCORE_SAME_ZIP3
     )
@@ -103,7 +87,7 @@ def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: f
     if filed_name_words(profile_a.name) != filed_name_words(profile_b.name):
         middle = _score_middle_names(profile_a.middle, profile_b.middle)
         if middle == BLOCKED:
-            return Evidence(BLOCKED, anchored)
+            return BLOCKED
         score += middle
 
     rare_name = people_with_name <= RARE_NAME_PEOPLE
@@ -111,10 +95,11 @@ def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: f
         score += SCORE_RARE_NAME
     if people_with_name <= VERY_RARE_NAME_PEOPLE:
         score += SCORE_VERY_RARE_BONUS
-    no_employers = not profile_a.norm_employers and not profile_b.norm_employers
+    no_employers = not profile_a.proof.employers and not profile_b.proof.employers
     if has_geo and rare_name and no_employers:
         score += SCORE_RETIRED_NO_EMP
 
-    if not has_geo:
-        score = _limit_without_geography(score, employer, rare_name)
-    return Evidence(score, anchored)
+    # With no shared place, a shared employer and a rare name add a little.
+    if not has_geo and employer and rare_name:
+        score += SCORE_RARE_EMPLOYER_OK
+    return score
