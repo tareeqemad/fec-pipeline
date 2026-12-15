@@ -15,7 +15,8 @@ Steps, in order (main):
                                data/rules/address_rules.csv
     6. write_house_spellings   data/reports/house_spellings.csv: one donor's house filed under two streets, with
                                the distance of their points (house_spellings.py); a decision goes to address_rules
-    7. write_csv_atomic        save the CSV with the coordinates
+    7. write_csv_atomic        save the CSV with the coordinates, once the columns clean.py wrote are found
+                               as they were read (_clean_columns_as_text)
 """
 
 import argparse
@@ -27,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning.addresses.foreign_addresses import foreign_address_mask, read_foreign_filings
-from fec.common.columns import LOADED_COLUMNS, check_input, check_output
+from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys
@@ -229,6 +230,11 @@ def _read_arguments() -> argparse.Namespace:
     return parser.parse_args(sys.argv[1:])
 
 
+def _clean_columns_as_text(df: pd.DataFrame) -> str:
+    # geocode.py adds the coordinates only: the columns clean.py wrote must be written back as they were read.
+    return df[list(CLEAN_COLUMNS)].to_csv(index=False)
+
+
 def main() -> None:
     """Read the cleaned data, geocode the addresses not yet in the cache and save."""
     arguments = _read_arguments()
@@ -240,6 +246,7 @@ def main() -> None:
     csv_name = CLEANED_CSV.relative_to(PROJECT_ROOT)
     df = read_pipeline_csv(CLEANED_CSV)
     check_input("geocode.py", df.columns)
+    cleaned_as_read = _clean_columns_as_text(df)
     logger.info("Reading: %s (%s rows)", csv_name, f"{len(df):,}")
 
     logger.info("[1/2] Finding contributor coordinates")
@@ -259,6 +266,8 @@ def main() -> None:
     # The coordinates go before employer_status, in the order the loader reads.
     df = df[[column for column in LOADED_COLUMNS if column in df.columns]]
     check_output("geocode.py", df.columns, LOADED_COLUMNS)
+    if _clean_columns_as_text(df) != cleaned_as_read:
+        raise ContractError(f"geocode.py changed a column clean.py wrote; {csv_name} was left as it was")
     write_csv_atomic(df, CLEANED_CSV)
 
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)

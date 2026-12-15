@@ -216,7 +216,7 @@ ruff check .
 python -m pytest
 ```
 
-`tests/test_golden.py` cleans a fixed sample of 1,074 whole donors and compares every cell with the
+`tests/test_golden.py` cleans a fixed sample of 1,122 whole donors and compares every cell with the
 accepted output (`tests/fixtures/golden_expected.csv`). When a change is meant to alter the output, read the cells
 it lists, then accept them with `python tests/fixtures/build_golden.py --expected`.
 

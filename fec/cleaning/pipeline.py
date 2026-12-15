@@ -14,7 +14,8 @@ Steps, in order (main):
        b. identify_donors           one donor key per person (fec/matching)
        c. standardize_donors        one name, job and address spelling per donor (fec/matching)
     3. resolve_employers            each filing's employer status, the previous employer of each retired filing
-    4. _save_if_gates_pass          the quality checks, then data/output/contributions_cleaned.csv
+    4. _save_if_gates_pass          the quality checks (a known committee among them), then
+                                    data/output/contributions_cleaned.csv
     5. _save_donor_keys             data/cache/donor_keys.csv, so keys stay stable next month
     6. _write_new_occupations       data/reports/new_occupations.csv, texts not yet in the category table
     7. _write_employer_spellings    data/reports/employer_spellings.csv, company names that may be one company
@@ -51,7 +52,7 @@ from fec.cleaning.work.previous_employer import resolve_employers
 from fec.cleaning.work.work_fields import read_work
 from fec.common import settings as env
 from fec.common.columns import CLEAN_COLUMNS
-from fec.common.committees import committee_id_to_name, read_committees
+from fec.common.committees import committee_id_to_name
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.settings import (
@@ -153,7 +154,6 @@ def main() -> pd.DataFrame:
     output = resolve_employers(cleaned.copy(), rules.previous_employers, rules.work)[
         [*CLEAN_COLUMNS, "employer_status"]
     ]
-    _assert_known_committees(output)
     _save_if_gates_pass(output, rules)
     _save_donor_keys(cleaned)
     _write_new_occupations(output, rules.work.categories)
@@ -162,19 +162,6 @@ def main() -> pd.DataFrame:
     _print_summary(output, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
     return output
-
-
-def _assert_known_committees(df: pd.DataFrame) -> None:
-    known = {row["committee_short"] for row in read_committees() if row.get("committee_short")}
-    recipients = df["recipient_committee"]
-    unknown = recipients[recipients.notna() & ~recipients.isin(known)]
-    if unknown.empty:
-        return
-    logger.error("  ABORT - %s rows have an unknown recipient:", f"{len(unknown):,}")
-    for committee, count in unknown.value_counts().items():
-        logger.error("    %-14s %s rows", committee, f"{count:,}")
-    logger.error("  Add each recipient to data/reference/committees.csv.")
-    raise SystemExit(1)
 
 
 def _read_earlier_donor_keys() -> dict:

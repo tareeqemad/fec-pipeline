@@ -17,6 +17,9 @@ from fec.vocabulary.tables import CONFIG_DIR, ordered_words, words
 
 logger = get_logger(__name__)
 
+# What a row of employer_name_rules.csv does: see read_company_names.
+EMPLOYER_RULE_ACTIONS = ("rename", "spelling", "apart")
+
 
 def employer_rule_key(name: object) -> str:
     """Normalise formatting only: keep words, their order, and legal forms."""
@@ -55,7 +58,7 @@ def _read_company_rule(number: int, row: dict[str, str]) -> tuple[str, str, str,
     variant, canonical = ((row.get(column) or "").strip().upper() for column in ("variant", "canonical"))
     source, anchor = ((row.get(column) or "").strip() for column in ("source", "anchor_sub_id"))
     action = (row.get("action") or "rename").strip()
-    if not variant or not canonical or not source or action not in ("rename", "spelling", "apart"):
+    if not variant or not canonical or not source or action not in EMPLOYER_RULE_ACTIONS:
         raise ValueError(f"Invalid employer rule on row {number}")
     return variant, canonical, anchor, action
 

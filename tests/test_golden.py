@@ -4,24 +4,12 @@ When a change is meant to alter the output, read the differences this test print
 python tests/fixtures/build_golden.py --expected
 """
 
-import io
-
-import pandas as pd
-
-from tests.fixtures.build_golden import EXPECTED, run_sample
-
-
-def _as_text(df: pd.DataFrame) -> pd.DataFrame:
-    # Through CSV text, as the pipeline writes it, so a date or a number compares as the file shows it.
-    buffer = io.StringIO()
-    df.to_csv(buffer, index=False)
-    buffer.seek(0)
-    return pd.read_csv(buffer, dtype=str, keep_default_na=False)
+from tests.fixtures.build_golden import as_text, read_expected, run_sample
 
 
 def test_sample_output_is_the_accepted_one():
-    actual = _as_text(run_sample())
-    expected = pd.read_csv(EXPECTED, dtype=str, keep_default_na=False)
+    actual = as_text(run_sample())
+    expected = read_expected()
     assert list(actual.columns) == list(expected.columns)
     assert list(actual["sub_id"]) == list(expected["sub_id"])
     changed = actual.ne(expected)

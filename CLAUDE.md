@@ -49,15 +49,19 @@ cleaning step. A name starting with `_` stays inside its file.
 - `ruff check . && ruff format --check .` and `python -m pytest -q tests` must pass. GitHub runs the same three
   on every push (`.github/workflows/checks.yml`, Python 3.12, no `.env` and no database): a red check on a
   branch means it is not ready to merge.
-- `tests/test_golden.py` runs clean on 8,862 filings of 1,074 whole donors in about 10 seconds and
+- `tests/test_golden.py` runs clean on 10,166 filings of 1,122 whole donors in about 10 seconds and
   names every cell that changed. It is the fast check, not the proof: a rule that touches no donor of the sample
   passes it, so the full run and the byte comparison below stay required. After a change whose differences were
   read and accepted (a rules edit included), rewrite the accepted output with
   `python tests/fixtures/build_golden.py --expected`.
+- `tests/test_invariance.py` checks on the same sample what the output must not depend on: the row order, the key
+  cache, a stranger of the same surname and city, the other donors' filings in `read_work`. A property that does
+  not hold yet is a strict xfail naming the measured donors; the change that makes it hold takes the mark off.
 - Run steps 2 and 3 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
   `python changes.py` writes that comparison (`data/reports/changes.csv`), one row per donor and column. GitHub's
-  job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs.
+  job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs; the
+  job `load` loads the committed output into an empty PostgreSQL 16.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
   internal IDs: the IDs change whenever rows are inserted in another order.
 - Before a real `clean.py` run that will be compared, keep `data/cache/donor_keys.csv` as it is on `main`; it
@@ -194,7 +198,8 @@ official pages.
   each filing. One person can file CEO one month and REAL ESTATE the next: both are kept, neither is an error.
   Only an occupation that names no field (`fieldless_occupations` in `word_lists.csv`: BROKER, AGENT, ADVISOR,
   ADVISER, ANALYST, ASSOCIATE) takes the field of the donor's other filings at the same employer, when they name
-  exactly one (`categorize_from_donor`; 161 filings of 29 donors on 2026-11-15). The quality gate checks the same.
+  exactly one (`categorize_from_donor`; 161 filings of 29 donors on 2026-11-15). The quality gate reads the
+  category table and the reviewed filings itself, and leaves these field-less occupations out.
 - The work fields are read once, after the entity type is known.
 - `contributor_employer` holds a company only, inside the cleaning and in the output; the work status a filing
   gave in either box (RETIRED beside LAWYER, SELF-EMPLOYED, NOT EMPLOYED) is `employer_status` (2026-12-15).

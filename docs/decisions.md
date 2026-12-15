@@ -1554,3 +1554,23 @@ for byte.
   `fec/common/settings.py`.
 
 Same output byte for byte; `changes.py` against `main` exits 0 with no row.
+## Branch 3: the tools that judge a change can fail (2026-12-15)
+
+- The golden sample is copied from `data/raw` line for line (a pandas round trip had written 100.0 for 100.00 and
+  emptied N/A) and stops when a sampled donor is not whole: 10,166 filings of 1,122 donors.
+- `tests/test_invariance.py` states four properties on the sample. Three fail today and are marked as expected
+  failures, so the branch that fixes one turns its test green: the row order changes HELLRING, LAWRENCE (5
+  filings); without the key cache KANE, STEVEN and PRICE, BRIAN split and GAHFI's shown name changes; a stranger
+  with a sampled donor's surname, city and ZIP moves the city of ALTHEIM (9 filings), NEMES (3) and GANZ (2).
+  `read_work` on the whole file equals `read_work` on each donor alone.
+- The quality gate: a check that cannot find its column fails instead of "not run"; the ZIP of another state
+  allows 0 (was 99); "half the filings have a ZIP" went; the category check reads the reviewed files instead of
+  running the pipeline's own code again; new checks for the sub_id, the date, the period, a blank donor key, the
+  identity status, a known committee, and a rule row whose sub_id names no filing (file, line, column). The
+  loader runs the same checks. One test gives each check a row that breaks it.
+- `tests/test_rule_files.py` checks every rules file: header, required fields, source, action and status, no two
+  rows for one case, and FEC links with their period (the two that lacked it now name it).
+- `geocode.py` refuses to save when a cleaned column it should not touch changed. GitHub loads the committed
+  output into PostgreSQL 16 on every push (job `load`).
+
+Same output byte for byte.
