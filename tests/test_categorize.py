@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 from fec.categorize import pipeline as categorize
+from fec.cleaning.work.occupation_categories import category_of_last_word
 
 TODAY = "2026-12-13"
 
@@ -35,7 +36,7 @@ def test_opus_stands_only_beside_an_earlier_answer():
     assert (agreed.category, agreed.how) == ("SALES / MARKETING", "opus")
     other = categorize.settle_category("AD EXECUTIVE", first, second, {"AD EXECUTIVE": "CONSULTING"}, TODAY)
     assert other.how == "held"
-    assert other.category == categorize.word_rule_category("AD EXECUTIVE")
+    assert other.category == category_of_last_word("AD EXECUTIVE")
 
 
 def _reply(model, stop_reason, answers):

@@ -17,6 +17,11 @@ def category_of(occupation: str) -> str:
         return "NO OCCUPATION"
     if occupation in OCCUPATION_CATEGORIES:
         return OCCUPATION_CATEGORIES[occupation]
+    return category_of_last_word(occupation)
+
+
+def category_of_last_word(occupation: str) -> str:
+    """Return the category of the text's last listed word, else OTHER: what a text not in the table gets."""
     for word in reversed(re.findall(r"[A-Z]+", occupation)):
         if word in OCCUPATION_CATEGORY_WORDS:
             return OCCUPATION_CATEGORY_WORDS[word]

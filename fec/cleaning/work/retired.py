@@ -130,7 +130,8 @@ def read_retired(employer: str, occupation: str) -> tuple[str, str, str, bool]:
     )
     occupation_is_company = company_evidence_level(occupation_rest) in ("legal_form", "reviewed")
     # An employer box without the marker: a job word is the profession (PHYSICIAN / RETIRED);
-    # a company stays for the donor step, which moves it to previous_employer.
+    # a company stays in the employer box, where matching reads it as proof; settle_retired_employer moves it to
+    # previous_employer after matching.
     unmarked = bool(employer) and not employer_retired
     unmarked_job = unmarked and is_job_title(employer)
     # The former profession: the occupation's own words, else a job from the employer box.
