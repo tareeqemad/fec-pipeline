@@ -63,7 +63,7 @@ def find_renames(keys: pd.DataFrame) -> list[tuple[str, str]]:
 
 
 def keys_joined_by_rules(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> UnionFind:
-    """Join the earlier donor keys of the two filings of each merge_keys row of donor_identity_rules.csv."""
+    """Join the earlier donor keys of the two filings of each merge_keys row of identity_rules.csv."""
     joined = UnionFind()
     for sub_id_a, sub_id_b in merges:
         if sub_id_a in before.index and sub_id_b in before.index:
@@ -85,7 +85,7 @@ def _profiles(df: pd.DataFrame) -> list[Profile]:
 
 
 def is_reviewed_split(after: pd.DataFrame, keys_now: list[str], identity_rules: IdentityRules) -> bool:
-    """Tell whether a separate row of donor_identity_rules.csv keeps two of these keys apart."""
+    """Tell whether a separate row of identity_rules.csv keeps two of these keys apart."""
     sides = [_profiles(after[after["donor_key"].eq(key)]) for key in keys_now]
     for number, side in enumerate(sides):
         for other_side in sides[number + 1 :]:

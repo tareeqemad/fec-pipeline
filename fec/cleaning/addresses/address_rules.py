@@ -1,4 +1,4 @@
-"""Exact, externally verified address corrections (address_rules.csv).
+"""Exact, externally verified address corrections: the fix rows of address_rules.csv.
 
 A rule names one filing by match_sub_id, or else every filing whose street, state and ZIP (and unit, when given) read
 so in standard form, before any rule is applied; it replaces the cells it fills, and [CLEAR] empties the street,
@@ -6,13 +6,10 @@ the unit or the ZIP. Rules do not read each other's results, so their order in t
 rules that write one cell of one filing stop the run.
 """
 
-from pathlib import Path
-
 import pandas as pd
 
 from fec.common.files import CLEAR
 from fec.common.log import get_logger
-from fec.common.settings import ADDRESS_RULES_CSV
 from fec.common.text import stripped_text
 
 logger = get_logger(__name__)
@@ -27,21 +24,15 @@ FIXED = {
 }
 
 
-def read_address_rules(path: Path = ADDRESS_RULES_CSV) -> pd.DataFrame:
-    """Read address_rules.csv; stop on a rule without its fields or one written twice."""
-    rules = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
-    for column in rules.columns:
-        rules[column] = rules[column].str.strip()
-        if column in MATCH[:4]:
-            rules[column] = rules[column].str.upper()
-    invalid = (
-        rules[["match_street", "match_state", "street", "source"]].eq("").any(axis=1)
-        | (rules["unit"].eq(CLEAR) & rules["match_unit"].eq(""))
-        | rules.duplicated(list(MATCH))
-    )
+def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
+    """Read the fix rows of address_rules.csv (fec.rules.read_rule_rows); a [CLEAR] unit names the unit it clears."""
+    rules = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source"], dtype=object)
+    for column in MATCH[:4]:
+        rules[column] = rules[column].str.upper()
+    invalid = rules["unit"].eq(CLEAR) & rules["match_unit"].eq("")
     if invalid.any():
-        csv_rows = [row + 2 for row in rules.index[invalid]]
-        raise ValueError(f"Invalid or duplicate address rule on row(s) {csv_rows}")
+        streets = rules.loc[invalid, "match_street"].tolist()
+        raise ValueError(f"An address rule clears a unit it does not name: {streets}")
     return rules
 
 
@@ -63,7 +54,7 @@ def _describe(rule: tuple) -> str:
 
 
 def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
-    """Apply each rule (read_address_rules) to the filings it names, as they read before any rule."""
+    """Apply each rule (build_address_fixes) to the filings it names, as they read before any rule."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     sub_ids = stripped_text(df["sub_id"])
     before = df[list(FIXED.values())].fillna("").astype(str)

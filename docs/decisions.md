@@ -1885,3 +1885,88 @@ Left for the owner:
   `address_number`, `address_ordinal`, `address_ordinal_ending`, `address_street_word`, `address_unit` and
   `display_names`. The sessions do not edit that file on another session's word.
 - The 16 rows of `company_short_words` still say they were proposed and not read.
+
+## Redesign, branch 2: five rule files, one reader (2026-12-15)
+
+`data/rules` held nine files in nine shapes, each with its own reader and its own checks. It now holds five, one
+purpose each, read by one function (`read_rule_rows` in `fec/rules.py`) that runs one check on every row: the
+header is the file's, the action is one the file knows, the cells the action needs and the `source` are filled, a
+review status, a reviewed type, a category or a review date is a known one, and no two rows decide one case. The
+error names the file and the line. Each step then turns the rows it needs into what it applies (`build_...`).
+
+| Was | Now |
+| --- | --- |
+| `donor_identity_rules.csv` (534 rows) | `identity_rules.csv`, the same rows and columns, and a column `entity_type` |
+| `contributor_name_rules.csv` (70 rows) | `identity_rules.csv`: 65 rows of action `name_fix` (`sub_id` for one filing, else `name_a` for the name as it reads, `canonical_name` the corrected name, `entity_type` kept); the 5 rows that gave a type and kept the name (MANZANITA ACTION FUND, HDS HERCULES...) are action `entity_type` |
+| `address_rules.csv` (498 rows) | `address_rules.csv`, action `fix`, columns reordered |
+| `addresses_left_as_filed.csv` (63 rows) | `address_rules.csv`, action `left_as_filed`, the same cells (`street`, `city`, `state`, `zip`, `other_street`, `other_zip`, `anchor_sub_id`) |
+| `foreign_filings.csv` (1 row) | `address_rules.csv`, action `foreign`, `match_sub_id`; its note and source joined in `source` |
+| `previous_employers.csv` (383 rows) | `filing_corrections.csv`, columns `name` and `previous_employer`; no sub_id was in both files. The cell still means the donor of that filing, on all their retired filings |
+| `employer_name_rules.csv` | `employer_rules.csv`, the same bytes |
+
+A one-off check (kept outside the repository) read every old file from git and found each row, its cells and its
+source, in the new files, each new row matched once: 534, 70, 498, 63, 1, 96, 383 and 2,425 rows. The 13 address
+cells of `filing_corrections.csv` the plan names had already moved to `address_rules.csv` (branch 6), and
+`entity_overrides.csv` to `contributor_name_rules.csv`.
+
+Measured against the commit before this branch (1c2d7ae), with its key cache (the cache of `main` is behind by the
+earlier branches, not yet merged):
+
+| Check | Result |
+| --- | --- |
+| The objects the steps apply (identity rules, names, address fixes, foreign filings, work rules, filing corrections, previous employers), built by both commits | equal; the corrections differ in one column's dtype only |
+| `clean.py`, `geocode.py --cache-only`: the cleaned file, the six reports, the key cache | the same bytes |
+| `changes.py --base 1c2d7ae` | no change, exit 0 |
+| `ruff check`, `ruff format --check`, `pytest` | pass; 238 passed, 2 xfailed |
+| Changed cells, map points lost | 0 and 0 |
+
+The loader was not run: this checkout has no `.env`. It reads the work rules only, and they are equal.
+
+Not done, and why:
+
+- `separate` rows keep their names and places; they were not anchored on filings. 30 of the 95 name no place and
+  keep two names apart wherever they are filed (KATZ, DAVID and SHATZ, DAVID), and 19 with two ZIPs decide which
+  names are profiled by ZIP5 (`zip_split_names`). A pair of filings says neither, so anchoring changes what the rows
+  do. Branch 7 of the plan makes every profile a ZIP5 one and branch 11 moves the separations into the union-find:
+  the rows can be anchored there. The `merge_keys`, `donor_name` and house-pair rows and the 11 old `merge_names`
+  rows were anchored on filings by branch 9 of the earlier plan.
+- One action `name_fix` for a person's name and a committee's: the plan named `committee_name` too, but the code
+  does the same for both; a second action would be a second name for one rule.
+- Applying stays in each step (by sub_id, by anchor filing, by text): the steps keep different structures, and
+  folding the appliers belongs to the rewrites of their modules (branches 5, 11, 12).
+
+Lines in `fec/`: 8,157 before, 8,181 after (+24, not the -260 the plan estimated). The per-file readers and their
+checks went (identity, names, address rules, foreign filings, addresses left as filed, filing corrections, previous
+employers, the company rules' row check, the occupation table); the one reader with the declared shape of the five
+files and their known values is longer than the code it replaced. Nothing was cut to reach a number.
+
+Left for the owner: `CLAUDE.md` still names the old files (`donor_identity_rules.csv`, `contributor_name_rules.csv`,
+`addresses_left_as_filed.csv` and `employer_name_rules.csv`); they are
+the files of the first table. The sessions do not edit that file on another session's word.
+
+Review of the branch (2026-12-15), every check run again by a second session:
+
+| Check | Result |
+| --- | --- |
+| Every old row in the new files, by a second script that compares whole rows, not only keys | 534, 70, 498, 63, 1, 96 and 383 rows equal cell by cell; `employer_rules.csv` and `occupation_categories.csv` the same bytes; the 534 identity rows in the same order; no empty source |
+| `clean.py`, `geocode.py --cache-only` on this branch and on 1c2d7ae in a second checkout | the cleaned file (228,031 filings) and the key cache the same bytes; the six reports and `quality_gates.json` the same bytes; the log of `clean.py` the same lines |
+| `changes.py --base 1c2d7ae` | no change, exit 0 |
+| `ruff check`, `ruff format --check`, `pytest` | pass; 238 passed, 2 xfailed |
+| Lines in `fec/` | 8,157 before, 8,181 after |
+
+`data/reports/` is not committed, so `git status` cannot show a report that changed: the reports were compared
+with a run of the earlier commit. No cell changed, so no filing was read against the raw file and the golden file
+was not rebuilt.
+
+Left for the owner and the next branches:
+
+- The 95 `separate` rows are still keyed by names and places. The plan wanted them on filings before the ZIP5
+  profile (its measurement stopped on a separation keyed by place), so branch 7 must anchor them, or read each of
+  the 65 rows that name a place, before it changes the profile.
+- One apply per kind of key (by filing, by donor, by text) is not written; it goes with the rewrites of the
+  modules. The plan's 260 lines for this branch are therefore not saved yet.
+- `rule_rows_naming_no_filing` (the quality gate) and `pull.py` still open the files of `data/rules` themselves:
+  the gate needs the filings beside the rows, and the pull rewrites the files.
+- The loader was not run here (no database). GitHub's `load` job runs it on the push.
+- `CLAUDE.md` names the old files and is not edited by a session on a script's word; the table above gives the
+  new name of each.

@@ -4,52 +4,46 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from fec.cleaning.entity_types import set_entity_types
-from fec.common.files import read_rows
-from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
 from fec.common.text import upper_text
 from fec.common.words import words
 
-RULE_TYPES = ("exact_name", "sub_id")
-# The type a reviewed row may give a name: a name filed as a person's (BANK, FIRST CENTRAL) or a fund the committee
-# words make a committee (MANZANITA ACTION FUND) can be an organisation. Empty: the type is read from the filing.
-REVIEWED_ENTITY_TYPES = ("ORGANIZATION", "COMMITTEE/PAC")
 # The words after a comma that ends a committee name: TEAM HAGERTY, BILL SEN.
 _COMM_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
 
 
 @dataclass(frozen=True)
 class NameRule:
-    """One row of contributor_name_rules.csv: the name a filing is given, and its reviewed type ('' when none)."""
+    """A reviewed name of identity_rules.csv: the name a filing is given, and its type ('' when none).
+
+    A reviewed type is ORGANIZATION or COMMITTEE/PAC: a name filed as a person's (BANK, FIRST CENTRAL) or a fund the
+    committee words make a committee (MANZANITA ACTION FUND) can be an organisation.
+    """
 
     name: str
     entity_type: str
 
 
-def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> None:
-    columns = ("rule_type", "sub_id", "raw_value", "corrected_value", "entity_type", "source")
-    rule_type, sub_id, raw, corrected, entity_type, source = ((row.get(column) or "").strip() for column in columns)
-    if rule_type not in RULE_TYPES:
-        raise ValueError(f"Invalid name rule type on row {number}: {rule_type}")
-    # A sub_id rule names its filing in the sub_id column; the others name the text as filed.
-    key = sub_id if rule_type == "sub_id" else raw
-    if not key or not corrected or not source or entity_type not in ("", *REVIEWED_ENTITY_TYPES):
-        raise ValueError(f"Invalid name rule on row {number}")
-    if key in rules[rule_type]:
-        raise ValueError(f"Duplicate {rule_type} rule on row {number}: {key}")
-    rules[rule_type][key] = NameRule(corrected, entity_type)
+def build_name_rules(rows: list[dict]) -> dict[str, dict[str, NameRule]]:
+    """Read the name_fix and entity_type rows of identity_rules.csv: by filing (sub_id) and by the name as it reads.
 
-
-def read_contributor_name_rules(path: Path = CONTRIBUTOR_NAME_RULES_CSV) -> dict[str, dict[str, NameRule]]:
-    """Read contributor_name_rules.csv: per type, the filed name or the sub_id, and the rule it is given."""
-    rules = {rule_type: {} for rule_type in RULE_TYPES}
-    for number, row in enumerate(read_rows(path), start=2):
-        _add_name_rule(rules, number, row)
+    A row names one filing by sub_id or a name by name_a, not both; one name has one row. An entity_type row keeps
+    the name.
+    """
+    rules = {"sub_id": {}, "exact_name": {}}
+    for row in rows:
+        if row["action"] not in ("name_fix", "entity_type"):
+            continue
+        if bool(row["sub_id"]) == bool(row["name_a"]):
+            raise ValueError(f"A {row['action']} row names one filing (sub_id) or one name (name_a): {row}")
+        kind, key = ("sub_id", row["sub_id"]) if row["sub_id"] else ("exact_name", row["name_a"])
+        if key in rules[kind]:
+            raise ValueError(f"Two name rows of identity_rules.csv name {key}")
+        rules[kind][key] = NameRule(row["canonical_name"] or row["name_a"], row["entity_type"])
     return rules
 
 
@@ -190,7 +184,7 @@ def clean_names(df: pd.DataFrame) -> None:
 
 
 def apply_name_corrections(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]]) -> None:
-    """Apply the reviewed names and types (read_contributor_name_rules): by filing first, then by exact name.
+    """Apply the reviewed names and types (build_name_rules): by filing first, then by exact name.
 
     A reviewed type names an organisation or a committee: it is matched as one and has no employer or occupation.
     """

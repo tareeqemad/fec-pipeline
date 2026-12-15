@@ -5,14 +5,11 @@ state, so neither may answer a search by ZIP, state or distance. The filed postc
 """
 
 import re
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from fec.common.files import read_rows
 from fec.common.places import AMBIGUOUS_CITIES
-from fec.common.settings import FOREIGN_FILINGS_CSV
 from fec.common.text import upper_text
 from fec.common.words import ordered_words, words
 
@@ -25,11 +22,6 @@ _COUNTRY_TAIL_RE = re.compile(
 _FOREIGN_CITIES = words("foreign_cities")
 # The FEC's state code for an address abroad.
 FOREIGN_STATE_CODE = ordered_words("foreign_state_code")[0]
-
-
-def read_foreign_filings(path: Path = FOREIGN_FILINGS_CSV) -> frozenset[str]:
-    """Read foreign_filings.csv: the sub_ids of single filings abroad that look like US places, each reviewed."""
-    return frozenset(row["sub_id"] for row in read_rows(path))
 
 
 def foreign_address_mask(df: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.Series:

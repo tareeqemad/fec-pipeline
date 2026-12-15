@@ -27,16 +27,17 @@ import time
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.addresses.foreign_addresses import foreign_address_mask, read_foreign_filings
+from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys
 from fec.common.settings import ADDRESS_REVIEW_CSV, CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
-from fec.geocoding.addresses_read import addresses_left_as_filed, read_addresses_left_as_filed
+from fec.geocoding.addresses_read import addresses_left_as_filed
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
 from fec.geocoding.house_spellings import write_house_spellings
 from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError, census, census_batch, nominatim
+from fec.rules import filings_abroad, read_rule_rows, rows_of
 
 logger = get_logger(__name__)
 
@@ -139,7 +140,7 @@ def write_address_review(
 
     An address OpenStreetMap or Google placed at its house number exists, even when the Census writes it another
     way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it; it is not listed, nor is an address a
-    person read and left as filed (left_as_filed, read_addresses_left_as_filed).
+    person read and left as filed (the left_as_filed rows of address_rules.csv).
     """
     keys = address_keys(df)[~foreign_address_mask(df, foreign_filings)]
     filings = keys.value_counts()
@@ -262,8 +263,9 @@ def main() -> None:
 
     logger.info("[1/2] Finding contributor coordinates")
     cache = read_geocode_cache()
-    foreign_filings = read_foreign_filings()
-    left_as_filed = read_addresses_left_as_filed()
+    address_rules = read_rule_rows("address_rules.csv")
+    foreign_filings = filings_abroad(address_rules)
+    left_as_filed = tuple(rows_of(address_rules, "left_as_filed"))
     if arguments.cache_only:
         count_uncached(df, cache, foreign_filings)
     else:

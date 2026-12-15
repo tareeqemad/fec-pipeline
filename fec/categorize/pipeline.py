@@ -33,12 +33,13 @@ from datetime import date
 import anthropic
 import pandas as pd
 
-from fec.cleaning.work.occupation_categories import category_of_last_word, read_occupation_categories
+from fec.cleaning.work.occupation_categories import category_of_last_word
 from fec.common import settings as env
 from fec.common.files import read_rows, write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CATEGORIZED_OCCUPATIONS_CSV, NEW_OCCUPATIONS_CSV, OCCUPATION_CATEGORIES_CSV
 from fec.common.words import word_rows, words
+from fec.rules import read_rule_rows
 
 logger = get_logger(__name__)
 
@@ -70,13 +71,17 @@ class Decision:
     source: str
 
 
+def _table_rows() -> list[dict]:
+    return read_rule_rows(OCCUPATION_CATEGORIES_CSV.name, OCCUPATION_CATEGORIES_CSV.parent)
+
+
 def read_new_occupations() -> list[str]:
     """Return the occupations clean.py found without a category that the table still lacks."""
     if not NEW_OCCUPATIONS_CSV.exists():
         raise SystemExit(f"{NEW_OCCUPATIONS_CSV} is missing: run python clean.py first.")
     listed = {row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)}
     # A text written by an earlier run, before clean.py ran again, is in the table already: it is not asked twice.
-    in_table = set(read_occupation_categories(OCCUPATION_CATEGORIES_CSV))
+    in_table = {row["occupation"] for row in _table_rows()}
     return sorted(listed - in_table - {""})
 
 
@@ -91,8 +96,7 @@ def read_person_categories() -> list[tuple[str, str]]:
 
 def read_reviewed_examples() -> list[tuple[str, str]]:
     """Return (occupation, category) of the table's rows, leaving out those this command wrote."""
-    rows = read_rows(OCCUPATION_CATEGORIES_CSV)
-    return [(row["occupation"], row["category"]) for row in rows if not row["source"].startswith(SOURCE_MARK)]
+    return [(row["occupation"], row["category"]) for row in _table_rows() if not row["source"].startswith(SOURCE_MARK)]
 
 
 def _system_prompt(categories: list, examples: list, order: str) -> list[dict]:

@@ -10,12 +10,12 @@ HOUSE_FILINGS = Path(__file__).parent / "fixtures" / "house_filings.csv"
 def test_address_rule_can_clear_the_street(tmp_path):
     from fec.cleaning.addresses import address_rules
 
-    rules_csv = tmp_path / "address_rules.csv"
-    rules_csv.write_text(
-        "match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,match_sub_id\n"
-        "CALIFORNIA SUPPLY,CA,90247,[CLEAR],,,,,the street field held a company name,,\n"
-        "1150 KANE CONCOURSE,FL,33154,1150 KANE CONCOURSE,,BAY HARBOR ISLANDS,,,county records,,\n",
-        encoding="utf-8",
+    rules = _address_rules(
+        tmp_path,
+        [
+            "CALIFORNIA SUPPLY,CA,90247,[CLEAR],,,,,the street field held a company name,,",
+            "1150 KANE CONCOURSE,FL,33154,1150 KANE CONCOURSE,,BAY HARBOR ISLANDS,,,county records,,",
+        ],
     )
     df = pd.DataFrame(
         {
@@ -28,7 +28,7 @@ def test_address_rule_can_clear_the_street(tmp_path):
         }
     )
 
-    address_rules.apply_address_rules(df, address_rules.read_address_rules(rules_csv))
+    address_rules.apply_address_rules(df, rules)
     assert df["contributor_street_1"].isna().tolist() == [True, False]
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
@@ -245,7 +245,7 @@ def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
 
 
 def _left_as_filed(anchor_sub_id, street, zip_code, other_street, other_zip):
-    """A row of addresses_left_as_filed.csv: a pair of the house of one filing's donor read and left as filed."""
+    """A left_as_filed row of address_rules.csv: a pair of the house of one filing's donor read and left as filed."""
     return {
         "street": street,
         "city": "",
@@ -392,12 +392,17 @@ def test_a_city_written_in_full_is_a_city_of_its_zip():
 
 
 def _address_rules(tmp_path, rows):
+    """Read fix rows, each written match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,
+    match_sub_id.
+    """
     from fec.cleaning.addresses import address_rules
+    from fec.rules import read_rule_rows
 
-    rules_csv = tmp_path / "address_rules.csv"
-    header = "match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,match_sub_id\n"
-    rules_csv.write_text(header + "".join(row + "\n" for row in rows), encoding="utf-8")
-    return address_rules.read_address_rules(rules_csv)
+    header = "action,match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,match_sub_id,"
+    header += "other_street,other_zip,anchor_sub_id\n"
+    lines = "".join(f"fix,{row},,,\n" for row in rows)
+    (tmp_path / "address_rules.csv").write_text(header + lines, encoding="utf-8")
+    return address_rules.build_address_fixes(read_rule_rows("address_rules.csv", tmp_path))
 
 
 def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):

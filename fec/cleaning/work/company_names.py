@@ -3,21 +3,15 @@
 import re
 from dataclasses import dataclass, field
 from itertools import combinations
-from pathlib import Path
 
 import pandas as pd
 from rapidfuzz.distance import OSA
 
-from fec.common.files import read_rows
 from fec.common.log import get_logger
-from fec.common.settings import EMPLOYER_NAME_RULES_CSV
 from fec.common.text import filled_text
 from fec.common.words import LEGAL_FORMS, ordered_words, word_rows, words
 
 logger = get_logger(__name__)
-
-# What a row of employer_name_rules.csv does: see read_company_names.
-EMPLOYER_RULE_ACTIONS = ("rename", "spelling", "apart")
 
 
 def employer_rule_key(name: object) -> str:
@@ -53,13 +47,8 @@ def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
     return " ".join(text.split())
 
 
-def _read_company_rule(number: int, row: dict[str, str]) -> tuple[str, str, str, str]:
-    variant, canonical = ((row.get(column) or "").strip().upper() for column in ("variant", "canonical"))
-    source, anchor = ((row.get(column) or "").strip() for column in ("source", "anchor_sub_id"))
-    action = (row.get("action") or "rename").strip()
-    if not variant or not canonical or not source or action not in EMPLOYER_RULE_ACTIONS:
-        raise ValueError(f"Invalid employer rule on row {number}")
-    return variant, canonical, anchor, action
+def _read_company_rule(row: dict[str, str]) -> tuple[str, str, str, str]:
+    return row["variant"].upper(), row["canonical"].upper(), row["anchor_sub_id"], row["action"]
 
 
 def _read_name_rules(rows: list[dict], with_spellings: bool) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
@@ -70,7 +59,7 @@ def _read_name_rules(rows: list[dict], with_spellings: bool) -> tuple[dict[str, 
     """
     aliases, scoped = {}, []
     for number, row in enumerate(rows, start=2):
-        variant, canonical, anchor, action = _read_company_rule(number, row)
+        variant, canonical, anchor, action = _read_company_rule(row)
         if action == "apart" or (action == "spelling" and not with_spellings):
             continue
         if anchor:
@@ -90,7 +79,7 @@ def _read_names_kept_apart(rows: list[dict]) -> tuple[set[frozenset[str]], list[
     """
     for_everyone, for_one_donor = set(), []
     for number, row in enumerate(rows, start=2):
-        variant, canonical, anchor, action = _read_company_rule(number, row)
+        variant, canonical, anchor, action = _read_company_rule(row)
         if action != "apart":
             continue
         pair = frozenset((employer_rule_key(variant), employer_rule_key(canonical)))
@@ -136,7 +125,7 @@ def _build_aliases(synonyms: dict[str, str]) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class CompanyNames:
-    """The reviewed company names of employer_name_rules.csv, as read_company_names reads them."""
+    """The reviewed company names of employer_rules.csv, as build_company_names reads them."""
 
     # A spelling (employer_rule_key) -> its reviewed name, for every donor.
     aliases: dict[str, str] = field(default_factory=dict)
@@ -149,9 +138,8 @@ class CompanyNames:
     renamed: frozenset[str] = frozenset()
 
 
-def read_company_names(path: Path = EMPLOYER_NAME_RULES_CSV) -> CompanyNames:
-    """Read employer_name_rules.csv; stop on a row without a name, a source or a known action, or on a conflict."""
-    rows = read_rows(path)
+def build_company_names(rows: list[dict]) -> CompanyNames:
+    """Read the rows of employer_rules.csv (fec.rules.read_rule_rows); stop on two rows that contradict each other."""
     synonyms, scoped = _read_name_rules(rows, with_spellings=True)
     # Resolve explicit chains; a spelling cannot acquire two meanings globally.
     _resolve_chains(synonyms)

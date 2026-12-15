@@ -376,8 +376,7 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     # The house report reads donor columns this frame lacks; it is tested in test_addresses.py.
     monkeypatch.setattr(geocoding_pipeline, "write_house_spellings", lambda _frame, _cache, _foreign, _read: None)
     # No reviewed row: the foreign filings and the addresses left as filed are none.
-    monkeypatch.setattr(geocoding_pipeline, "read_foreign_filings", frozenset)
-    monkeypatch.setattr(geocoding_pipeline, "read_addresses_left_as_filed", tuple)
+    monkeypatch.setattr(geocoding_pipeline, "read_rule_rows", lambda _name: [])
     monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])
 
     geocoding_pipeline.main()

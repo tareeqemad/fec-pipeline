@@ -292,7 +292,7 @@ def test_an_amended_filing_replaces_the_saved_one_and_rules_follow_it(tmp_path, 
         for sub_id, transaction in (("1", "T1"), ("2", "T2"), ("3", "T3")):
             writer.writerow(rows.build_row(sub_id, _filing(sub_id, transaction_id=transaction)))
     (tmp_path / "rules").mkdir()
-    (tmp_path / "rules" / "previous_employers.csv").write_text("sub_id,note\n2,kept as reviewed\n", encoding="utf-8")
+    (tmp_path / "rules" / "filing_corrections.csv").write_text("sub_id,note\n2,kept as reviewed\n", encoding="utf-8")
     (tmp_path / "donor_keys.csv").write_text("sub_id,donor_key\n2,abc\n", encoding="utf-8")
 
     # The FEC now lists 1 as before, 9 in place of 2 (same transaction), and no longer lists 3.
@@ -305,7 +305,7 @@ def test_an_amended_filing_replaces_the_saved_one_and_rules_follow_it(tmp_path, 
     assert [(row["sub_id"], row["contributor_name"]) for row in saved] == [("1", ""), ("9", "FIXED, NAME")]
     with (tmp_path / "replaced_filings.csv").open(encoding="utf-8", newline="") as handle:
         assert [(row["old_sub_id"], row["new_sub_id"]) for row in csv.DictReader(handle)] == [("2", "9"), ("3", "")]
-    assert (tmp_path / "rules" / "previous_employers.csv").read_text(
+    assert (tmp_path / "rules" / "filing_corrections.csv").read_text(
         encoding="utf-8"
     ) == "sub_id,note\n9,kept as reviewed\n"
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"

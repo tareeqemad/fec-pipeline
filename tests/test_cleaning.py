@@ -3,20 +3,17 @@
 Names, entity types, work fields, categories and filing corrections.
 """
 
+import csv
+import io
+
 import pandas as pd
 import pytest
 
 from fec.cleaning import pipeline as cleaning_pipeline
 from fec.cleaning.work.company_names import canonicalize_current_employers
 from fec.common.columns import CLEAN_COLUMNS
-from tests.rule_rows import (
-    FILING_CORRECTION_COLUMNS,
-    company_names,
-    contributor_name_rules,
-    filing_corrections,
-    no_rules,
-    work,
-)
+from fec.rules import RULE_FILES
+from tests.rule_rows import company_names, filing_corrections, name_rules, no_rules, rule_rows, work
 
 
 def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypatch):
@@ -579,7 +576,7 @@ def test_a_pair_kept_apart_for_one_donor_leaves_the_list_for_that_donor_only():
 def test_rules_that_contradict_each_other_stop_the_run():
     # A global row joins what another row keeps apart.
     with pytest.raises(ValueError, match="both join and keep apart"):
-        company_names(("GOOGLE LLC", "GOOGLE", "spelling"), ("GOOGLE LLC", "GOOGLE", "apart"))
+        company_names(("GOOGLE LLC", "GOOGLE", "spelling"), ("GOOGLE, LLC", "GOOGLE", "apart"))
     # A donor's row joins what a row keeps apart.
     reviewed = company_names(("DELTA", "DELTA GALIL", "apart"), ("DELTA", "DELTA GALIL", "spelling", "0"))
     with pytest.raises(ValueError, match="joins names kept apart"):
@@ -772,8 +769,8 @@ def test_reviewed_filing_cells_replace_or_clear():
         {"sub_id": "10", "contributor_employer": "Smith & Jones, LLC", "source": "test"},
         {"sub_id": "11", "contributor_employer": "[CLEAR]", "source": "test"},
         {"sub_id": "12", "contributor_employer": "SPGI", "source": "test"},
-        # A column of the file with no filled cell stops apply_filing_corrections: this row fills every one.
-        dict.fromkeys(FILING_CORRECTION_COLUMNS, "OTHER") | {"sub_id": "13"},
+        # A row may fill every column of the file.
+        dict.fromkeys(RULE_FILES["filing_corrections.csv"][0].split(), "OTHER") | {"sub_id": "13"},
         company_rows=(("SPGI", "S&P GLOBAL"),),
     )
     df = pd.DataFrame({"sub_id": ["10", "11", "12", "1"], "contributor_employer": "FILED"})
@@ -790,8 +787,7 @@ def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
     """Run previous_employers on filings of (donor, date, status, employer, own company, identity)."""
     from fec.cleaning.work import previous_employer
 
-    reviewed = tmp_path / "previous_employers.csv"
-    reviewed.write_text("sub_id,name,previous_employer,source,note\n" + reviewed_rows, encoding="utf-8")
+    written = csv.DictReader(io.StringIO("sub_id,name,previous_employer,source,note\n" + reviewed_rows))
     df = pd.DataFrame(
         {
             "sub_id": [str(1000 + number) for number in range(len(filings))],
@@ -806,8 +802,8 @@ def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
     status = pd.Series([filing[2] for filing in filings])
     if row_order is not None:  # the same filings, with the same sub_ids, in another row order
         df, status = df.loc[row_order], status.loc[row_order]
-    reviewed_rows = previous_employer.read_previous_employers(reviewed)
-    return previous_employer.previous_employers(df, status, reviewed_rows, work())
+    reviewed = tuple(rule_rows("filing_corrections.csv", *written))
+    return previous_employer.previous_employers(df, status, reviewed, work())
 
 
 def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one(tmp_path):
@@ -943,50 +939,42 @@ def test_iv_ends_a_surname_only_after_a_comma():
 def test_a_reviewed_name_row_gives_the_name_and_the_type():
     from fec.cleaning.contributor_names import apply_name_corrections
 
-    rules = contributor_name_rules(
+    rules = name_rules(
         {
-            "rule_type": "exact_name",
-            "raw_value": "BANK, FIRST CENTRAL",
-            "corrected_value": "FIRST CENTRAL SAVINGS BANK",
+            "action": "name_fix",
+            "name_a": "BANK, FIRST CENTRAL",
+            "canonical_name": "FIRST CENTRAL SAVINGS BANK",
             "entity_type": "ORGANIZATION",
-            "source": "test",
         },
-        {
-            "rule_type": "exact_name",
-            "raw_value": "SCHIFF FOR CONGRESS",
-            "corrected_value": "SCHIFF FOR SENATE",
-            "source": "test",
-        },
-        {"rule_type": "sub_id", "sub_id": "3", "corrected_value": "GAFFEN, YEHUDI", "source": "test"},
+        {"action": "name_fix", "name_a": "SCHIFF FOR CONGRESS", "canonical_name": "SCHIFF FOR SENATE"},
+        {"action": "name_fix", "sub_id": "3", "canonical_name": "GAFFEN, YEHUDI"},
+        {"action": "entity_type", "name_a": "HDS HERCULES", "entity_type": "ORGANIZATION"},
     )
     df = pd.DataFrame(
         {
-            "sub_id": ["1", "2", "3"],
-            "contributor_name": ["BANK, FIRST CENTRAL", "SCHIFF FOR CONGRESS", "GAFFEN, YEHDUI"],
-            "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI"],
-            "contributor_last_name": ["BANK", None, "GAFFEN"],
-            "entity_type": ["INDIVIDUAL", "COMMITTEE/PAC", "INDIVIDUAL"],
-            "contributor_employer": ["SELF", None, "ACME"],
-            "contributor_occupation": ["BANKER", None, "CEO"],
-            "occupation_category": [None, None, None],
+            "sub_id": ["1", "2", "3", "4"],
+            "contributor_name": ["BANK, FIRST CENTRAL", "SCHIFF FOR CONGRESS", "GAFFEN, YEHDUI", "HDS HERCULES"],
+            "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI", None],
+            "contributor_last_name": ["BANK", None, "GAFFEN", None],
+            "entity_type": ["INDIVIDUAL", "COMMITTEE/PAC", "INDIVIDUAL", "COMMITTEE/PAC"],
+            "contributor_employer": ["SELF", None, "ACME", None],
+            "contributor_occupation": ["BANKER", None, "CEO", None],
+            "occupation_category": [None, None, None, None],
         }
     )
     apply_name_corrections(df, rules)
-    assert df["contributor_name"].tolist() == ["FIRST CENTRAL SAVINGS BANK", "SCHIFF FOR SENATE", "GAFFEN, YEHUDI"]
-    assert df["entity_type"].tolist() == ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL"]
+    assert df["contributor_name"].tolist() == [
+        "FIRST CENTRAL SAVINGS BANK",
+        "SCHIFF FOR SENATE",
+        "GAFFEN, YEHUDI",
+        "HDS HERCULES",
+    ]
+    assert df["entity_type"].tolist() == ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL", "ORGANIZATION"]
     # An organisation has no employer or occupation; a person keeps theirs and takes the corrected name boxes.
     assert pd.isna(df.at[0, "contributor_employer"]) and df.at[2, "contributor_employer"] == "ACME"
     assert df.at[2, "contributor_first_name"] == "YEHUDI"
 
 
 def test_a_name_row_cannot_give_a_person_type():
-    with pytest.raises(ValueError, match="Invalid name rule on row 2"):
-        contributor_name_rules(
-            {
-                "rule_type": "exact_name",
-                "raw_value": "A",
-                "corrected_value": "B",
-                "entity_type": "INDIVIDUAL",
-                "source": "test",
-            }
-        )
+    with pytest.raises(ValueError, match="line 2 has the unknown entity_type 'INDIVIDUAL'"):
+        name_rules({"action": "name_fix", "name_a": "A", "canonical_name": "B", "entity_type": "INDIVIDUAL"})

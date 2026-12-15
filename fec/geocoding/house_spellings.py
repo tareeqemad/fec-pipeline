@@ -111,7 +111,7 @@ def find_house_spellings(
 ) -> pd.DataFrame:
     """Return one row per two places (street and ZIP) that one confirmed donor files at one house number.
 
-    A pair a person read and left as filed (left_as_filed, read_addresses_left_as_filed) is not listed.
+    A pair a person read and left as filed (a left_as_filed row of address_rules.csv) is not listed.
     """
     street = filled_text(df["contributor_street_1"])
     house = street.map(house_number)

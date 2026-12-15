@@ -1,20 +1,10 @@
-"""Addresses a person read and left as filed (data/rules/addresses_left_as_filed.csv).
+"""Addresses a person read and left as filed: the left_as_filed rows of data/rules/address_rules.csv.
 
 A row with no other_street is an address of address_review.csv that no map finds and stays as it is (a street
 with no house number, a move on one street). A row with an other_street is a pair of house_spellings.csv read as
 two streets or a move, for the donor of the filing anchor_sub_id names. Either leaves its report, so the reports
 hold what is still to be read.
 """
-
-from pathlib import Path
-
-from fec.common.files import read_rows
-from fec.common.settings import ADDRESSES_LEFT_AS_FILED_CSV
-
-
-def read_addresses_left_as_filed(path: Path = ADDRESSES_LEFT_AS_FILED_CSV) -> tuple[dict, ...]:
-    """Read addresses_left_as_filed.csv, one dict per row."""
-    return tuple(read_rows(path))
 
 
 def addresses_left_as_filed(rows: tuple[dict, ...]) -> set[str]:

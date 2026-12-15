@@ -1,6 +1,6 @@
 """Whether a work-field value names a company, as a level of evidence, strongest first.
 
-legal_form (ACME LLC), reviewed (employer_name_rules.csv), job (REAL ESTATE), frequent (filed as the employer
+legal_form (ACME LLC), reviewed (employer_rules.csv), job (REAL ESTATE), frequent (filed as the employer
 by several donors), named_org (PENSAM CAPITAL), unknown (MATTEL), or blank. A job is never a company.
 """
 
@@ -39,7 +39,7 @@ _PART_SPLIT_RE = re.compile(r"\s*(?:/|,|;| AND | & )\s*")
 class WorkRules:
     """What the reviewed rules say about a work text; work_rules builds it once, every work step reads it."""
 
-    # The reviewed company names (employer_name_rules.csv).
+    # The reviewed company names (employer_rules.csv).
     company_names: CompanyNames
     # Each reviewed occupation text and its category (occupation_categories.csv).
     categories: dict[str, str]

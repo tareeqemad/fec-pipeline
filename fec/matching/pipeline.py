@@ -5,7 +5,7 @@ Steps, in the order the code runs them:
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
         2. match_donors                 score name pairs and join the same person on proof: a shared street,
                                         ZIP5 or employer (matcher.py, phases.py); then the reviewed merges join
-                                        the donors of their two filings (data/rules/donor_identity_rules.csv)
+                                        the donors of their two filings (data/rules/identity_rules.csv)
         3. apply_donor_key              write the key on every matched filing, committee and organisation;
                                         each filing's profile goes in _profile_id and a pair with no proof in
                                         _unproven_with, for data/reports/identity_proposals.csv (proposals.py)

@@ -287,9 +287,9 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
 def test_a_donor_name_rule_needs_one_row_per_filing_and_a_name_with_one_comma():
     joel = {"action": "donor_name", "anchor_sub_id": "1", "canonical_name": "WEINGARTEN, JOEL"}
     assert identity_rules(joel).donor_names == {"1": "WEINGARTEN, JOEL"}
-    with pytest.raises(ValueError, match="one row per filing"):
+    with pytest.raises(ValueError, match="line 3 decides the case of line 2 again"):
         identity_rules(joel, joel | {"canonical_name": "WEINGARTEN, YOEL"})
-    with pytest.raises(ValueError, match="one row per filing"):
+    with pytest.raises(ValueError, match="names no LAST, FIRST"):
         identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
 
 
@@ -423,7 +423,7 @@ def test_l_before_a_vowel_is_part_of_the_surname():
 
 
 def test_a_merge_keys_row_gives_no_committee_name():
-    # A committee's name is a row of contributor_name_rules.csv, read before matching.
+    # A committee's name is a name_fix row of identity_rules.csv, read before matching.
     with pytest.raises(ValueError, match="canonical_name"):
         identity_rules(
             {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2", "canonical_name": "SCHIFF FOR SENATE"}

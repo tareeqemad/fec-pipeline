@@ -127,7 +127,7 @@ def test_a_file_compared_with_itself_writes_empty_reports(tmp_path, monkeypatch)
     _frame(BEFORE).reset_index().to_csv(cleaned, index=False)
     monkeypatch.setattr(changes_pipeline, "CHANGES_CSV", tmp_path / "changes.csv")
     monkeypatch.setattr(changes_pipeline, "CHANGES_SUMMARY_CSV", tmp_path / "changes_summary.csv")
-    monkeypatch.setattr(changes_pipeline, "read_identity_rules", IdentityRules)
+    monkeypatch.setattr(changes_pipeline, "read_rule_rows", lambda _name: [])
     monkeypatch.setattr(sys, "argv", ["changes.py", "--base-file", str(cleaned), "--file", str(cleaned)])
     changes_pipeline.main()
     assert pd.read_csv(tmp_path / "changes.csv").empty

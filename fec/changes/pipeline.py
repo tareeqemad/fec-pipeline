@@ -8,7 +8,7 @@ Steps, in order (main):
     1. read_cleaned           data/output/contributions_cleaned.csv, and the earlier one from git or a file
     2. old_filing_keys        the donor key before and after of every old filing confirmed in both
     3. join_rows, split_rows  earlier keys now one donor, an earlier key now two; with the evidence of each side
-                              and whether a merge_keys or separate row of donor_identity_rules.csv reviews it;
+                              and whether a merge_keys or separate row of identity_rules.csv reviews it;
                               a split whose keys share no street, ZIP5 or employer waits for the owner
     4. rename_rows            an earlier key whose filings all moved to one new key (needs no review)
     5. status_change_rows     old filings held now, or confirmed now; a held filing joining an earlier donor
@@ -46,7 +46,8 @@ from fec.changes.compare import (
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CHANGES_CSV, CHANGES_SUMMARY_CSV, CLEANED_CSV, PROJECT_ROOT
-from fec.matching.identity_rules import IdentityRules, read_identity_rules
+from fec.matching.identity_rules import IdentityRules, build_identity_rules
+from fec.rules import read_rule_rows
 
 logger = get_logger(__name__)
 
@@ -71,7 +72,7 @@ def read_cleaned_from_git(revision: str) -> pd.DataFrame:
 def build_report(before: pd.DataFrame, after: pd.DataFrame, identity_rules: IdentityRules) -> pd.DataFrame:
     """Compare two cleaned files and return the rows of changes.csv, identity changes first.
 
-    identity_rules are the reviewed rows that may join or split earlier donors (read_identity_rules).
+    identity_rules are the reviewed rows that may join or split earlier donors (build_identity_rules).
     """
     keys = old_filing_keys(before, after)
     joined = keys_joined_by_rules(before, identity_rules.merges)
@@ -105,7 +106,7 @@ def stop_on_unreviewed(report: pd.DataFrame) -> None:
     unreviewed = report[report["reviewed"].eq("no")]
     if unreviewed.empty:
         return
-    logger.error("%s donor identity changes have no reviewed row in donor_identity_rules.csv:", len(unreviewed))
+    logger.error("%s donor identity changes have no reviewed row in identity_rules.csv:", len(unreviewed))
     for _, row in unreviewed.iterrows():
         if row["kind"] == "joined":
             needed = f"merge_keys rows joining a filing of each of {row['before']} (one person), or a separate row"
@@ -143,7 +144,7 @@ def main() -> None:
         earlier_name,
         f"{len(before):,}",
     )
-    report = build_report(before, after, read_identity_rules())
+    report = build_report(before, after, build_identity_rules(read_rule_rows("identity_rules.csv")))
     waiting = report["reviewed"].eq("no shared proof").sum()
     if waiting:
         logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)

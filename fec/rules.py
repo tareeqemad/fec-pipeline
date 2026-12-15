@@ -1,46 +1,174 @@
-"""The reviewed decisions of data/rules, read once by a command and passed to the steps that apply them.
+"""The reviewed decisions of data/rules: one reader and one check for its five files, read once by a command.
 
-No module reads a file of data/rules when it is imported: clean.py and loader.py call read_rules, changes.py and
-geocode.py the one reader they need. A test gives a step its own rows, so a reviewed row changes no code test.
+identity_rules.csv       who a filer is: two filings of one person, two names of different people, a held filing,
+                         the one name a donor is shown under, a filed name corrected, a name's reviewed type
+address_rules.csv        an address corrected, an address or a house pair read and left as filed, a filing abroad
+employer_rules.csv       which company a text names: one company, spellings of one, two read and kept apart
+filing_corrections.csv   reviewed cells of one filing, and the previous employer of the donor of that filing
+occupation_categories.csv  the category of each occupation text
+
+A row names a filing by its sub_id, a donor by a filing of theirs (anchor_sub_id), or a text as it reads. No
+module reads a file of data/rules when it is imported: clean.py and loader.py call read_rules, changes.py and
+geocode.py read the one file they need. A test gives a step its own rows, so a reviewed row changes no code test.
 """
 
+import csv
+import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 
-from fec.cleaning.addresses.address_rules import read_address_rules
-from fec.cleaning.addresses.foreign_addresses import read_foreign_filings
-from fec.cleaning.contributor_names import NameRule, read_contributor_name_rules
-from fec.cleaning.filing_corrections import read_filing_corrections
+from fec.cleaning.addresses.address_rules import build_address_fixes
+from fec.cleaning.contributor_names import NameRule, build_name_rules
+from fec.cleaning.filing_corrections import build_filing_corrections
 from fec.cleaning.work.company_evidence import WorkRules, work_rules
-from fec.cleaning.work.company_names import read_company_names
-from fec.cleaning.work.occupation_categories import read_occupation_categories
-from fec.cleaning.work.previous_employer import read_previous_employers
-from fec.matching.identity_rules import IdentityRules, read_identity_rules
+from fec.cleaning.work.company_names import build_company_names
+from fec.common.settings import RULES_DIR
+from fec.matching.identity_rules import IdentityRules, build_identity_rules
+from fec.vocabulary.work_words import VALID_CATEGORIES
+
+
+@dataclass(frozen=True)
+class Action:
+    """The cells a row of one action fills besides its source, and those that say which case it decides.
+
+    Each is written as column names apart by spaces.
+    """
+
+    fills: str
+    case: str
+
+
+_REVIEWED = " review_status reviewed_at"
+# Each file: its columns, apart by spaces, and its actions ('' for a file without an action column).
+RULE_FILES = {
+    "identity_rules.csv": (
+        "action group sub_id_a sub_id_b name_a name_b city_a state_a zip_a city_b state_b zip_b evidence"
+        " review_status reviewed_at source note sub_id street_a canonical_name anchor_sub_id entity_type",
+        {
+            "merge_keys": Action("sub_id_a sub_id_b" + _REVIEWED, "sub_id_a sub_id_b"),
+            "separate": Action("name_a name_b" + _REVIEWED, "name_a name_b city_a state_a zip_a city_b state_b zip_b"),
+            "hold": Action("sub_id group" + _REVIEWED, "sub_id"),
+            "hold_address": Action("name_a street_a zip_a group" + _REVIEWED, "name_a street_a zip_a"),
+            "donor_name": Action("anchor_sub_id canonical_name" + _REVIEWED, "anchor_sub_id"),
+            # A filed name corrected: of one filing (sub_id) or as it reads (name_a); entity_type may give its type.
+            "name_fix": Action("canonical_name", "sub_id name_a"),
+            # The reviewed type of a name as it reads, the name unchanged.
+            "entity_type": Action("name_a entity_type", "name_a"),
+        },
+    ),
+    "address_rules.csv": (
+        "action match_street match_state match_zip match_unit match_sub_id street unit city state zip"
+        " other_street other_zip anchor_sub_id source",
+        {
+            "fix": Action(
+                "match_street match_state street", "match_street match_state match_zip match_unit match_sub_id"
+            ),
+            "left_as_filed": Action("street zip", "street city state zip other_street other_zip anchor_sub_id"),
+            "foreign": Action("match_sub_id", "match_sub_id"),
+        },
+    ),
+    "employer_rules.csv": (
+        "variant canonical source action anchor_sub_id",
+        {
+            action: Action("variant canonical", "variant canonical anchor_sub_id")
+            for action in ("rename", "spelling", "apart")
+        },
+    ),
+    "filing_corrections.csv": (
+        "sub_id name contributor_employer contributor_occupation occupation_category previous_employer note source",
+        {"": Action("sub_id", "sub_id")},
+    ),
+    "occupation_categories.csv": ("occupation category source", {"": Action("occupation category", "occupation")}),
+}
+# The values a cell may hold when it is filled.
+_KNOWN_VALUES = {
+    ("identity_rules.csv", "review_status"): {"verified_fec", "verified_web"},
+    ("identity_rules.csv", "entity_type"): {"ORGANIZATION", "COMMITTEE/PAC"},
+    ("filing_corrections.csv", "occupation_category"): VALID_CATEGORIES,
+    ("occupation_categories.csv", "category"): VALID_CATEGORIES,
+}
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
+    """Read one file of data/rules, each cell stripped; stop on a row that is not a known, whole, single decision.
+
+    A row stops the run when it has another number of cells than the header, an action the file does not know,
+    an empty cell its action fills or an empty source, a value the column does not know, or a case another row
+    already decides. The error names the file and the line, as a person finds it in an editor.
+    """
+    columns, actions = RULE_FILES[name]
+    rows, decided = [], {}
+    with open(folder / name, encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if sorted(reader.fieldnames or ()) != sorted(columns.split()):
+            raise ValueError(f"{name} has the columns {reader.fieldnames}, not {columns.split()}")
+        for filed in reader:
+            where = f"{name} line {reader.line_num}"
+            if None in filed or None in filed.values():
+                raise ValueError(f"{where} does not have one cell per column")
+            row = {column: value.strip() for column, value in filed.items()}
+            _check_row(name, where, row, actions)
+            case = tuple((column, row[column].upper()) for column in actions[row.get("action", "")].case.split())
+            if case in decided:
+                raise ValueError(f"{where} decides the case of line {decided[case]} again: one decision is one row")
+            decided[case] = reader.line_num
+            rows.append(row)
+    return rows
+
+
+def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> None:
+    action = actions.get(row.get("action", ""))
+    if action is None:
+        raise ValueError(f"{where} has the unknown action {row['action']!r}")
+    empty = [column for column in [*action.fills.split(), "source"] if not row[column]]
+    if empty:
+        raise ValueError(f"{where} leaves empty: {', '.join(empty)}")
+    for (file_name, column), known in _KNOWN_VALUES.items():
+        if file_name == name and row[column] and row[column] not in known:
+            raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
+    if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
+        raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
+
+
+def rows_of(rows: list[dict], action: str) -> list[dict]:
+    """Return the rows of one action, in file order."""
+    return [row for row in rows if row["action"] == action]
+
+
+def filings_abroad(address_rows: list[dict]) -> frozenset[str]:
+    """Return the filings the foreign rows of address_rules.csv name: abroad, though they look like US places."""
+    return frozenset(row["match_sub_id"] for row in rows_of(address_rows, "foreign"))
 
 
 @dataclass(frozen=True)
 class Rules:
-    """Every file of data/rules that clean.py reads, each as its reader returns it."""
+    """Every file of data/rules that clean.py reads, each as its step uses it."""
 
-    identity: IdentityRules  # donor_identity_rules.csv
-    contributor_names: dict[str, dict[str, NameRule]]  # contributor_name_rules.csv
-    address_rules: pd.DataFrame  # address_rules.csv
-    foreign_filings: frozenset[str]  # foreign_filings.csv
-    work: WorkRules  # employer_name_rules.csv and occupation_categories.csv
+    identity: IdentityRules  # identity_rules.csv: who a filer is
+    contributor_names: dict[str, dict[str, NameRule]]  # identity_rules.csv: name_fix and entity_type rows
+    address_rules: pd.DataFrame  # address_rules.csv: fix rows
+    foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
+    work: WorkRules  # employer_rules.csv and occupation_categories.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
-    previous_employers: tuple[dict, ...]  # previous_employers.csv
+    previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
 
 
-def read_rules() -> Rules:
+def read_rules(folder: Path = RULES_DIR) -> Rules:
     """Read every file of data/rules that clean.py reads; a file with an invalid row stops the run."""
-    work = work_rules(read_company_names(), read_occupation_categories())
+    identity = read_rule_rows("identity_rules.csv", folder)
+    addresses = read_rule_rows("address_rules.csv", folder)
+    corrections = read_rule_rows("filing_corrections.csv", folder)
+    categories = {row["occupation"]: row["category"] for row in read_rule_rows("occupation_categories.csv", folder)}
+    work = work_rules(build_company_names(read_rule_rows("employer_rules.csv", folder)), categories)
     return Rules(
-        identity=read_identity_rules(),
-        contributor_names=read_contributor_name_rules(),
-        address_rules=read_address_rules(),
-        foreign_filings=read_foreign_filings(),
+        identity=build_identity_rules(identity),
+        contributor_names=build_name_rules(identity),
+        address_rules=build_address_fixes(rows_of(addresses, "fix")),
+        foreign_filings=filings_abroad(addresses),
         work=work,
-        filing_corrections=read_filing_corrections(work.company_names),
-        previous_employers=read_previous_employers(),
+        filing_corrections=build_filing_corrections(corrections, work.company_names),
+        previous_employers=tuple(row for row in corrections if row["previous_employer"]),
     )

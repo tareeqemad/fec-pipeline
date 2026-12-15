@@ -105,7 +105,9 @@ def test_a_reviewed_category_of_the_filing_wins_over_the_table(tmp_path):
 
 
 def test_a_rule_naming_a_sub_id_that_is_not_a_filing_stops_with_its_file_and_line(tmp_path):
-    (tmp_path / "foreign_filings.csv").write_text("sub_id,note,source\n1001,,test\n9999,,test\n", encoding="utf-8")
+    rows = "action,match_sub_id,source\nforeign,1001,test\nforeign,9999,test\n"
+    (tmp_path / "address_rules.csv").write_text(rows, encoding="utf-8")
     result = run_quality_gates(_filings({}), _rules(), rules_dir=tmp_path)
     assert result["checks"]["every sub_id a rule names is a filing"] == 1
-    assert result["issues"] == ["a rule names a sub_id that is not a filing, foreign_filings.csv line 3: sub_id 9999"]
+    place = "address_rules.csv line 3: match_sub_id 9999"
+    assert result["issues"] == [f"a rule names a sub_id that is not a filing, {place}"]

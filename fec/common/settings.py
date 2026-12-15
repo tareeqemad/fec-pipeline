@@ -81,15 +81,9 @@ EMPLOYER_LOCATIONS_CSV = REFERENCE_DIR / "employer_locations.csv"
 
 SCHEMA_SQL = PROJECT_ROOT / "fec" / "database" / "schema.sql"
 
-# Reviewed decisions, every row with its source.
-EMPLOYER_NAME_RULES_CSV = RULES_DIR / "employer_name_rules.csv"
-CONTRIBUTOR_NAME_RULES_CSV = RULES_DIR / "contributor_name_rules.csv"
-ADDRESS_RULES_CSV = RULES_DIR / "address_rules.csv"
-ADDRESSES_LEFT_AS_FILED_CSV = RULES_DIR / "addresses_left_as_filed.csv"
-FILING_CORRECTIONS_CSV = RULES_DIR / "filing_corrections.csv"
-PREVIOUS_EMPLOYERS_CSV = RULES_DIR / "previous_employers.csv"
+# Reviewed decisions, every row with its source: the five files of data/rules, read by fec/rules.py. categorize.py
+# adds rows to the occupation table.
 OCCUPATION_CATEGORIES_CSV = RULES_DIR / "occupation_categories.csv"
-FOREIGN_FILINGS_CSV = RULES_DIR / "foreign_filings.csv"
 
 # Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"

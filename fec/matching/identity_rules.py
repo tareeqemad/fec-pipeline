@@ -1,4 +1,4 @@
-"""Read and evaluate the reviewed donor identity rules (donor_identity_rules.csv).
+"""The reviewed rows of identity_rules.csv about who a donor is, and the checks matching reads them by.
 
 merge_keys    the donors of two filings (sub_id_a, sub_id_b) are one person
 separate      two names, optionally at a place, are different people
@@ -12,59 +12,23 @@ stays the same filing from one run to the next (pull.py moves the anchor when th
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from fec.common.files import read_rows
-from fec.common.settings import RULES_DIR
 from fec.common.text import upper_single_spaced
 
 if TYPE_CHECKING:
     from fec.matching.scoring import Profile
 
-RULES_PATH = RULES_DIR / "donor_identity_rules.csv"
-REQUIRED_FIELDS = {
-    "merge_keys": ("sub_id_a", "sub_id_b"),
-    "separate": ("name_a", "name_b"),
-    "hold": ("sub_id", "group"),
-    "hold_address": ("name_a", "street_a", "zip_a", "group"),
-    "donor_name": ("anchor_sub_id", "canonical_name"),
-}
-VALID_REVIEW_STATUSES = {"verified_fec", "verified_web"}
+# The actions read here; the name_fix and entity_type rows are read with the names (fec/cleaning/contributor_names).
+_ACTIONS = ("merge_keys", "separate", "hold", "hold_address", "donor_name")
 
 
 def _build_identity(name: str, city: str, state: str, zip5: str = "") -> str:
     parts = (name, city, state, zip5) if zip5 else (name, city, state)
     return "|".join(map(upper_single_spaced, parts))
-
-
-def _is_valid_rule(action: str, row: dict) -> bool:
-    review_status = (row.get("review_status") or "").strip().lower()
-    reviewed_at = (row.get("reviewed_at") or "").strip()
-    return (
-        action in REQUIRED_FIELDS
-        and review_status in VALID_REVIEW_STATUSES
-        and bool((row.get("source") or "").strip())
-        and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", reviewed_at))
-        and all(row.get(field) for field in REQUIRED_FIELDS[action])
-    )
-
-
-def _read_identity_rows(path: Path) -> dict[str, list[dict]]:
-    by_action = {action: [] for action in REQUIRED_FIELDS}
-    for number, row in enumerate(read_rows(path), start=2):
-        action = (row.get("action") or "").strip().lower()
-        if not _is_valid_rule(action, row):
-            raise ValueError(
-                f"Invalid identity rule on row {number}: it needs a known action, "
-                "its fields, a review status, a source and a YYYY-MM-DD reviewed_at"
-            )
-        by_action[action].append(row)
-    return by_action
 
 
 def _load_separations(rows: list[dict]) -> tuple[set[frozenset[str]], set[frozenset[str]], frozenset[str]]:
@@ -99,7 +63,7 @@ def _load_separations(rows: list[dict]) -> tuple[set[frozenset[str]], set[frozen
 
 @dataclass(frozen=True)
 class IdentityRules:
-    """The reviewed donor identity rules, as read_identity_rules reads them; a test may give its own."""
+    """The reviewed donor identity rules, as build_identity_rules reads them; a test may give its own."""
 
     # Names, and names at a place, that are different people (separate rows), and the names also keyed by ZIP5.
     separate_names: frozenset[frozenset[str]] = frozenset()
@@ -117,35 +81,33 @@ class IdentityRules:
 def _read_donor_names(rows: list[dict]) -> dict[str, str]:
     names = {}
     for row in rows:
-        sub_id, name = row["anchor_sub_id"].strip(), upper_single_spaced(row["canonical_name"])
-        if sub_id in names or not all(part.strip() for part in name.split(",")) or name.count(",") != 1:
-            raise ValueError(
-                f"Invalid donor_name rule for filing {sub_id}: one row per filing, and a name written LAST, FIRST"
-            )
+        sub_id, name = row["anchor_sub_id"], upper_single_spaced(row["canonical_name"])
+        if not all(part.strip() for part in name.split(",")) or name.count(",") != 1:
+            raise ValueError(f"The donor_name row of filing {sub_id} names no LAST, FIRST")
         names[sub_id] = name
     return names
 
 
-def read_identity_rules(path: Path = RULES_PATH) -> IdentityRules:
-    """Read donor_identity_rules.csv; stop on a row without a known action, its fields, a review or a source."""
-    rules = _read_identity_rows(path)
-    if any(row.get("canonical_name") for row in rules["merge_keys"]):
-        raise ValueError("A merge_keys row names no canonical_name: a committee's name is a contributor_name_rules row")
-    separate_names, separate_identities, zip_split_names = _load_separations(rules["separate"])
+def build_identity_rules(rows: list[dict]) -> IdentityRules:
+    """Read the rows of identity_rules.csv (fec.rules.read_rule_rows) about who a donor is."""
+    by_action = {action: [row for row in rows if row["action"] == action] for action in _ACTIONS}
+    if any(row["canonical_name"] for row in by_action["merge_keys"]):
+        raise ValueError("A merge_keys row names no canonical_name: a committee's name is a name_fix row")
+    separate_names, separate_identities, zip_split_names = _load_separations(by_action["separate"])
     return IdentityRules(
         separate_names=frozenset(separate_names),
         separate_identities=frozenset(separate_identities),
         zip_split_names=zip_split_names,
-        merges=tuple((row["sub_id_a"].strip(), row["sub_id_b"].strip()) for row in rules["merge_keys"]),
-        donor_names=_read_donor_names(rules["donor_name"]),
-        held_filings={row["sub_id"].strip(): row["group"].strip() for row in rules["hold"]},
+        merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in by_action["merge_keys"]),
+        donor_names=_read_donor_names(by_action["donor_name"]),
+        held_filings={row["sub_id"]: row["group"] for row in by_action["hold"]},
         held_addresses={
             (
                 upper_single_spaced(row["name_a"]),
                 upper_single_spaced(row["street_a"]),
                 upper_single_spaced(row["zip_a"])[:5],
-            ): row["group"].strip()
-            for row in rules["hold_address"]
+            ): row["group"]
+            for row in by_action["hold_address"]
         },
     )
 

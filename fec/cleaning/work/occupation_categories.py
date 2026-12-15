@@ -1,19 +1,11 @@
 """The category of an occupation: the reviewed table, else the category of its last listed word."""
 
 import re
-from pathlib import Path
 
 import pandas as pd
 
-from fec.common.files import read_map
-from fec.common.settings import OCCUPATION_CATEGORIES_CSV
 from fec.common.text import upper_text
 from fec.vocabulary.work_words import OCCUPATION_CATEGORY_WORDS
-
-
-def read_occupation_categories(path: Path = OCCUPATION_CATEGORIES_CSV) -> dict[str, str]:
-    """Read occupation_categories.csv: each reviewed occupation text and its category."""
-    return read_map(path)
 
 
 def category_of(occupation: str, categories: dict[str, str]) -> str:
