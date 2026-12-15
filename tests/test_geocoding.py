@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 import requests
 
+from fec.common.columns import ContractError
 from fec.geocoding import pipeline as geocoding_pipeline
 from fec.geocoding import providers
 from fec.geocoding.coordinate_checks import accepted_coordinates
@@ -348,6 +349,7 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(geocoding_pipeline, "read_pipeline_csv", lambda _path: df)
     monkeypatch.setattr(geocoding_pipeline, "check_input", lambda *_args: None)
     monkeypatch.setattr(geocoding_pipeline, "check_output", lambda *_args: None)
+    monkeypatch.setattr(geocoding_pipeline, "CLEAN_COLUMNS", tuple(df.columns))
     monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
     # The house report reads donor columns this frame lacks; it is tested in test_addresses.py.
@@ -362,3 +364,16 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     assert saved["frame"]["latitude"].tolist()[0] == 30.2672
     assert pd.isna(saved["frame"]["latitude"].tolist()[1])
     assert json.loads(cache_path.read_text(encoding="utf-8")) == {AUSTIN: point(30.2672, -97.7431, "census")}
+
+    # A step that changed a column clean.py wrote stops before the cleaned file is saved.
+    written = []
+    monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda _frame, path: written.append(path))
+    add_points = geocoding_pipeline.apply_coordinates
+    monkeypatch.setattr(
+        geocoding_pipeline,
+        "apply_coordinates",
+        lambda frame, *rest: add_points(frame, *rest).assign(contributor_city="DALLAS"),
+    )
+    with pytest.raises(ContractError):
+        geocoding_pipeline.main()
+    assert cleaned not in written
