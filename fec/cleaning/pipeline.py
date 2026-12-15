@@ -55,7 +55,7 @@ from fec.common.committees import committee_id_to_name, read_committees
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, REPORTS_DIR
-from fec.common.text import filled_text
+from fec.common.text import filled_text, stripped_text
 from fec.geocoding.pipeline import read_geocode_cache
 from fec.matching.donor_work import recategorize_occupations
 from fec.matching.name_compare import extract_generational_suffix
@@ -115,9 +115,9 @@ def _prepare_records(df: pd.DataFrame) -> pd.DataFrame:
     n_future, n_unread = int((dates > pd.Timestamp.now() + pd.Timedelta(days=30)).sum()), int(dates.isna().sum())
     if n_future or n_unread:
         logger.warning("WARNING: future dates (>30 days ahead): %s; unparseable dates: %s", n_future, n_unread)
-    # The raw file's own flag, written t or True: classify_entities reads it, then entity_type says who is a person.
-    raw = df["is_individual"].astype("string").fillna("").str.strip().str.lower()
-    df["is_individual"] = raw.isin(("true", "t"))
+    # The FEC's own flag, written True or False by pull.py: classify_entities reads it, then entity_type says who is
+    # a person.
+    df["is_individual"] = stripped_text(df["is_individual"]).eq("True")
     attach_fec_entity_type(df)
     return df
 
