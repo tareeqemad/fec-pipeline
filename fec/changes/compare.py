@@ -5,9 +5,12 @@ both files. Only confirmed filings take part in the identity comparison: a held 
 nobody, and a change of its status is listed with the other changed columns.
 """
 
+from itertools import combinations
+
 import pandas as pd
 
 from fec.matching.identity_rules import identities_must_stay_separate, resolve_donor_key
+from fec.matching.matcher import UnionFind
 from fec.matching.proof import proof_of_filings, share_proof
 from fec.matching.scoring import Profile
 
@@ -74,15 +77,11 @@ def is_reviewed_split(after: pd.DataFrame, keys_now: list[str]) -> bool:
 
 def is_proposed_split(keys_now: list[str], proposed_pairs: set[frozenset[str]]) -> bool:
     """Tell whether identity_proposals.csv lists pairs linking all these keys: kept apart for want of proof."""
-    linked = {keys_now[0]}
-    added = True
-    while added:
-        added = False
-        for key in keys_now:
-            if key not in linked and any(frozenset((key, other)) in proposed_pairs for other in linked):
-                linked.add(key)
-                added = True
-    return len(linked) == len(keys_now)
+    groups = UnionFind()
+    for key_a, key_b in combinations(keys_now, 2):
+        if frozenset((key_a, key_b)) in proposed_pairs:
+            groups.union(key_a, key_b)
+    return len({groups.find(key) for key in keys_now}) == 1
 
 
 def describe_donor(filings: pd.DataFrame) -> str:

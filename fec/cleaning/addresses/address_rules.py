@@ -6,13 +6,13 @@ A rule matches a filed street, state and ZIP, optionally one unit or one filing,
 
 import pandas as pd
 
+from fec.common.files import CLEAR
 from fec.common.log import get_logger
 from fec.common.settings import ADDRESS_RULES_CSV
 from fec.common.text import stripped_text
 
 logger = get_logger(__name__)
 
-CLEAR = "[CLEAR]"
 MATCH = ("match_street", "match_state", "match_zip", "match_unit", "match_sub_id")
 FIXED = {
     "street": "contributor_street_1",

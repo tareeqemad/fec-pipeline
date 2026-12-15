@@ -6,6 +6,7 @@ is here.
 
 import re
 
+from fec.common.files import CLEAR
 from fec.common.settings import OCCUPATION_CATEGORIES_CSV
 from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, words
 
@@ -53,7 +54,6 @@ JOB_TITLE_MODIFIERS = words("job_title_extra_words")
 _nan = float("nan")
 # Occupation corrections: a filed spelling, abbreviation or typo and the occupation it means; [CLEAR] marks a
 # placeholder that means no occupation. Applied when the text is first read.
-CLEAR = "[CLEAR]"
 OCCUPATION_CORRECTIONS = {
     written: (None if occupation == CLEAR else occupation)
     for written, occupation in read_map(CONFIG_DIR / "occupation_corrections.csv").items()

@@ -6,7 +6,6 @@ two streets, or a move. A person decides from the filings and the distance betwe
 is a row of data/rules/address_rules.csv.
 """
 
-import math
 from itertools import combinations
 
 import pandas as pd
@@ -15,12 +14,12 @@ from fec.cleaning.addresses.donor_addresses import house_number
 from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
+from fec.common.places import distance_km
 from fec.common.settings import REPORTS_DIR
 
 logger = get_logger(__name__)
 
 HOUSE_SPELLINGS_CSV = REPORTS_DIR / "house_spellings.csv"
-EARTH_RADIUS_KM = 6371.0
 COLUMNS = [
     "donor_key",
     "contributor_name",
@@ -39,13 +38,6 @@ COLUMNS = [
     "same_month",
     "km_apart",
 ]
-
-
-def distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
-    """Return the distance in km between two (latitude, longitude) points on the Earth."""
-    lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
-    half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half))
 
 
 def _describe_street(filings: pd.DataFrame) -> dict:

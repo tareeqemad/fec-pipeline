@@ -12,14 +12,13 @@ Each row shows both sides as filed: names, cities, ZIPs, streets, employers, fir
 and the distance between their nearest two homes when the geocode cache places both.
 """
 
-import math
-
 import pandas as pd
 
+from fec.common.places import address_keys, distance_km
 from fec.geocoding.coordinate_checks import accepted_coordinates
+from fec.matching.matcher import UnionFind
 from fec.matching.proof import employers_as_proof, proof_of_filings, share_proof
 
-EARTH_RADIUS_KM = 6371.0
 PROPOSAL_COLUMNS = [
     "kind",
     "money",
@@ -50,18 +49,12 @@ PROPOSAL_COLUMNS = [
 def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict) -> pd.DataFrame:
     """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with and _profile_id)."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
-    people["_address_key"] = _address_keys(people)
+    people["_address_key"] = address_keys(people)
     people["_employer_proof"] = employers_as_proof(people["contributor_employer"])
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
     rows = [*_no_shared_proof_rows(people, points), *_one_name_one_city_rows(people, points)]
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
-
-
-def _address_keys(df: pd.DataFrame) -> pd.Series:
-    # The key the geocode cache uses: street|city|state|zip, as geocode.py builds it.
-    address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
-    return address.fillna("").astype(str).agg("|".join, axis=1)
 
 
 def _no_shared_proof_rows(people: pd.DataFrame, points: dict) -> list[list]:
@@ -91,29 +84,27 @@ def _one_name_one_city_rows(people: pd.DataFrame, points: dict) -> list[list]:
         parts = _parts_without_shared_proof(filings)
         with_employer = [part for part in parts if part["_employer_proof"].ne("").any()]
         if len(with_employer) >= 2:
-            largest = sorted(with_employer, key=lambda part: -part["contribution_receipt_amount"].astype(float).sum())
+            # Most money first; at equal money, the part filed first.
+            largest = sorted(with_employer, key=_money_then_first_date)
             rows.append(_proposal_row("one_name_one_city", largest[0], largest[1], points))
     return rows
 
 
+def _money_then_first_date(part: pd.DataFrame) -> tuple[float, str]:
+    return -part["contribution_receipt_amount"].astype(float).sum(), part["contribution_receipt_date"].astype(str).min()
+
+
 def _parts_without_shared_proof(filings: pd.DataFrame) -> list[pd.DataFrame]:
     """Split one donor's filings into parts that no shared street, ZIP5 or employer links."""
-    part_of = {}
-
-    def root(node: tuple) -> tuple:
-        while part_of.setdefault(node, node) != node:
-            node = part_of[node]
-        return node
-
+    parts = UnionFind()
     streets = filings["contributor_street_1"].fillna("").astype(str)
     zips = filings["contributor_zip"].fillna("").astype(str).str[:5]
     for street, zip5, employer in zip(streets, zips, filings["_employer_proof"], strict=True):
-        street_node = root(("street", street))
         if len(zip5) == 5:
-            part_of[street_node] = root(("zip", zip5))
+            parts.union(("street", street), ("zip", zip5))
         if employer:
-            part_of[root(("street", street))] = root(("employer", employer))
-    part = streets.map(lambda street: root(("street", street)))
+            parts.union(("street", street), ("employer", employer))
+    part = streets.map(lambda street: parts.find(("street", street)))
     return [group for _, group in filings.groupby(part)]
 
 
@@ -164,14 +155,4 @@ def _nearest_distance_km(keys_a: pd.Series, keys_b: pd.Series, points: dict) -> 
     points_b = [points[key] for key in set(keys_b) if points.get(key)]
     if not points_a or not points_b:
         return None
-    return round(min(_distance_km(point_a, point_b) for point_a in points_a for point_b in points_b), 1)
-
-
-def _distance_km(point_a: tuple[float, float], point_b: tuple[float, float]) -> float:
-    """Great-circle distance between two (latitude, longitude) points (the haversine formula)."""
-    lat_a, lng_a = map(math.radians, point_a)
-    lat_b, lng_b = map(math.radians, point_b)
-    across_latitude = math.sin((lat_b - lat_a) / 2) ** 2
-    across_longitude = math.cos(lat_a) * math.cos(lat_b) * math.sin((lng_b - lng_a) / 2) ** 2
-    half_chord = across_latitude + across_longitude
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half_chord))
+    return round(min(distance_km(point_a, point_b) for point_a in points_a for point_b in points_b), 1)

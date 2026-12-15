@@ -928,3 +928,24 @@ What the trial found is fixed with rows: three filings had the same filed text a
 donor and no row (KRESS, MIMI BRODSKY's two COO, SANDY SPRING BUILDERS of 2026-01-09; KLEIN, JESSE's EXEC SEARCH of
 2026-09-20). SINGER, KEVIN's COURT RECIEVER row says OTHER while his COURT RECEIVER filing reads LEGAL from the
 category table: two readings of one job, left as they are until the owner decides the category of a court receiver.
+
+## One copy of each small thing (2026-12-15)
+
+The audit of 2026-12-14 found small pieces of code written two or three times, and writes that a later step
+writes again. Each is now written once:
+
+| What | Was | Now |
+| --- | --- | --- |
+| The distance between two map points | `proposals.py`, `house_spellings.py` | `fec/common/places.py` `distance_km` |
+| The geocode cache key | `proposals.py`, `geocoding/pipeline.py` | `fec/common/places.py` `address_keys` |
+| `[CLEAR]` | three constants | `fec/common/files.py` `CLEAR` |
+| Joining parts that share something | a class in `matcher.py`, a function in `proposals.py`, a loop in `compare.py` | `UnionFind` in `matcher.py` |
+| The category of an occupation filled from the donor | written by `fill_occupation_from_donor`, written again by `recategorize_occupations` | `recategorize_occupations` only |
+| A reviewed category of a filing | written by `apply_filing_corrections`, written again right after | `categorize_with_corrections` only |
+| Periods in a person's name | taken out by `read_name`, again in `normalize_name`, `extract_middle`, `canonicalize_donor_names` | `read_name` only |
+| `US_STATE_NAMES` | read by nothing | gone |
+
+Measured: `contributions_cleaned.csv`, `house_spellings.csv`, `address_review.csv`, `employer_spellings.csv` and
+`new_occupations.csv` are the same byte for byte as on `main`; `identity_proposals.csv` lists the same pairs. In a
+`one_name_one_city` row the two parts are ordered by money; at equal money the order was whatever the old join
+produced, and it is now the part filed first (BANAFSHE, PAYUM shows its sides the other way round).

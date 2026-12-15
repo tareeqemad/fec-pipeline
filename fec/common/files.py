@@ -10,6 +10,9 @@ from typing import Any
 
 import pandas as pd
 
+# A reviewed cell that empties the value it names, in every file of data/rules.
+CLEAR = "[CLEAR]"
+
 # Keep NULL, NA and n/a as text: real names.
 NA_VALUES = ["", "#N/A", "#NA", "N/A", "#N/A N/A", "NaN", "nan", "None"]
 

@@ -33,14 +33,14 @@ def filed_name_words(name: str) -> frozenset:
 
 
 def normalize_name(name: str) -> str:
-    """Normalize to LAST|FIRST (drop middle, suffixes, punctuation)."""
+    """Normalize to LAST|FIRST (drop middle, suffixes, apostrophes); read_name already took every period out."""
     name = str(name or "").strip().upper()
     if "," not in name:
         return name
     last, first_raw = name.split(",", 1)
     last_words = [word for word in last.split() if word not in NAME_SUFFIXES]
-    last = " ".join(last_words).replace(".", "").replace("'", "").strip()
-    first_parts = [part for part in first_raw.replace(".", " ").split() if part not in NAME_SUFFIXES]
+    last = " ".join(last_words).replace("'", "").strip()
+    first_parts = [part for part in first_raw.split() if part not in NAME_SUFFIXES]
     first = first_parts[0] if first_parts else ""
     return f"{last}|{first}"
 
@@ -50,7 +50,7 @@ def extract_middle(name: str) -> str:
     name = str(name or "").strip().upper()
     if "," not in name:
         return ""
-    parts = name.split(",", 1)[1].replace(".", " ").split()
+    parts = name.split(",", 1)[1].split()
     parts = [part for part in parts if part not in NAME_SUFFIXES and not part.startswith("(")]
     return parts[1] if len(parts) > 1 else ""
 

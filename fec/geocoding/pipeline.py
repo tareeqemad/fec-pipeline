@@ -30,6 +30,7 @@ from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.columns import LOADED_COLUMNS, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
+from fec.common.places import address_keys
 from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, REPORTS_DIR, load_env
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
 from fec.geocoding.house_spellings import write_house_spellings
@@ -47,11 +48,6 @@ def read_geocode_cache() -> dict:
     if not GEOCODE_CACHE_JSON.exists():
         return {}
     return json.loads(GEOCODE_CACHE_JSON.read_text(encoding="utf-8"))
-
-
-def _address_keys(df: pd.DataFrame) -> pd.Series:
-    address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
-    return address.fillna("").astype(str).agg("|".join, axis=1)
 
 
 def _needs_lookup(key: str, entry: dict | None) -> bool:
@@ -147,7 +143,7 @@ def write_address_review(df: pd.DataFrame, cache: dict) -> None:
     An address OpenStreetMap or Google placed at its house number exists, even when the Census writes it another
     way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it; it is not listed.
     """
-    keys = _address_keys(df)[~foreign_address_mask(df)]
+    keys = address_keys(df)[~foreign_address_mask(df)]
     filings = keys.value_counts()
     rows = [
         (*key.split("|"), cache[key]["census_check"], cache[key].get("census_address", ""), filings[key])
@@ -164,7 +160,7 @@ def write_address_review(df: pd.DataFrame, cache: dict) -> None:
 
 def geocode_addresses(df: pd.DataFrame, cache: dict) -> None:
     """Check new addresses with the Census batch, then look up what it did not place, saving the cache."""
-    keys = _address_keys(df)[~foreign_address_mask(df)]
+    keys = address_keys(df)[~foreign_address_mask(df)]
     keys = [key for key in keys.unique() if key != "|||"]
     check_with_census(keys, cache)
     todo = [key for key in keys if _needs_lookup(key, cache.get(key))]
@@ -188,7 +184,7 @@ def geocode_addresses(df: pd.DataFrame, cache: dict) -> None:
 
 def count_uncached(df: pd.DataFrame, cache: dict) -> None:
     """Log how many addresses a lookup would ask about; nothing is looked up and the cache is not written."""
-    keys = _address_keys(df)[~foreign_address_mask(df)]
+    keys = address_keys(df)[~foreign_address_mask(df)]
     keys = [key for key in keys.unique() if key != "|||"]
     uncached = [key for key in keys if _needs_lookup(key, cache.get(key))]
     logger.info(
@@ -201,7 +197,7 @@ def count_uncached(df: pd.DataFrame, cache: dict) -> None:
 
 def apply_coordinates(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
     """Set latitude and longitude from the accepted cache entries; foreign filings stay empty."""
-    keys = _address_keys(df)
+    keys = address_keys(df)
     latitudes, longitudes = {}, {}
     for key in keys.unique():
         point = accepted_coordinates(key, cache.get(key))

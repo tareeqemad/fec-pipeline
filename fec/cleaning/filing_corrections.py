@@ -11,12 +11,13 @@ import pandas as pd
 
 from fec.cleaning.work.company_names import reviewed_employer_name
 from fec.cleaning.work.occupation_categories import categorize_occupations
+from fec.common.files import CLEAR
 from fec.common.settings import FILING_CORRECTIONS_CSV
 from fec.vocabulary.work_words import VALID_CATEGORIES
 
-CLEAR = "[CLEAR]"
-# Columns of the file that say about the row, not about the filing.
-_ROW_NOTES = ["note", "source"]
+# Columns of the file that say about the row, not about the filing. The reviewed category is written by
+# categorize_with_corrections, which recategorize_occupations runs right after the corrections.
+_NOT_WRITTEN_HERE = ["note", "source", "occupation_category"]
 
 
 def _review_employer_name(name: str) -> str:
@@ -40,7 +41,7 @@ def apply_filing_corrections(df: pd.DataFrame) -> None:
     """Write the reviewed cells of each filing."""
     rows = _read_reviewed_filings()
     sub_ids = df["sub_id"].astype(str).str.strip()
-    for column in rows.columns.drop(_ROW_NOTES):
+    for column in rows.columns.drop(_NOT_WRITTEN_HERE):
         cells = rows.loc[rows[column].ne(""), column]
         found = sub_ids[sub_ids.isin(cells.index)].map(cells)
         df.loc[found.index, column] = found.where(found.str.upper().ne(CLEAR), np.nan)
