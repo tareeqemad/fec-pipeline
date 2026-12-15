@@ -949,3 +949,22 @@ Measured: `contributions_cleaned.csv`, `house_spellings.csv`, `address_review.cs
 `new_occupations.csv` are the same byte for byte as on `main`; `identity_proposals.csv` lists the same pairs. In a
 `one_name_one_city` row the two parts are ordered by money; at equal money the order was whatever the old join
 produced, and it is now the part filed first (BANAFSHE, PAYUM shows its sides the other way round).
+
+## Reviewed entity types before matching (2026-12-15)
+
+A filing such as BANK, FIRST CENTRAL was typed a person before its reviewed name (FIRST CENTRAL SAVINGS BANK) was
+written, so it was matched by the person matcher and saved a person key. After matching,
+`canonicalize_donor_names` rebuilt LAST, FIRST from its boxes, a second `apply_name_corrections` put the reviewed
+name back, and `apply_entity_overrides` made it an organisation. The second pass changed exactly four filings, all
+of them these organisations.
+
+Now `apply_entity_overrides` runs in `_clean_people`, right after the reviewed names, so an organisation is typed
+before matching; the second name pass and the call after matching went. Every row of `entity_overrides.csv`
+names an organisation or a committee, so the branch that gave a person back the LAST, FIRST name (and the category
+OTHER, against the rule that an empty occupation is NO OCCUPATION) went too; a row naming a person now stops the
+run.
+
+Measured on the whole file: three `donor_key` cells change, and no other cell. FIRST CENTRAL SAVINGS BANK, WHITE
+LAKE REAL ESTATE CAPITAL LLC and LISA LEHMAN TRUST take the organisation key of their name instead of a person key;
+`donor_keys.csv` loses those three rows and WEINER MARC FOUNDATION's (organisation keys are not stored). Each old
+key becomes one new key: nobody is joined or split.

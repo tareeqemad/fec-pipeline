@@ -7,7 +7,6 @@ Steps, in order (clean_addresses):
     4. apply_address_rules     reviewed corrections (data/rules/address_rules.csv)
     5. unify_state, settle_state_and_zip, unify_street_types, unify_street_spacing, align_place, unify_units
                                one spelling per donor and place (donor_addresses.py)
-    6. apply_address_rules     the city-only rules again, after the alignment
 """
 
 from __future__ import annotations

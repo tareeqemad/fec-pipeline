@@ -178,8 +178,9 @@ official pages.
   over one of them wins, as any reviewed row.
 - Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: the filing
   corrections ran three times; once, after the donor steps, gives the same output, so they run once (the
-  `after_matching` column went: no correction changes who a donor is). Needed, and kept: the name corrections before matching and in the
-  donor steps (30 donor keys change), units by name and by donor key (38 filings), and the occupation categories
+  `after_matching` column went: no correction changes who a donor is). Needed, and kept: the name corrections before matching (30 donor
+  keys change; since 2026-12-15 the reviewed entity types follow them there, and the second pass after matching,
+  which only repaired four organisations matched as people, went), units by name and by donor key (38 filings), and the occupation categories
   before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
   went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
 - Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15); the code no longer

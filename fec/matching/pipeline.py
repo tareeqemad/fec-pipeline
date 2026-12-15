@@ -16,8 +16,7 @@ Steps, in order:
         1. _separate_network_filings    network names filed as people
         2. canonicalize_donor_names     one surname and given name per donor
            apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it
-        3. canonicalize_current_employers, align_houses (one spelling of one house), unify_units,
-           apply_name_corrections
+        3. canonicalize_current_employers, align_houses (one spelling of one house), unify_units
         4. the donor work steps in the order donor_work.py lists them
         5. apply_filing_corrections, once: no later step writes over a reviewed cell; the occupations are
            categorized again, then categorize_from_donor
@@ -30,8 +29,6 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning.addresses.donor_addresses import align_houses, unify_units
-from fec.cleaning.contributor_names import apply_name_corrections
-from fec.cleaning.entity_types import apply_entity_overrides
 from fec.cleaning.filing_corrections import apply_filing_corrections
 from fec.cleaning.work.company_names import canonicalize_current_employers
 from fec.common.log import get_logger
@@ -117,10 +114,8 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     # After matching, so a street spelling never changes who a donor is; before the units, which key on the street.
     align_houses(df)
     unify_units(df, donor="donor_key")
-    apply_name_corrections(df)
     fill_occupation_from_donor(df)
     fill_status_employer(df)
-    apply_entity_overrides(df)
     settle_retired_employer(df)
     # The reviewed cells, once and after every automatic step: a correction never changes who the donor is.
     apply_filing_corrections(df)

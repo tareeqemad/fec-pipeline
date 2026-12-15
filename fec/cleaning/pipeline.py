@@ -7,7 +7,7 @@ Steps, in order (main):
     2. clean_and_match              the filed foreign addresses are kept aside, then put back at the end
        a. clean_records             one record at a time:
           _prepare_records          drop duplicate IDs, read dates, attach FEC's own entity type
-          _clean_people             names and entity types (classify_entities)
+          _clean_people             names and entity types (classify_entities), the reviewed names and types
           clean_addresses           USPS form and reviewed address rules (cleaning/addresses)
           recipient_committee       committee names; only the cleaned and working columns stay
           read_work                 business names, then the work fields of each person
@@ -33,7 +33,12 @@ import pandas as pd
 from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, snapshot_foreign_addresses
 from fec.cleaning.addresses.pipeline import clean_addresses
 from fec.cleaning.contributor_names import apply_name_corrections, clean_names, preclean_name_punctuation
-from fec.cleaning.entity_types import attach_fec_entity_type, classify_entities, normalize_business_names
+from fec.cleaning.entity_types import (
+    apply_entity_overrides,
+    attach_fec_entity_type,
+    classify_entities,
+    normalize_business_names,
+)
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.work.company_names import (
     APART_FOR_EVERYONE,
@@ -121,6 +126,9 @@ def _clean_people(df: pd.DataFrame) -> pd.DataFrame:
     classify_entities(df)
     clean_names(df)
     apply_name_corrections(df)
+    # A reviewed name can name an organisation (BANK, FIRST CENTRAL is FIRST CENTRAL SAVINGS BANK): its type is
+    # set here, so it is matched as an organisation, not as a person.
+    apply_entity_overrides(df)
     return df
 
 
