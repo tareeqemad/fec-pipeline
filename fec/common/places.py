@@ -1,10 +1,25 @@
-"""The geocode cache key of an address and the distance between two map points."""
+"""US states and territories, foreign cities, the geocode cache key of an address, the distance of two points."""
 
 import math
 
 import pandas as pd
 
+from fec.common.files import read_rows
+from fec.common.settings import CONFIG_DIR, REFERENCE_DIR
+
 EARTH_RADIUS_KM = 6371.0
+
+# One table for the states: the database loads its code and name columns, the checks here read the rest.
+_STATES = read_rows(REFERENCE_DIR / "us_states.csv")
+US_STATES = frozenset(row["code"] for row in _STATES)
+US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
+# Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
+_BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
+US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
+# Cities abroad and in the US: flagged when filed with none of their US states.
+AMBIGUOUS_CITIES: dict[str, set] = {}
+for _row in read_rows(CONFIG_DIR / "ambiguous_cities.csv"):
+    AMBIGUOUS_CITIES.setdefault(_row["city"], set()).add(_row["state"])
 
 
 def address_keys(df: pd.DataFrame) -> pd.Series:

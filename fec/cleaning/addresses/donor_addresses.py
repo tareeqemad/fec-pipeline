@@ -14,9 +14,9 @@ import numpy as np
 import pandas as pd
 from scourgify.address_constants import DIRECTIONAL_REPLACEMENTS, LONGHAND_STREET_TYPES, STREET_TYPE_ABBREVIATIONS
 
-from fec.cleaning.addresses.standard_form import ORDINAL_ENDING, city_is_in_zip, read_address_words, zip_place
+from fec.cleaning.addresses.standard_form import ORDINAL_ENDING, city_is_in_zip, zip_place
 from fec.common.text import filled_text
-from fec.vocabulary.tables import ordered_words, words
+from fec.common.words import ordered_words, word_map, words
 
 _TYPE_TOKENS = words("type_tokens")
 
@@ -26,7 +26,7 @@ _DIRECTIONS = {**DIRECTIONAL_REPLACEMENTS, **{short: short for short in DIRECTIO
 # Longest first, so that NE83 reads NE and 83, not N and E83.
 _SHORT_DIRECTIONS = sorted(set(DIRECTIONAL_REPLACEMENTS.values()), key=len, reverse=True)
 # SEVEN MILE and 7 MILE, FIFTH AVE and 5TH AVE, SAINT JAMES and ST JAMES.
-_STREET_WORDS = {**read_address_words("number"), **read_address_words("ordinal"), **read_address_words("street_word")}
+_STREET_WORDS = {**word_map("address_number"), **word_map("address_ordinal"), **word_map("address_street_word")}
 
 
 def _word_re(list_name: str) -> str:

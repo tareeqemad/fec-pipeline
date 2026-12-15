@@ -10,10 +10,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from fec.common.files import read_rows
+from fec.common.places import AMBIGUOUS_CITIES
 from fec.common.settings import FOREIGN_FILINGS_CSV
 from fec.common.text import upper_text
-from fec.vocabulary.geography import AMBIGUOUS_CITIES
-from fec.vocabulary.tables import ordered_words, read_rows, words
+from fec.common.words import ordered_words, words
 
 ADDRESS_FIELDS = tuple(f"contributor_{field}" for field in ("street_1", "street_2", "city", "state", "zip"))
 # A country as the last word(s), not inside street names.

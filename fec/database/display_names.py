@@ -11,7 +11,7 @@ from typing import Any
 
 from psycopg2.extras import execute_values
 
-from fec.vocabulary.tables import CONFIG_DIR, read_map, words
+from fec.common.words import word_map, words
 
 DOTTED_INITIALS = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
 # Each table, its key and the text columns people read.
@@ -27,7 +27,7 @@ CASED_COLUMNS = {
 @cache
 def _spellings() -> dict:
     """Reviewed spellings, like ActBlue and MacArthur, read once."""
-    return read_map(CONFIG_DIR / "name_spellings.csv")
+    return word_map("display_names")
 
 
 def case_stored_text(cur: Any) -> None:

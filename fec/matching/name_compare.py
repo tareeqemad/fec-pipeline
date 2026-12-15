@@ -4,15 +4,13 @@ from rapidfuzz.distance import Levenshtein
 
 from fec.cleaning.work.company_names import company_spelling_key
 from fec.common.text import WORD_TOKEN_RE
-from fec.vocabulary.tables import CONFIG_DIR, read_map, read_rows, words
+from fec.common.words import word_map, word_rows, words
 
 GENERATION_SUFFIXES = words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | words("credential_suffixes")
-NICKNAME_MAP = read_map(CONFIG_DIR / "nicknames.csv")
+NICKNAME_MAP = word_map("nicknames")
 # First names that look alike but name different people (DAN / DANA).
-_BLOCKED_FIRST_PAIRS = {
-    frozenset((row["name_a"], row["name_b"])) for row in read_rows(CONFIG_DIR / "different_first_names.csv")
-}
+_BLOCKED_FIRST_PAIRS = {frozenset((row["word"], row["means"])) for row in word_rows("different_first_names")}
 
 
 def extract_generational_suffix(name: str) -> str:

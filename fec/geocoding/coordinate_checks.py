@@ -2,8 +2,8 @@
 
 import re
 
-from fec.vocabulary.geography import US_STATE_BBOX, US_STATES, US_TERRITORIES
-from fec.vocabulary.tables import words
+from fec.common.places import US_STATE_BBOX, US_STATES, US_TERRITORIES
+from fec.common.words import words
 
 # Cache sources that place a point at the street address itself.
 STREET_LEVEL_SOURCES = words("street_level_geocode_sources")

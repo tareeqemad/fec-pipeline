@@ -103,19 +103,19 @@ def test_employer_names_write_and_for_ampersand():
 def test_word_lists_are_well_formed():
     import csv
 
-    from fec.vocabulary.tables import CONFIG_DIR
+    from fec.common.settings import WORDS_CSV
 
-    with open(CONFIG_DIR / "word_lists.csv", encoding="utf-8", newline="") as handle:
+    with open(WORDS_CSV, encoding="utf-8", newline="") as handle:
         rows = list(csv.reader(handle))
-    assert rows[0] == ["list", "word", "note"]
+    assert rows[0] == ["list", "word", "means", "note"]
     # A note with a comma must be quoted, or the reader loses its second half.
-    assert all(len(row) == 3 for row in rows)
-    listed = [(name, word) for name, word, _note in rows[1:]]
+    assert all(len(row) == 4 for row in rows)
+    listed = [(name, word, means) for name, word, means, _note in rows[1:]]
     assert len(listed) == len(set(listed)), "a word is written twice in one list"
 
 
 def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
-    from fec.vocabulary.tables import ordered_words, words
+    from fec.common.words import ordered_words, words
 
     assert "RETIRED" in words("status_words")
     with pytest.raises(KeyError, match="no list named retierd_words"):
@@ -123,10 +123,9 @@ def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
 
 
 def test_each_legal_form_is_written_once_with_its_source():
-    from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE
-    from fec.vocabulary.tables import CONFIG_DIR, read_rows
+    from fec.common.words import FIRM_WORDS, LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, word_rows
 
-    rows = [row for row in read_rows(CONFIG_DIR / "word_lists.csv") if row["list"] == "legal_forms"]
+    rows = word_rows("legal_forms")
     assert {row["word"] for row in rows} == set(LEGAL_FORMS)
     assert all(row["note"] for row in rows), "a legal form without its source"
     # Every other list of legal forms is built from this one.
@@ -916,10 +915,12 @@ def test_a_company_word_written_short_is_its_own_kind_and_a_word_may_mean_two():
 
 
 def test_a_missing_value_is_written_in_no_other_list():
-    from fec.vocabulary.tables import word_list_rows
+    from fec.common.files import read_rows
+    from fec.common.settings import WORDS_CSV
 
-    missing = {row["word"] for row in word_list_rows() if row["list"] == "missing_values"}
-    elsewhere = {(row["list"], row["word"]) for row in word_list_rows() if row["list"] != "missing_values"}
+    rows = read_rows(WORDS_CSV)
+    missing = {row["word"] for row in rows if row["list"] == "missing_values"}
+    elsewhere = {(row["list"], row["word"]) for row in rows if row["list"] != "missing_values"}
     assert not {(name, word) for name, word in elsewhere if word in missing}
 
 

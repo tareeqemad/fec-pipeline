@@ -8,7 +8,7 @@ from functools import lru_cache
 
 from rapidfuzz.distance import OSA
 
-from fec.vocabulary.tables import ordered_words
+from fec.common.words import ordered_words
 
 _LETTERS_RE = re.compile(r"[^A-Z]")
 # status word -> its letters alone; on a tie the earlier status wins

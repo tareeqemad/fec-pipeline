@@ -58,6 +58,9 @@ DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 RULES_DIR = DATA_DIR / "rules"
 REFERENCE_DIR = DATA_DIR / "reference"
+# Built-in spellings and the one vocabulary file; reviewed decisions stay in data/rules.
+CONFIG_DIR = DATA_DIR / "config"
+WORDS_CSV = CONFIG_DIR / "words.csv"
 CACHE_DIR = DATA_DIR / "cache"
 REPORTS_DIR = DATA_DIR / "reports"
 

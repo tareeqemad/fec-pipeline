@@ -18,13 +18,12 @@ from fec.cleaning.work.company_names import (
     employer_rule_key,
     reviewed_employer_name,
 )
+from fec.common.places import US_STATES
 from fec.common.text import filled_text
-from fec.vocabulary.geography import US_STATES
-from fec.vocabulary.legal_forms import LEGAL_SUFFIX_RE
-from fec.vocabulary.tables import CONFIG_DIR, read_map, words
+from fec.common.words import LEGAL_SUFFIX_RE, word_map, words
 
 # FEC entity codes; a candidate (CAN) giving is a person.
-_FEC_ENTITY_TYPES = read_map(CONFIG_DIR / "fec_entity_types.csv")
+_FEC_ENTITY_TYPES = word_map("fec_entity_types")
 CATEGORY_OF_TYPE = {"ORGANIZATION": "ORGANIZATION", "COMMITTEE/PAC": "POLITICAL COMMITTEE"}
 _COMMITTEE_WORDS = words("committee_words")
 # A campaign before the comma or an office after it: TENNEY FOR CONGRESS, CLAUDIA REP.

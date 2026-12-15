@@ -16,8 +16,8 @@ from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.committees import read_committees
 from fec.common.settings import RULES_DIR
 from fec.common.text import stripped_text
+from fec.common.words import words
 from fec.rules import Rules
-from fec.vocabulary.tables import words
 from fec.vocabulary.work_words import VALID_CATEGORIES
 
 IDENTITY_STATUSES = ("confirmed", "held")

@@ -8,8 +8,8 @@ hold what is still to be read.
 
 from pathlib import Path
 
+from fec.common.files import read_rows
 from fec.common.settings import ADDRESSES_LEFT_AS_FILED_CSV
-from fec.vocabulary.tables import read_rows
 
 
 def read_addresses_left_as_filed(path: Path = ADDRESSES_LEFT_AS_FILED_CSV) -> tuple[dict, ...]:

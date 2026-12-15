@@ -13,7 +13,7 @@ from fec.cleaning.entity_types import set_entity_types
 from fec.common.files import read_rows
 from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
 from fec.common.text import upper_text
-from fec.vocabulary.tables import words
+from fec.common.words import words
 
 RULE_TYPES = ("exact_name", "sub_id")
 # The type a reviewed row may give a name: a name filed as a person's (BANK, FIRST CENTRAL) or a fund the committee

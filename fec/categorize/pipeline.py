@@ -38,7 +38,7 @@ from fec.common import settings as env
 from fec.common.files import read_rows, write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CATEGORIZED_OCCUPATIONS_CSV, NEW_OCCUPATIONS_CSV, OCCUPATION_CATEGORIES_CSV
-from fec.vocabulary.tables import word_list_rows, words
+from fec.common.words import word_rows, words
 
 logger = get_logger(__name__)
 
@@ -85,13 +85,8 @@ _NOT_FOR_A_JOB = words("categories_not_for_a_job")
 
 
 def read_person_categories() -> list[tuple[str, str]]:
-    """Return the categories a person's occupation can take, with their notes, from word_lists.csv."""
-    rows = word_list_rows()
-    return [
-        (row["word"], row["note"])
-        for row in rows
-        if row["list"] == "category_names" and row["word"] not in _NOT_FOR_A_JOB
-    ]
+    """Return the categories a person's occupation can take, with their notes, from words.csv."""
+    return [(row["word"], row["note"]) for row in word_rows("category_names") if row["word"] not in _NOT_FOR_A_JOB]
 
 
 def read_reviewed_examples() -> list[tuple[str, str]]:

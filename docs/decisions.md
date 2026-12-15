@@ -1835,3 +1835,53 @@ Left for the owner:
   two filings decide.
 - A `merge_keys` row that names a held filing or an organisation joins nobody and logs a warning; a row whose
   filing is gone fails the check "every sub_id a rule names is a filing".
+
+## Redesign, branch 1: one vocabulary file (2026-12-15)
+
+The code read its vocabulary from nine files in three shapes: `word_lists.csv` (list, word, note) and eight
+two-column tables, each with its own reader call. They are now one file, `data/config/words.csv`, with the
+columns `list`, `word`, `means` (what the word stands for, empty in a plain list) and `note`:
+
+| Was | Now, list of `words.csv` |
+| --- | --- |
+| `word_lists.csv`, 71 lists | the same names |
+| `address_words.csv`, kinds number, ordinal, ordinal_ending, street_word, unit | `address_number`, `address_ordinal`, `address_ordinal_ending`, `address_street_word`, `address_unit` |
+| `nicknames.csv`, `different_first_names.csv`, `fec_entity_types.csv`, `html_entities.csv` | the same names |
+| `name_spellings.csv` | `display_names` |
+| `company_short_words.csv` (its `source` column) | `company_short_words` (in `note`, still saying the rows are proposed and not read) |
+
+Every row was copied in file order inside its list; a one-off check, deleted after use, read each old file from
+git and found each row, with its meaning and note, in the same order (2,489 rows, 82 lists). One reader,
+`fec/common/words.py`: `words()` and `ordered_words()` for a plain list, `word_map()` for a word and its meaning
+(a word written twice in one list stops the run), `word_rows()` for pairs that may repeat a word (ASSOC is
+ASSOCIATES or ASSOCIATION). A list name the file lacks stops the run, as before. The legal forms moved into the same
+file; the states and the ambiguous cities into `fec/common/places.py`; `read_map` into `fec/common/files.py`;
+`fec/vocabulary` keeps only `work_words.py`, which a later branch removes with the work heuristics.
+`ambiguous_cities.csv`, the occupation tables and `status_spellings.csv` are not touched here.
+
+Measured twice, by the engineer and again by the reviewer, against the commit before this branch (7c435a5), with
+the key cache of that commit (the cache of `main` differs from it in 2,083 lines, because the earlier branches are
+not merged yet):
+
+| Check | Result |
+| --- | --- |
+| Rows of the eight old files found in `words.csv`, with meaning and note, in file order | 2,489 of 2,489, in 82 lists, none added |
+| `clean.py`, then `geocode.py --cache-only`: `contributions_cleaned.csv`, the key cache, the map cache | the same bytes |
+| The six reports of both commands, run on both commits | the same bytes |
+| `changes.py --base 7c435a5` | no change, exit 0 |
+| `loader.py --reset` of both commits into an empty PostgreSQL 16, 21 tables and views compared on every column that is not an internal ID | all 21 the same |
+| `ruff check`, `ruff format --check`, `pytest` | pass; 231 passed, 2 xfailed, as before |
+| Changed cells, map points lost | 0 and 0 |
+
+Lines in `fec/`: 8,158 before, 8,157 after. The plan's estimate of 130 was not reached and nothing was cut to
+reach it: the readers that went are replaced by `word_map` and `word_rows` calls of the same length, and
+`read_map` stays in `fec/common/files.py` because the occupation tables and `status_spellings.csv` still read
+through it until their own branch.
+
+Left for the owner:
+
+- `CLAUDE.md` still names the old files: `word_lists.csv` (word lists section, `fieldless_occupations`,
+  `name_acronyms`), `address_words.csv` and `name_spellings.csv`. They are now `data/config/words.csv`, its lists
+  `address_number`, `address_ordinal`, `address_ordinal_ending`, `address_street_word`, `address_unit` and
+  `display_names`. The sessions do not edit that file on another session's word.
+- The 16 rows of `company_short_words` still say they were proposed and not read.

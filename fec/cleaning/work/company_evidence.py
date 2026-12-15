@@ -12,8 +12,7 @@ import pandas as pd
 
 from fec.cleaning.work.company_names import CompanyNames, employer_rule_key
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
-from fec.vocabulary.legal_forms import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS
-from fec.vocabulary.tables import words
+from fec.common.words import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, words
 from fec.vocabulary.work_words import (
     JOB_TITLE_HEADS,
     JOB_TITLE_MODIFIERS,

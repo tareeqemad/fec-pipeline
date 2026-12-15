@@ -21,10 +21,9 @@ import pandas as pd
 from fec.cleaning.work.company_evidence import WorkRules
 from fec.cleaning.work.employer_status import classify_employer_statuses, current_employer_name, is_real_employer
 from fec.cleaning.work.work_fields import company_named
-from fec.common.files import CLEAR
+from fec.common.files import CLEAR, read_rows
 from fec.common.log import get_logger
 from fec.common.settings import PREVIOUS_EMPLOYERS_CSV
-from fec.vocabulary.tables import read_rows
 
 logger = get_logger(__name__)
 

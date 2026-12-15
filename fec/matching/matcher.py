@@ -6,6 +6,7 @@ import pandas as pd
 
 from fec.common.log import get_logger
 from fec.common.text import stripped_text
+from fec.common.words import words
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
 from fec.matching.identity_rules import IdentityRules, split_zip
 from fec.matching.name_compare import extract_middle, normalize_name
@@ -19,7 +20,6 @@ from fec.matching.phases import (
 )
 from fec.matching.proof import Proof, employers_as_proof, streets_as_proof
 from fec.matching.scoring import Profile
-from fec.vocabulary.tables import words
 
 PHASES = (
     score_same_names,

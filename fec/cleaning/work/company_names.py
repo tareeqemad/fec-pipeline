@@ -12,8 +12,7 @@ from fec.common.files import read_rows
 from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_NAME_RULES_CSV
 from fec.common.text import filled_text
-from fec.vocabulary.legal_forms import LEGAL_FORMS
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, words
+from fec.common.words import LEGAL_FORMS, ordered_words, word_rows, words
 
 logger = get_logger(__name__)
 
@@ -277,7 +276,7 @@ def _name_short_employers(df: pd.DataFrame, scoped: dict) -> None:
 _SEPARATORS = words("company_name_separators")
 # A company word written short and a word it can stand for (ENT is ENTERTAINMENT or ENTERPRISES): read only to
 # find a pair for the report, word by word; no name is written out.
-_SHORT_WORDS = {(row["short"], row["word"]) for row in read_rows(CONFIG_DIR / "company_short_words.csv")}
+_SHORT_WORDS = {(row["word"], row["means"]) for row in word_rows("company_short_words")}
 
 
 def _differ_by_short_words(key: str, other: str) -> bool:

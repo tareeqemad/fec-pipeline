@@ -25,28 +25,22 @@ from scourgify.address_constants import (
 
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_rows, words
+from fec.common.words import ordered_words, word_map, words
 from fec.vocabulary.work_words import MISSING_VALUES
 
-
-def read_address_words(kind: str) -> dict[str, str]:
-    """Return the words of one kind of data/config/address_words.csv, each with its short form."""
-    return {row["word"]: row["short"] for row in read_rows(CONFIG_DIR / "address_words.csv") if row["kind"] == kind}
-
-
 # The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
-ORDINAL_ENDINGS = read_address_words("ordinal_ending")
+ORDINAL_ENDINGS = word_map("address_ordinal_ending")
 # Any of these endings, in a regular expression: 78TH, 1ST.
 ORDINAL_ENDING = "(?:" + "|".join(sorted(set(ORDINAL_ENDINGS.values()))) + ")"
 
-_UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **read_address_words("unit")}
+_UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **word_map("address_unit")}
 _UNIT_TYPES |= {short: short for short in OCCUPANCY_TYPE_ABBREVIATIONS.values()}
 # A unit word typed before the street: UNIT 8606 7485 VICTORY LANE.
 _UNIT_FIRST = "(?:" + "|".join(re.escape(word) for word in _UNIT_TYPES if word != "#") + ")"
 # The USPS short forms of street types: ST, AVE, RD.
 _STREET_TYPES = frozenset(STREET_TYPE_ABBREVIATIONS.values())
-_NUMBERS = read_address_words("number")
-_ORDINALS = read_address_words("ordinal")
+_NUMBERS = word_map("address_number")
+_ORDINALS = word_map("address_ordinal")
 # USPS Publication 28: these designators stand without an id
 _NEEDS_NO_ID = words("needs_no_id")
 # Placeholders written in the street box: a box that holds no answer (N/A, NONE), or HOME.

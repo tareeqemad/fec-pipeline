@@ -19,7 +19,7 @@ from fec.cleaning.filing_corrections import categorize_with_corrections
 from fec.cleaning.work.company_names import company_spelling_key
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.common.text import stripped_text, upper_text
-from fec.vocabulary.tables import words
+from fec.common.words import words
 from fec.vocabulary.work_words import SKIP_EMPLOYERS, SKIP_OCCUPATIONS
 
 # Occupations that name no field (BROKER), and the categories that are a rank or a status, not a field.

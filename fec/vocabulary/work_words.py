@@ -6,8 +6,9 @@ is here.
 
 import re
 
-from fec.common.files import CLEAR
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, words
+from fec.common.files import CLEAR, read_map
+from fec.common.settings import CONFIG_DIR
+from fec.common.words import ordered_words, words
 
 # Occupations that are really life statuses.
 STATUS_WORDS = words("status_words")

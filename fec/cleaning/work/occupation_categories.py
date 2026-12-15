@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from fec.common.files import read_map
 from fec.common.settings import OCCUPATION_CATEGORIES_CSV
 from fec.common.text import upper_text
-from fec.vocabulary.tables import read_map
 from fec.vocabulary.work_words import OCCUPATION_CATEGORY_WORDS
 
 

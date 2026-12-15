@@ -11,8 +11,8 @@ import time
 
 import requests
 
-from fec.vocabulary.geography import US_TERRITORIES
-from fec.vocabulary.tables import words
+from fec.common.places import US_TERRITORIES
+from fec.common.words import words
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"

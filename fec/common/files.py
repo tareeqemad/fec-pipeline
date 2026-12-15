@@ -34,6 +34,20 @@ def read_rows(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+def read_map(path: Path) -> dict:
+    """First column to second, in file order; a key written twice stops the run, naming the file and the key."""
+    rows = read_rows(path)
+    if not rows:
+        return {}
+    key, value = list(rows[0])[:2]
+    found = {}
+    for row in rows:
+        if row[key] in found:
+            raise ValueError(f"{path.name} has {row[key]!r} twice: one decision is one row")
+        found[row[key]] = row[value]
+    return found
+
+
 def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
     """Read a pipeline CSV, keeping ID leading zeros and surnames like NULL and NA."""
     return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)

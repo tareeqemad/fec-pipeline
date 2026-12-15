@@ -18,9 +18,10 @@ from fec.cleaning.work.company_names import documented_employer_name, employer_r
 from fec.cleaning.work.employer_status import collapse_doubled_letters, is_job_title, is_real_employer
 from fec.cleaning.work.retired import read_retired
 from fec.cleaning.work.status_spellings import status_word
+from fec.common.files import read_rows
+from fec.common.settings import CONFIG_DIR
 from fec.common.text import filled_text, name_words_without_initials, upper_dots_as_spaces, upper_text
-from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_SUFFIX_RE
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, read_rows, words
+from fec.common.words import FIRM_WORDS, LEGAL_SUFFIX_RE, ordered_words, word_map, words
 from fec.vocabulary.work_words import (
     ADMIN_NOTE_EMPLOYER_RE,
     JOBS_AS_EMPLOYER,
@@ -40,7 +41,7 @@ from fec.vocabulary.work_words import (
 
 _JUNK_TO_NAN = dict.fromkeys(MISSING_VALUES, np.nan)
 # Replaced in file order, before any other entity is dropped.
-_HTML_ENTITIES = read_map(CONFIG_DIR / "html_entities.csv")
+_HTML_ENTITIES = word_map("html_entities")
 # Trailing digits stuck to a word are keying noise: OWNER3, SELF EMPLOYED47.
 _WORD_DIGITS_RE = r"(\b[A-Z]{3,})\d+\b"
 # A web form's unchosen menu left before the text.

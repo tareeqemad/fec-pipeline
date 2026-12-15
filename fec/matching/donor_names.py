@@ -16,8 +16,8 @@ from rapidfuzz.distance import OSA
 
 from fec.common.log import get_logger
 from fec.common.text import WORD_TOKEN_RE, upper_text
+from fec.common.words import words
 from fec.matching.name_compare import NICKNAME_MAP
-from fec.vocabulary.tables import words
 
 logger = get_logger(__name__)
 _ASIDE = re.compile(r"\([^()]*\)?")
