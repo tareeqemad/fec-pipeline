@@ -84,7 +84,8 @@ RULE_FILES = {
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
-    ("identity_rules.csv", "review_status"): {"verified_fec", "verified_web"},
+    # proposed: a row nobody has read yet (a model's or a reader's proposal); clean.py does not apply it.
+    ("identity_rules.csv", "review_status"): {"verified_fec", "verified_web", "proposed"},
     ("identity_rules.csv", "entity_type"): {"ORGANIZATION", "COMMITTEE/PAC"},
     ("filing_corrections.csv", "occupation_category"): VALID_CATEGORIES,
     ("occupation_categories.csv", "category"): VALID_CATEGORIES,
@@ -129,6 +130,8 @@ def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> 
     for (file_name, column), known in _KNOWN_VALUES.items():
         if file_name == name and row[column] and row[column] not in known:
             raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
+    if row.get("review_status") == "proposed" and row["action"] != "merge_keys":
+        raise ValueError(f"{where} is proposed: only a merge_keys row can wait as a proposal")
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
 

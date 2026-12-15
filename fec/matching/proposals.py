@@ -1,6 +1,8 @@
 """List the donors that may be one person but share no proof, for a person to read (identity_proposals.csv).
 
-Three kinds of rows, most money first:
+Four kinds of rows, most money first:
+    proposed_merge      the donors of the two filings of a merge_keys row nobody has read (review_status proposed),
+                        with its evidence and source. The owner's reading turns it into a reviewed row, or deletes it.
     no_shared_proof     two donors whose names scored as one person, with no shared street, ZIP5 or employer:
                         matching did not join them. A reviewed merge_keys row joins them.
     proof_below_line    two donors who share a street, ZIP5 or employer but scored under the line (a common name
@@ -8,6 +10,7 @@ Three kinds of rows, most money first:
     one_name_one_city   one donor, one name in one city, whose filings fall in parts with no shared street,
                         ZIP5 or employer, two of them naming an employer: one person who moved or changed jobs,
                         or two people. A reviewed separate row (with the two ZIPs) separates them.
+A pair is listed once: a proposed row takes the place of its pair in the other kinds.
 Each row shows both sides as filed: names, cities, ZIPs, streets, employers, first and last date, filings, money,
 and the distance between their nearest two homes when the geocode cache places both.
 """
@@ -44,21 +47,50 @@ PROPOSAL_COLUMNS = [
     "money_b",
     "anchor_sub_id_a",
     "anchor_sub_id_b",
+    "evidence",
+    "source",
 ]
 
 
-def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with and _profile_id)."""
+def identity_proposals(
+    cleaned: pd.DataFrame, geocode_cache: dict, proposed_merges: tuple[dict, ...] = ()
+) -> pd.DataFrame:
+    """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with and _profile_id).
+
+    proposed_merges are the merge_keys rows nobody has read (IdentityRules.proposed_merges).
+    """
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
     people["_address_key"] = address_keys(people)
     people["_employer_proof"] = employers_as_proof(people["contributor_employer"])
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
-    rows = [*_no_shared_proof_rows(people, points), *_one_name_one_city_rows(people, points)]
+    proposed_rows, proposed_pairs = _proposed_merge_rows(people, points, proposed_merges)
+    rows = [
+        *proposed_rows,
+        *_no_shared_proof_rows(people, points, proposed_pairs),
+        *_one_name_one_city_rows(people, points),
+    ]
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
 
-def _no_shared_proof_rows(people: pd.DataFrame, points: dict) -> list[list]:
+def _proposed_merge_rows(people: pd.DataFrame, points: dict, proposed_merges: tuple[dict, ...]) -> tuple[list, set]:
+    key_of_sub_id = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
+    by_key = dict(tuple(people.groupby("donor_key")))
+    rows, pairs = [], set()
+    for proposal in proposed_merges:
+        key_a, key_b = key_of_sub_id.get(proposal["sub_id_a"]), key_of_sub_id.get(proposal["sub_id_b"])
+        # Two filings already of one donor, or a filing held or gone, leave nothing to decide.
+        if not key_a or not key_b or key_a == key_b:
+            continue
+        pairs.add(tuple(sorted((key_a, key_b))))
+        row = _proposal_row(
+            "proposed_merge", by_key[key_a], by_key[key_b], points, proposal["evidence"], proposal["source"]
+        )
+        rows.append(row)
+    return rows, pairs
+
+
+def _no_shared_proof_rows(people: pd.DataFrame, points: dict, proposed_pairs: set) -> list[list]:
     key_of_sub_id = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
     pairs = set()
     for sub_id, others in zip(people["sub_id"].astype(str), people["_unproven_with"].fillna(""), strict=True):
@@ -67,6 +99,7 @@ def _no_shared_proof_rows(people: pd.DataFrame, points: dict) -> list[list]:
             # A pair a reviewed row or another proven path already joined is no longer a question.
             if key_a and key_b and key_a != key_b:
                 pairs.add(tuple(sorted((key_a, key_b))))
+    pairs -= proposed_pairs
     by_key = dict(tuple(people.groupby("donor_key")))
     rows = []
     for key_a, key_b in sorted(pairs):
@@ -109,7 +142,9 @@ def _parts_without_shared_proof(filings: pd.DataFrame) -> list[pd.DataFrame]:
     return [group for _, group in filings.groupby(part)]
 
 
-def _proposal_row(kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict) -> list:
+def _proposal_row(
+    kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict, evidence: str = "", source: str = ""
+) -> list:
     money_a = round(side_a["contribution_receipt_amount"].astype(float).sum(), 2)
     money_b = round(side_b["contribution_receipt_amount"].astype(float).sum(), 2)
     return [
@@ -136,6 +171,8 @@ def _proposal_row(kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points:
         money_b,
         str(side_a["sub_id"].astype(str).min()),
         str(side_b["sub_id"].astype(str).min()),
+        evidence,
+        source,
     ]
 
 

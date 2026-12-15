@@ -350,6 +350,33 @@ def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
     assert keys["601"] == keys["602"]
 
 
+def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence():
+    from fec.matching.proposals import identity_proposals
+
+    proposal = {
+        "action": "merge_keys",
+        "sub_id_a": "601",
+        "sub_id_b": "602",
+        "review_status": "proposed",
+        "evidence": "one firm's page names both homes",
+        "source": "proposed by a reader, not yet read by the owner",
+    }
+    rules = identity_rules(proposal)
+    assert rules.merges == ()
+    df = _identify(_two_cities(), rules)
+    assert df.loc[df["sub_id"].eq("601"), "donor_key"].item() != df.loc[df["sub_id"].eq("602"), "donor_key"].item()
+    df["identity_status"] = "confirmed"
+    report = identity_proposals(df, {}, rules.proposed_merges)
+    # The pair is listed once, as the proposal, with what the reader found.
+    assert report["kind"].tolist() == ["proposed_merge"]
+    assert report.iloc[0]["evidence"] == "one firm's page names both homes"
+
+
+def test_only_a_merge_keys_row_can_be_proposed():
+    with pytest.raises(ValueError, match="only a merge_keys row"):
+        identity_rules({"action": "hold", "sub_id": "601", "group": "G", "review_status": "proposed"})
+
+
 def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
     from fec.matching.proposals import identity_proposals
 

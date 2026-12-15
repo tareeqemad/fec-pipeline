@@ -135,9 +135,12 @@ def write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_na
         )
 
 
-def write_identity_proposals(cleaned: pd.DataFrame) -> None:
-    """List the donors that may be one person but share no street, ZIP5 or employer (fec/matching/proposals.py)."""
-    report = identity_proposals(cleaned, read_geocode_cache())
+def write_identity_proposals(cleaned: pd.DataFrame, proposed_merges: tuple[dict, ...]) -> None:
+    """List the donors that may be one person and are not joined (fec/matching/proposals.py).
+
+    proposed_merges are the merge_keys rows nobody has read: each is listed with its evidence.
+    """
+    report = identity_proposals(cleaned, read_geocode_cache(), proposed_merges)
     write_csv_atomic(report, IDENTITY_PROPOSALS_CSV)
     if len(report):
         logger.info("Donors that may be one person, not joined: %s (data/reports/identity_proposals.csv)", len(report))

@@ -1970,3 +1970,46 @@ Left for the owner and the next branches:
 - The loader was not run here (no database). GitHub's `load` job runs it on the push.
 - `CLAUDE.md` names the old files and is not edited by a session on a script's word; the table above gives the
   new name of each.
+
+## Proposed identity rows join nobody (2026-12-15)
+
+The 73 `merge_keys` rows of `identity_rules.csv` whose source says "proposed 2026-12-14 (or 2026-12-15) by two
+separate readings, not yet read by the owner" were applied by `clean.py` like reviewed rows. A row nobody has read
+now says so in its `review_status`: `proposed`. The reader (`build_identity_rules`) does not apply it, logs how many
+wait, and `identity_proposals.csv` lists each as a `proposed_merge` row with its `evidence` and `source` (two new
+columns), most money first; that pair is not listed a second time under another kind. Only a `merge_keys` row may
+be proposed: a proposed `separate`, `hold` or name row stops the run. The plan counted 74 rows; the file has 73
+(six other rows match the words searched: five say "agent" for a registered agent of a company and one links an
+insurance agents list; none says a model or a reader proposed it).
+
+When the owner has read a row: `verified_fec` or `verified_web` joins the two donors, deleting the row keeps them
+apart, and a `separate` row says they are two people.
+
+Measured against 230ce1c (`changes.py --base`), the key cache of that commit kept:
+
+| What changed | Donors | Filings | Money |
+| --- | --- | --- | --- |
+| A donor splits in two, one split per proposed row | 73 | 1,021 | $7,811,437.58 |
+| The shown name: each side shows the name its own filings carry (AARON, JONATHAN; CAYRE, JOE; NEWMAN, JAY; WEINBERG, BARBI; HERSHBERG, MARC; KABINOFF, DEB) | 6 | 18 | $30,730 |
+| The employer: the side keeps its own filed spelling (KANE AND KOLTUN ATTORNEYS AT LAW; THRIVE) | 2 | 3 | $950 |
+| The previous employer empties: a retired side whose own filings name no employer (ROMBOM, FISCHMANN, CAYRE, CARMINE, LEFFELL) | 5 | 19 | $1,020,375 |
+
+Every changed filing belongs to a donor one of the 73 rows joined; no other cell changed and no map point was lost.
+`changes.py` lists 55 of the splits as waiting in `identity_proposals.csv` (no shared proof) and stops on 18 whose
+two sides share an employer but scored under the line (MEYERS, THOMAS at STEIN INDUSTRIES, and 17 more): that is
+the stop working as meant, and no row was added for it. When the score goes (the plan's branch 9), those 18 join on
+their shared employer by proof alone.
+
+Checked again by the reviewer on the full file (228,031 filings), from the key cache of 230ce1c: the run gives the
+same bytes twice; each of the 73 rows splits one donor in two and no filing of another donor moves; the 40 other
+changed cells (18 names, 3 employers, 19 previous employers) were each read against `data/raw/contributions.csv`
+and show what that side filed. The compared run kept the cache of 230ce1c, not of `main`: `main` is several
+branches behind and its cache names keys the roster rows no longer find.
+
+Left for the owner:
+
+- Read the 73 `proposed_merge` rows of `identity_proposals.csv`, most money first (ZALIK, DAVID, $2.57M, is the
+  first), and set each row's `review_status` or delete it.
+- GitHub's `full-run` job runs `changes.py --base origin/main`, which exits 1 on the 18 splits above, so the
+  check on this branch is red until those rows are read or the score goes.
+- Code in `fec/`: 8,181 lines before, 8,238 after (57 added, none removed; the plan counted none for this branch).

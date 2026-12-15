@@ -1,6 +1,7 @@
 """The reviewed rows of identity_rules.csv about who a donor is, and the checks matching reads them by.
 
-merge_keys    the donors of two filings (sub_id_a, sub_id_b) are one person
+merge_keys    the donors of two filings (sub_id_a, sub_id_b) are one person; a row whose review_status is proposed
+              has not been read by a person: it joins nobody and waits in identity_proposals.csv
 separate      two names, optionally at a place, are different people
 hold          one filing belongs to no confirmed donor
 hold_address  a name at a street and ZIP belongs to no confirmed donor
@@ -17,10 +18,13 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from fec.common.log import get_logger
 from fec.common.text import upper_single_spaced
 
 if TYPE_CHECKING:
     from fec.matching.scoring import Profile
+
+logger = get_logger(__name__)
 
 # The actions read here; the name_fix and entity_type rows are read with the names (fec/cleaning/contributor_names).
 _ACTIONS = ("merge_keys", "separate", "hold", "hold_address", "donor_name")
@@ -71,6 +75,8 @@ class IdentityRules:
     zip_split_names: frozenset[str] = frozenset()
     # Two filings whose donors are one person (merge_keys rows): matching joins them before keys are named.
     merges: tuple[tuple[str, str], ...] = ()
+    # The merge_keys rows nobody has read (review_status proposed), each as the row: listed, never applied.
+    proposed_merges: tuple[dict, ...] = ()
     # A filing -> the one name its donor is shown under (LAST, FIRST) when their filings carry two forms of it.
     donor_names: dict[str, str] = field(default_factory=dict)
     # sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
@@ -93,12 +99,20 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     by_action = {action: [row for row in rows if row["action"] == action] for action in _ACTIONS}
     if any(row["canonical_name"] for row in by_action["merge_keys"]):
         raise ValueError("A merge_keys row names no canonical_name: a committee's name is a name_fix row")
+    proposed = [row for row in by_action["merge_keys"] if row["review_status"] == "proposed"]
+    if proposed:
+        logger.info(
+            "%s merge_keys rows are proposals nobody has read: not applied (identity_proposals.csv)", len(proposed)
+        )
     separate_names, separate_identities, zip_split_names = _load_separations(by_action["separate"])
     return IdentityRules(
         separate_names=frozenset(separate_names),
         separate_identities=frozenset(separate_identities),
         zip_split_names=zip_split_names,
-        merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in by_action["merge_keys"]),
+        merges=tuple(
+            (row["sub_id_a"], row["sub_id_b"]) for row in by_action["merge_keys"] if row["review_status"] != "proposed"
+        ),
+        proposed_merges=tuple(proposed),
         donor_names=_read_donor_names(by_action["donor_name"]),
         held_filings={row["sub_id"]: row["group"] for row in by_action["hold"]},
         held_addresses={

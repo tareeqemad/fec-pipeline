@@ -140,7 +140,13 @@ Since 2026-12-15 how rare a name is comes from the Census Bureau's name tables (
 with that first and last name, at most 100 rare, at most 10 very rare. Before, it was the count of profiles of the
 name in this file, so one namesake in a later pull split 37 donors ($4.0M) that nothing new disproved. A pair that
 shares proof but scores under the line is listed too (`proof_below_line`). The proposals report and the 2026-12-14
-reviews of the split pairs (58 joined by two readings of public pages) are in `docs/decisions.md`.
+reviews of the split pairs are in `docs/decisions.md`.
+
+A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
+it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The 73 rows proposed on
+2026-12-14 and 2026-12-15 by two readings of public pages wait there (73 donors, 1,021 filings, $7.81M, split until
+the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
+`merge_keys` row may be proposed. `docs/decisions.md`, "Proposed identity rows join nobody (2026-12-15)".
 
 ## First real run on the owner's machine: what to watch
 
