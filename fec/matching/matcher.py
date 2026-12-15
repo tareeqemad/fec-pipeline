@@ -150,16 +150,20 @@ class UnionFind:
         return True
 
 
-def _is_reviewed(profile: Profile, reviewed: tuple) -> bool:
-    """Tell whether a profile is the reviewed person: the name's start, filed from a reviewed state."""
-    return any(profile.name.startswith(name) and profile.state in states for name, states in reviewed)
+def is_reviewed_name(name: str, state: str, reviewed: tuple) -> bool:
+    """Tell whether a name and state are a merge_names row's person: the name's start, from a reviewed state."""
+    return any(name.startswith(start) and state in states for start, states in reviewed)
 
 
 def _apply_force_merges(components: dict, profiles: dict, name_merges: dict[str, tuple]) -> None:
     root_of = {profile_id: root for root, members in components.items() for profile_id in members}
     for reviewed in name_merges.values():
         roots = sorted(
-            {root_of[profile_id] for profile_id, profile in profiles.items() if _is_reviewed(profile, reviewed)}
+            {
+                root_of[profile_id]
+                for profile_id, profile in profiles.items()
+                if is_reviewed_name(profile.name, profile.state, reviewed)
+            }
         )
         for other_root in roots[1:]:
             for profile_id in components.pop(other_root):

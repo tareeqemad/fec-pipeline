@@ -80,3 +80,50 @@ def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
     table.write_text("occupation,category,source\nACTUARY,INSURANCE,reviewed\nTUTOR,EDUCATION,categorize.py x\n")
     monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
     assert categorize.read_reviewed_examples() == [("ACTUARY", "INSURANCE")]
+
+
+class _FakeClient:
+    """Answer each listed text from a fixed table per model, as the API would."""
+
+    def __init__(self, answers_by_model):
+        self.answers_by_model = answers_by_model
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
+
+    def create(self, model, messages, **_params):
+        listed = messages[0]["content"].splitlines()[1:]
+        answers = []
+        for line in listed:
+            number, text = line.split(". ", 1)
+            answers.append({"id": int(number), "category": self.answers_by_model[model].get(text, categorize.UNSURE)})
+        return _reply(model, "end_turn", answers)
+
+
+def test_a_second_run_before_clean_writes_no_row_twice_and_a_held_text_gets_none(tmp_path, monkeypatch):
+    table = tmp_path / "occupation_categories.csv"
+    table.write_text("occupation,category,source\nACTUARY,INSURANCE,reviewed\n")
+    new_occupations = tmp_path / "new_occupations.csv"
+    new_occupations.write_text(
+        "contributor_occupation,occupation_category,rows\nPIANO TEACHER,OTHER,2\nZORBLAT,OTHER,1\n"
+    )
+    report = tmp_path / "categorized_occupations.csv"
+    client = _FakeClient(
+        {
+            categorize.SONNET: {"PIANO TEACHER": "EDUCATION", "ZORBLAT": categorize.UNSURE},
+            categorize.OPUS: {"ZORBLAT": "LEGAL"},
+        }
+    )
+    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
+    monkeypatch.setattr(categorize, "NEW_OCCUPATIONS_CSV", new_occupations)
+    monkeypatch.setattr(categorize, "CATEGORIZED_OCCUPATIONS_CSV", report)
+    monkeypatch.setattr(categorize.anthropic, "Anthropic", lambda: client)
+    monkeypatch.setattr(categorize.env, "load_env", lambda: None)
+    monkeypatch.setattr("sys.argv", ["categorize.py"])
+
+    categorize.main()
+    categorize.main()
+
+    rows = table.read_text().splitlines()
+    assert [row.split(",")[0] for row in rows] == ["occupation", "ACTUARY", "PIANO TEACHER"]
+    assert "proposed" in rows[2]
+    # The held text stays in the report of the run that asked it, and is asked again on the next run.
+    assert "ZORBLAT" in report.read_text()

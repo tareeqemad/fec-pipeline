@@ -31,7 +31,7 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
     )
     monkeypatch.setattr(cleaning_pipeline, "CLEANED_CSV", output)
     monkeypatch.setattr(cleaning_pipeline, "read_pipeline_csv", lambda path: cleaned.copy())
-    monkeypatch.setattr(cleaning_pipeline, "REPORTS_DIR", tmp_path)
+    monkeypatch.setattr(cleaning_pipeline, "QUALITY_GATES_JSON", tmp_path / "quality_gates.json")
     monkeypatch.setattr(cleaning_pipeline, "read_rules", no_rules)
     monkeypatch.setattr(cleaning_pipeline, "clean_and_match", lambda df, rules, **_dirs: df)
     monkeypatch.setattr(

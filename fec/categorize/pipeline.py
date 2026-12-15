@@ -5,16 +5,18 @@ Run: python categorize.py              the occupations clean.py listed in data/r
 
 clean.py never calls a model: it reads data/rules/occupation_categories.csv. This command adds rows to that
 table, each with its source, and clean.py is then run again. The rows written by people stay as they are; only a
-text the table lacks is asked, so a text is asked once.
+text the table lacks is asked, so a second run before clean.py writes no row twice. Each row's source says it is
+proposed: a model wrote it and no person has read it yet.
 
 Steps, in order (main):
-    1. read_new_occupations     the texts clean.py found without a category
+    1. read_new_occupations     the texts clean.py found without a category, less those the table has now
     2. ask_claude, twice        Sonnet 5.5, with every reviewed row as an example, the examples in two orders
     3. find_doubtful            the two answers differ, one is UNSURE, or the word rule names another category
     4. ask_claude               Opus 5.5 reads only the doubtful texts
     5. settle_category          agreement stands; Opus stands when it agrees with an earlier answer; otherwise
-                                the text is held and keeps the word rule's category, as before this command
-    6. append_table_rows        data/rules/occupation_categories.csv, and data/reports/categorized_occupations.csv
+                                the text is held: it gets no row and keeps the word rule's category in clean.py
+    6. append_table_rows        data/rules/occupation_categories.csv (texts not held), and
+                                data/reports/categorized_occupations.csv (every text, the held ones too)
 
 Measured on 2026-12-13 against the 3,021 reviewed rows (half the table as examples for the other half): 92% of
 the answers are the reviewed category, 21 texts held, $1.68 for all of them.
@@ -31,11 +33,11 @@ from datetime import date
 import anthropic
 import pandas as pd
 
-from fec.cleaning.work.occupation_categories import category_of_last_word
+from fec.cleaning.work.occupation_categories import category_of_last_word, read_occupation_categories
 from fec.common import settings as env
 from fec.common.files import read_rows, write_csv_atomic
 from fec.common.log import get_logger
-from fec.common.settings import OCCUPATION_CATEGORIES_CSV, REPORTS_DIR
+from fec.common.settings import CATEGORIZED_OCCUPATIONS_CSV, NEW_OCCUPATIONS_CSV, OCCUPATION_CATEGORIES_CSV
 from fec.vocabulary.tables import word_list_rows, words
 
 logger = get_logger(__name__)
@@ -46,8 +48,6 @@ UNSURE = "UNSURE"
 TEXTS_PER_REQUEST = 120
 # Every row this command writes starts its source with this: such rows are never shown to the model as examples.
 SOURCE_MARK = "categorize.py"
-NEW_OCCUPATIONS_CSV = REPORTS_DIR / "new_occupations.csv"
-REPORT_CSV = REPORTS_DIR / "categorized_occupations.csv"
 
 INSTRUCTIONS = """You assign a category to the occupation a political donor wrote on a US FEC filing.
 
@@ -71,10 +71,13 @@ class Decision:
 
 
 def read_new_occupations() -> list[str]:
-    """Return the occupations clean.py found without a category."""
+    """Return the occupations clean.py found without a category that the table still lacks."""
     if not NEW_OCCUPATIONS_CSV.exists():
         raise SystemExit(f"{NEW_OCCUPATIONS_CSV} is missing: run python clean.py first.")
-    return sorted({row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)} - {""})
+    listed = {row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)}
+    # A text written by an earlier run, before clean.py ran again, is in the table already: it is not asked twice.
+    in_table = set(read_occupation_categories(OCCUPATION_CATEGORIES_CSV))
+    return sorted(listed - in_table - {""})
 
 
 # An empty box or a contributor type: no job the model can choose.
@@ -175,13 +178,14 @@ def settle_category(text: str, first: dict, second: dict, opus: dict, today: str
     """Return the category a text gets from the answers, and the source that says how."""
     agreed = _agreed_answer(text, first, second)
     if agreed is not None:
-        return Decision(text, agreed, "sonnet", f"{SOURCE_MARK} {today}: {SONNET}, two answers agree")
+        return Decision(text, agreed, "sonnet", f"{SOURCE_MARK} {today}: proposed, {SONNET}, two answers agree")
     word_rule = category_of_last_word(text)
     earlier = {first.get(text), second.get(text), word_rule} - {None, UNSURE}
     final = opus.get(text)
     if final is not None and final in earlier:
-        return Decision(text, final, "opus", f"{SOURCE_MARK} {today}: {OPUS} after a doubt, as an earlier answer")
-    held = f"{SOURCE_MARK} {today}: held, the models did not agree; the category of its last listed word"
+        source = f"{SOURCE_MARK} {today}: proposed, {OPUS} after a doubt, as an earlier answer"
+        return Decision(text, final, "opus", source)
+    held = f"{SOURCE_MARK} {today}: held, the models did not agree; no row, the category of its last listed word"
     return Decision(text, word_rule, "held", held)
 
 
@@ -202,13 +206,18 @@ def categorize(client: anthropic.Anthropic, texts: list[str]) -> list[Decision]:
 
 
 def append_table_rows(decisions: list[Decision]) -> None:
-    """Add one row per decision to the end of occupation_categories.csv, in the file's own line endings."""
+    """Add one row per decision not held to the end of occupation_categories.csv, in the file's own line endings.
+
+    A held text gets no row: the models did not agree, so a person decides, and clean.py gives it the category of
+    its last listed word meanwhile.
+    """
     raw = OCCUPATION_CATEGORIES_CSV.read_bytes()
     line_end = "\r\n" if b"\r\n" in raw else "\n"
     with open(OCCUPATION_CATEGORIES_CSV, "a", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator=line_end)
         for decision in decisions:
-            writer.writerow([decision.occupation, decision.category, decision.source])
+            if decision.how != "held":
+                writer.writerow([decision.occupation, decision.category, decision.source])
 
 
 def main() -> None:
@@ -232,7 +241,11 @@ def main() -> None:
         return
     append_table_rows(decisions)
     report = [[d.occupation, d.category, d.how, d.source] for d in decisions]
-    write_csv_atomic(pd.DataFrame(report, columns=["occupation", "category", "how", "source"]), REPORT_CSV)
+    write_csv_atomic(
+        pd.DataFrame(report, columns=["occupation", "category", "how", "source"]), CATEGORIZED_OCCUPATIONS_CSV
+    )
     held = sum(decision.how == "held" for decision in decisions)
-    logger.info("Added %s rows to %s (%s held)", len(decisions), OCCUPATION_CATEGORIES_CSV.name, held)
+    logger.info("Added %s rows to %s", len(decisions) - held, OCCUPATION_CATEGORIES_CSV.name)
+    if held:
+        logger.info("Held, no row, for a person to read: %s (%s)", held, CATEGORIZED_OCCUPATIONS_CSV.name)
     logger.info("Next: python clean.py")
