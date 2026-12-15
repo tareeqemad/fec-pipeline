@@ -11,6 +11,8 @@ donor_name    one donor who files two forms of their name is shown under canonic
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -51,9 +53,9 @@ def _is_valid_rule(action: str, row: dict) -> bool:
     )
 
 
-def _read_identity_rules() -> dict[str, list[dict]]:
+def _read_identity_rows(path: Path) -> dict[str, list[dict]]:
     by_action = {action: [] for action in REQUIRED_FIELDS}
-    for number, row in enumerate(read_rows(RULES_PATH), start=2):
+    for number, row in enumerate(read_rows(path), start=2):
         action = (row.get("action") or "").strip().lower()
         if not _is_valid_rule(action, row):
             raise ValueError(
@@ -94,80 +96,114 @@ def _load_separations(rows: list[dict]) -> tuple[set[frozenset[str]], set[frozen
     return name_pairs, identity_pairs, frozenset(zip_names)
 
 
-_RULES = _read_identity_rules()
-SEPARATE_NAMES, SEPARATE_IDENTITIES, ZIP_SPLIT_NAMES = _load_separations(_RULES["separate"])
-# donor key to drop -> key to keep
-KEY_MERGES = {
-    row["donor_key_b"].strip(): row["donor_key_a"].strip()
-    for row in _RULES["merge_keys"]
-    if row["donor_key_a"].strip() != row["donor_key_b"].strip()
-}
-# A committee the FEC registers under one number keeps one key and one name, whichever name a filing carries.
-COMMITTEE_NAMES = tuple(
-    (row["donor_key_a"], row["donor_key_b"], row["canonical_name"])
-    for row in _RULES["merge_keys"]
-    if row.get("canonical_name")
-)
-# donor key -> the one name a person is shown under (LAST, FIRST) when their filings carry two forms of it.
-DONOR_NAMES = {}
-for _row in _RULES["donor_name"]:
-    _key, _name = _row["donor_key_a"].strip(), upper_single_spaced(_row["canonical_name"])
-    if _key in DONOR_NAMES or not all(part.strip() for part in _name.split(",")) or _name.count(",") != 1:
-        raise ValueError(f"Invalid donor_name rule for {_key}: one row per key, and a name written LAST, FIRST")
-    DONOR_NAMES[_key] = _name
-# sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
-HELD_FILINGS = {row["sub_id"].strip(): row["group"].strip() for row in _RULES["hold"]}
-HELD_ADDRESSES = {
-    (
-        upper_single_spaced(row["name_a"]),
-        upper_single_spaced(row["street_a"]),
-        upper_single_spaced(row["zip_a"])[:5],
-    ): row["group"].strip()
-    for row in _RULES["hold_address"]
-}
-# group -> (name prefix, the reviewed states it may be filed from); a namesake elsewhere is matched as usual.
-NAME_MERGES = {}
-for _row in _RULES["merge_names"]:
-    _name = upper_single_spaced(_row["name_a"])
-    _group = (_row.get("group") or _name).strip()
-    _states = frozenset(upper_single_spaced(_row["state_a"]).split())
-    NAME_MERGES[_group] = (*NAME_MERGES.get(_group, ()), (_name, _states))
+@dataclass(frozen=True)
+class IdentityRules:
+    """The reviewed donor identity rules, as read_identity_rules reads them; a test may give its own."""
+
+    # Names, and names at a place, that are different people (separate rows), and the names also keyed by ZIP5.
+    separate_names: frozenset[frozenset[str]] = frozenset()
+    separate_identities: frozenset[frozenset[str]] = frozenset()
+    zip_split_names: frozenset[str] = frozenset()
+    # donor key to drop -> key to keep
+    key_merges: dict[str, str] = field(default_factory=dict)
+    # A committee the FEC registers under one number keeps one key and one name, whichever name a filing carries:
+    # (key kept, key dropped, name).
+    committee_names: tuple[tuple[str, str, str], ...] = ()
+    # donor key -> the one name a person is shown under (LAST, FIRST) when their filings carry two forms of it.
+    donor_names: dict[str, str] = field(default_factory=dict)
+    # sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
+    held_filings: dict[str, str] = field(default_factory=dict)
+    held_addresses: dict[tuple[str, str, str], str] = field(default_factory=dict)
+    # group -> (name prefix, the reviewed states it may be filed from); a namesake elsewhere is matched as usual.
+    name_merges: dict[str, tuple] = field(default_factory=dict)
 
 
-def held_groups(df: pd.DataFrame) -> pd.Series:
+def _read_donor_names(rows: list[dict]) -> dict[str, str]:
+    names = {}
+    for row in rows:
+        key, name = row["donor_key_a"].strip(), upper_single_spaced(row["canonical_name"])
+        if key in names or not all(part.strip() for part in name.split(",")) or name.count(",") != 1:
+            raise ValueError(f"Invalid donor_name rule for {key}: one row per key, and a name written LAST, FIRST")
+        names[key] = name
+    return names
+
+
+def _read_name_merges(rows: list[dict]) -> dict[str, tuple]:
+    merges = {}
+    for row in rows:
+        name = upper_single_spaced(row["name_a"])
+        group = (row.get("group") or name).strip()
+        states = frozenset(upper_single_spaced(row["state_a"]).split())
+        merges[group] = (*merges.get(group, ()), (name, states))
+    return merges
+
+
+def read_identity_rules(path: Path = RULES_PATH) -> IdentityRules:
+    """Read donor_identity_rules.csv; stop on a row without a known action, its fields, a review or a source."""
+    rules = _read_identity_rows(path)
+    separate_names, separate_identities, zip_split_names = _load_separations(rules["separate"])
+    return IdentityRules(
+        separate_names=frozenset(separate_names),
+        separate_identities=frozenset(separate_identities),
+        zip_split_names=zip_split_names,
+        key_merges={
+            row["donor_key_b"].strip(): row["donor_key_a"].strip()
+            for row in rules["merge_keys"]
+            if row["donor_key_a"].strip() != row["donor_key_b"].strip()
+        },
+        committee_names=tuple(
+            (row["donor_key_a"], row["donor_key_b"], row["canonical_name"])
+            for row in rules["merge_keys"]
+            if row.get("canonical_name")
+        ),
+        donor_names=_read_donor_names(rules["donor_name"]),
+        held_filings={row["sub_id"].strip(): row["group"].strip() for row in rules["hold"]},
+        held_addresses={
+            (
+                upper_single_spaced(row["name_a"]),
+                upper_single_spaced(row["street_a"]),
+                upper_single_spaced(row["zip_a"])[:5],
+            ): row["group"].strip()
+            for row in rules["hold_address"]
+        },
+        name_merges=_read_name_merges(rules["merge_names"]),
+    )
+
+
+def held_groups(df: pd.DataFrame, rules: IdentityRules) -> pd.Series:
     """Return a hold rule's group per row: by sub_id, else by name, street and ZIP."""
-    groups = df["sub_id"].astype(str).str.strip().map(HELD_FILINGS).fillna("")
+    groups = df["sub_id"].astype(str).str.strip().map(rules.held_filings).fillna("")
     places = zip(
         df["contributor_name"].map(upper_single_spaced),
         df["contributor_street_1"].map(upper_single_spaced),
         df["contributor_zip"].map(upper_single_spaced).str[:5],
         strict=True,
     )
-    by_place = pd.Series([HELD_ADDRESSES.get(place, "") for place in places], index=df.index)
+    by_place = pd.Series([rules.held_addresses.get(place, "") for place in places], index=df.index)
     return groups.where(groups != "", by_place)
 
 
-def split_zip(name: str, zip_code: str) -> str:
+def split_zip(name: str, zip_code: str, zip_split_names: frozenset[str]) -> str:
     """Return the ZIP5 also keying this name, for ZIP-split names only."""
-    return upper_single_spaced(zip_code)[:5] if upper_single_spaced(name) in ZIP_SPLIT_NAMES else ""
+    return upper_single_spaced(zip_code)[:5] if upper_single_spaced(name) in zip_split_names else ""
 
 
-def identities_must_stay_separate(person_a: Profile, person_b: Profile) -> bool:
+def identities_must_stay_separate(person_a: Profile, person_b: Profile, rules: IdentityRules) -> bool:
     """Tell whether curated rules require these two donors stay separate."""
-    if frozenset((upper_single_spaced(person_a.name), upper_single_spaced(person_b.name))) in SEPARATE_NAMES:
+    if frozenset((upper_single_spaced(person_a.name), upper_single_spaced(person_b.name))) in rules.separate_names:
         return True
     place_a = (person_a.name, person_a.city, person_a.state)
     place_b = (person_b.name, person_b.city, person_b.state)
     pair = frozenset((_build_identity(*place_a), _build_identity(*place_b)))
     zip_a = _build_identity(*place_a, person_a.zip5[:5])
     zip_b = _build_identity(*place_b, person_b.zip5[:5])
-    return pair in SEPARATE_IDENTITIES or frozenset((zip_a, zip_b)) in SEPARATE_IDENTITIES
+    return pair in rules.separate_identities or frozenset((zip_a, zip_b)) in rules.separate_identities
 
 
-def resolve_donor_key(key: str) -> str:
+def resolve_donor_key(key: str, key_merges: dict[str, str]) -> str:
     """Follow verified merge chains to the surviving key."""
     seen = set()
-    while key in KEY_MERGES and key not in seen:
+    while key in key_merges and key not in seen:
         seen.add(key)
-        key = KEY_MERGES[key]
+        key = key_merges[key]
     return key

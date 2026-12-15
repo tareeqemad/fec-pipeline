@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -32,15 +33,14 @@ def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> 
     rules[rule_type][key] = corrected
 
 
-def _read_name_rules() -> dict[str, dict]:
+def read_contributor_name_rules(path: Path = CONTRIBUTOR_NAME_RULES_CSV) -> dict[str, dict[str, str]]:
+    """Read contributor_name_rules.csv: per type, the filed name, sub_id or committee name, and what it becomes."""
     rules = {rule_type: {} for rule_type in RULE_TYPES}
-    for number, row in enumerate(read_rows(CONTRIBUTOR_NAME_RULES_CSV), start=2):
+    for number, row in enumerate(read_rows(path), start=2):
         _add_name_rule(rules, number, row)
     return rules
 
 
-# The reviewed name rules by type: the filed name, the filing's sub_id or the committee's name, and what it becomes.
-_RULES = _read_name_rules()
 _TITLES = words("name_titles")
 _ENDINGS = words("name_endings")
 # IV and V end a surname only when its box has a comma: SMITH, IV.
@@ -159,8 +159,8 @@ def _remove_periods(name: str) -> str:
     return re.sub(r"\s+", " ", name).strip()
 
 
-def clean_names(df: pd.DataFrame) -> None:
-    """Read every person's name once; committees have no first or last name."""
+def clean_names(df: pd.DataFrame, committee_names: dict[str, str]) -> None:
+    """Read every person's name once; committees have no first or last name, and a reviewed committee name wins."""
     people = df.index[df["entity_type"].eq("INDIVIDUAL")]
     columns = ("contributor_name", "contributor_first_name", "contributor_last_name")
     boxes = [upper_text(df.loc[people, column]) for column in columns]
@@ -178,15 +178,15 @@ def clean_names(df: pd.DataFrame) -> None:
         .str.strip()
         .str.rstrip(",")
         .str.strip()
-        .replace(_RULES["committee_name"])
+        .replace(committee_names)
         .map(_remove_periods)
     )
 
 
-def apply_name_corrections(df: pd.DataFrame) -> None:
-    """Apply the reviewed name corrections: by filing first, then by exact name."""
-    by_name = df["contributor_name"].map(_RULES["exact_name"])
-    corrected = df["sub_id"].astype(str).map(_RULES["sub_id"]).combine_first(by_name)
+def apply_name_corrections(df: pd.DataFrame, name_rules: dict[str, dict[str, str]]) -> None:
+    """Apply the reviewed name corrections (read_contributor_name_rules): by filing first, then by exact name."""
+    by_name = df["contributor_name"].map(name_rules["exact_name"])
+    corrected = df["sub_id"].astype(str).map(name_rules["sub_id"]).combine_first(by_name)
 
     changed = corrected.notna() & corrected.ne(df["contributor_name"])
     new_names = corrected[changed].astype(str)

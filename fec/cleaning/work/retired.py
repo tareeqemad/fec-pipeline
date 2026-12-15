@@ -6,7 +6,7 @@ RETIRED after a current role (OFFICE MANAGER, RETIRED NURSE) qualifies only its 
 
 import re
 
-from fec.cleaning.work.company_evidence import COMPANY_LEVELS, company_evidence_level
+from fec.cleaning.work.company_evidence import COMPANY_LEVELS, WorkRules, company_evidence_level
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
 from fec.cleaning.work.status_spellings import status_word
 from fec.common.text import upper_dots_as_spaces
@@ -111,7 +111,7 @@ def _names_nothing(rest: str) -> bool:
     return not rest or rest in _NOTHING or _letter_count(rest) < 3
 
 
-def read_retired(employer: str, occupation: str) -> tuple[str, str, str, bool]:
+def read_retired(employer: str, occupation: str, work: WorkRules) -> tuple[str, str, str, bool]:
     """(employer, occupation, former company, said retired) of one filed pair; a box without the marker stays."""
     employer_retired, employer_rest = split_retired(employer)
     occupation_retired, occupation_rest = split_retired(occupation)
@@ -121,14 +121,14 @@ def read_retired(employer: str, occupation: str) -> tuple[str, str, str, bool]:
         return employer, (occupation_rest if part_dropped else occupation), "", False
     employer_rest = employer_rest if employer_retired and not _names_nothing(employer_rest) else ""
     occupation_rest = occupation_rest if occupation_retired and not _names_nothing(occupation_rest) else ""
-    level = company_evidence_level(employer_rest)
+    level = company_evidence_level(employer_rest, work)
     employer_is_job = bool(employer_rest) and is_job_title(employer_rest)
     employer_is_company = (
         bool(employer_rest)
         and not employer_is_job
         and (level in COMPANY_LEVELS or (level == "unknown" and is_real_employer(employer_rest)))
     )
-    occupation_is_company = company_evidence_level(occupation_rest) in ("legal_form", "reviewed")
+    occupation_is_company = company_evidence_level(occupation_rest, work) in ("legal_form", "reviewed")
     # An employer box without the marker: a job word is the profession (PHYSICIAN / RETIRED);
     # a company stays in the employer box, where matching reads it as proof; settle_retired_employer moves it to
     # previous_employer after matching.

@@ -4,12 +4,12 @@ A filled cell replaces the filing's value and [CLEAR] empties it. The correction
 are matched and their steps have run: a correction never changes who the donor is, and no later step writes over it.
 """
 
-from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.work.company_names import reviewed_employer_name
+from fec.cleaning.work.company_names import CompanyNames, reviewed_employer_name
 from fec.cleaning.work.occupation_categories import categorize_occupations
 from fec.cleaning.work.work_fields import read_occupation_spelling
 from fec.common.files import CLEAR
@@ -21,9 +21,9 @@ from fec.vocabulary.work_words import STATUS_WORDS, VALID_CATEGORIES
 _NOT_WRITTEN_HERE = ["note", "source", "occupation_category"]
 
 
-def _review_employer_name(name: str) -> str:
+def _review_employer_name(name: str, company_names: CompanyNames) -> str:
     if name and name.upper() != CLEAR:
-        return reviewed_employer_name(name)
+        return reviewed_employer_name(name, company_names)
     return name
 
 
@@ -33,25 +33,26 @@ def _read_occupation(occupation: str) -> str:
     return occupation
 
 
-@lru_cache(maxsize=1)
-def _read_reviewed_filings() -> pd.DataFrame:
-    rows = pd.read_csv(FILING_CORRECTIONS_CSV, dtype=str, keep_default_na=False)
+def read_filing_corrections(company_names: CompanyNames, path: Path = FILING_CORRECTIONS_CSV) -> pd.DataFrame:
+    """Read filing_corrections.csv by sub_id; a reviewed employer and occupation are read as filed ones are."""
+    rows = pd.read_csv(path, dtype=str, keep_default_na=False)
     rows = rows.apply(lambda column: column.str.strip()).set_index("sub_id")
     unknown = set(rows["occupation_category"]) - VALID_CATEGORIES - {""}
     if unknown:
         raise ValueError(f"Invalid manual occupation category: {sorted(unknown)}")
-    rows["contributor_employer"] = rows["contributor_employer"].map(_review_employer_name)
+    rows["contributor_employer"] = rows["contributor_employer"].map(
+        lambda name: _review_employer_name(name, company_names)
+    )
     # A reviewed occupation is read as a filed one is: FOUNDER / CEO is FOUNDER/CEO.
     rows["contributor_occupation"] = rows["contributor_occupation"].map(_read_occupation)
     return rows
 
 
-def apply_filing_corrections(df: pd.DataFrame) -> None:
-    """Write the reviewed cells of each filing."""
-    rows = _read_reviewed_filings()
+def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
+    """Write the reviewed cells of each filing (read_filing_corrections)."""
     sub_ids = df["sub_id"].astype(str).str.strip()
-    for column in rows.columns.drop(_NOT_WRITTEN_HERE):
-        cells = rows.loc[rows[column].ne(""), column]
+    for column in corrections.columns.drop(_NOT_WRITTEN_HERE):
+        cells = corrections.loc[corrections[column].ne(""), column]
         found = sub_ids[sub_ids.isin(cells.index)].map(cells)
         df.loc[found.index, column] = found.where(found.str.upper().ne(CLEAR), np.nan)
         if column == "contributor_employer":
@@ -67,8 +68,8 @@ def _set_work_status(df: pd.DataFrame, corrected: pd.Index) -> None:
     df.loc[corrected[is_status.to_numpy()], "contributor_employer"] = np.nan
 
 
-def categorize_with_corrections(df: pd.DataFrame) -> pd.Series:
+def categorize_with_corrections(df: pd.DataFrame, corrections: pd.DataFrame, categories: dict[str, str]) -> pd.Series:
     """Return the category of each occupation, a reviewed category for the filing first."""
-    reviewed = _read_reviewed_filings()["occupation_category"]
+    reviewed = corrections["occupation_category"]
     reviewed = df["sub_id"].astype(str).str.strip().map(reviewed[reviewed.ne("")])
-    return categorize_occupations(df["contributor_occupation"]).where(reviewed.isna(), reviewed)
+    return categorize_occupations(df["contributor_occupation"], categories).where(reviewed.isna(), reviewed)

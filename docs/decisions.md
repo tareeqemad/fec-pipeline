@@ -1522,3 +1522,18 @@ an empty line would have dropped the wrong filing, and it rewrote the raw file b
 - A test pulls twice into an LF file with a cell of two lines.
 
 Same output byte for byte.
+
+## Branch 2: the rules are read by the command, not at import (2026-12-15)
+
+Eleven modules read a file of `data/rules` when they were imported, so a test ran on the live reviewed rows and
+a change to one row could turn a code test red; tests changed rules by patching module globals. Now each file has
+one reader (`read_identity_rules`, `read_company_names`, `read_filing_corrections` and the others). `clean.py` and
+`loader.py` read them all once through `read_rules()` (`fec/rules.py`, one frozen record of what the readers
+return); `changes.py` and `geocode.py` read only the file they need; each step is given the part it applies. A
+test gives a step its own rows (`tests/rule_rows.py`); the shape of the live files is checked on purpose in
+`tests/test_rule_files.py`. Deleting a row of any rules file now fails only the golden test, which runs the real
+rules. Word lists in `data/config` are language, not decisions, and are still read where they are used.
+
+Seen and left: `apply_filing_corrections` fails on a column of `filing_corrections.csv` with no filled cell
+(never the case today); it goes with branch 12, which moves the corrections to the first step. Same output byte
+for byte.

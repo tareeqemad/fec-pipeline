@@ -1,8 +1,9 @@
 """Company names: the reviewed rules file decides; code tidies punctuation and lists what a person should read."""
 
 import re
-from functools import cache
+from dataclasses import dataclass, field
 from itertools import combinations
+from pathlib import Path
 
 import pandas as pd
 from rapidfuzz.distance import OSA
@@ -50,11 +51,6 @@ def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
     return " ".join(text.split())
 
 
-@cache
-def _employer_rule_rows() -> tuple:
-    return tuple(read_rows(EMPLOYER_NAME_RULES_CSV))
-
-
 def _read_company_rule(number: int, row: dict[str, str]) -> tuple[str, str, str, str]:
     variant, canonical = ((row.get(column) or "").strip().upper() for column in ("variant", "canonical"))
     source, anchor = ((row.get(column) or "").strip() for column in ("source", "anchor_sub_id"))
@@ -64,14 +60,14 @@ def _read_company_rule(number: int, row: dict[str, str]) -> tuple[str, str, str,
     return variant, canonical, anchor, action
 
 
-def read_company_name_rules(with_spellings: bool = True) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
+def _read_name_rules(rows: list[dict], with_spellings: bool) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
     """Read variant -> canonical rules; a "spelling" row joins spellings but, unlike "rename", proves no company.
 
     A row with anchor_sub_id holds only for the donor of that filing, in all of that donor's filings. An "apart"
-    row joins nothing and is read by read_names_kept_apart.
+    row joins nothing and is read by _read_names_kept_apart.
     """
     aliases, scoped = {}, []
-    for number, row in enumerate(_employer_rule_rows(), start=2):
+    for number, row in enumerate(rows, start=2):
         variant, canonical, anchor, action = _read_company_rule(number, row)
         if action == "apart" or (action == "spelling" and not with_spellings):
             continue
@@ -84,14 +80,14 @@ def read_company_name_rules(with_spellings: bool = True) -> tuple[dict[str, str]
     return aliases, scoped
 
 
-def read_names_kept_apart() -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
+def _read_names_kept_apart(rows: list[dict]) -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
     """Read the "apart" rows: two names a person read and found not to be one company.
 
     A row with no anchor_sub_id holds for every donor; a row with one holds for the donor of that filing only
     (WELLS FARGO and WELLS FARGO ADVISORS: a unit for one donor, while another donor's row joins them).
     """
     for_everyone, for_one_donor = set(), []
-    for number, row in enumerate(_employer_rule_rows(), start=2):
+    for number, row in enumerate(rows, start=2):
         variant, canonical, anchor, action = _read_company_rule(number, row)
         if action != "apart":
             continue
@@ -136,17 +132,45 @@ def _build_aliases(synonyms: dict[str, str]) -> dict[str, str]:
     return aliases
 
 
-_SYNONYMS, _SCOPED_RULES = read_company_name_rules()
-# Resolve explicit chains; a spelling cannot acquire two meanings globally.
-_resolve_chains(_SYNONYMS)
-_ALIASES = _build_aliases(_SYNONYMS)
-APART_FOR_EVERYONE, _APART_FOR_ONE_DONOR = read_names_kept_apart()
-_check_names_kept_apart(_ALIASES, APART_FOR_EVERYONE)
+@dataclass(frozen=True)
+class CompanyNames:
+    """The reviewed company names of employer_name_rules.csv, as read_company_names reads them."""
+
+    # A spelling (employer_rule_key) -> its reviewed name, for every donor.
+    aliases: dict[str, str] = field(default_factory=dict)
+    # (anchor sub_id, spelling, reviewed name): a row that holds for the donor of that filing only.
+    scoped: tuple[tuple[str, str, str], ...] = ()
+    # Two names a person read and found not to be one company: for every donor, and for the donor of one filing.
+    apart_for_everyone: frozenset[frozenset[str]] = frozenset()
+    apart_for_one_donor: tuple[tuple[str, frozenset[str]], ...] = ()
+    # The names a "rename" row writes or reads, for every donor or for one: each names a company.
+    renamed: frozenset[str] = frozenset()
 
 
-def documented_employer_name(name: object) -> str | None:
+def read_company_names(path: Path = EMPLOYER_NAME_RULES_CSV) -> CompanyNames:
+    """Read employer_name_rules.csv; stop on a row without a name, a source or a known action, or on a conflict."""
+    rows = read_rows(path)
+    synonyms, scoped = _read_name_rules(rows, with_spellings=True)
+    # Resolve explicit chains; a spelling cannot acquire two meanings globally.
+    _resolve_chains(synonyms)
+    aliases = _build_aliases(synonyms)
+    apart_for_everyone, apart_for_one_donor = _read_names_kept_apart(rows)
+    _check_names_kept_apart(aliases, apart_for_everyone)
+    renames, scoped_renames = _read_name_rules(rows, with_spellings=False)
+    renamed = set(renames) | set(renames.values())
+    renamed |= {name for _anchor, variant, canonical in scoped_renames for name in (variant, canonical)}
+    return CompanyNames(
+        aliases=aliases,
+        scoped=tuple(scoped),
+        apart_for_everyone=frozenset(apart_for_everyone),
+        apart_for_one_donor=tuple(apart_for_one_donor),
+        renamed=frozenset(renamed),
+    )
+
+
+def documented_employer_name(name: object, company_names: CompanyNames) -> str | None:
     """Return the reviewed name for a company spelling, or None if the rules do not list it."""
-    return _ALIASES.get(employer_rule_key(name))
+    return company_names.aliases.get(employer_rule_key(name))
 
 
 def _anchor_donors(df: pd.DataFrame) -> dict[str, str]:
@@ -155,72 +179,76 @@ def _anchor_donors(df: pd.DataFrame) -> dict[str, str]:
     return dict(zip(df.loc[confirmed, "sub_id"].astype(str), df.loc[confirmed, "donor_key"].astype(str), strict=True))
 
 
-def names_kept_apart_for_donors(df: pd.DataFrame) -> set[tuple[str, frozenset[str]]]:
+def names_kept_apart_for_donors(df: pd.DataFrame, company_names: CompanyNames) -> set[tuple[str, frozenset[str]]]:
     """Return (donor, pair) for each "apart" row that holds for one donor only."""
     anchors = _anchor_donors(df)
-    return {(anchors[anchor], pair) for anchor, pair in _APART_FOR_ONE_DONOR if anchor in anchors}
+    return {(anchors[anchor], pair) for anchor, pair in company_names.apart_for_one_donor if anchor in anchors}
 
 
-def _check_donor_rules(rules: dict[tuple[str, str], str], apart_for_donors: set) -> None:
+def _check_donor_rules(rules: dict[tuple[str, str], str], apart_for_donors: set, company_names: CompanyNames) -> None:
     # A row for one donor may not join what is kept apart, nor lead to another row of that donor.
     for (donor, variant), name in rules.items():
         pair = frozenset((variant, employer_rule_key(name)))
-        if pair in APART_FOR_EVERYONE or (donor, pair) in apart_for_donors:
+        if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
             raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
         if rules.get((donor, employer_rule_key(name)), name) != name:
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
-def _scoped_employer_rules(df: pd.DataFrame) -> dict:
+def _scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) -> dict:
     anchors = _anchor_donors(df)
     rules, missing = {}, []
-    for anchor, variant, canonical in _SCOPED_RULES:
+    for anchor, variant, canonical in company_names.scoped:
         donor = anchors.get(anchor)
         if not donor:
             missing.append(anchor)
             continue
-        name = reviewed_employer_name(canonical)
+        name = reviewed_employer_name(canonical, company_names)
         key = (str(donor), variant)
         if key in rules and rules[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
         rules[key] = name
-    _check_donor_rules(rules, names_kept_apart_for_donors(df))
+    _check_donor_rules(rules, names_kept_apart_for_donors(df, company_names), company_names)
     if missing:
         logger.warning("WARNING: %s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
     return rules
 
 
-def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], str]) -> str | None:
-    for spelling in (key, employer_rule_key(_ALIASES.get(key, key))):
+def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], str], aliases: dict) -> str | None:
+    for spelling in (key, employer_rule_key(aliases.get(key, key))):
         target = scoped.get((str(donor_key), spelling))
         if target:
             return target
     return None
 
 
-def reviewed_employer_name(name: object, donor_key: str = "", scoped: dict | None = None) -> str:
+def reviewed_employer_name(
+    name: object, company_names: CompanyNames, donor_key: str = "", scoped: dict | None = None
+) -> str:
     """Return the reviewed spelling of an employer name; a rule for this donor wins."""
     if not isinstance(name, str):
         return ""
     key = employer_rule_key(name)
     if scoped:
-        target = _find_scoped_name(key, donor_key, scoped)
+        target = _find_scoped_name(key, donor_key, scoped, company_names.aliases)
         if target:
             return target
-    if key in _ALIASES:
-        return _ALIASES[key]
+    if key in company_names.aliases:
+        return company_names.aliases[key]
     return _tidy_employer_name(name)
 
 
-def canonicalize_current_employers(df: pd.DataFrame) -> int:
+def canonicalize_current_employers(df: pd.DataFrame, company_names: CompanyNames) -> int:
     """Apply the reviewed names to the current employer; never fill a missing one, never choose between two names."""
-    scoped = _scoped_employer_rules(df)
+    scoped = _scoped_employer_rules(df, company_names)
     values = df.loc[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna(), "contributor_employer"]
     rows = values.index
     donors = filled_text(df.loc[rows, "donor_key"])
     confirmed = df.loc[rows, "identity_status"].eq("confirmed")
     filings = zip(values, donors, confirmed, strict=True)
-    names = [reviewed_employer_name(text, donor, scoped if known else None) for text, donor, known in filings]
+    names = [
+        reviewed_employer_name(text, company_names, donor, scoped if known else None) for text, donor, known in filings
+    ]
     names = pd.Series(names, index=rows, dtype=object)
     different = names.ne(values)
     df.loc[rows[different], "contributor_employer"] = names[different]
@@ -304,7 +332,7 @@ def _what_parts(key: str, other: str) -> str:
     return ""
 
 
-def own_spelling_pairs(df: pd.DataFrame) -> list[tuple[str, str, str, str]]:
+def own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> list[tuple[str, str, str, str]]:
     """Find two employer names of one confirmed donor that may be one company and that no reviewed row settles.
 
     Each pair is (donor, name, other name, what parts them): "legal form" when only THE or a legal form does,
@@ -313,12 +341,12 @@ def own_spelling_pairs(df: pd.DataFrame) -> list[tuple[str, str, str, str]]:
     firm (docs/decisions.md, 2026-12-14). A reviewed row decides.
     """
     filed = _employers_of_confirmed_donors(df).drop_duplicates()
-    apart_for_donors = names_kept_apart_for_donors(df)
+    apart_for_donors = names_kept_apart_for_donors(df, company_names)
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         for name, other in combinations(sorted(names), 2):
             pair = frozenset((employer_rule_key(name), employer_rule_key(other)))
-            if pair in APART_FOR_EVERYONE or (str(donor), pair) in apart_for_donors:
+            if pair in company_names.apart_for_everyone or (str(donor), pair) in apart_for_donors:
                 continue
             apart = _what_parts(company_spelling_key(name), company_spelling_key(other))
             if apart:

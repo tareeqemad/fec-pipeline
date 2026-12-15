@@ -7,7 +7,6 @@ is here.
 import re
 
 from fec.common.files import CLEAR
-from fec.common.settings import OCCUPATION_CATEGORIES_CSV
 from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_map, words
 
 # Occupations that are really life statuses.
@@ -65,8 +64,6 @@ OCCUPATION_SPELLINGS = {
     **STATUS_SPELLINGS,
     **{written: (_nan if occupation is None else occupation) for written, occupation in OCCUPATION_CORRECTIONS.items()},
 }
-# Each occupation text's category; a text not listed is read by its words (fec.cleaning.work.occupation_categories).
-OCCUPATION_CATEGORIES = read_map(OCCUPATION_CATEGORIES_CSV)
 # The category a word gives an unlisted occupation text: SURGEON, MEDICAL / HEALTHCARE.
 OCCUPATION_CATEGORY_WORDS = read_map(CONFIG_DIR / "occupation_category_words.csv")
 # The employer a status occupation gives when the employer box names none.

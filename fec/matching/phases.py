@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import TYPE_CHECKING
 
-from fec.matching.identity_rules import identities_must_stay_separate
+from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate
 from fec.matching.name_compare import (
     GENERATION_SUFFIXES,
     filed_name_words,
@@ -47,6 +47,8 @@ class MatchContext:
     profiles: dict[str, Profile]
     union_find: UnionFind
     component_suffixes: dict
+    # The reviewed separations: a pair they name never joins.
+    identity_rules: IdentityRules
     # Pairs of profile ids for a person to read: scored as one person with no shared street, ZIP5 or employer,
     # or share one of them and scored under the line.
     unproven: list = field(default_factory=list)
@@ -61,7 +63,7 @@ def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: i
             score > 0
             and root_a != root_b
             and share_proof(profile_a.proof, profile_b.proof)
-            and not identities_must_stay_separate(profile_a, profile_b)
+            and not identities_must_stay_separate(profile_a, profile_b, context.identity_rules)
         ):
             context.unproven.append((profile_id_a, profile_id_b))
         return
@@ -72,7 +74,7 @@ def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: i
     one_sided = bool(context.component_suffixes[root_a]) != bool(context.component_suffixes[root_b])
     if one_sided and not _share_street(profile_a, profile_b):
         return
-    if identities_must_stay_separate(profile_a, profile_b):
+    if identities_must_stay_separate(profile_a, profile_b, context.identity_rules):
         return
     if not share_proof(profile_a.proof, profile_b.proof):
         if root_a != root_b:

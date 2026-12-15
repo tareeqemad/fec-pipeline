@@ -51,6 +51,7 @@ from fec.database.schema import (
     reset_schema,
     verify_extensions,
 )
+from fec.rules import read_rules
 
 logger = get_logger(__name__)
 
@@ -101,7 +102,8 @@ def main() -> None:
     total_start = time.perf_counter()
     _require_reset_flag()
     try:
-        df, offices = read_load_input()
+        rules = read_rules()
+        df, offices = read_load_input(rules)
     except (FileNotFoundError, ValueError) as error:
         raise SystemExit(f"ERROR: {error}") from error
 
@@ -112,7 +114,8 @@ def main() -> None:
     # One transaction from the drop to the grants: `with conn` commits at the end, and rolls back on a failure,
     # which keeps the old database.
     with conn:
-        _reload_tables(conn.cursor(), pd.concat([df, read_roster_people(df)], ignore_index=True), offices)
+        roster_people = read_roster_people(df, rules.identity.key_merges, rules.work.categories)
+        _reload_tables(conn.cursor(), pd.concat([df, roster_people], ignore_index=True), offices)
     conn.close()
 
     minutes, seconds = divmod(round(time.perf_counter() - total_start), 60)

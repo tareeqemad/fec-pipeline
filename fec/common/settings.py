@@ -87,6 +87,8 @@ ADDRESSES_LEFT_AS_FILED_CSV = RULES_DIR / "addresses_left_as_filed.csv"
 FILING_CORRECTIONS_CSV = RULES_DIR / "filing_corrections.csv"
 PREVIOUS_EMPLOYERS_CSV = RULES_DIR / "previous_employers.csv"
 OCCUPATION_CATEGORIES_CSV = RULES_DIR / "occupation_categories.csv"
+ENTITY_OVERRIDES_CSV = RULES_DIR / "entity_overrides.csv"
+FOREIGN_FILINGS_CSV = RULES_DIR / "foreign_filings.csv"
 
 # Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"

@@ -54,10 +54,10 @@ def fill_occupation_from_donor(df: pd.DataFrame) -> None:
     df.loc[found.index, "contributor_occupation"] = found
 
 
-def recategorize_occupations(df: pd.DataFrame) -> None:
+def recategorize_occupations(df: pd.DataFrame, corrections: pd.DataFrame, categories: dict[str, str]) -> None:
     """Make every individual's category match the occupation as it now reads."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    df.loc[people.index, "occupation_category"] = categorize_with_corrections(people)
+    df.loc[people.index, "occupation_category"] = categorize_with_corrections(people, corrections, categories)
 
 
 def settle_retired_employer(df: pd.DataFrame) -> None:

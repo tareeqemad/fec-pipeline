@@ -10,6 +10,7 @@ from fec.cleaning.filing_corrections import categorize_with_corrections
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.common.text import stripped_text
 from fec.matching.donor_work import categorize_from_donor
+from fec.rules import Rules
 from fec.vocabulary.work_words import VALID_CATEGORIES
 
 
@@ -30,10 +31,12 @@ def _find_unknown_category(df: pd.DataFrame) -> pd.Series:
     return ~stripped_text(df["occupation_category"]).isin(VALID_CATEGORIES)
 
 
-def _find_category_differs(df: pd.DataFrame) -> pd.Series:
+def _find_category_differs(df: pd.DataFrame, rules: Rules) -> pd.Series:
     people = _find_people(df)
     expected = df[people].copy()
-    expected["occupation_category"] = categorize_with_corrections(expected)
+    expected["occupation_category"] = categorize_with_corrections(
+        expected, rules.filing_corrections, rules.work.categories
+    )
     # A field-less occupation (BROKER) takes the field of the donor's other filings at the employer.
     categorize_from_donor(expected)
     differs = stripped_text(df["occupation_category"])[people] != expected["occupation_category"]
@@ -97,36 +100,40 @@ def _find_null_surname_lost(df: pd.DataFrame) -> pd.Series:
     return filed_null & stripped_text(df["contributor_last_name"]).eq("")
 
 
-# What must hold, the filings that break it, and how many may.
-CHECKS = (
-    ("no text column holds the word NAN", _find_nan_text, 0),
-    ("every contribution has a readable amount", _find_unreadable_amount, 0),
-    ("every occupation category is a known one", _find_unknown_category, 0),
-    ("the occupation category is the one of the occupation", _find_category_differs, 0),
-    (
-        "the employer box names a company only on an active or self-employed filing",
-        _find_company_beside_another_status,
-        0,
-    ),
-    ("an active filing names its company", _find_active_without_company, 0),
-    ("only a retired filing has a previous employer", _find_previous_employer_not_retired, 0),
-    ("an employer or previous employer names an employer", _find_not_an_employer, 0),
-    ("at least half the filings have a ZIP", lambda df: stripped_text(df["contributor_zip"]).eq(""), 0.5),
-    ("sub_id is unique", lambda df: df["sub_id"].duplicated(), 0),
-    ("transaction_id is unique", lambda df: df["transaction_id"].duplicated(), 0),
-    ("no contribution is dated more than 60 days ahead", _find_dated_ahead, 0),
-    ("the ZIP belongs to the state", _find_zip_of_another_state, 99),
-    ("no street is an email address", _find_email_street, 0),
-    ("no name holds ` ; [ ] or @", _find_odd_name_characters, 0),
-    ("a RETIRED category is a retired filing", _find_retired_category_not_retired, 0),
-    ("the surname NULL is kept", _find_null_surname_lost, 0),
-)
+def _checks(rules: Rules) -> tuple:
+    """Return what must hold, the filings that break it, and how many may; the category check reads the rules."""
+    return (
+        ("no text column holds the word NAN", _find_nan_text, 0),
+        ("every contribution has a readable amount", _find_unreadable_amount, 0),
+        ("every occupation category is a known one", _find_unknown_category, 0),
+        ("the occupation category is the one of the occupation", lambda df: _find_category_differs(df, rules), 0),
+        (
+            "the employer box names a company only on an active or self-employed filing",
+            _find_company_beside_another_status,
+            0,
+        ),
+        ("an active filing names its company", _find_active_without_company, 0),
+        ("only a retired filing has a previous employer", _find_previous_employer_not_retired, 0),
+        ("an employer or previous employer names an employer", _find_not_an_employer, 0),
+        ("at least half the filings have a ZIP", lambda df: stripped_text(df["contributor_zip"]).eq(""), 0.5),
+        ("sub_id is unique", lambda df: df["sub_id"].duplicated(), 0),
+        ("transaction_id is unique", lambda df: df["transaction_id"].duplicated(), 0),
+        ("no contribution is dated more than 60 days ahead", _find_dated_ahead, 0),
+        ("the ZIP belongs to the state", _find_zip_of_another_state, 99),
+        ("no street is an email address", _find_email_street, 0),
+        ("no name holds ` ; [ ] or @", _find_odd_name_characters, 0),
+        ("a RETIRED category is a retired filing", _find_retired_category_not_retired, 0),
+        ("the surname NULL is kept", _find_null_surname_lost, 0),
+    )
 
 
-def run_quality_gates(df: pd.DataFrame) -> dict:
-    """Run every check: {'passed', 'rows', 'checks': {what must hold: filings that break it}, 'issues'}."""
+def run_quality_gates(df: pd.DataFrame, rules: Rules) -> dict:
+    """Run every check: {'passed', 'rows', 'checks': {what must hold: filings that break it}, 'issues'}.
+
+    rules are those the cleaning applied: the category check reads the occupation table and the reviewed filings.
+    """
     checks, issues = {}, []
-    for must_hold, breaking, allowed in CHECKS:
+    for must_hold, breaking, allowed in _checks(rules):
         try:
             count = int(breaking(df).sum())
         except KeyError as missing:

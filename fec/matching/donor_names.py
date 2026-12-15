@@ -16,7 +16,6 @@ from rapidfuzz.distance import OSA
 
 from fec.common.log import get_logger
 from fec.common.text import WORD_TOKEN_RE, upper_text
-from fec.matching.identity_rules import COMMITTEE_NAMES, DONOR_NAMES
 from fec.matching.name_compare import NICKNAME_MAP
 from fec.vocabulary.tables import words
 
@@ -29,13 +28,13 @@ _PREFIX_INITIALS = words("surname_prefix_initials")
 _PREFIX_INITIALS_BEFORE_A_VOWEL = words("surname_prefix_initials_before_a_vowel")
 
 
-def canonicalize_committee_names(df: pd.DataFrame) -> None:
+def canonicalize_committee_names(df: pd.DataFrame, committee_names: tuple[tuple[str, str, str], ...]) -> None:
     """Give a committee the FEC registers under one number its reviewed name.
 
     Its keys were joined by apply_curated_key_merges, with the other merge_keys rows.
     """
     committees = df["entity_type"].eq("COMMITTEE/PAC") & df["identity_status"].eq("confirmed")
-    for keep, _drop, name in COMMITTEE_NAMES:
+    for keep, _drop, name in committee_names:
         df.loc[committees & df["donor_key"].eq(keep), "contributor_name"] = name
 
 
@@ -234,13 +233,13 @@ def canonicalize_donor_names(df: pd.DataFrame) -> None:
     df.loc[people.index, "contributor_name"] = new_names
 
 
-def apply_reviewed_donor_names(df: pd.DataFrame) -> None:
+def apply_reviewed_donor_names(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
     """Show a donor under the reviewed name when their filings carry two forms of it (JOEL and YOEL)."""
     people = df["entity_type"].eq("INDIVIDUAL")
-    unused = sorted(set(DONOR_NAMES) - set(df.loc[people, "donor_key"]))
+    unused = sorted(set(reviewed_names) - set(df.loc[people, "donor_key"]))
     if unused:
         logger.warning("WARNING: %s donor name rules found no donor: %s", len(unused), ", ".join(unused[:5]))
-    for donor_key, name in DONOR_NAMES.items():
+    for donor_key, name in reviewed_names.items():
         selected = people & df["donor_key"].eq(donor_key)
         last_name, _, first_name = name.partition(",")
         df.loc[selected, "contributor_name"] = name

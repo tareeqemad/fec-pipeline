@@ -107,8 +107,13 @@ def _pair_row(house: tuple, place_a: tuple, a: dict, place_b: tuple, b: dict) ->
     ]
 
 
-def find_house_spellings(df: pd.DataFrame, cache: dict, plus4: pd.Series) -> pd.DataFrame:
-    """Return one row per two places (street and ZIP) that one confirmed donor files at one house number."""
+def find_house_spellings(
+    df: pd.DataFrame, cache: dict, plus4: pd.Series, foreign_filings: frozenset[str], left_as_filed: tuple[dict, ...]
+) -> pd.DataFrame:
+    """Return one row per two places (street and ZIP) that one confirmed donor files at one house number.
+
+    A pair a person read and left as filed (left_as_filed, read_addresses_left_as_filed) is not listed.
+    """
     street = filled_text(df["contributor_street_1"])
     house = street.map(house_number)
     people = (
@@ -116,14 +121,14 @@ def find_house_spellings(df: pd.DataFrame, cache: dict, plus4: pd.Series) -> pd.
         & df["identity_status"].eq("confirmed")
         & df["contributor_zip"].fillna("").ne("")
         & house.ne("")
-        & ~foreign_address_mask(df)
+        & ~foreign_address_mask(df, foreign_filings)
     )
     filings = df[people].assign(house=house[people])
     group = ["donor_key", "contributor_state", "house"]
     place = ["contributor_street_1", "contributor_zip"]
     street_and_zip = filings["contributor_street_1"] + " " + filings["contributor_zip"]
     places_per_house = street_and_zip.groupby([filings[column] for column in group]).transform("nunique")
-    read = house_pairs_left_as_filed()
+    read = house_pairs_left_as_filed(left_as_filed)
     rows = []
     for (donor_key, state, number), own in filings[places_per_house > 1].groupby(group):
         described = {spot: _describe_street(part, cache, plus4) for spot, part in own.groupby(place)}
@@ -139,8 +144,10 @@ def find_house_spellings(df: pd.DataFrame, cache: dict, plus4: pd.Series) -> pd.
     return found.sort_values(["filings_b", "donor_key"], ascending=[False, True], kind="stable")
 
 
-def write_house_spellings(df: pd.DataFrame, cache: dict) -> None:
+def write_house_spellings(
+    df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str], left_as_filed: tuple[dict, ...]
+) -> None:
     """Write data/reports/house_spellings.csv, with what the Census read for each spelling (geocode cache)."""
-    found = find_house_spellings(df, cache, read_filed_plus4())
+    found = find_house_spellings(df, cache, read_filed_plus4(), foreign_filings, left_as_filed)
     write_csv_atomic(found, HOUSE_SPELLINGS_CSV)
     logger.info("Houses filed under two streets, for review: %s (%s)", f"{len(found):,}", HOUSE_SPELLINGS_CSV.name)

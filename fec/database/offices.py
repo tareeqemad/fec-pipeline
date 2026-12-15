@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from fec.cleaning.work.company_names import reviewed_employer_name
+from fec.cleaning.work.company_names import CompanyNames, reviewed_employer_name
 
 # How far a company address is proven; only the first two are published.
 ADDRESS_TRUST_VALUES = frozenset({"verified", "grounded", "corroborated", "uncorroborated"})
@@ -18,13 +18,13 @@ def _coordinate_or_none(text: str) -> float | None:
     return float(text) if text.strip() else None
 
 
-def offices_under_reviewed_names(locations: pd.DataFrame) -> pd.DataFrame:
+def offices_under_reviewed_names(locations: pd.DataFrame, company_names: CompanyNames) -> pd.DataFrame:
     """Put each office under its company's reviewed name, so a rule that joins two spellings joins their offices.
 
     A row that comes from a joined spelling is dropped when it has no address or repeats one the company has,
     and its primary mark gives way to the company's own primary office.
     """
-    reviewed = locations["employer_name"].map(reviewed_employer_name)
+    reviewed = locations["employer_name"].map(lambda name: reviewed_employer_name(name, company_names))
     offices = locations.assign(employer_name=reviewed, joined=reviewed.ne(locations["employer_name"]))
     # The company's own rows first, in file order; then the rows of its other spellings.
     offices = offices.sort_values("joined", kind="stable")

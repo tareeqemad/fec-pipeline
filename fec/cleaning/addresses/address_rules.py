@@ -4,6 +4,8 @@ A rule matches a filed street, state and ZIP, optionally one unit or one filing,
 [CLEAR] empties the street, the unit or the ZIP.
 """
 
+from pathlib import Path
+
 import pandas as pd
 
 from fec.common.files import CLEAR
@@ -23,8 +25,9 @@ FIXED = {
 }
 
 
-def _read_address_rules() -> pd.DataFrame:
-    rules = pd.read_csv(ADDRESS_RULES_CSV, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+def read_address_rules(path: Path = ADDRESS_RULES_CSV) -> pd.DataFrame:
+    """Read address_rules.csv, in file order; stop on a rule without its fields or one written twice."""
+    rules = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     for column in rules.columns:
         rules[column] = rules[column].str.strip()
         if column in MATCH[:4]:
@@ -53,9 +56,8 @@ def _find_rule_filings(df: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.
     return mask
 
 
-def apply_address_rules(df: pd.DataFrame) -> int:
-    """Apply the rules in file order and return the filings changed."""
-    rules = _read_address_rules()
+def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> int:
+    """Apply the rules (read_address_rules) in file order and return the filings changed."""
     columns = list(FIXED.values())
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     before = df[columns].fillna("")

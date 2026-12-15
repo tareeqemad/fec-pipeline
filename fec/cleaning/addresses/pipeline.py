@@ -30,12 +30,12 @@ from fec.cleaning.addresses.donor_addresses import (
 from fec.cleaning.addresses.standard_form import clear_non_street, standardize_addresses
 
 
-def clean_addresses(df: pd.DataFrame) -> pd.DataFrame:
+def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
     """USPS standard form, own-name streets cleared, ZIPs checked, rules and alignment applied."""
-    standardize_addresses(df)
+    standardize_addresses(df, foreign_filings)
     clear_non_street(df)
     _clean_zips(df)
-    apply_address_rules(df)
+    apply_address_rules(df, address_rules)
     unify_state(df)
     settle_state_and_zip(df)
     unify_street_types(df)

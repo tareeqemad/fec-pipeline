@@ -47,23 +47,26 @@ from fec.matching.donor_work import (
     recategorize_occupations,
     settle_retired_employer,
 )
-from fec.matching.identity_rules import held_groups
+from fec.matching.identity_rules import IdentityRules, held_groups
 from fec.matching.matcher import match_donors
+from fec.rules import Rules
 
 logger = get_logger(__name__)
 # What only a person has: a committee or an organisation leaves them empty.
 _PERSON_COLUMNS = ["contributor_first_name", "contributor_last_name", "contributor_employer", "contributor_occupation"]
 
 
-def identify_donors(df_clean: pd.DataFrame, earlier_keys: dict | None = None) -> pd.DataFrame:
+def identify_donors(
+    df_clean: pd.DataFrame, identity_rules: IdentityRules, earlier_keys: dict | None = None
+) -> pd.DataFrame:
     """Assign one donor_key to each identity; earlier_keys keeps keys stable."""
     df_clean = df_clean.reset_index(drop=True)
     # Hold rules and network classification can change this status later.
     df_clean["identity_status"] = "confirmed"
-    hold_group = held_groups(df_clean)
+    hold_group = held_groups(df_clean, identity_rules)
     # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
     matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
-    matched_keys, profile_ids, unproven = match_donors(df_clean[matched])
+    matched_keys, profile_ids, unproven = match_donors(df_clean[matched], identity_rules)
     apply_donor_key(df_clean, matched_keys)
     df_clean["_profile_id"] = profile_ids
     _note_unproven_pairs(df_clean, unproven)
@@ -75,10 +78,10 @@ def identify_donors(df_clean: pd.DataFrame, earlier_keys: dict | None = None) ->
             )
     # Saved by clean.py so the next run reuses these keys: it reads those of the matched filings, no others.
     df_clean["_matched_key"] = df_clean["donor_key"].where(matched)
-    apply_curated_key_merges(df_clean)
-    hold_unproven_filings(df_clean, hold_group)
+    apply_curated_key_merges(df_clean, identity_rules.key_merges)
+    hold_unproven_filings(df_clean, hold_group, identity_rules.held_filings)
     _validate_generational_suffixes(df_clean)
-    validate_separations(df_clean)
+    validate_separations(df_clean, identity_rules)
     return df_clean
 
 
@@ -92,7 +95,7 @@ def _note_unproven_pairs(df: pd.DataFrame, unproven: list[tuple]) -> None:
         df.at[label, "_unproven_with"] = " ".join(sub_ids)
 
 
-def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
+def standardize_donors(df_clean: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     """Make each donor consistent across filings."""
     df = df_clean.reset_index(drop=True)
     # An unconfirmed filing stands alone during every donor-history repair.
@@ -101,8 +104,8 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     df.loc[unconfirmed, "donor_key"] = matched_keys + "|" + df.loc[unconfirmed, "sub_id"].astype(str)
 
     canonicalize_donor_names(df)
-    apply_reviewed_donor_names(df)
-    canonicalize_current_employers(df)
+    apply_reviewed_donor_names(df, rules.identity.donor_names)
+    canonicalize_current_employers(df, rules.work.company_names)
     # After matching, so a street spelling never changes who a donor is; before the units, which key on the street.
     align_houses(df)
     # A house number filed alone takes the donor's one street at that number, before the units key on the street.
@@ -111,11 +114,11 @@ def standardize_donors(df_clean: pd.DataFrame) -> pd.DataFrame:
     fill_occupation_from_donor(df)
     settle_retired_employer(df)
     # The reviewed cells, once and after every automatic step: a correction never changes who the donor is.
-    apply_filing_corrections(df)
-    recategorize_occupations(df)
+    apply_filing_corrections(df, rules.filing_corrections)
+    recategorize_occupations(df, rules.filing_corrections, rules.work.categories)
     # Last, on the employers and occupations as they will be saved: the quality gate checks it the same way.
     categorize_from_donor(df)
-    canonicalize_committee_names(df)
+    canonicalize_committee_names(df, rules.identity.committee_names)
 
     df.loc[df["entity_type"].ne("INDIVIDUAL"), _PERSON_COLUMNS] = np.nan
     df.loc[matched_keys.index, "donor_key"] = matched_keys
