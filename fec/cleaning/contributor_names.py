@@ -166,8 +166,8 @@ def clean_names(df: pd.DataFrame) -> None:
     for position, column in enumerate(columns):
         df.loc[people, column] = pd.Series([read[key][position] or np.nan for key in filed], index=people, dtype=object)
 
+    # A committee's name boxes are emptied with every non-person's at the end of the donor steps.
     committees = df["entity_type"].eq("COMMITTEE/PAC")
-    df.loc[committees, ["contributor_first_name", "contributor_last_name"]] = np.nan
     df.loc[committees, "contributor_name"] = (
         df.loc[committees, "contributor_name"]
         .astype(str)

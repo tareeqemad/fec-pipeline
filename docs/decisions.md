@@ -1387,3 +1387,15 @@ file and every changed filing read beside what the donor filed; no donor key cha
   no such street, or with two, stays as filed.
 
 The house report went from 110 to 76 pairs.
+
+## The patches left after the review, removed or kept (2026-12-15)
+
+The owner asked for the remaining patches to go. Each step was measured on the whole file.
+
+| Patch | What was done |
+| --- | --- |
+| A committee's name boxes emptied in `clean_names` and again for every non-person at the end of the donor steps | the first went; same output |
+| A committee registered under one FEC number had its keys joined by `apply_curated_key_merges` and again by `canonicalize_committee_names` | the second only writes the reviewed name now; same output |
+| The rosters (`leaders.csv`, `key_accomplices.csv`) loaded with their addresses as typed, so 777 THIRD AVE beside the filings' 777 3RD AVE made a second address | the loader reads roster addresses through `standard_address`, the form of the filings; one leader today |
+| Held filings take a temporary key (donor key and sub_id) during the donor steps, then their group key back | kept: it is three lines; the alternative is a test in eight steps |
+| Foreign addresses cleaned, then put back as filed | kept (measured earlier): it keeps them as filed through every step |

@@ -30,12 +30,13 @@ _PREFIX_INITIALS_BEFORE_A_VOWEL = words("surname_prefix_initials_before_a_vowel"
 
 
 def canonicalize_committee_names(df: pd.DataFrame) -> None:
-    """Apply reviewed committee names and keys after the cleaning steps."""
+    """Give a committee the FEC registers under one number its reviewed name.
+
+    Its keys were joined by apply_curated_key_merges, with the other merge_keys rows.
+    """
     committees = df["entity_type"].eq("COMMITTEE/PAC") & df["identity_status"].eq("confirmed")
-    for keep, drop, name in COMMITTEE_NAMES:
-        selected = committees & df["donor_key"].isin((keep, drop))
-        df.loc[selected, "donor_key"] = keep
-        df.loc[selected, "contributor_name"] = name
+    for keep, _drop, name in COMMITTEE_NAMES:
+        df.loc[committees & df["donor_key"].eq(keep), "contributor_name"] = name
 
 
 def _split_tokens(text: str) -> list:
