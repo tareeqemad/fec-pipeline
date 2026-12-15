@@ -1470,3 +1470,10 @@ numbered_road_types,FWY,
 numbered_road_types,EXPY,
 country_words,USA,"the country written in a street box after the city (moved from standard_form.py, 2026-12-15)"
 country_words,US,
+categories_not_for_a_job,NO OCCUPATION,"categorize.py offers the model none of these: an empty box or a contributor type, not a job (2026-12-15)"
+categories_not_for_a_job,POLITICAL COMMITTEE,
+categories_not_for_a_job,CONGRESSIONAL CAMPAIGN,
+categories_not_for_a_job,SENATE CAMPAIGN,
+categories_not_for_a_job,POLITICAL ACTION COMMITTEE,
+categories_not_for_a_job,PARTY ORGANIZATION,
+categories_not_for_a_job,ORGANIZATION,

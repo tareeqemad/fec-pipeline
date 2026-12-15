@@ -25,19 +25,18 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 from dataclasses import dataclass
 from datetime import date
 
 import anthropic
 import pandas as pd
 
+from fec.cleaning.work.occupation_categories import category_of_last_word
 from fec.common import settings as env
 from fec.common.files import read_rows, write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.settings import OCCUPATION_CATEGORIES_CSV, REPORTS_DIR
-from fec.vocabulary.tables import CONFIG_DIR
-from fec.vocabulary.work_words import OCCUPATION_CATEGORY_WORDS
+from fec.vocabulary.tables import CONFIG_DIR, words
 
 logger = get_logger(__name__)
 
@@ -78,13 +77,17 @@ def read_new_occupations() -> list[str]:
     return sorted({row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)} - {""})
 
 
+# An empty box or a contributor type: no job the model can choose.
+_NOT_FOR_A_JOB = words("categories_not_for_a_job")
+
+
 def read_person_categories() -> list[tuple[str, str]]:
     """Return the categories a person's occupation can take, with their notes, from word_lists.csv."""
     rows = read_rows(CONFIG_DIR / "word_lists.csv")
     return [
         (row["word"], row["note"])
         for row in rows
-        if row["list"] == "category_names" and not row["note"].startswith("not a person")
+        if row["list"] == "category_names" and row["word"] not in _NOT_FOR_A_JOB
     ]
 
 
@@ -92,14 +95,6 @@ def read_reviewed_examples() -> list[tuple[str, str]]:
     """Return (occupation, category) of the table's rows, leaving out those this command wrote."""
     rows = read_rows(OCCUPATION_CATEGORIES_CSV)
     return [(row["occupation"], row["category"]) for row in rows if not row["source"].startswith(SOURCE_MARK)]
-
-
-def word_rule_category(occupation: str) -> str:
-    """Return the category of the text's last listed word, else OTHER: what a text not in the table gets."""
-    for word in reversed(re.findall(r"[A-Z]+", occupation)):
-        if word in OCCUPATION_CATEGORY_WORDS:
-            return OCCUPATION_CATEGORY_WORDS[word]
-    return "OTHER"
 
 
 def _system_prompt(categories: list, examples: list, order: str) -> list[dict]:
@@ -166,7 +161,7 @@ def _agreed_answer(text: str, first: dict, second: dict) -> str | None:
     answer = first.get(text)
     if answer is None or answer == UNSURE or answer != second.get(text):
         return None
-    if word_rule_category(text) not in ("OTHER", answer):
+    if category_of_last_word(text) not in ("OTHER", answer):
         return None
     return answer
 
@@ -181,7 +176,7 @@ def settle_category(text: str, first: dict, second: dict, opus: dict, today: str
     agreed = _agreed_answer(text, first, second)
     if agreed is not None:
         return Decision(text, agreed, "sonnet", f"{SOURCE_MARK} {today}: {SONNET}, two answers agree")
-    word_rule = word_rule_category(text)
+    word_rule = category_of_last_word(text)
     earlier = {first.get(text), second.get(text), word_rule} - {None, UNSURE}
     final = opus.get(text)
     if final is not None and final in earlier:

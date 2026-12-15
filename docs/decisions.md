@@ -968,3 +968,17 @@ Measured on the whole file: three `donor_key` cells change, and no other cell. F
 LAKE REAL ESTATE CAPITAL LLC and LISA LEHMAN TRUST take the organisation key of their name instead of a person key;
 `donor_keys.csv` loses those three rows and WEINER MARC FOUNDATION's (organisation keys are not stored). Each old
 key becomes one new key: nobody is joined or split.
+
+## The category fallback written once, and the order of the retired step said (2026-12-15)
+
+- `categorize.py` had its own copy of the fallback a text not in the table gets (the category of its last listed
+  word, else OTHER). Both now call `category_of_last_word` in `occupation_categories.py`.
+- `categorize.py` chose the categories it offers the model by the text of a note ("not a person"). The seven
+  categories that are not a job (NO OCCUPATION and the six contributor types) are now the list
+  `categories_not_for_a_job` of `word_lists.csv`; the model is offered the same 28 categories.
+- `settle_retired_employer` runs after matching because matching reads a retired filing's company as proof;
+  measured on 2026-12-14, run before matching it splits one donor. Its docstring now says so.
+- Measured and left: the warning at 30 days ahead and the quality gate at 60 are two jobs (a warning and a stop);
+  the restore of the foreign addresses at the end keeps them as filed through every step, matching included.
+
+The output is the same byte for byte.

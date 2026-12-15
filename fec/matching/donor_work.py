@@ -72,7 +72,11 @@ def recategorize_occupations(df: pd.DataFrame) -> None:
 
 
 def settle_retired_employer(df: pd.DataFrame) -> None:
-    """Make a retired filing's employer RETIRED; a company filed there becomes the previous employer."""
+    """Make a retired filing's employer RETIRED; a company filed there becomes the previous employer.
+
+    It runs after matching on purpose: matching reads the company in a retired filing's employer box as proof. Run
+    before matching (measured 2026-12-14), one donor splits, joined only by UNIVERSITY OF CONNECTICUT there.
+    """
     retired_category = df["occupation_category"].eq("RETIRED")
     retired_occupation = upper_text(df["contributor_occupation"]).eq("RETIRED")
     said_retired = retired_category & retired_occupation
