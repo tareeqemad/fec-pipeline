@@ -781,3 +781,19 @@ proven and none two people. A second reading, which did not see the first one's 
 The join also moves three filed names to the donor's shown name (AARON, JONATHAN S, NEWMAN, JAY PAUL, WEINBERG,
 BARBARA ANNE) and gives three donors an earlier employer (FISCHMANN, ROMBOM, LEFFELL). The 175 pairs with less
 money were not read.
+
+## The other 175 split pairs, read twice (2026-12-14)
+
+The 175 `no_shared_proof` pairs left after the first 100 ($727K) were read the same way: filings and
+professional or official pages only. The first reading called 36 one person and 139 not proven; none was two
+people. The second reading, blind to the first, proved 34 of the 36.
+
+| Result | Pairs | Names |
+| --- | --- | --- |
+| Proven by both readings, with a public page | 30 | a `merge_keys` row each ("not yet read by the owner"); 173 filings, $111,840 join; CARMINE's retired filing takes CARLOW UNIVERSITY as previous employer |
+| Proven by the filings alone, no page | 4 | CUTTLER, ILANA; WAISSMANN, HENRY; SCHEINER, JACOB; HOLZ LEWIS, CLAIRE: no row, as GROSSMAN and LOEFFLER |
+| Not proven in the second reading | 2 | GELLER, MICHAEL; WEPRIN, STUART |
+| Not proven in the first reading | 139 | mostly retired donors who moved, or common names |
+
+One key may hold two people: RICHTER, WESTON (pair 160, side A) files as a veterinarian and as a managing director
+of Levine Leichtman Capital Partners, who public pages show are two men. It was not changed; it needs a reading.
