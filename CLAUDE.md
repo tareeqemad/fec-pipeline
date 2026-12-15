@@ -189,7 +189,7 @@ official pages.
 - Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: the filing
   corrections ran three times; once, after the donor steps, gives the same output, so they run once (the
   `after_matching` column went: no correction changes who a donor is). Needed, and kept: the name corrections before matching (30 donor
-  keys change; since 2026-12-15 the reviewed entity types follow them there, and the second pass after matching,
+  keys change; since 2026-12-15 a name row also gives the reviewed entity type, in its `entity_type` column, and the second pass after matching,
   which only repaired four organisations matched as people, went), units by name and by donor key (38 filings), and the occupation categories
   before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
   went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
@@ -240,6 +240,13 @@ official pages.
   filed city takes the ZIP of the same house in that city when it is filed as often or more (`settle_zip_by_city`,
   before matching, by filed name), and a house number filed alone takes the donor's one street at that number in
   that ZIP (`fill_number_only_streets`, after matching, by donor key). Neither changed a donor key.
+- One kind of decision has one file (2026-12-15): a name's reviewed type is the `entity_type` column of
+  `contributor_name_rules.csv`, and a committee the FEC registers under two names is one row there per old name
+  (no `merge_keys` row names a committee); a text that is a work status is a row of
+  `data/config/status_spellings.csv`, never a company rename; an address of one filing is a row of
+  `address_rules.csv` with `match_sub_id`, so `filing_corrections.csv` holds only the work cells. The FEC's own
+  entity type, contributor ID and image number are columns of `data/raw/contributions.csv`; the database's
+  `zcta_state_rel` table is filled from `zcta_county_rel.csv` (a county's FIPS code starts with its state's).
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

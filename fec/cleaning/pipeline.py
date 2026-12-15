@@ -6,7 +6,7 @@ Steps, in the order main runs them:
     1. read_pipeline_csv            data/raw/contributions.csv; read_rules reads data/rules once
     2. clean_and_match              the filed foreign addresses are kept aside, then put back at the end
        a. clean_records             one record at a time:
-          _prepare_records          drop duplicate IDs, read dates, attach FEC's own entity type
+          _prepare_records          drop duplicate IDs, read dates and the FEC's person flag
           _clean_people             name punctuation, entity types (classify_entities), every person's name
                                     (clean_names), the reviewed names and types
           clean_addresses           USPS form and reviewed address rules (cleaning/addresses)
@@ -31,12 +31,7 @@ import pandas as pd
 from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, snapshot_foreign_addresses
 from fec.cleaning.addresses.pipeline import clean_addresses
 from fec.cleaning.contributor_names import apply_name_corrections, clean_names, preclean_name_punctuation
-from fec.cleaning.entity_types import (
-    apply_entity_overrides,
-    attach_fec_entity_type,
-    classify_entities,
-    normalize_business_names,
-)
+from fec.cleaning.entity_types import classify_entities, normalize_business_names
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.reports import write_employer_spellings, write_identity_proposals, write_new_occupations
 from fec.cleaning.work.previous_employer import resolve_employers
@@ -82,7 +77,7 @@ def clean_records(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     # The cleaned columns, and the working columns donor matching still reads.
     df = df[[column for column in df.columns if column in CLEAN_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[3/5] Reading the work fields")
-    normalize_business_names(df, rules.entity_overrides, rules.work.company_names)
+    normalize_business_names(df, rules.work.company_names)
     read_work(df, rules.work)
     # Donors are matched on the category of the occupation as it now reads.
     recategorize_occupations(df, rules.filing_corrections, rules.work.categories)
@@ -103,10 +98,9 @@ def _prepare_records(df: pd.DataFrame) -> pd.DataFrame:
     n_future, n_unread = int((dates > pd.Timestamp.now() + pd.Timedelta(days=30)).sum()), int(dates.isna().sum())
     if n_future or n_unread:
         logger.warning("WARNING: future dates (>30 days ahead): %s; unparseable dates: %s", n_future, n_unread)
-    # The FEC's own flag, written True or False by pull.py: classify_entities reads it, then entity_type says who is
-    # a person.
+    # The FEC's own flag, written True or False by pull.py, and its own entity type (empty in the filings pulled
+    # before it was saved): classify_entities reads both, then entity_type says who is a person.
     df["is_individual"] = stripped_text(df["is_individual"]).eq("True")
-    attach_fec_entity_type(df)
     return df
 
 
@@ -115,10 +109,9 @@ def _clean_people(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     # The type is read from the name and the employer as filed; the work fields are read once the type is known.
     classify_entities(df, rules.work)
     clean_names(df)
+    # A reviewed name can name an organisation (BANK, FIRST CENTRAL is FIRST CENTRAL SAVINGS BANK): its row gives
+    # the type too, so it is matched as an organisation, not as a person.
     apply_name_corrections(df, rules.contributor_names)
-    # A reviewed name can name an organisation (BANK, FIRST CENTRAL is FIRST CENTRAL SAVINGS BANK): its type is
-    # set here, so it is matched as an organisation, not as a person.
-    apply_entity_overrides(df, rules.entity_overrides)
     return df
 
 

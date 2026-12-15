@@ -354,7 +354,7 @@ COMMENT ON TABLE key_accomplices       IS 'Curated donor card content.';
 COMMENT ON TABLE leaders               IS 'Curated organization leaders.';
 COMMENT ON TABLE leader_committees     IS 'Leader committee memberships.';
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
-COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and state FIPS codes.';
+COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and the state FIPS code of their county (from zcta_county_rel).';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
 COMMENT ON TABLE zcta_county_rel       IS 'ZIP Code Tabulation Areas and the county holding most of their land.';
 COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; the chatbot''s analyses read only this view.';

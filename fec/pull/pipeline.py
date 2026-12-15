@@ -5,9 +5,9 @@ Run: python pull.py C00797670 --period 2026
 Steps, in order (main -> pull_committee):
     1. read_existing_ids      the filing IDs already in data/raw/contributions.csv
     2. iter_pages             every page of the committee's period from the FEC API (api.py)
-    3. _read_new_filings      the rows of the filings not saved yet (rows.py)
-    4. append_source_fields   their FEC source fields, then the rows themselves, page by page
-    5. drop_replaced_filings  after a complete scan, the saved filings the FEC no longer has: an amended report
+    3. _read_new_filings      the rows of the filings not saved yet (rows.py), the FEC's own entity type,
+                              contributor ID and image number among their columns; saved page by page
+    4. drop_replaced_filings  after a complete scan, the saved filings the FEC no longer has: an amended report
                               replaced them (same transaction_id, new sub_id) or the committee withdrew them.
                               They are listed in replaced_filings.csv, and the rules and the donor key cache
                               move from the old sub_id to the new one.
@@ -27,14 +27,13 @@ from fec.common.committees import committee_id_to_name
 from fec.common.log import get_logger
 from fec.common.settings import (
     DONOR_KEYS_CSV,
-    FEC_SOURCE_CSV,
     RAW_CSV,
     REPLACED_FILINGS_CSV,
     RULES_DIR,
     load_env,
 )
 from fec.pull.api import PullError, iter_pages
-from fec.pull.rows import COLUMNS, FIELDS, SOURCE_COLUMNS, build_row, build_source_row
+from fec.pull.rows import COLUMNS, FIELDS, build_row
 
 logger = get_logger(__name__)
 
@@ -57,20 +56,8 @@ def read_existing_ids(csv_path: Path, committee_id: str, period: int) -> set[str
         }
 
 
-def append_source_fields(path: Path, source_rows: list[dict]) -> None:
-    """Append source fields, adding the CSV header when needed."""
-    if not source_rows:
-        return
-    is_new = not path.exists() or path.stat().st_size == 0
-    with open(path, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=SOURCE_COLUMNS, lineterminator="\n")
-        if is_new:
-            writer.writeheader()
-        writer.writerows(source_rows)
-
-
-def _read_new_filings(results: list[dict], saved_ids: set[str], counts: dict) -> tuple[list[list], list[dict]]:
-    rows, source_rows = [], []
+def _read_new_filings(results: list[dict], saved_ids: set[str], counts: dict) -> list[list]:
+    rows = []
     for result in results:
         sub_id = str(result.get("sub_id") or "").strip()
         if not sub_id:
@@ -80,8 +67,7 @@ def _read_new_filings(results: list[dict], saved_ids: set[str], counts: dict) ->
         else:
             saved_ids.add(sub_id)
             rows.append(build_row(sub_id, result))
-            source_rows.append(build_source_row(sub_id, result))
-    return rows, source_rows
+    return rows
 
 
 def find_replaced_filings(saved: list[dict], current_ids: set[str]) -> dict[str, str]:
@@ -165,12 +151,23 @@ def _follow_new_ids(new_id_of: dict[str, str]) -> None:
             _write_csv(path, columns, rows)
 
 
+def _check_saved_columns(path: Path) -> None:
+    """Stop before appending rows to a raw file whose columns are not the ones a new row has."""
+    if not path.exists() or path.stat().st_size == 0:
+        return
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        columns = next(csv.reader(handle), [])
+    if columns != COLUMNS:
+        raise PullError(f"{path} has other columns than a pulled row: {', '.join(columns)}")
+
+
 def pull_committee(committee_id: str, period: int) -> None:
     """Scan the full period and append only new filing IDs."""
     api_key = os.getenv("FEC_API_KEY")
     if not api_key:
         raise PullError("missing env FEC_API_KEY - check .env file")
     RAW_CSV.parent.mkdir(parents=True, exist_ok=True)
+    _check_saved_columns(RAW_CSV)
     saved_ids = read_existing_ids(RAW_CSV, committee_id, period)
     logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(saved_ids):,}")
 
@@ -201,9 +198,7 @@ def pull_committee(committee_id: str, period: int) -> None:
             progress.update(1)
             current_ids |= {str(result.get("sub_id") or "").strip() for result in page.get("results", [])} - {""}
 
-            rows, source_rows = _read_new_filings(page.get("results", []), saved_ids, counts)
-            # Save the source fields first, so a saved filing always has them.
-            append_source_fields(FEC_SOURCE_CSV, source_rows)
+            rows = _read_new_filings(page.get("results", []), saved_ids, counts)
             writer.writerows(rows)
             handle.flush()
             counts["new"] += len(rows)

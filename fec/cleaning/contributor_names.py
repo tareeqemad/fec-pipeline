@@ -3,37 +3,50 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from fec.cleaning.entity_types import set_entity_types
 from fec.common.files import read_rows
 from fec.common.settings import CONTRIBUTOR_NAME_RULES_CSV
 from fec.common.text import upper_text
 from fec.vocabulary.tables import words
 
 RULE_TYPES = ("exact_name", "sub_id")
+# The type a reviewed row may give a name: a name filed as a person's (BANK, FIRST CENTRAL) or a fund the committee
+# words make a committee (MANZANITA ACTION FUND) can be an organisation. Empty: the type is read from the filing.
+REVIEWED_ENTITY_TYPES = ("ORGANIZATION", "COMMITTEE/PAC")
 # The words after a comma that ends a committee name: TEAM HAGERTY, BILL SEN.
 _COMM_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
 
 
+@dataclass(frozen=True)
+class NameRule:
+    """One row of contributor_name_rules.csv: the name a filing is given, and its reviewed type ('' when none)."""
+
+    name: str
+    entity_type: str
+
+
 def _add_name_rule(rules: dict[str, dict], number: int, row: dict[str, str]) -> None:
-    columns = ("rule_type", "sub_id", "raw_value", "corrected_value", "source")
-    rule_type, sub_id, raw, corrected, source = ((row.get(column) or "").strip() for column in columns)
+    columns = ("rule_type", "sub_id", "raw_value", "corrected_value", "entity_type", "source")
+    rule_type, sub_id, raw, corrected, entity_type, source = ((row.get(column) or "").strip() for column in columns)
     if rule_type not in RULE_TYPES:
         raise ValueError(f"Invalid name rule type on row {number}: {rule_type}")
     # A sub_id rule names its filing in the sub_id column; the others name the text as filed.
     key = sub_id if rule_type == "sub_id" else raw
-    if not key or not corrected or not source:
+    if not key or not corrected or not source or entity_type not in ("", *REVIEWED_ENTITY_TYPES):
         raise ValueError(f"Invalid name rule on row {number}")
     if key in rules[rule_type]:
         raise ValueError(f"Duplicate {rule_type} rule on row {number}: {key}")
-    rules[rule_type][key] = corrected
+    rules[rule_type][key] = NameRule(corrected, entity_type)
 
 
-def read_contributor_name_rules(path: Path = CONTRIBUTOR_NAME_RULES_CSV) -> dict[str, dict[str, str]]:
-    """Read contributor_name_rules.csv: per type, the filed name or the sub_id, and what it becomes."""
+def read_contributor_name_rules(path: Path = CONTRIBUTOR_NAME_RULES_CSV) -> dict[str, dict[str, NameRule]]:
+    """Read contributor_name_rules.csv: per type, the filed name or the sub_id, and the rule it is given."""
     rules = {rule_type: {} for rule_type in RULE_TYPES}
     for number, row in enumerate(read_rows(path), start=2):
         _add_name_rule(rules, number, row)
@@ -176,13 +189,16 @@ def clean_names(df: pd.DataFrame) -> None:
     )
 
 
-def apply_name_corrections(df: pd.DataFrame, name_rules: dict[str, dict[str, str]]) -> None:
-    """Apply the reviewed name corrections (read_contributor_name_rules): by filing first, then by exact name."""
-    by_name = df["contributor_name"].map(name_rules["exact_name"])
-    corrected = df["sub_id"].astype(str).map(name_rules["sub_id"]).combine_first(by_name)
+def apply_name_corrections(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]]) -> None:
+    """Apply the reviewed names and types (read_contributor_name_rules): by filing first, then by exact name.
 
-    changed = corrected.notna() & corrected.ne(df["contributor_name"])
-    new_names = corrected[changed].astype(str)
+    A reviewed type names an organisation or a committee: it is matched as one and has no employer or occupation.
+    """
+    by_name = df["contributor_name"].map(name_rules["exact_name"])
+    rules = df["sub_id"].astype(str).map(name_rules["sub_id"]).combine_first(by_name).dropna()
+
+    corrected = rules.map(lambda rule: rule.name)
+    new_names = corrected[corrected.ne(df.loc[rules.index, "contributor_name"])]
     df.loc[new_names.index, "contributor_name"] = new_names
     # A person's corrected LAST, FIRST also fills the two name columns.
     is_person = df.loc[new_names.index, "entity_type"].eq("INDIVIDUAL")
@@ -190,3 +206,8 @@ def apply_name_corrections(df: pd.DataFrame, name_rules: dict[str, dict[str, str
     parts = people.str.split(",", n=1)
     df.loc[people.index, "contributor_last_name"] = parts.str[0].str.strip()
     df.loc[people.index, "contributor_first_name"] = parts.str[1].str.strip()
+
+    kinds = rules.map(lambda rule: rule.entity_type)
+    kinds = kinds[kinds.ne("")]
+    set_entity_types(df, kinds)
+    df.loc[kinds.index, ["contributor_employer", "contributor_occupation"]] = np.nan

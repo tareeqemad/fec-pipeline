@@ -1633,3 +1633,52 @@ What the same output does not show, measured by reading invented texts with both
 Left for the owner: the first two rows. If one of those texts is ever filed, the answer is a row of
 `status_spellings.csv` (a status) or a word of `roles` (a job in the employer box), read where the box is first
 read; no list of their own.
+
+## Branch 6: one file for one kind of decision (2026-12-15)
+
+Each decision now lives in the one file that holds its kind, and the files that repeated another went. Run on the
+whole file with the key cache of `main` (`clean.py`, `geocode.py --cache-only`): the cleaned file (228,031
+filings), the six reports and the key cache are the same bytes as at da26069; `changes.py --base da26069` says no
+change and exits 0.
+
+| What moved | From | To | Code that went |
+| --- | --- | --- | --- |
+| The reviewed type of 9 names (MANZANITA ACTION FUND, FIRST CENTRAL SAVINGS BANK, AIPAC as the paying organisation...) | `data/rules/entity_overrides.csv` | the `entity_type` column of `contributor_name_rules.csv`: 4 rows that rename a name filed as a person's give the type too, 5 rows give it to the name as it reads | `apply_entity_overrides`, `read_entity_overrides`, and the second reading of the file in `normalize_business_names` |
+| The current name of 10 committees the FEC registers under two names (11 rows: SUNPAC had two) | `merge_keys` rows with `canonical_name` in `donor_identity_rules.csv` | 12 `exact_name` rows of `contributor_name_rules.csv`, one per older name as it reads (ANDY BARR FOR CONGRESS with and without ", INC."), read before matching: the two names give one key without a merge | `canonicalize_committee_names`, `IdentityRules.committee_names`; a `merge_keys` row with a `canonical_name` now stops the run |
+| 3 texts that are a status (SELF-EMPLOYED PROGRAM, SELF-EMPLOYED, CONSULTANT FOR WITHIN H, NOT EMOLOYED) | `rename` rows of `employer_name_rules.csv` | `data/config/status_spellings.csv` | none |
+| 8 rows that made one donor's own name in the employer box SELF-EMPLOYED (CLARA SPALTER MILLER, AZRYEL KATZ, ...) | anchored `rename` rows of `employer_name_rules.csv` | 13 rows of `filing_corrections.csv`, one per filing that carries the text (CLARA SPALTER MILLER 6) | none |
+| The address cells of 7 filings (GREENSPAN 1, CHAPMAN 3, TUCHIN 1, HEYMANN 1, SAMUEL / GOOD HEALTH 1) | `filing_corrections.csv` (applied after matching) | 7 rows of `address_rules.csv` with `match_sub_id`, matched on the street as it reads when the address rules run (before matching); the file keeps the work cells only and its reader refuses any other column | none |
+| The FEC's entity type, contributor ID and image number of 24,100 filings | `data/raw/fec_source_fields.csv`, joined by sub_id | the last three columns of `data/raw/contributions.csv` (empty for the 203,931 filings pulled before they were kept); `contributor_year` went (nothing read it) | `attach_fec_entity_type`, `append_source_fields`, `build_source_row`; `pull.py` stops before appending to a raw file of other columns |
+| The state of each ZIP area, for the database | `data/reference/zcta_state_rel.csv` | the table `zcta_state_rel` keeps its name and columns, filled from `zcta_county_rel.csv` (the first two digits of the county FIPS) | none |
+
+The fold was checked cell by cell: every one of the 228,031 rows keeps its 17 filed cells, and the 24,100 rows of
+the source file found their filing. The golden sample (`tests/fixtures/golden_raw.csv`) was folded the same way and
+its expected output did not change.
+
+The database, loaded into an empty PostgreSQL 16: every table but `zcta_state_rel` comes from the same cleaned
+file. `zcta_state_rel` has 34,117 rows instead of 32,989: 1,318 ZIP areas of the 2020 Census file and of GeoNames
+are new, 190 ZIP areas of the older list are gone (no filing has one), and 5 change state, each to the state the
+Census puts its county in: 67950 (Elkhart, KS, was OK), 80758 (Laird, CO, was NE), 83312 (Almo, ID, was UT), 88063
+(Santa Teresa, NM, was TX) and 88220 (Carlsbad, NM, was TX). No filing has one of the five ZIPs.
+
+What the same output does not show, for a later pull:
+
+| Case, were it filed | Before | Now |
+| --- | --- | --- |
+| One of the 9 reviewed names with other punctuation (AMERICAN ISRAEL PUBLIC AFFAIRS COMMITTEE.) | the type by the name's key (punctuation aside) | the type the code reads, unless a row names that spelling: a name row matches the name as it reads |
+| A new filing of one of the 8 donors with their own name in the employer box | SELF-EMPLOYED, by the donor's row | the text as filed, a company: a filing correction names one filing. A new one needs its own row |
+| SELF-EMPLOYED PROGRAM or NOT EMOLOYED in the occupation box (0 filings) | left as filed | the status, as every status spelling is read in both boxes |
+
+Kept apart, as ruled: `addresses_left_as_filed.csv` takes a pair off a report and changes no address, so it is not
+an address rule.
+
+Read again by a reviewer before the commit, from the diff and not from the report: the raw file was compared cell
+by cell with the two files it replaces (228,031 rows, 0 differ; the 24,100 source rows all found their filing, none
+twice; `contributor_year` was the year of the date in every row, so nothing was lost with it); `clean.py` and
+`geocode.py --cache-only` were run again with the key cache of `main` and gave the same bytes; the loader was run
+into PostgreSQL 16 and the ZIP figures above were counted again from the two reference files. A committee's key is
+its name, so a name row joins nothing the `merge_keys` row did not: each of the 10 committees keeps the key it had.
+
+Left for the owner: the three cases of the table above, should one be filed (a row answers each); and the 5 rows of
+`contributor_name_rules.csv` that give a type and leave the name as it is, which are name rows only because the
+type lives in that file.

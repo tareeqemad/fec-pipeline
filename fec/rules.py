@@ -10,8 +10,7 @@ import pandas as pd
 
 from fec.cleaning.addresses.address_rules import read_address_rules
 from fec.cleaning.addresses.foreign_addresses import read_foreign_filings
-from fec.cleaning.contributor_names import read_contributor_name_rules
-from fec.cleaning.entity_types import read_entity_overrides
+from fec.cleaning.contributor_names import NameRule, read_contributor_name_rules
 from fec.cleaning.filing_corrections import read_filing_corrections
 from fec.cleaning.work.company_evidence import WorkRules, work_rules
 from fec.cleaning.work.company_names import read_company_names
@@ -25,8 +24,7 @@ class Rules:
     """Every file of data/rules that clean.py reads, each as its reader returns it."""
 
     identity: IdentityRules  # donor_identity_rules.csv
-    contributor_names: dict[str, dict[str, str]]  # contributor_name_rules.csv
-    entity_overrides: dict[str, str]  # entity_overrides.csv
+    contributor_names: dict[str, dict[str, NameRule]]  # contributor_name_rules.csv
     address_rules: pd.DataFrame  # address_rules.csv
     foreign_filings: frozenset[str]  # foreign_filings.csv
     work: WorkRules  # employer_name_rules.csv and occupation_categories.csv
@@ -40,7 +38,6 @@ def read_rules() -> Rules:
     return Rules(
         identity=read_identity_rules(),
         contributor_names=read_contributor_name_rules(),
-        entity_overrides=read_entity_overrides(),
         address_rules=read_address_rules(),
         foreign_filings=read_foreign_filings(),
         work=work,

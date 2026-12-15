@@ -21,8 +21,7 @@ Steps, in the order the code runs them:
         4. fill_occupation_from_donor, settle_retired_employer   (donor_work.py)
         5. apply_filing_corrections, once: no later step writes over a reviewed cell; then
            recategorize_occupations and categorize_from_donor
-        6. canonicalize_committee_names
-        7. the person columns of a committee or an organisation are emptied
+        6. the person columns of a committee or an organisation are emptied
 """
 
 import numpy as np
@@ -39,11 +38,7 @@ from fec.matching.donor_keys import (
     keep_earlier_keys,
     validate_separations,
 )
-from fec.matching.donor_names import (
-    apply_reviewed_donor_names,
-    canonicalize_committee_names,
-    canonicalize_donor_names,
-)
+from fec.matching.donor_names import apply_reviewed_donor_names, canonicalize_donor_names
 from fec.matching.donor_work import (
     categorize_from_donor,
     fill_occupation_from_donor,
@@ -121,7 +116,6 @@ def standardize_donors(df_clean: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     recategorize_occupations(df, rules.filing_corrections, rules.work.categories)
     # Last, on the employers and occupations as they will be saved: the quality gate checks it the same way.
     categorize_from_donor(df)
-    canonicalize_committee_names(df, rules.identity.committee_names)
 
     df.loc[df["entity_type"].ne("INDIVIDUAL"), _PERSON_COLUMNS] = np.nan
     df.loc[matched_keys.index, "donor_key"] = matched_keys

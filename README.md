@@ -164,9 +164,10 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Keep two names apart after reading them | `data/rules/employer_name_rules.csv`, action `apart` (with `anchor_sub_id`: for that donor only) | `COMPASS,COMPASS INC,why,apart,` |
 | Rename a company, and say the text is a company | the same file, action `rename` | `SPGI,S&P GLOBAL,why,rename,` |
 | Join a spelling for one donor only, when the text can name several firms (`APOLLO`) | the same file, with the `sub_id` of one of the donor's filings last; it holds for all of that donor's filings | `APOLLO,APOLLO GLOBAL MANAGEMENT,why,spelling,4033120261434810952` |
-| Fix one filing (a title in the employer box, a wrong city) | `data/rules/filing_corrections.csv`, by `sub_id` | see the rows there |
-| Fix how a person's name is written | `data/rules/contributor_name_rules.csv` | see the rows there |
-| Fix an address | `data/rules/address_rules.csv` | see the rows there |
+| Fix the employer or occupation of one filing (a title in the employer box) | `data/rules/filing_corrections.csv`, by `sub_id` | see the rows there |
+| Fix how a name is written, give a committee the name the FEC registers now, or say a name is an organisation | `data/rules/contributor_name_rules.csv` (`entity_type` `ORGANIZATION` or `COMMITTEE/PAC` when the filing reads otherwise) | see the rows there |
+| Fix an address, of every filing at it or of one (`match_sub_id`) | `data/rules/address_rules.csv` | see the rows there |
+| Say a text in the employer box is a work status (NOT EMOLOYED) | `data/config/status_spellings.csv` | `NOT EMOLOYED,NOT EMPLOYED,why` |
 | Say an address or a house pair was read and stays as filed | `data/rules/addresses_left_as_filed.csv` | `FAIRWAY DR,STAMFORD,CT,06903,,,why` |
 | Join two donors, keep two apart, or hold a filing | `data/rules/donor_identity_rules.csv` | see the rows there |
 | Name a retired donor's previous employer | `data/rules/previous_employers.csv` | see the rows there |
@@ -181,7 +182,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 
 | Folder | What is in it |
 | --- | --- |
-| `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC. Never edit it by hand |
+| `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC; the FEC's own entity type, contributor ID and image number are the last three columns (empty for filings pulled before 2026-09). Never edit it by hand |
 | `data/output/` | The cleaned file the database loads |
 | `data/reports/` | Lists to review: `new_occupations.csv`, `employer_spellings.csv` and `identity_proposals.csv` (after `clean.py`), `address_review.csv` and `house_spellings.csv` (after `geocode.py`), `changes.csv` and `changes_summary.csv` (after `changes.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |

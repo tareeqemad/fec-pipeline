@@ -128,10 +128,10 @@ def test_build_row_keeps_the_date_and_refuses_an_unreadable_amount():
     result = {"contribution_receipt_date": "2026-08-31T00:00:00", "contribution_receipt_amount": "10", "sub_id": 7}
     row = dict(zip(rows.COLUMNS, rows.build_row("7", result)))
     assert row["sub_id"] == "7" and row["contribution_receipt_date"] == "2026-08-31"
-    assert row["contributor_year"] == 2026 and str(row["contribution_receipt_amount"]) == "10"
+    assert str(row["contribution_receipt_amount"]) == "10"
 
     undated = dict(zip(rows.COLUMNS, rows.build_row("7", {"contribution_receipt_amount": 5})))
-    assert undated["contribution_receipt_date"] is None and undated["contributor_year"] is None
+    assert undated["contribution_receipt_date"] is None
 
     for amount in (None, "", "ten", "NaN", "Infinity"):
         with pytest.raises(ValueError, match="Invalid contribution_receipt_amount for sub_id 7"):
@@ -151,7 +151,6 @@ def _filing(sub_id, **fields):
 
 def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch):
     csv_path = tmp_path / "contributions.csv"
-    source_path = tmp_path / "fec_source_fields.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(rows.COLUMNS)
@@ -179,7 +178,6 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch):
         return sessions[-1]
 
     monkeypatch.setattr(pull_pipeline, "RAW_CSV", csv_path)
-    monkeypatch.setattr(pull_pipeline, "FEC_SOURCE_CSV", source_path)
     monkeypatch.setattr(pull_pipeline.requests, "Session", fake_session)
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")
@@ -192,12 +190,10 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch):
     assert [row["sub_id"] for row in saved] == ["1", "2"]
     assert saved[1]["contributor_name"] == "JOSÉ TEST"
     assert saved[1]["contribution_receipt_date"] == "2026-02-03"
-    assert saved[1]["contributor_year"] == "2026"
     assert saved[0]["contribution_receipt_amount"] == "10"
     assert saved[1]["contribution_receipt_amount"] == "25.50"
-    with source_path.open(encoding="utf-8", newline="") as handle:
-        sources = list(csv.DictReader(handle))
-    assert sources == [{"sub_id": "2", "fec_entity_type": "IND", "fec_contributor_id": "", "fec_image_number": ""}]
+    # The FEC's own fields are columns of the same row, written as the API gives them, uppercased.
+    assert [saved[1][column] for column in rows.SOURCE_FIELDS] == ["IND", "", ""]
 
     first_request, second_request = sessions[0].params_sent
     assert first_request == {
@@ -212,19 +208,16 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch):
     assert sessions[0].headers == {"User-Agent": "fec-pull/1.0", "Accept-Encoding": "gzip, deflate"}
 
 
-def test_source_file_keeps_other_rows_when_appending(tmp_path):
-    path = tmp_path / "fec_source_fields.csv"
-    first = rows.build_source_row("1", {"entity_type": "IND", "image_number": "202410189698745485"})
-    second = rows.build_source_row("5", {"entity_type": "ORG", "contributor_id": "C00000935"})
-    pull_pipeline.append_source_fields(path, [first])
-    pull_pipeline.append_source_fields(path, [])
-    pull_pipeline.append_source_fields(path, [second])
-    with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle)
-        assert reader.fieldnames == rows.SOURCE_COLUMNS
-        assert list(reader) == [first, second]
-    assert first["fec_entity_type"] == "IND" and first["fec_image_number"] == "202410189698745485"
-    assert second["fec_entity_type"] == "ORG" and second["fec_contributor_id"] == "C00000935"
+def test_build_row_keeps_the_fec_source_fields():
+    result = {"entity_type": "org ", "contributor_id": "C00000935", "contribution_receipt_amount": 1}
+    row = dict(zip(rows.COLUMNS, rows.build_row("5", result), strict=True))
+    assert (row["fec_entity_type"], row["fec_contributor_id"], row["fec_image_number"]) == ("ORG", "C00000935", "")
+
+
+def test_pull_stops_before_appending_to_a_raw_file_of_other_columns(tmp_path, monkeypatch):
+    (tmp_path / "contributions.csv").write_text("sub_id,contributor_year\n1,2026\n", "utf-8")
+    with pytest.raises(api.PullError, match="other columns"):
+        _pull_with_pages(tmp_path, monkeypatch, [])
 
 
 def test_main_checks_the_committee_and_rounds_the_period(monkeypatch):
@@ -283,7 +276,6 @@ def test_saved_ids_are_read_from_a_file_excel_saved_and_from_an_empty_one(tmp_pa
 def _pull_with_pages(tmp_path, monkeypatch, pages):
     """Point the pull at files in tmp_path and answer its requests with these pages."""
     monkeypatch.setattr(pull_pipeline, "RAW_CSV", tmp_path / "contributions.csv")
-    monkeypatch.setattr(pull_pipeline, "FEC_SOURCE_CSV", tmp_path / "fec_source_fields.csv")
     monkeypatch.setattr(pull_pipeline, "REPLACED_FILINGS_CSV", tmp_path / "replaced_filings.csv")
     monkeypatch.setattr(pull_pipeline, "RULES_DIR", tmp_path / "rules")
     monkeypatch.setattr(pull_pipeline, "DONOR_KEYS_CSV", tmp_path / "donor_keys.csv")

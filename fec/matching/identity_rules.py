@@ -1,6 +1,6 @@
 """Read and evaluate the reviewed donor identity rules (donor_identity_rules.csv).
 
-merge_keys    two donor keys are one person (or one committee, with a canonical name)
+merge_keys    two donor keys are one person
 merge_names   every filing whose name starts with name_a, from a state in state_a, is one person
 separate      two names, optionally at a place, are different people
 hold          one filing belongs to no confirmed donor
@@ -106,9 +106,6 @@ class IdentityRules:
     zip_split_names: frozenset[str] = frozenset()
     # donor key to drop -> key to keep
     key_merges: dict[str, str] = field(default_factory=dict)
-    # A committee the FEC registers under one number keeps one key and one name, whichever name a filing carries:
-    # (key kept, key dropped, name).
-    committee_names: tuple[tuple[str, str, str], ...] = ()
     # donor key -> the one name a person is shown under (LAST, FIRST) when their filings carry two forms of it.
     donor_names: dict[str, str] = field(default_factory=dict)
     # sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
@@ -141,6 +138,8 @@ def _read_name_merges(rows: list[dict]) -> dict[str, tuple]:
 def read_identity_rules(path: Path = RULES_PATH) -> IdentityRules:
     """Read donor_identity_rules.csv; stop on a row without a known action, its fields, a review or a source."""
     rules = _read_identity_rows(path)
+    if any(row.get("canonical_name") for row in rules["merge_keys"]):
+        raise ValueError("A merge_keys row names no canonical_name: a committee's name is a contributor_name_rules row")
     separate_names, separate_identities, zip_split_names = _load_separations(rules["separate"])
     return IdentityRules(
         separate_names=frozenset(separate_names),
@@ -151,11 +150,6 @@ def read_identity_rules(path: Path = RULES_PATH) -> IdentityRules:
             for row in rules["merge_keys"]
             if row["donor_key_a"].strip() != row["donor_key_b"].strip()
         },
-        committee_names=tuple(
-            (row["donor_key_a"], row["donor_key_b"], row["canonical_name"])
-            for row in rules["merge_keys"]
-            if row.get("canonical_name")
-        ),
         donor_names=_read_donor_names(rules["donor_name"]),
         held_filings={row["sub_id"].strip(): row["group"].strip() for row in rules["hold"]},
         held_addresses={

@@ -22,7 +22,6 @@ COMMITTEE_COLUMNS = [
 # Each table is loaded from <table>.csv with these columns.
 REFERENCE_TABLES = {
     "us_states": ["state_fips", "code", "name"],
-    "zcta_state_rel": ["zcta5", "state_fips"],
     "zip_centroids": ["zip", "lat", "lng", "source"],
     "zcta_county_rel": ["zcta5", "county_fips", "county_name"],
 }
@@ -49,9 +48,13 @@ def committee_ids_by_short_name(cur: Any) -> dict[str, int]:
 
 
 def load_reference_tables(cur: Any) -> None:
-    """Load the state and ZIP reference CSV files."""
+    """Load the state and ZIP reference CSV files, then the state of each ZIP area."""
     for table, columns in REFERENCE_TABLES.items():
         frame = pd.read_csv(REFERENCE_DIR / f"{table}.csv", dtype=str, keep_default_na=False, na_values=[""])
         execute_values(
             cur, f"INSERT INTO {table} ({', '.join(columns)}) VALUES %s", to_rows(frame[columns]), page_size=5000
         )
+    # The state of a ZIP area is the state of its county: a county FIPS code starts with its state's.
+    cur.execute(
+        "INSERT INTO zcta_state_rel (zcta5, state_fips) SELECT zcta5, left(county_fips, 2) FROM zcta_county_rel"
+    )

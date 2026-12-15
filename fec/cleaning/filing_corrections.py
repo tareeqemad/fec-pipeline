@@ -1,7 +1,9 @@
-"""Reviewed corrections for single filings, by FEC sub_id (filing_corrections.csv).
+"""Reviewed corrections of the work cells of single filings, by FEC sub_id (filing_corrections.csv).
 
-A filled cell replaces the filing's value and [CLEAR] empties it. The corrections are written once, after donors
-are matched and their steps have run: a correction never changes who the donor is, and no later step writes over it.
+A filled cell replaces the filing's value and [CLEAR] empties it. An address is corrected by a row of
+address_rules.csv (match_sub_id names one filing), read where the addresses are cleaned. The corrections are
+written once, after donors are matched and their steps have run: a correction never changes who the donor is, and
+no later step writes over it.
 """
 
 from pathlib import Path
@@ -19,6 +21,7 @@ from fec.vocabulary.work_words import STATUS_WORDS, VALID_CATEGORIES
 # Columns of the file that say about the row, not about the filing. The reviewed category is written by
 # categorize_with_corrections, which recategorize_occupations runs right after the corrections.
 _NOT_WRITTEN_HERE = ["note", "source", "occupation_category"]
+_COLUMNS = {"sub_id", "contributor_employer", "contributor_occupation", *_NOT_WRITTEN_HERE}
 
 
 def _review_employer_name(name: str, company_names: CompanyNames) -> str:
@@ -36,6 +39,8 @@ def _read_occupation(occupation: str) -> str:
 def read_filing_corrections(company_names: CompanyNames, path: Path = FILING_CORRECTIONS_CSV) -> pd.DataFrame:
     """Read filing_corrections.csv by sub_id; a reviewed employer and occupation are read as filed ones are."""
     rows = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if set(rows.columns) != _COLUMNS:
+        raise ValueError(f"filing_corrections.csv has the columns {sorted(_COLUMNS)}, not {sorted(rows.columns)}")
     rows = rows.apply(lambda column: column.str.strip()).set_index("sub_id")
     unknown = set(rows["occupation_category"]) - VALID_CATEGORIES - {""}
     if unknown:

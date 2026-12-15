@@ -46,7 +46,6 @@ RULE_FILES = {
         ("action", "review_status", "reviewed_at"),
     ),
     "employer_name_rules.csv": (("variant", "canonical", "anchor_sub_id"), ("variant", "canonical", "action")),
-    "entity_overrides.csv": (("contributor_name",), ("contributor_name", "entity_type")),
     "filing_corrections.csv": (("sub_id",), ("sub_id",)),
     "foreign_filings.csv": (("sub_id",), ("sub_id",)),
     "occupation_categories.csv": (("occupation",), ("occupation", "category")),

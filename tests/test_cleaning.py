@@ -9,7 +9,14 @@ import pytest
 from fec.cleaning import pipeline as cleaning_pipeline
 from fec.cleaning.work.company_names import canonicalize_current_employers
 from fec.common.columns import CLEAN_COLUMNS
-from tests.rule_rows import FILING_CORRECTION_COLUMNS, company_names, filing_corrections, no_rules, work
+from tests.rule_rows import (
+    FILING_CORRECTION_COLUMNS,
+    company_names,
+    contributor_name_rules,
+    filing_corrections,
+    no_rules,
+    work,
+)
 
 
 def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypatch):
@@ -930,3 +937,55 @@ def test_iv_ends_a_surname_only_after_a_comma():
     # endings_after_a_comma: SMITH, IV is the fourth; SMITH IV may be the name itself.
     assert read_name("SMITH, JOHN", "JOHN", "SMITH, IV") == ("SMITH, JOHN", "JOHN", "SMITH")
     assert read_name("SMITH IV, JOHN", "JOHN", "SMITH IV") == ("SMITH IV, JOHN", "JOHN", "SMITH IV")
+
+
+def test_a_reviewed_name_row_gives_the_name_and_the_type():
+    from fec.cleaning.contributor_names import apply_name_corrections
+
+    rules = contributor_name_rules(
+        {
+            "rule_type": "exact_name",
+            "raw_value": "BANK, FIRST CENTRAL",
+            "corrected_value": "FIRST CENTRAL SAVINGS BANK",
+            "entity_type": "ORGANIZATION",
+            "source": "test",
+        },
+        {
+            "rule_type": "exact_name",
+            "raw_value": "SCHIFF FOR CONGRESS",
+            "corrected_value": "SCHIFF FOR SENATE",
+            "source": "test",
+        },
+        {"rule_type": "sub_id", "sub_id": "3", "corrected_value": "GAFFEN, YEHUDI", "source": "test"},
+    )
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3"],
+            "contributor_name": ["BANK, FIRST CENTRAL", "SCHIFF FOR CONGRESS", "GAFFEN, YEHDUI"],
+            "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI"],
+            "contributor_last_name": ["BANK", None, "GAFFEN"],
+            "entity_type": ["INDIVIDUAL", "COMMITTEE/PAC", "INDIVIDUAL"],
+            "contributor_employer": ["SELF", None, "ACME"],
+            "contributor_occupation": ["BANKER", None, "CEO"],
+            "occupation_category": [None, None, None],
+        }
+    )
+    apply_name_corrections(df, rules)
+    assert df["contributor_name"].tolist() == ["FIRST CENTRAL SAVINGS BANK", "SCHIFF FOR SENATE", "GAFFEN, YEHUDI"]
+    assert df["entity_type"].tolist() == ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL"]
+    # An organisation has no employer or occupation; a person keeps theirs and takes the corrected name boxes.
+    assert pd.isna(df.at[0, "contributor_employer"]) and df.at[2, "contributor_employer"] == "ACME"
+    assert df.at[2, "contributor_first_name"] == "YEHUDI"
+
+
+def test_a_name_row_cannot_give_a_person_type():
+    with pytest.raises(ValueError, match="Invalid name rule on row 2"):
+        contributor_name_rules(
+            {
+                "rule_type": "exact_name",
+                "raw_value": "A",
+                "corrected_value": "B",
+                "entity_type": "INDIVIDUAL",
+                "source": "test",
+            }
+        )

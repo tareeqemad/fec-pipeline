@@ -17,3 +17,6 @@ NOT IN WORKFORCE,NOT EMPLOYED,"moved from employer_name_rules.csv, where it stoo
 I AM RETIRED,RETIRED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
 SELF RETIRED,RETIRED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
 RETIRED MILITARY,RETIRED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
+SELF-EMPLOYED PROGRAM,SELF-EMPLOYED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15; reviewed: employment_status_normalization)"
+"SELF-EMPLOYED, CONSULTANT FOR WITHIN H",SELF-EMPLOYED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15; reviewed: employment_status_normalization)"
+NOT EMOLOYED,NOT EMPLOYED,"moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15; reviewed: explicit_text_cleanup)"

@@ -417,3 +417,11 @@ def test_l_before_a_vowel_is_part_of_the_surname():
     assert _choose_surname(["L ESPERANCE"], ["JOHN"]) == ("L ESPERANCE", "")
     assert _choose_surname(["L SMITH"], ["JOHN"]) == ("SMITH", "L")
     assert _choose_surname(["O NEIL"], ["JOHN"]) == ("O NEIL", "")
+
+
+def test_a_merge_keys_row_gives_no_committee_name():
+    # A committee's name is a row of contributor_name_rules.csv, read before matching.
+    with pytest.raises(ValueError, match="canonical_name"):
+        identity_rules(
+            {"action": "merge_keys", "donor_key_a": "a", "donor_key_b": "b", "canonical_name": "SCHIFF FOR SENATE"}
+        )

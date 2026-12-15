@@ -23,6 +23,8 @@ ID_DTYPES = {
     "transaction_id": "string",
     "committee_id": "string",
     "contributor_zip": "string",
+    "fec_contributor_id": "string",
+    "fec_image_number": "string",
 }
 
 

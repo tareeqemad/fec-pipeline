@@ -2,8 +2,6 @@ variant,canonical,source,action,anchor_sub_id
 LMR ADVISORS (SELF EMPLOYED),LMR ADVISORS,reviewed: explicit_work_status_cleanup,rename,
 BLVD INN AND BISTRO/ SELF EMPLOYED AT,BLVD INN AND BISTRO,reviewed: explicit_work_status_cleanup,rename,
 MORLEES/SELF EMPLOYED,MORLEES,reviewed: explicit_work_status_cleanup,rename,
-SELF-EMPLOYED PROGRAM,SELF-EMPLOYED,reviewed: employment_status_normalization,rename,
-"SELF-EMPLOYED, CONSULTANT FOR WITHIN H",SELF-EMPLOYED,reviewed: employment_status_normalization,rename,
 PRICEWATERHOUSECOOPERS,PWC,https://www.pwc.com/us/en/about-us/assets/pwc-us-2023-transparency-report.pdf,rename,
 JONES LANG LASALLE,JLL,https://www.jll.com/en-us/about-jll,rename,
 NEW YORK UNIVERSITY,NYU,https://wasserman.nyu.edu/events/2026/09/28/graduate-school-fair-nyu-by-nyu/,rename,
@@ -234,7 +232,6 @@ NBCU,NBCUNIVERSAL,https://www.nbcuniversal.com/article/nbcuniversal-academic-int
 "NEW ENGLAND REAL , ESTATE ACQUISITIONS",NEW ENGLAND REAL ESTATE ACQUISITIONS,reviewed: literal_formatting,rename,
 NORTHWESTERN UNIVERSTY,NORTHWESTERN UNIVERSITY,https://www.northwestern.edu/operations/contact-us/,rename,
 NORTHWETSERN UNIVERSITY,NORTHWESTERN UNIVERSITY,https://www.northwestern.edu/operations/contact-us/,rename,
-NOT EMOLOYED,NOT EMPLOYED,reviewed: explicit_text_cleanup,rename,
 NYU SCHOOLL OF MEDICINE,NYU SCHOOL OF MEDICINE,https://nyulangone.org/news/nyu-school-medicine-renamed-nyu-robert-i-grossman-school-medicine,rename,
 OCHSNER MEDICAL CENTER,OCHSNER CLINIC FOUNDATION,https://ochsner-craft.s3.amazonaws.com/www/static/Attachment-A-Professional-Services-Not-Covered-by_ENGLISH-Q1.pdf,rename,
 "PAUL, WEISS, RIFKIND, WHARTON & GARRIS",PAUL WEISS,https://www.paulweiss.com/about-the-firm/our-firm/about-paul-weiss,rename,
@@ -722,13 +719,6 @@ THE JEWISH FEDERATION,JEWISH FEDERATION OF GREATER HOUSTON,"OLEARY, MARI (Housto
 JEWISH FEDERATION,JEWISH FEDERATION OF GREATER FAIRFIELD COUNTY,"SAVEL, CARIN (Fairfield CT) — local federation [full name — the 38-char FEC truncation is repaired in manual_typo_overrides.json]",rename,4072420241978924963
 JEWISH FEDERATION,JEWISH FEDERATION OF OCEAN COUNTY,"KARASIC, LISA (Ocean NJ) — local federation",rename,4072420241978927788
 TEMPLE SHALOM,TEMPLE SHALOM NAPLES,"SAIDA, ARIEL (Naples FL) — Naples temple, disambiguated from generic TEMPLE SHALOM",rename,4060420241953435254
-CLARA SPALTER MILLER,SELF-EMPLOYED,"MILLER, CLARA (GREENWICH CT) - was 'CLARA SPALTER MILLER': own name incl. maiden name (CLARA MILLER)",rename,4092420251292198281
-AZRYEL KATZ,SELF-EMPLOYED,"KATZ, OZZIE (SCOTTSDALE AZ) - was 'AZRYEL KATZ': own name (OZZIE KATZ), Hebrew/nickname form; working, so no previous employer",rename,4082220242014749201
-STEVEN WEISS,SELF-EMPLOYED,"WEISS, STEVE (PALM HARBOR FL) - was 'STEVEN WEISS': own name (STEVE WEISS)",rename,4122920221645232124
-TZIPORA COHEN,SELF-EMPLOYED,"COHEN, TZIPPY (ENGLEWOOD NJ) - was 'TZIPORA COHEN': own name (TZIPPY COHEN)",rename,4062320251206917705
-LEN ZIMMERMAN,SELF-EMPLOYED,"ZIMMERMAN, LENARD (ALLENTOWN PA) - was 'LEN ZIMMERMAN': own name (LENARD ZIMMERMAN)",rename,4060420241953437424
-JESSICA KOOSED ETTING,SELF-EMPLOYED,"ETTING, JESSICA (ENCINO CA) - was 'JESSICA KOOSED ETTING': own name (JESSICA ETTING)",rename,4070720261523713567
-GARY-SELF,SELF-EMPLOYED,"KAPLAN, GARY (CHAGRIN FALLS OH) - was 'GARY-SELF': donor typed his given name onto SELF",rename,4082220242014749677
 MAVEN,MAVEN VENTURES,"SCHEINMAN, JIM (Los Altos Hills CA) - Maven Ventures founder; keyed employer MAVEN collides with the Schoolers' THE MAVEN GROUP",rename,4012120261303038173
 SFSS,SAN FRANCISCO SPINE SURGEONS,"ZUCHERMAN, JAMES (San Francisco CA) - senior partner at sfspine.com group; keyed SFSS collides with the Schwartzwald practice rows kept as-is",rename,4072420241978927256
 C/O SCHUWARGER & ASSOC.,SCHUWARGER & ASSOCIATES,"BARAD, THOMAS (Los Angeles CA) - strips the C/O mail prefix. The synonym for this value fires in isolation but a later pipeline step restores the raw form, so it needs the per-row override that runs last",rename,4011420231698184554
@@ -745,7 +735,6 @@ FLAMENBAUM,NORTON ROSE FULBRIGHT US LLP,"FLAMENBAUM, MICHAEL filed their own sur
 GREEN,EYE PHYSICIANS OF ORANGE COUNTY PC,"GREEN, LESLIE filed their surname as the employer; EYE PHYSICIANS OF ORANGE COUNTY PC is confirmed as where they work",rename,4060420241953437695
 SCHECHTMAN,MERIDIAN CAPITAL GROUP,"SCHECHTMAN, DAVID filed their surname as the employer; MERIDIAN CAPITAL GROUP is confirmed as where they work",rename,4122920221645236118
 JACOB,PHYSICIANS DIALYSIS,"JACOB, ALLAN filed their surname as the employer; PHYSICIANS DIALYSIS is confirmed as where they work",rename,4092320242041367383
-EDWARD LEVY,SELF-EMPLOYED,"LEVY, ED (CALABASAS CA) - was 'EDWARD LEVY': own name, formal form (ED = EDWARD); own-name safety net missed the nickname variant",rename,4092220251291771768
 STARK ENTERPRISES,ROBERT L STARK ENTERPRISES,"STARK, EZRA (CLEVELAND OH) - was 'STARK ENTERPRISES LLC': name collision with Arthur Stark's NJ advisory LLC; Ezra's company is Robert L. Stark Enterprises Inc (dba Stark Enterprises), Cleveland",rename,4122120231813094411
 TERRA,TERRA WORLDWIDE LOGISTICS,"ROSENBERG, CHAD $100,001 2024-05-14: filed TERRA, CEO; he is CEO of Terra Worldwide Logistics, which owns American Global Logistics. TERRA was turned into TERRACO REAL ESTATE, another company https://shipterra.com/about-us/",rename,4062120241961882333
 AGL,AMERICAN GLOBAL LOGISTICS,"ROSENBERG, CHAD $150,000 2026-03-26: filed AGL, CEO; AGL is American Global Logistics, where Terra lists him as CEO. The bare AGL took the address of Atlanta Gas Light https://shipterra.com/about-us/",rename,4042420261482841980

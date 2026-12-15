@@ -56,15 +56,11 @@ FILING_CORRECTION_COLUMNS = [
     "sub_id",
     "contributor_employer",
     "contributor_occupation",
-    "contributor_city",
     "note",
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_zip",
     "source",
     "occupation_category",
 ]
-CONTRIBUTOR_NAME_COLUMNS = ["rule_type", "sub_id", "raw_value", "corrected_value", "source"]
+CONTRIBUTOR_NAME_COLUMNS = ["rule_type", "sub_id", "raw_value", "corrected_value", "entity_type", "source"]
 
 
 def _read_written(reader, columns: list[str], rows: list[dict]):
@@ -106,13 +102,17 @@ def filing_corrections(*rows: dict, company_rows: tuple = ()) -> pd.DataFrame:
     return _read_written(lambda path: read_filing_corrections(names, path), FILING_CORRECTION_COLUMNS, list(rows))
 
 
+def contributor_name_rules(*rows: dict) -> dict:
+    """Read contributor name rules, each row a dict of the cells it fills."""
+    return _read_written(read_contributor_name_rules, CONTRIBUTOR_NAME_COLUMNS, list(rows))
+
+
 def no_rules() -> Rules:
     """Return rules with no reviewed row at all."""
     work_of_none = work()
     return Rules(
         identity=IdentityRules(),
-        contributor_names=_read_written(read_contributor_name_rules, CONTRIBUTOR_NAME_COLUMNS, []),
-        entity_overrides={},
+        contributor_names=contributor_name_rules(),
         address_rules=_read_written(read_address_rules, ADDRESS_COLUMNS, []),
         foreign_filings=frozenset(),
         work=work_of_none,

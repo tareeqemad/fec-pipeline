@@ -61,10 +61,9 @@ REFERENCE_DIR = DATA_DIR / "reference"
 CACHE_DIR = DATA_DIR / "cache"
 REPORTS_DIR = DATA_DIR / "reports"
 
-# Raw FEC data, kept the same as the FEC by pull.py. The second file holds FEC's own entity type and id per sub_id;
-# the third lists the filings the FEC replaced (an amended report) or withdrew, and when.
+# Raw FEC data, kept the same as the FEC by pull.py. The second file lists the filings the FEC replaced (an amended
+# report) or withdrew, and when.
 RAW_CSV = RAW_DIR / "contributions.csv"
-FEC_SOURCE_CSV = RAW_DIR / "fec_source_fields.csv"
 REPLACED_FILINGS_CSV = RAW_DIR / "replaced_filings.csv"
 
 CLEANED_CSV = DATA_DIR / "output" / "contributions_cleaned.csv"
@@ -87,7 +86,6 @@ ADDRESSES_LEFT_AS_FILED_CSV = RULES_DIR / "addresses_left_as_filed.csv"
 FILING_CORRECTIONS_CSV = RULES_DIR / "filing_corrections.csv"
 PREVIOUS_EMPLOYERS_CSV = RULES_DIR / "previous_employers.csv"
 OCCUPATION_CATEGORIES_CSV = RULES_DIR / "occupation_categories.csv"
-ENTITY_OVERRIDES_CSV = RULES_DIR / "entity_overrides.csv"
 FOREIGN_FILINGS_CSV = RULES_DIR / "foreign_filings.csv"
 
 # Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
