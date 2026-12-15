@@ -14,7 +14,7 @@ from fec.cleaning.addresses.donor_addresses import house_number
 from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
-from fec.common.places import distance_km
+from fec.common.places import address_keys, distance_km
 from fec.common.settings import REPORTS_DIR
 from fec.geocoding.addresses_read import house_pairs_left_as_filed
 
@@ -41,10 +41,20 @@ COLUMNS = [
     "km_apart",
     "sub_id_a",
     "sub_id_b",
+    "census_a",
+    "census_b",
 ]
 
 
-def _describe_street(filings: pd.DataFrame) -> dict:
+def _census_reading(filings: pd.DataFrame, cache: dict) -> str:
+    # What the Census geocoder read for the address filed most under this street: Exact, or its own reading.
+    key = address_keys(filings).mode().iloc[0]
+    entry = cache.get(key, {})
+    check = entry.get("census_check", "")
+    return f"{check}: {entry['census_address']}" if entry.get("census_address") else check
+
+
+def _describe_street(filings: pd.DataFrame, cache: dict) -> dict:
     dates = filings["contribution_receipt_date"].astype(str).str[:10]
     points = filings[["latitude", "longitude"]].dropna()
     return {
@@ -55,6 +65,7 @@ def _describe_street(filings: pd.DataFrame) -> dict:
         "months": set(dates.str[:7]),
         "point": tuple(points.iloc[0]) if len(points) else None,
         "sub_id": str(filings["sub_id"].iloc[0]),
+        "census": _census_reading(filings, cache),
     }
 
 
@@ -76,10 +87,12 @@ def _pair_row(house: tuple, street_a: str, a: dict, street_b: str, b: dict) -> l
         km_apart,
         a["sub_id"],
         b["sub_id"],
+        a["census"],
+        b["census"],
     ]
 
 
-def find_house_spellings(df: pd.DataFrame) -> pd.DataFrame:
+def find_house_spellings(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
     """Return one row per two streets that one confirmed donor files at one house number in one ZIP."""
     street = df["contributor_street_1"].fillna("").astype(str)
     house = street.map(house_number)
@@ -96,7 +109,7 @@ def find_house_spellings(df: pd.DataFrame) -> pd.DataFrame:
     read = house_pairs_left_as_filed()
     rows = []
     for (donor_key, zipcode, number), own in filings[streets_per_house > 1].groupby(group):
-        described = {text: _describe_street(part) for text, part in own.groupby("contributor_street_1")}
+        described = {text: _describe_street(part, cache) for text, part in own.groupby("contributor_street_1")}
         # The spelling filed most first.
         order = sorted(described, key=lambda text: (-described[text]["filings"], text))
         name = own["contributor_name"].mode().iloc[0]
@@ -110,8 +123,8 @@ def find_house_spellings(df: pd.DataFrame) -> pd.DataFrame:
     return found.sort_values(["filings_b", "donor_key"], ascending=[False, True], kind="stable")
 
 
-def write_house_spellings(df: pd.DataFrame) -> None:
-    """Write data/reports/house_spellings.csv."""
-    found = find_house_spellings(df)
+def write_house_spellings(df: pd.DataFrame, cache: dict) -> None:
+    """Write data/reports/house_spellings.csv, with what the Census read for each spelling (geocode cache)."""
+    found = find_house_spellings(df, cache)
     write_csv_atomic(found, HOUSE_SPELLINGS_CSV)
     logger.info("Houses filed under two streets, for review: %s (%s)", f"{len(found):,}", HOUSE_SPELLINGS_CSV.name)

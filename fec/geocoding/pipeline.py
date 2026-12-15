@@ -249,7 +249,7 @@ def main() -> None:
         geocode_addresses(df, cache)
     df = apply_coordinates(df, cache)
     write_address_review(df, cache)
-    write_house_spellings(df)
+    write_house_spellings(df, cache)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")

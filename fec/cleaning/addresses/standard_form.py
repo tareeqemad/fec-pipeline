@@ -42,7 +42,8 @@ _NUMBERED_ROAD_TYPES = words("numbered_road_types")
 _COUNTRY_WORDS = words("country_words")
 # Words that start a street's name but that the parser reads as a street type before it: BEACH 137TH ST
 _NAME_WORDS_READ_AS_TYPES = words("name_words_read_as_types")
-_PO_BOX = re.compile(r"^(?:P ?O|POST OFFICE|P ?O ?B)(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$")
+# P 0 BOX: a zero typed for the letter O, only before BOX.
+_PO_BOX = re.compile(r"^(?:P ?O|P ?0(?= ?BOX)|POST OFFICE|P ?O ?B)(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$")
 _CARE_OF = re.compile(r"^(?:C/O|CARE OF|ATTN|ATTENTION)\b")
 
 
@@ -109,8 +110,8 @@ def _build_unit(text: str) -> str:
 
 
 def _strip_line_extras(text: str) -> str:
-    # C/O JFI 410 PARK AVENUE
-    text = re.sub(r"^(?:C/O|CARE OF|ATTN|ATTENTION)\b\D*(?=\d+ \S+ \S)", "", text)
+    # C/O JFI 410 PARK AVENUE; C/O MICHAEL MADDIN 3257 PARKLAND, the street cut after one word
+    text = re.sub(r"^(?:C/O|CARE OF|ATTN|ATTENTION)\b\D*(?=\d+ \S)", "", text)
     # 13764RIVOLI
     text = re.sub(r"^(\d+)(?!(?:ST|ND|RD|TH)\b)([A-Z]{3,})\b", r"\1 \2", text)
     # the unit typed first

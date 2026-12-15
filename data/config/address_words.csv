@@ -25,3 +25,13 @@ unit,NO,#,
 unit,FLR,FL,
 unit,PMB,PMB,
 street_word,SAINT,ST,"a word of a street's name, in full and short: 27 SAINT JAMES DR is 27 ST JAMES DR (align_houses)"
+street_word,SREET,ST,"a street type typed with a slip, read as the type when one donor's spellings of one house are aligned (supervisor review of house_spellings.csv, 2026-12-15)"
+street_word,STEEET,ST,
+street_word,TERRAACE,TER,
+street_word,CITCLE,CIR,
+street_word,AVED,AVE,
+street_word,BL,BLVD,
+street_word,VLVD,BLVD,
+street_word,BLOULEVARD,BLVD,
+street_word,TARIL,TRL,
+unit,FLO,FL,"FLOOR cut at the end of the box: # 19 # FLO is FL 19 (2026-12-15)"
