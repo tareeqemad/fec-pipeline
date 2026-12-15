@@ -8,7 +8,9 @@
 
 In every phase a pair joins only on proof: a shared street, ZIP5 or employer. The same name in the same state,
 however rare, is no proof (the owner, 2026-12-14): such a pair is kept in MatchContext.unproven and listed in
-data/reports/identity_proposals.csv, where a reviewed merge_keys row can join it.
+data/reports/identity_proposals.csv, where a reviewed merge_keys row can join it. How rare a name is comes from the
+Census tables (name_rarity.py), never from this data (2026-12-15); a pair that shares proof but scores under the
+line is listed there too.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from fec.matching.name_compare import (
     first_names_may_match,
     is_surname_variant,
 )
+from fec.matching.name_rarity import people_with_name
 from fec.matching.scoring import MERGE_THRESHOLD, Evidence, Profile, compare_profiles
 
 if TYPE_CHECKING:
@@ -43,15 +46,24 @@ class MatchContext:
     profiles: dict[str, Profile]
     union_find: UnionFind
     component_suffixes: dict
-    # Pairs of profile ids that scored as one person but share no street, ZIP5 or employer.
+    # Pairs of profile ids for a person to read: scored as one person with no shared street, ZIP5 or employer,
+    # or share one of them and scored under the line.
     unproven: list = field(default_factory=list)
 
 
 def _merge(context: MatchContext, profile_id_a: str, profile_id_b: str, score: int) -> None:
-    if score < MERGE_THRESHOLD:
-        return
     profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
     root_a, root_b = context.union_find.find(profile_id_a), context.union_find.find(profile_id_b)
+    if score < MERGE_THRESHOLD:
+        # Shared proof under the line (a common name at one employer in two cities) is a question for a person.
+        if (
+            score > 0
+            and root_a != root_b
+            and _share_proof(profile_a, profile_b)
+            and not identities_must_stay_separate(profile_a, profile_b)
+        ):
+            context.unproven.append((profile_id_a, profile_id_b))
+        return
     suffixes = context.component_suffixes[root_a] | context.component_suffixes[root_b]
     if len(suffixes) > 1:
         return
@@ -75,7 +87,7 @@ def score_same_names(context: MatchContext) -> None:
     for profile_ids in context.name_groups.values():
         for profile_id_a, profile_id_b in combinations(profile_ids, 2):
             profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
-            evidence = compare_profiles(profile_a, profile_b, len(profile_ids))
+            evidence = compare_profiles(profile_a, profile_b, people_with_name(profile_a.norm_name))
             _merge(context, profile_id_a, profile_id_b, evidence.score)
 
 
@@ -91,6 +103,11 @@ def _group_norms_by_name_part(name_groups: dict) -> tuple[dict, dict]:
     return by_last, by_first
 
 
+def _people_with_either_name(profile_a: Profile, profile_b: Profile) -> float:
+    # Two forms of a name are as rare as the commoner of the two.
+    return max(people_with_name(profile_a.norm_name), people_with_name(profile_b.norm_name))
+
+
 def _score_group_pairs(
     context: MatchContext,
     profile_ids_a: list,
@@ -98,13 +115,12 @@ def _score_group_pairs(
     profiles_match: Callable[[Profile, Profile], bool] | None = None,
     adjust: Callable[[Evidence], int] | None = None,
 ) -> None:
-    name_freq = len(profile_ids_a) + len(profile_ids_b)
     for profile_id_a in profile_ids_a:
         for profile_id_b in profile_ids_b:
             profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
             if profiles_match and not profiles_match(profile_a, profile_b):
                 continue
-            evidence = compare_profiles(profile_a, profile_b, name_freq)
+            evidence = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
             score = adjust(evidence) if adjust else evidence.score
             _merge(context, profile_id_a, profile_id_b, score)
 
@@ -206,9 +222,7 @@ def score_name_formats(context: MatchContext) -> None:
             seen.add(pair)
             if not (_share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b)):
                 continue
-            freq_a = len(context.name_groups[profile_a.norm_name])
-            freq_b = len(context.name_groups[profile_b.norm_name])
-            evidence = compare_profiles(profile_a, profile_b, freq_a + freq_b)
+            evidence = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
             _merge(context, profile_id_a, profile_id_b, evidence.score)
 
 

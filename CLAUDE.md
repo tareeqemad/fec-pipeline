@@ -121,6 +121,13 @@ in one city whose filings no proof links, are in `data/reports/identity_proposal
 distance between the homes; a `merge_keys` row joins a pair, a `separate` row with two ZIPs splits a profile.
 `docs/decisions.md`, "No join without proof (2026-12-14)".
 
+Since 2026-12-15 how rare a name is comes from the Census Bureau's name tables (`fec/matching/name_rarity.py`,
+`data/reference/census_surnames.csv` and `census_first_names.csv`): the expected number of people in the country
+with that first and last name, at most 100 rare, at most 10 very rare. Before, it was the count of profiles of the
+name in this file, so one namesake in a later pull split 37 donors ($4.0M) that nothing new disproved. A pair that
+shares proof but scores under the line is listed too (`proof_below_line`). The proposals report and the 2026-12-14
+reviews of the split pairs (58 joined by two readings of public pages) are in `docs/decisions.md`.
+
 ## First real run on the owner's machine: what to watch
 
 1. **First real pull, 2026-11-14 (September 2026).** AIPAC: 5,369 new filings ($3,028,232). DMFI and UDP: none yet.

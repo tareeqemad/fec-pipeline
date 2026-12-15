@@ -17,9 +17,11 @@ SCORE_SAME_ZIP3 = 5  # same ZIP area (first 3 digits), the same ZIP included
 SCORE_SAME_OCC = 15  # same occupation category
 SCORE_OCC_RETIRED = 10  # an occupation on one record, retired on the other
 SCORE_MIDDLE_CONFLICT = -30  # different initials
-# name rarity (name_freq = profiles sharing the normalised name)
-SCORE_RARE_NAME = 15  # freq <= 3
-SCORE_VERY_RARE_BONUS = 20  # freq <= 2, on top of the rare bonus
+# name rarity: the expected number of people in the United States with the name (name_rarity.py)
+RARE_NAME_PEOPLE = 100
+VERY_RARE_NAME_PEOPLE = 10
+SCORE_RARE_NAME = 15  # at most RARE_NAME_PEOPLE
+SCORE_VERY_RARE_BONUS = 20  # at most VERY_RARE_NAME_PEOPLE, on top of the rare bonus
 SCORE_RETIRED_NO_EMP = 25  # no employer on either side, a rare name and shared geography
 SCORE_RARE_EMPLOYER_OK = 10  # no geography, but a shared employer and a rare name
 
@@ -64,15 +66,19 @@ def _score_middle_names(middle_a: str, middle_b: str) -> int:
     return 0 if Levenshtein.distance(middle_a, middle_b) == 1 else BLOCKED
 
 
-def _limit_without_geography(score: int, employer: bool, name_freq: int) -> int:
+def _limit_without_geography(score: int, employer: bool, rare_name: bool) -> int:
     # With no shared place, only a rare name and a shared employer can reach the threshold.
-    if employer and name_freq <= 3:
+    if employer and rare_name:
         return score + SCORE_RARE_EMPLOYER_OK
     return min(score, MERGE_THRESHOLD - 1)
 
 
-def compare_profiles(profile_a: Profile, profile_b: Profile, name_freq: int) -> Evidence:
-    """Return the match score of two profiles and the anchors behind it."""
+def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: float) -> Evidence:
+    """Return the match score of two profiles and the anchors behind it.
+
+    people_with_name is how many people in the United States carry the name, so the score does not depend on who
+    else files in this data.
+    """
     street = bool(profile_a.streets & profile_b.streets)
     employer = bool(profile_a.norm_employers & profile_b.norm_employers)
     state = bool(profile_a.state) and profile_a.state == profile_b.state
@@ -100,14 +106,15 @@ def compare_profiles(profile_a: Profile, profile_b: Profile, name_freq: int) -> 
             return Evidence(BLOCKED, anchored)
         score += middle
 
-    if name_freq <= 3:
+    rare_name = people_with_name <= RARE_NAME_PEOPLE
+    if rare_name:
         score += SCORE_RARE_NAME
-    if name_freq <= 2:
+    if people_with_name <= VERY_RARE_NAME_PEOPLE:
         score += SCORE_VERY_RARE_BONUS
     no_employers = not profile_a.norm_employers and not profile_b.norm_employers
-    if has_geo and name_freq <= 3 and no_employers:
+    if has_geo and rare_name and no_employers:
         score += SCORE_RETIRED_NO_EMP
 
     if not has_geo:
-        score = _limit_without_geography(score, employer, name_freq)
+        score = _limit_without_geography(score, employer, rare_name)
     return Evidence(score, anchored)

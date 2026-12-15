@@ -815,3 +815,35 @@ owner's rules. Step 1 removes them; each was measured with the full run and `cha
 
 `zcta_state_rel.csv` is read by nothing in the pipeline but the website and the chatbot query its table (the
 owner, 2026-12-14): it stays.
+
+## How rare a name is: the Census, not this file (2026-12-15)
+
+The score that decides among proven pairs added up to 70 points for a rare name, and "rare" was the number of
+profiles of the name in this file (3 or fewer). Measured on the whole file:
+
+| Test | Donors split | Filings | Money |
+| --- | --- | --- | --- |
+| As it was | 0 | 0 | 0 |
+| One more namesake in a later pull | 37 | 583 | $4.01M |
+| No rarity score at all | 217 | 3,155 | $15.07M |
+
+So a namesake arriving in a pull could split a donor with nothing new to say he is two people, and a common name
+(STEVEN PRICE, about 900 people in the country) counted as rare because one donor files it here.
+
+The rarity now is the expected number of people in the United States with the first and last name: the surname
+count of the 2010 Census (every surname held by 100 people or more; one it lacks counts 50) times the share of the
+first name in the 1990 Census (the larger of the men's and the women's share, halved; one it lacks takes the
+smallest listed). Rare is at most 100 people, very rare at most 10. Sources:
+https://www.census.gov/topics/population/genealogy/data/2010_surnames.html and
+https://www.census.gov/topics/population/genealogy/data/1990_census/1990_census_namefiles.html . The Social
+Security first-name file refused the download (403); the Census lists cover the same names.
+
+On the whole file: no new join, and 20 donors of a common name tied only by an employer in two cities split. Two
+separate readings of public pages proved 10 of them one person (a firm the donor founded or runs: Stein Industries,
+Chief Executive Group, The Reliant Group, NewAmsterdam Pharma, The Closet Works, Townsquare Media, Surry
+Investment Advisors, US Health Partners, Derek Smith Law Group, LISCR); each has a `merge_keys` row "not yet read
+by the owner". The other 10 (84 filings, $89,445) stay apart and are listed in `identity_proposals.csv` as
+`proof_below_line`, a new kind: two donors who share a street, ZIP5 or employer but scored under the line. Two
+filed names follow their own donor again (GREGORY, RON; JACOBS, BILLY), and MILLER, MIRIAM's five Los Angeles
+filings no longer borrow RE INVESTMENT from her Tampa filings (they file LOADING...). 31 pairs left the
+`no_shared_proof` list: with a common name they no longer score as one person.
