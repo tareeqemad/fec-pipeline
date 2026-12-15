@@ -173,7 +173,7 @@ names no field takes the donor's field at the employer. The job a donor filed is
 | `data/reports/` | Lists to review: `new_occupations.csv` and `employer_spellings.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `word_lists.csv`, the one file of word lists the code reads |
-| `data/reference/` | Committees, company offices, leaders, states and ZIP centres |
+| `data/reference/` | Committees, company offices, leaders, states, ZIP centres and ZIP counties |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors change key and reviewed merges come apart |
 | `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `categorize`, `geocoding`, `database` |
 

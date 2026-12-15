@@ -343,3 +343,25 @@ for the one filing they show (HELD, JONATHON 2016; WEINBERG, GLENN in Baltimore 
 - 15 time out with or without periods, a search by an initial or by a common name at a ZIP: ERICKSON, S. OSBORN;
   FRIEDMAN, EL; GOLDFEDER, A; HUTSON, L ROGER; JULIS; KLEIN, DANIEL; KREISMAN, DAVID S; LEVINE, J.; MILLER,
   DAVID; NEWMAN, J.P.; OSHER, L.; RICH, ALAN; ROSE, P; SHAPIRO, DAVID; WOLF, A.
+
+## The county of each ZIP, 2026-12-15
+
+The chatbot could not answer for a county (Westchester) or for a region made of counties (Long Island), and its
+count for New York City was the filings whose city reads NEW YORK: 1,595 donors, where the ZIPs of the five
+boroughs hold about 2,114. Nothing in the database named a county.
+
+- **Source.** The Census Bureau's 2020 relationship file of ZIP Code Tabulation Areas and counties,
+  `tab20_zcta520_county20_natl.txt` (6.8 MB, dated 2021-12-09):
+  https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt
+- **What was kept.** `data/reference/zcta_county_rel.csv`: one row per ZIP area with its county's FIPS code and
+  the name as the Census writes it (Westchester County, Orleans Parish, District of Columbia). 33,791 ZIP areas.
+- **One county per ZIP area.** 10,186 ZIP areas lie in more than one county. Each takes the county holding the
+  largest part of its land (`AREALAND_PART`), among the counties of the state `zcta_state_rel.csv` gives it; for
+  42 ZIP areas that is not the largest part overall, because the largest part lies across a state line. A filing
+  near a county line can so be named for the neighbouring county.
+- **What it does not cover.** ZIPs that are not ZIP areas (one building, a post office: 10055, 10104) have no
+  row, as they have no centre in `zip_centroids.csv`. Both gaps would close with one table giving each such ZIP
+  the ZIP area it lies in; not done. 196 ZIP areas of `zcta_state_rel.csv` (an earlier list) are not in the 2020
+  file and get no county.
+- **In the database.** The table `zcta_county_rel` and the column `county` of the `giving` view, joined on the
+  first five digits of the filed ZIP. No donor, address or filing changes.

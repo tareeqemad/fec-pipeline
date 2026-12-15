@@ -132,6 +132,13 @@ CREATE TABLE zip_centroids (
     source      TEXT                NOT NULL
 );
 
+-- The county of each ZIP area; the giving view names it
+CREATE TABLE zcta_county_rel (
+    zcta5       TEXT    NOT NULL PRIMARY KEY,
+    county_fips TEXT    NOT NULL,
+    county_name TEXT    NOT NULL
+);
+
 -- Latest address of every person: the one filed with their latest contribution.
 -- A person who never gave (a listed leader) takes the newest address linked to them.
 CREATE OR REPLACE VIEW v_donor_current_address AS
@@ -269,6 +276,7 @@ SELECT
     a.state_code        AS state,
     a.city,
     a.zip_code          AS zip,
+    zc.county_name      AS county,
     a.street_1          AS street,
     e.name              AS employer,
     -- The employer in capitals as space-padded words, & written AND: LIKE '% UBS %' matches whole words.
@@ -285,7 +293,8 @@ JOIN addresses                  a  ON a.address_id = da.address_id
 LEFT JOIN donor_employments     de ON de.donor_employment_id = c.donor_employment_id
 LEFT JOIN employers             e  ON e.employer_id  = de.employer_id
 LEFT JOIN employers             pe ON pe.employer_id = de.previous_employer_id
-LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id;
+LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id
+LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = left(a.zip_code, 5);
 
 -- Reference tables
 CREATE TABLE us_states (
@@ -347,6 +356,7 @@ COMMENT ON TABLE leader_committees     IS 'Leader committee memberships.';
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
 COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and state FIPS codes.';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
+COMMENT ON TABLE zcta_county_rel       IS 'ZIP Code Tabulation Areas and the county holding most of their land.';
 COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; the chatbot''s analyses read only this view.';
 
 COMMENT ON COLUMN contributions.sub_id IS 'FEC record identifier.';

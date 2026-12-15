@@ -24,6 +24,7 @@ REFERENCE_TABLES = {
     "us_states": ["state_fips", "code", "name"],
     "zcta_state_rel": ["zcta5", "state_fips"],
     "zip_centroids": ["zip", "lat", "lng", "source"],
+    "zcta_county_rel": ["zcta5", "county_fips", "county_name"],
 }
 
 
