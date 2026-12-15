@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec.cleaning.addresses.donor_addresses import zip_place
+from fec.cleaning.addresses.standard_form import zip_place
 from fec.cleaning.work.employer_status import is_real_employer
 from fec.common.committees import read_committees
 from fec.common.settings import RULES_DIR

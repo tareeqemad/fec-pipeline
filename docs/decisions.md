@@ -1727,3 +1727,51 @@ Left for the owner:
 - The six donor PO boxes that lost the point of a non-primary office, and whether a primary office at a PO box
   should give its point to a donor's box at all: `geocode.py` gives a PO box no point.
 - The roster files still hold an address, employer and occupation for the people who file; nothing reads them.
+
+## Branch 8: the address reader loses and invents no part of a filed address (2026-12-15)
+
+Audit #6, #31, #35, #36. `changes.py` against 239ffcb: one column changed, `contributor_street_2`, on 194 filings of
+18 donors ($123,253.15). No street, city, state, ZIP, donor key or map point changed: the geocode key holds no
+unit, so no address lost its point.
+
+| Part | Before | Now | Filings |
+| --- | --- | --- | --- |
+| A floor on the second line in Florida (`FL 4`) | the digits were stripped, `FL` read as the state, the line dropped as the place again | a unit word with an id is a unit; only the state with the first three or more digits of its ZIP (`FL 334`) is the place | 28 floors return, 7 donors: KROUSE, RODGER 12, LABOVICK 6, SCHNEUR 3, BRAMAN 2, KROUSE, HILLARY 2, GOLDBERG 2, JOBLOVE 1 |
+| A second line that repeats the place, cut by the field | compared with the start of the city only | also with each word of the city and every USPS city of the ZIP, by letters: `LOUI MO` (SAINT LOUIS), `CINC OH` (CINCINNATI, a USPS city of 45249), `BERL` (WEST BERLIN), `# LAJ` (LA JOLLA), `FL BOCARA` (BOCA RATON), `OAKS` (THOUSAND OAKS, a USPS city of 91320) | 8 emptied |
+| A second line naming who receives the mail (`C/O CACACE TUSCH & SANTAGATA`, `ATTN SBKHOU`) | kept in the unit box | read as on the first line: not part of the address | 155 (154 of them BLUMENTHAL FOR CONNECTICUT, unit `STE 301` stays) |
+| A placeholder on the second line (`NONE`, `HOME`) | kept in the unit box | cleared, as on the first line (`clear_non_street` reads both lines) | 3 |
+| A word filed twice (`8 8 MILE RD`, `13900 BORA BORA WAY`) | the second dropped | kept; only a street type typed twice is written once (`320 W 31 ST STREET`) | 0 today |
+| A direction ending the street when the city starts with it (`55 CENTRAL PARK WEST`, WEST NEW YORK) | cut as the place | a single word of the city after the street counts as the place only when a comma or a period sets it off (`3208 BLOOMFIELD SHORE DRIVE, WEST`); the whole city, or two words of it, as before | 0 today |
+| "Is this city a USPS city of this ZIP" | `standard_city` compared full names; `settle_state_and_zip` and `settle_zip_by_city` compared with the raw USPS list, so MOUNTAIN BROOK (USPS: MOUNTAIN BRK, 35213) was no city of its own ZIP | one function, `city_is_in_zip` in `standard_form.py`: the city against the USPS names of the ZIP each put through `standard_city` | 0 today |
+| Address rules | matched the text left by earlier rows, in file order; a rule with `match_sub_id` also needed its street | each rule reads the filings as they were before any rule; `match_sub_id` names the filing alone and the street is a check that warns; two rules writing one cell of one filing stop the run; a rule that changes no cell is reported | 0 |
+
+The rows of `data/rules/address_rules.csv` that read another row's result were written again against the filed
+text, each chain one row keeping every source: RIVER RIDGE LANE UNIT 1, W RESIDENCE 210 LAVACA APT 2810, 12230
+HOLLOW ROAD KAMAS 84036, 1777 REISTERSTOWN RD EAST BUILDING (the three sub_id rows of 2026-10-24 and the E BLDG row
+went into the one row of the four filings). Gone: two rows that repeated another row's change for fewer filings
+(70 LITTLE WEST ST APT 27B, 17555 COLLINS APT 1802), one undone by a later row for its one filing (2660 S OCEAN BLVD
+APT 102N), and two that change no cell (10382 BARCAN CIR: no filing files HOWARD COUNTY any more; 1150 KANE
+CONCOURSE: the filed city already reads BAY HARBOR ISLANDS, and a rule never guarded it from a later step). 510
+rows became 498.
+
+`read_address_words`, the ordinal endings, `zip_place` and `five_digit_zip` moved from `donor_addresses.py` to
+`standard_form.py`, so the steps by donor can ask `city_is_in_zip` without an import cycle.
+
+Left for the owner:
+
+- A second line the parser cannot name and that is neither the place, a recipient nor a placeholder stays as
+  filed in the unit box (PRIM AR 6, DRFI 4, FALS 4, NEW 6, SIDE, TOAD and the like, besides real units such as PH
+  and BOX 346). Emptying filed text takes a reviewed row (`unit` `[CLEAR]`), so none was emptied in code and no
+  new report was added for them. Counted in the output after this branch: 941 filings of 46 donors hold a
+  second line that starts with no unit word, 42 different texts. Most are real (BOX 346 403 filings, a second
+  street such as 213 TIOGA ST, PHA, PHD); about 25 texts, some 45 filings, look like the end of the street or of
+  the city cut by the field (NEW, PRIM AR, FALS, DRFI, ROAF, KANE, WIFE). `# AP[T # 503W` (4 filings of SHEAR,
+  HERB, filed `AP[T 503W`) is a typed slip of APT 503W.
+- The 28 floors change no address key, but a real `geocode.py` run on the owner's machine is still the check for
+  the units the website shows.
+
+Review of the branch, the same day: the full run was made again with the key cache of `main` and gave the same
+bytes as the engineer's output; `geocode.py --cache-only` looked up nothing (19,378 addresses, all cached, 145,934
+rows with a point, as before); the reports did not change; `clean.py` logged no address rule that matched nothing,
+moved or changed no cell, so each of the 498 rows changes a cell of a filing as filed. All 194 changed cells were
+read beside `data/raw/contributions.csv` (18 groups of one donor and one filed line).

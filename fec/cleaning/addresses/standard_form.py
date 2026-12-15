@@ -13,6 +13,7 @@ from functools import cache
 import numpy as np
 import pandas as pd
 import usaddress
+import zipcodes
 from rapidfuzz.distance import OSA
 from scourgify.address_constants import (
     CITY_ABBREVIATIONS,
@@ -22,22 +23,28 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec.cleaning.addresses.donor_addresses import (
-    ORDINAL_ENDING,
-    ORDINAL_ENDINGS,
-    five_digit_zip,
-    read_address_words,
-    zip_place,
-)
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
-from fec.vocabulary.tables import ordered_words, words
+from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_rows, words
 from fec.vocabulary.work_words import MISSING_VALUES
+
+
+def read_address_words(kind: str) -> dict[str, str]:
+    """Return the words of one kind of data/config/address_words.csv, each with its short form."""
+    return {row["word"]: row["short"] for row in read_rows(CONFIG_DIR / "address_words.csv") if row["kind"] == kind}
+
+
+# The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
+ORDINAL_ENDINGS = read_address_words("ordinal_ending")
+# Any of these endings, in a regular expression: 78TH, 1ST.
+ORDINAL_ENDING = "(?:" + "|".join(sorted(set(ORDINAL_ENDINGS.values()))) + ")"
 
 _UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **read_address_words("unit")}
 _UNIT_TYPES |= {short: short for short in OCCUPANCY_TYPE_ABBREVIATIONS.values()}
 # A unit word typed before the street: UNIT 8606 7485 VICTORY LANE.
 _UNIT_FIRST = "(?:" + "|".join(re.escape(word) for word in _UNIT_TYPES if word != "#") + ")"
+# The USPS short forms of street types: ST, AVE, RD.
+_STREET_TYPES = frozenset(STREET_TYPE_ABBREVIATIONS.values())
 _NUMBERS = read_address_words("number")
 _ORDINALS = read_address_words("ordinal")
 # USPS Publication 28: these designators stand without an id
@@ -54,6 +61,22 @@ _NAME_WORDS_READ_AS_TYPES = words("name_words_read_as_types")
 _PO_BOX = re.compile(r"^(?:" + "|".join(ordered_words("po_box_patterns")) + r")(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$")
 # C/O, ATTN: a line or the rest of a line that names who receives the mail, not where.
 _CARE_OF = "(?:" + "|".join(map(re.escape, ordered_words("care_of_words"))) + r")\b"
+
+
+@cache
+def zip_place(zipcode: str) -> tuple[str, tuple[str, ...]]:
+    """Return the state of a ZIP and the cities USPS names for it, in USPS order."""
+    found = zipcodes.matching(zipcode) if len(zipcode) == 5 and zipcode.isdigit() else []
+    names = [name.upper() for record in found for name in (record["city"], *record.get("acceptable_cities", []))]
+    return (found[0]["state"] if found else ""), tuple(dict.fromkeys(names))
+
+
+def five_digit_zip(zipcode: str) -> str:
+    """Return the first five digits of a filed ZIP or ZIP+4, with the leading zeros it lost put back."""
+    digits = re.sub(r"\D", "", zipcode)
+    if len(digits) <= 5:
+        return digits.zfill(5)
+    return digits.zfill(9)[:5]
 
 
 def _strip_punctuation(text: str) -> str:
@@ -96,7 +119,17 @@ def _build_street(tagged: list) -> str | None:
             and labels[position - 1] != "StreetName"
         ):
             words[position] = _to_ordinal(words[position])  # 9 W 57 ST
-    return " ".join(word for position, word in enumerate(words) if not position or word != words[position - 1])
+    return " ".join(_drop_type_typed_twice(words))
+
+
+def _drop_type_typed_twice(words: list[str]) -> list[str]:
+    # 320 W 31 ST STREET: a street type typed twice is written once; 8 8 MILE RD and BORA BORA keep both words.
+    kept = []
+    for word in words:
+        typed_twice = bool(kept) and word == kept[-1] and word in _STREET_TYPES
+        if not typed_twice:
+            kept.append(word)
+    return kept
 
 
 def _build_unit(text: str) -> str:
@@ -178,47 +211,75 @@ def _get_initials(text: str) -> str:
     return "".join(word[0] for word in text.split())
 
 
-def _repeats_the_place(text: str, city: str, state: str) -> bool:
-    # The city, state and ZIP again, often cut by the field: BALT MD, NEW, # LA, ANTA GA3034, FL USA.
+def _is_unit_with_id(text: str, state: str, zipcode: str) -> bool:
+    # FL 4 and STE 2 are a unit, in Florida and in Sterling too; the state with the first digits of its ZIP (FL 334)
+    # is the place.
+    words = text.split()
+    if len(words) != 2 or words[0] not in _UNIT_TYPES or words[0] == "#":
+        return False
+    if not any(char.isdigit() for char in words[1]):
+        return False
+    return not (words[0] == state and len(words[1]) >= 3 and zipcode.startswith(words[1]))
+
+
+def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:
+    # The city, state and ZIP again, often cut by the field: BALT MD, NEW, # LA, ANTA GA3034, FL USA, LOUI MO
+    # (SAINT LOUIS), CINC OH (CINCINNATI, a USPS name of the ZIP), FL BOCARA (BOCA RATON).
+    if _is_unit_with_id(text, state, zipcode):
+        return False
     words = [word for word in re.sub(r"[#\d]", " ", text).split() if word not in _COUNTRY_WORDS and word != state]
     rest = " ".join(words)
     if not rest:
         return bool(re.sub(r"[#\d ]", "", text))
-    return len(rest) >= 2 and (
-        city.startswith(rest) or _get_initials(city) == rest or (len(rest) >= 4 and city.endswith(rest))
-    )
+    letters = _keep_letters(rest)
+    if len(letters) < 2:
+        return False
+    if _keep_letters(city).startswith(letters) or _get_initials(city) == rest:
+        return True
+    if len(rest) < 4:
+        return False
+    for name in (city, *_zip_city_names(zipcode)):
+        cut_word = any(word.startswith(rest) for word in name.split())
+        if cut_word or name.endswith(rest) or _keep_letters(name).startswith(letters):
+            return True
+    return False
 
 
-def _drop_place_after_street(words: list[str], city: str, state: str, zipcode: str) -> list[str]:
+def _drop_place_after_street(line: str, city: str, state: str, zipcode: str) -> list[str]:
+    # 22649 SHAKER BLVD BEACHWOOD OH 441: the place typed after the street. A part of the city, the rest cut by the
+    # field, after a street type: 490 HOLIDAY DRIVE, HALLANDALE BEAC. One word of it counts only when a comma or a
+    # period sets it off, since it can be the street's own (55 CENTRAL PARK WEST in WEST NEW YORK).
+    words = _strip_punctuation(line).split()
     if len(city) < 4:
         return words
     place = f"{city} {state} {zipcode}"
+    last_piece = _strip_punctuation(re.split(r"[.,;]", line)[-1])
     for place_start in range(3, len(words)):
         tail = " ".join(words[place_start:])
-        if len(tail) < 4:
+        if len(tail) < 4 or not (place.startswith(tail) or f"{city} {zipcode}".startswith(tail)):
             continue
-        if not (place.startswith(tail) or f"{city} {zipcode}".startswith(tail)):
-            continue
-        if len(tail) >= len(city) or words[place_start - 1] in STREET_TYPE_ABBREVIATIONS:
+        after_type = words[place_start - 1] in STREET_TYPE_ABBREVIATIONS
+        if len(tail) >= len(city) or (after_type and (" " in tail or tail == last_piece)):
             return words[:place_start]
     return words
 
 
 def _read_unnamed_second_line(street_2: str) -> tuple[str, str]:
-    # A second line the parser cannot name: NUM 303 is a unit, a designator alone is nothing, the rest stays.
+    # A second line the parser cannot name: NUM 303 is a unit, a designator alone or a line naming who receives
+    # the mail (C/O, ATTN) is nothing, the rest stays as filed (PH, BOX 346).
     alone = _strip_punctuation(street_2).replace("#", " # ").split()
     if len(alone) <= 2 and alone[0] in _UNIT_TYPES:
         return "", _build_unit(street_2)
+    if re.match(_CARE_OF, street_2):
+        return "", ""
     return "", _strip_punctuation(street_2)
 
 
 def standard_street(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, str]:
     """Return the two street lines in standard form: the street, then the unit."""
-    if street_2 and city and _repeats_the_place(_strip_punctuation(street_2), city, state):
+    if street_2 and city and _repeats_the_place(_strip_punctuation(street_2), city, state, zipcode):
         street_2 = ""
-    words = _strip_punctuation(street_1).split()
-    # 22649 SHAKER BLVD BEACHWOOD OH 441: the place typed after the street
-    words = _drop_place_after_street(words, city, state, zipcode)
+    words = _drop_place_after_street(street_1, city, state, zipcode)
     # BOX 137 alone on the first line
     street_1 = re.sub(r"^BOX (?=\d+$)", "PO BOX ", " ".join(words))
     # A house number filed alone, its street left out (2655): the house, not a unit, kept as filed.
@@ -296,6 +357,16 @@ def standard_city(city: str, zipcode: str) -> str:
     return full
 
 
+@cache
+def _zip_city_names(zipcode: str) -> frozenset[str]:
+    return frozenset(standard_city(name, zipcode) for name in zip_place(zipcode)[1])
+
+
+def city_is_in_zip(city: str, zipcode: str) -> bool:
+    """Say whether a city, as standard_city writes it, is a USPS city of the ZIP (MOUNTAIN BROOK, 35213)."""
+    return city in _zip_city_names(zipcode)
+
+
 def standard_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
     """Return the standardized street, city, state and ZIP of one address."""
     city = _strip_punctuation(city)
@@ -319,7 +390,7 @@ def standardize_addresses(df: pd.DataFrame, foreign_filings: frozenset[str]) -> 
 
 
 def clear_non_street(df: pd.DataFrame) -> None:
-    """Street_1 that only repeats the donor's own name, or holds a placeholder (HOME, N/A), is no street."""
+    """Clear a street line that only repeats the donor's own name, or either line holding a placeholder (HOME, NONE)."""
     street = upper_text(df["contributor_street_1"])
     first, last = upper_text(df["contributor_first_name"]), upper_text(df["contributor_last_name"])
     is_name = (
@@ -327,6 +398,8 @@ def clear_non_street(df: pd.DataFrame) -> None:
         | ((street == last) & (last.str.len() >= 3))
         | (street == first + " " + last)
         | (street == last + " " + first)
-        | street.str.strip().isin(_NOT_A_STREET)
     )
     df.loc[is_name, "contributor_street_1"] = np.nan
+    for line in ("contributor_street_1", "contributor_street_2"):
+        placeholder = upper_text(df[line]).str.strip().isin(_NOT_A_STREET)
+        df.loc[placeholder, line] = np.nan

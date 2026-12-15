@@ -239,6 +239,13 @@ official pages.
   `data/reports/house_spellings.csv` with the distance of their map points, and a reviewed address rule decides.
   A pair or an address read and left as filed is a row of `data/rules/addresses_left_as_filed.csv`
   (2026-12-15), so the reports hold only what is still to be read.
+- An address rule reads the filings as they stand in standard form before any rule (2026-12-15), so the order
+  of the rows does not matter and no row is written against another row's result. A row with `match_sub_id`
+  names that filing alone; two rows that write one cell of one filing stop the run; a row that matches nothing
+  or changes no cell is logged. A second street line is a unit when it starts with a unit word (FL 4 is a floor,
+  in Florida too); a line that repeats the place or names who receives the mail (C/O, ATTN) and a placeholder
+  (NONE, HOME) are emptied; anything else stays as filed, and only a reviewed row (`unit` `[CLEAR]`) empties it.
+  "Is this city in this ZIP" is `city_is_in_zip` in `standard_form.py`, the one definition.
 - Two fills from the donor's own filings, agreed by the owner on 2026-12-15: a ZIP that USPS does not give the
   filed city takes the ZIP of the same house in that city when it is filed as often or more (`settle_zip_by_city`,
   before matching, by filed name), and a house number filed alone takes the donor's one street at that number in

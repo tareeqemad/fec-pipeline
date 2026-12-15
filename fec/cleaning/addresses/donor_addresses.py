@@ -9,28 +9,18 @@ matching (fec/matching/pipeline.py).
 from __future__ import annotations
 
 import re
-from functools import cache
 
 import numpy as np
 import pandas as pd
-import zipcodes
 from scourgify.address_constants import DIRECTIONAL_REPLACEMENTS, LONGHAND_STREET_TYPES, STREET_TYPE_ABBREVIATIONS
 
+from fec.cleaning.addresses.standard_form import ORDINAL_ENDING, city_is_in_zip, read_address_words, zip_place
 from fec.common.text import filled_text
-from fec.vocabulary.tables import CONFIG_DIR, ordered_words, read_rows, words
+from fec.vocabulary.tables import ordered_words, words
 
 _TYPE_TOKENS = words("type_tokens")
 
 
-def read_address_words(kind: str) -> dict[str, str]:
-    """Return the words of one kind of data/config/address_words.csv, each with its short form."""
-    return {row["word"]: row["short"] for row in read_rows(CONFIG_DIR / "address_words.csv") if row["kind"] == kind}
-
-
-# The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
-ORDINAL_ENDINGS = read_address_words("ordinal_ending")
-# Any of these endings, in a regular expression: 78TH, 1ST.
-ORDINAL_ENDING = "(?:" + "|".join(sorted(set(ORDINAL_ENDINGS.values()))) + ")"
 # NORTH and N are one direction, written N.
 _DIRECTIONS = {**DIRECTIONAL_REPLACEMENTS, **{short: short for short in DIRECTIONAL_REPLACEMENTS.values()}}
 # Longest first, so that NE83 reads NE and 83, not N and E83.
@@ -81,22 +71,6 @@ def unify(df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series, *,
     df.loc[change, column] = winner[change]
 
 
-@cache
-def zip_place(zipcode: str) -> tuple[str, tuple[str, ...]]:
-    """Return the state of a ZIP and the cities USPS names for it, in USPS order."""
-    found = zipcodes.matching(zipcode) if len(zipcode) == 5 and zipcode.isdigit() else []
-    names = [name.upper() for record in found for name in (record["city"], *record.get("acceptable_cities", []))]
-    return (found[0]["state"] if found else ""), tuple(dict.fromkeys(names))
-
-
-def five_digit_zip(zipcode: str) -> str:
-    """Return the first five digits of a filed ZIP or ZIP+4, with the leading zeros it lost put back."""
-    digits = re.sub(r"\D", "", zipcode)
-    if len(digits) <= 5:
-        return digits.zfill(5)
-    return digits.zfill(9)[:5]
-
-
 def unify_state(df: pd.DataFrame) -> None:
     """One person's city under two states: the state filed less is a slip."""
     name, city, state = (_read_text(df, f"contributor_{field}") for field in ("name", "city", "state"))
@@ -107,10 +81,9 @@ def unify_state(df: pd.DataFrame) -> None:
 def settle_state_and_zip(df: pd.DataFrame) -> None:
     """Settle a ZIP of another state: the state is wrong when the city belongs to the ZIP, else the ZIP is."""
     zips, states, cities = (_read_text(df, f"contributor_{field}") for field in ("zip", "state", "city"))
-    place = zips.map(zip_place)
-    zip_state = place.str[0]
+    zip_state = zips.map(lambda zipcode: zip_place(zipcode)[0])
     conflict = zips.ne("") & states.ne("") & zip_state.ne("") & zip_state.ne(states)
-    city_fits = pd.Series([city in names for city, (_, names) in zip(cities, place, strict=True)], index=df.index)
+    city_fits = pd.Series([city_is_in_zip(city, code) for city, code in zip(cities, zips, strict=True)], index=df.index)
     df.loc[conflict & city_fits, "contributor_state"] = zip_state[conflict & city_fits]
     df.loc[conflict & ~city_fits, "contributor_zip"] = np.nan
 
@@ -260,7 +233,7 @@ def settle_zip_by_city(df: pd.DataFrame) -> None:
     """
     name, street, city, zips = (_read_text(df, f"contributor_{field}") for field in ("name", "street_1", "city", "zip"))
     people = df["entity_type"].eq("INDIVIDUAL") & name.ne("") & street.ne("") & city.ne("") & zips.ne("")
-    in_city = pd.Series([town in zip_place(code)[1] for town, code in zip(city, zips, strict=True)], index=df.index)
+    in_city = pd.Series([city_is_in_zip(town, code) for town, code in zip(city, zips, strict=True)], index=df.index)
     key = _build_key(df, name, street, city, "contributor_state")
     right = _one_zip_per_key(key, zips, people & in_city)
     counts = pd.DataFrame({"key": key[people], "zip": zips[people]}).value_counts()

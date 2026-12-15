@@ -321,3 +321,111 @@ def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number(
         "2655 E LAKE OF THE ISLES PKWY",
         "70",
     ]
+
+
+def test_the_parser_keeps_every_part_of_a_filed_street():
+    from fec.cleaning.addresses.standard_form import standard_street
+
+    # Filed by KROUSE, RODGER (12 filings): a floor in Florida is a floor, not the state again.
+    floor = standard_street("5200 TOWN CENTER CIR", "FL 4", "BOCA RATON", "FL", "33486")
+    assert floor == ("5200 TOWN CENTER CIR", "FL 4")
+    assert standard_street("1 MAIN ST", "FL 334", "BOCA RATON", "FL", "33486")[1] == ""  # the state and its ZIP
+    # A word filed twice is two words; only a street type typed twice is written once (320 W 31 ST STREET).
+    assert standard_street("8 8 MILE RD", "", "DETROIT", "MI", "48203")[0] == "8 8 MILE RD"
+    assert standard_street("13900 BORA BORA WAY", "", "MARINA DEL REY", "CA", "90292")[0] == "13900 BORA BORA WAY"
+    assert standard_street("320 W 31 ST STREET", "", "LOS ANGELES", "CA", "90007")[0] == "320 W 31 ST"
+    # A direction ending the street stays, though the city starts with it; set off by a comma it is the city.
+    assert standard_street("55 CENTRAL PARK WEST", "", "WEST NEW YORK", "NJ", "07093")[0] == "55 CENTRAL PARK W"
+    assert standard_street("3208 BLOOMFIELD SHORE DRIVE, WEST", "", "WEST BLOOMFIELD", "MI", "48323")[0] == (
+        "3208 BLOOMFIELD SHORE DR"
+    )
+    assert standard_street("490 HOLIDAY DRIVE, HALLANDALE BEAC", "", "HALLANDALE BEACH", "FL", "33009")[0] == (
+        "490 HOLIDAY DR"
+    )
+
+
+def test_a_second_line_that_repeats_the_place_or_names_the_recipient_is_no_unit():
+    from fec.cleaning.addresses.standard_form import standard_street
+
+    # Filed by CANTOR, MARK and KANTER, FRED: a word of the city, a USPS city of the ZIP, cut by the field.
+    assert standard_street("12283 OLIVE BLVD", "LOUI MO", "SAINT LOUIS", "MO", "63141")[1] == ""
+    assert standard_street("10693 WEIL RD", "CINC OH", "MONTGOMERY", "OH", "45249")[1] == ""
+    assert standard_street("5125 SUFFOLK DR", "FL BOCARA", "BOCA RATON", "FL", "33496")[1] == ""
+    # C/O names who receives the mail, on the second line as on the first.
+    assert standard_street("1111 SUMMER ST, STE 301", "C/O CACACE TUSCH & SANTAGATA", "STAMFORD", "CT", "06905") == (
+        "1111 SUMMER ST",
+        "STE 301",
+    )
+    # A line read as nothing else stays as filed.
+    assert standard_street("3100 S OCEAN BLVD", "PH 603S", "PALM BEACH", "FL", "33480")[1] == "PH 603S"
+
+
+def test_a_placeholder_is_cleared_from_both_street_lines():
+    from fec.cleaning.addresses.standard_form import clear_non_street
+
+    df = pd.DataFrame(
+        {
+            "contributor_street_1": ["HOME", "84 BIGELOW RD"],
+            "contributor_street_2": ["APT 2", "NONE"],
+            "contributor_first_name": ["A", "MARK"],
+            "contributor_last_name": ["B", "RUBIN"],
+        }
+    )
+    clear_non_street(df)
+    assert df["contributor_street_1"].tolist()[1] == "84 BIGELOW RD"
+    assert pd.isna(df.loc[0, "contributor_street_1"]) and pd.isna(df.loc[1, "contributor_street_2"])
+    assert df.loc[0, "contributor_street_2"] == "APT 2"
+
+
+def test_a_city_written_in_full_is_a_city_of_its_zip():
+    from fec.cleaning.addresses.donor_addresses import settle_state_and_zip
+    from fec.cleaning.addresses.standard_form import city_is_in_zip
+
+    # USPS lists MOUNTAIN BRK for 35213; standard_city writes MOUNTAIN BROOK.
+    assert city_is_in_zip("MOUNTAIN BROOK", "35213")
+    assert not city_is_in_zip("HOMEWOOD", "35213")
+    df = pd.DataFrame(
+        {"contributor_city": ["MOUNTAIN BROOK"], "contributor_state": ["GA"], "contributor_zip": ["35213"]}
+    )
+    settle_state_and_zip(df)
+    assert df.loc[0, "contributor_state"] == "AL" and df.loc[0, "contributor_zip"] == "35213"
+
+
+def _address_rules(tmp_path, rows):
+    from fec.cleaning.addresses import address_rules
+
+    rules_csv = tmp_path / "address_rules.csv"
+    header = "match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,match_sub_id\n"
+    rules_csv.write_text(header + "".join(row + "\n" for row in rows), encoding="utf-8")
+    return address_rules.read_address_rules(rules_csv)
+
+
+def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):
+    import pytest
+
+    from fec.cleaning.addresses.address_rules import apply_address_rules
+
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "contributor_street_1": ["12230 HOLLOW RD", "12230 HOLLOW RD"],
+            "contributor_street_2": [None, None],
+            "contributor_city": ["KAMAS", "KAMAS"],
+            "contributor_state": ["UT", "UT"],
+            "contributor_zip": ["84036", "84036"],
+        }
+    )
+    # The second rule was written against the first one's result: it reads the filed street, so it names nothing.
+    chain = ["12230 HOLLOW RD,UT,84036,12230 BONE RD,,,,,a,,", "12230 BONE RD,UT,84036,12230 BONE HOLLOW RD,,,,,b,,"]
+    for rows in (chain, chain[::-1]):
+        filings = df.copy()
+        apply_address_rules(filings, _address_rules(tmp_path, rows))
+        assert filings["contributor_street_1"].tolist() == ["12230 BONE RD", "12230 BONE RD"]
+    # A rule with a sub_id names that filing alone, whatever its street reads.
+    filings = df.copy()
+    apply_address_rules(filings, _address_rules(tmp_path, ["OTHER ST,UT,84036,12230 BONE HOLLOW RD,,,,,c,,2"]))
+    assert filings["contributor_street_1"].tolist() == ["12230 HOLLOW RD", "12230 BONE HOLLOW RD"]
+    # Two rules that write one cell of one filing stop the run.
+    both = ["12230 HOLLOW RD,UT,84036,12230 BONE RD,,,,,a,,", "12230 HOLLOW RD,UT,84036,12230 X RD,,,,,b,,1"]
+    with pytest.raises(ValueError, match="row 3"):
+        apply_address_rules(df.copy(), _address_rules(tmp_path, both))
