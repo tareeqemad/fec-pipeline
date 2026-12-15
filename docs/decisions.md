@@ -1158,3 +1158,44 @@ The other 32 were not proven and stay apart. Five `merge_keys` rows, each saying
 not yet read by the owner. Effect: 5 joins, 58 filings ($916,613); the joined donors show one name (CAYRE,
 JOSEPH; KABINOFF, DEBORAH; HERSHBERG, MARC A) and CAYRE's retired filings take MIDTOWN EQUITIES, filed by him, as
 the previous employer.
+
+## The address lists read by agents under a supervisor (2026-12-15)
+
+At the owner's request the four lists that waited for a reader were read by Claude Code agents: one or two readers
+per list, then a supervisor (Fable) who checked every decision against the filings, made it "unsure" where the
+filings did not prove it, and named root causes. No home address was looked up: an address is decided only from the
+same donor's own filings and the Census reading kept in the geocode cache.
+
+Written for the two address lists (every row says it was proposed by a reader and a supervisor and not yet read by
+the owner):
+- `address_review.csv` (94): 16 fixes as rows of `address_rules.csv` (a slip filed beside the right form, a
+  number with no street, P 0 BOX for PO BOX, a care-of line cut short), 54 rows of `addresses_left_as_filed.csv`
+  (no house number, an office or a box the maps do not know, a move), 22 left for the owner. Two fixes matched no
+  filing when the rules run (the address in the report had been aligned after them) and were not kept.
+- `house_spellings.csv` (109): 73 slips as rows of `address_rules.csv` (one row per odd spelling), 5 rows of
+  `addresses_left_as_filed.csv` (two streets or a move), 21 unsure and 7 slips whose odd text holds a unit
+  (STE, FL, PH): a row for them must set the unit too, so they wait.
+
+The reports went from 94 to 29 addresses and from 109 to 29 house pairs (the three addresses new to the cache were
+looked up). One donor splits: BODZY, LESLEY's 2026 filings at 520 W 28TH ST, NEW YORK were joined to her Houston
+filings only through one filing that wrote 5104 CAROLINE ST with NEW YORK 10001; with that filing's own Houston ZIP
+nothing links them, so the pair is in `identity_proposals.csv` for the owner.
+
+The supervisors' root causes (the code changes that would settle these lists for the next pulls) are listed for the
+owner in the next section, with what each needs his word on.
+
+## Root causes the supervisors named (2026-12-15, not yet done)
+
+| Cause | Where | Items it explains | Needs the owner's word |
+| --- | --- | --- | --- |
+| An `apart` row cannot hold for one donor, so a parent and its unit (WELLS FARGO, WELLS FARGO ADVISORS) read apart for one donor collides with a join proven for another | `read_names_kept_apart`, `company_names.py` | 36 company pairs kept apart, 5 left unsure | no: an `apart` row with `anchor_sub_id` |
+| The company report groups every longer form under the short name, so one item holds several pairs needing different answers | `_names_one_donor_may_mean_as_one`, `cleaning/pipeline.py` | 47 items, 19 left unsure | no: one report row per pair, with the reviewed name and the donor's existing rows |
+| A second organisation after `/`, `;`, AND or DBA is listed as a longer spelling | `_what_parts` | 13 items | no: the separators as a config list, the pair as its own kind |
+| Company words written short (MGMT, MFG, DEV, ASSOC) make another name | `_tidy_employer_name` | 14 items | yes if the output should write them out; no if only the report lists them |
+| A name cut at the FEC's 38 characters is offered as the firm's name | report | 19 + 11 items | no: flag it in the report |
+| An apostrophe hides a pair (EDDIES, EDDIE'S), initials are no relation (MLP, MILLENNIUM) | `_what_parts` | 9 + 82 pairs not listed | no: list them; a row decides |
+| A street box holding only a house number becomes a unit | `parse_line`, `standard_form.py` | 69 filings of 35 donors | yes: giving it the donor's one street at that house is a join in code |
+| One donor's same house under two ZIPs or cities is compared nowhere | `house_spellings.py` | 57 houses | no: list them |
+| The Census already reads one spelling as the other in 58 of 109 house pairs, but the report does not show it | `house_spellings.py` | 58 pairs | no to show it; yes to apply it in code |
+| The filed ZIP+4 marks one delivery point and is in no report | `house_spellings.py` | 11 pairs | no |
+| P 0 BOX (a zero for O), a care-of line cut short, CLUB shortened to CLB, SREET and other type slips | `standard_form.py`, `address_words.csv` | small, each pull brings more | no: measure first |
