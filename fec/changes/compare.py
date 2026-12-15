@@ -9,7 +9,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec.matching.identity_rules import identities_must_stay_separate, resolve_donor_key
+from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate, resolve_donor_key
 from fec.matching.matcher import UnionFind
 from fec.matching.proof import proof_of_filings, share_proof
 from fec.matching.scoring import Profile
@@ -51,9 +51,9 @@ def find_splits(keys: pd.DataFrame) -> list[tuple[str, list[str]]]:
     return splits
 
 
-def is_reviewed_join(earlier_keys: list[str]) -> bool:
+def is_reviewed_join(earlier_keys: list[str], key_merges: dict[str, str]) -> bool:
     """Tell whether merge_keys rows of donor_identity_rules.csv join these earlier keys into one."""
-    return len({resolve_donor_key(key) for key in earlier_keys}) == 1
+    return len({resolve_donor_key(key, key_merges) for key in earlier_keys}) == 1
 
 
 def _profiles(df: pd.DataFrame) -> list[Profile]:
@@ -64,13 +64,13 @@ def _profiles(df: pd.DataFrame) -> list[Profile]:
     ]
 
 
-def is_reviewed_split(after: pd.DataFrame, keys_now: list[str]) -> bool:
+def is_reviewed_split(after: pd.DataFrame, keys_now: list[str], identity_rules: IdentityRules) -> bool:
     """Tell whether a separate row of donor_identity_rules.csv keeps two of these keys apart."""
     sides = [_profiles(after[after["donor_key"].eq(key)]) for key in keys_now]
     for number, side in enumerate(sides):
         for other_side in sides[number + 1 :]:
             for person in side:
-                if any(identities_must_stay_separate(person, other) for other in other_side):
+                if any(identities_must_stay_separate(person, other, identity_rules) for other in other_side):
                     return True
     return False
 
@@ -97,7 +97,7 @@ def describe_keys(df: pd.DataFrame, keys: list[str]) -> str:
     return " || ".join(f"{key}: {describe_donor(df[df['donor_key'].eq(key)])}" for key in keys)
 
 
-def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame) -> list[dict]:
+def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, key_merges: dict[str, str]) -> list[dict]:
     """List every join of earlier keys, with the evidence of each earlier key and whether a row reviews it."""
     rows = []
     for after_key, earlier in find_joins(keys):
@@ -113,14 +113,16 @@ def join_rows(before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame) -> 
                 "filings": len(filings),
                 "money": money(filings).sum(),
                 "evidence": describe_keys(before, earlier),
-                "reviewed": "yes" if is_reviewed_join(earlier) else "no",
+                "reviewed": "yes" if is_reviewed_join(earlier, key_merges) else "no",
             }
         )
     return rows
 
 
-def _split_review(after: pd.DataFrame, keys_now: list[str], proposed_pairs: set[frozenset[str]]) -> str:
-    if is_reviewed_split(after, keys_now):
+def _split_review(
+    after: pd.DataFrame, keys_now: list[str], proposed_pairs: set[frozenset[str]], identity_rules: IdentityRules
+) -> str:
+    if is_reviewed_split(after, keys_now, identity_rules):
         return "yes"
     # The owner's rule of 2026-12-14: donors not proven to be one person stay apart until a person reads them.
     if is_proposed_split(keys_now, proposed_pairs):
@@ -129,7 +131,11 @@ def _split_review(after: pd.DataFrame, keys_now: list[str], proposed_pairs: set[
 
 
 def split_rows(
-    before: pd.DataFrame, after: pd.DataFrame, keys: pd.DataFrame, proposed_pairs: set[frozenset[str]]
+    before: pd.DataFrame,
+    after: pd.DataFrame,
+    keys: pd.DataFrame,
+    proposed_pairs: set[frozenset[str]],
+    identity_rules: IdentityRules,
 ) -> list[dict]:
     """List every split of an earlier key, with the evidence of each key now and whether a row reviews it.
 
@@ -150,7 +156,7 @@ def split_rows(
                 "filings": len(filings),
                 "money": money(filings).sum(),
                 "evidence": describe_keys(after, now),
-                "reviewed": _split_review(after, now, proposed_pairs),
+                "reviewed": _split_review(after, now, proposed_pairs, identity_rules),
             }
         )
     return rows

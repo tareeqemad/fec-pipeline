@@ -1,8 +1,11 @@
 """Tests of donor matching: keys, matching phases, holds and the name each donor gets."""
 
 import pandas as pd
+import pytest
 
+from fec.matching.identity_rules import IdentityRules
 from fec.matching.pipeline import identify_donors
+from tests.rule_rows import identity_rules
 
 
 def _row(sub_id, name, first, last, city, state, zip5, street, employer="ACME LLP", occupation="ATTORNEY"):
@@ -43,8 +46,8 @@ NEW_ROWS = [
 ]
 
 
-def _identify(rows):
-    return identify_donors(pd.DataFrame(rows))
+def _identify(rows, rules=None):
+    return identify_donors(pd.DataFrame(rows), rules or IdentityRules())
 
 
 def _keys(df):
@@ -123,18 +126,15 @@ def test_same_words_in_another_order_are_one_name():
     assert keys["624"] == keys["625"]
 
 
-def test_held_filing_takes_no_part_in_matching(monkeypatch):
+def test_held_filing_takes_no_part_in_matching():
     # A reviewed hold keeps a filing outside the donor its name and street would join.
-    from fec.matching import donor_keys, identity_rules
-
-    for module in (donor_keys, identity_rules):
-        monkeypatch.setattr(module, "HELD_FILINGS", {"633": "GOLDSTEIN, RICHARD | unproven"})
+    held = identity_rules({"action": "hold", "sub_id": "633", "group": "GOLDSTEIN, RICHARD | unproven"})
     rows = [
         _row("631", "GOLDSTEIN, RICHARD", "RICHARD", "GOLDSTEIN", "BOCA RATON", "FL", "33432", "9 OTHER ST"),
         _row("632", "GOLDSTEIN, RICHARD", "RICHARD", "GOLDSTEIN", "BOCA RATON", "FL", "33432", "9 OTHER ST"),
         _row("633", "GOLDSTEIN, RICHARD", "RICHARD", "GOLDSTEIN", "BOCA RATON", "FL", "33432", "9 OTHER ST"),
     ]
-    df = _identify(rows)
+    df = _identify(rows, held)
     keys_ = _keys(df)
     assert keys_["631"] == keys_["632"] != keys_["633"]
     assert df.set_index("sub_id")["identity_status"].to_dict() == {
@@ -252,20 +252,22 @@ def test_a_fieldless_occupation_takes_the_field_of_the_donors_other_filings():
 
 
 def test_a_reviewed_name_merge_joins_only_its_reviewed_states():
+    reviewed = identity_rules({"action": "merge_names", "name_a": "FAIN, RICHARD", "state_a": "FL NC"})
     rows = [
         _row(1, "FAIN, RICHARD", "RICHARD", "FAIN", "MIAMI", "FL", "33156", "1 BAY RD", employer="RCL"),
         _row(2, "FAIN, RICHARD", "RICHARD", "FAIN", "BOONE", "NC", "28607", "2 HILL RD", employer="RCL CRUISES"),
         _row(3, "FAIN, RICHARD", "RICHARD", "FAIN", "AUSTIN", "TX", "73301", "3 OAK ST", employer="DELL"),
     ]
-    keys = identify_donors(pd.DataFrame(rows))["donor_key"].tolist()
+    keys = _identify(rows, reviewed)["donor_key"].tolist()
     assert keys[0] == keys[1]
     assert keys[2] != keys[0]
+    # Without the row the two homes share no proof and stay two donors.
+    assert len(set(_identify(rows)["donor_key"])) == 3
 
 
-def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key(monkeypatch):
+def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key():
     from fec.matching import donor_names
 
-    monkeypatch.setattr(donor_names, "DONOR_NAMES", {"a": "WEINGARTEN, JOEL"})
     df = pd.DataFrame(
         {
             "entity_type": ["INDIVIDUAL", "INDIVIDUAL", "INDIVIDUAL"],
@@ -275,19 +277,18 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_key(monkeypatc
             "contributor_last_name": ["WEINGARTEN"] * 3,
         }
     )
-    donor_names.apply_reviewed_donor_names(df)
+    donor_names.apply_reviewed_donor_names(df, {"a": "WEINGARTEN, JOEL"})
     assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
     assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]
 
 
 def test_a_donor_name_rule_needs_one_row_per_key_and_a_name_with_one_comma():
-    from fec.matching import identity_rules
-
-    rows = identity_rules.read_rows(identity_rules.RULES_PATH)
-    names = [row["canonical_name"] for row in rows if row["action"] == "donor_name"]
-    keys = [row["donor_key_a"] for row in rows if row["action"] == "donor_name"]
-    assert len(keys) == len(set(keys)) == len(identity_rules.DONOR_NAMES)
-    assert all(name.count(",") == 1 for name in names)
+    joel = {"action": "donor_name", "donor_key_a": "a", "canonical_name": "WEINGARTEN, JOEL"}
+    assert identity_rules(joel).donor_names == {"a": "WEINGARTEN, JOEL"}
+    with pytest.raises(ValueError, match="one row per key"):
+        identity_rules(joel, joel | {"canonical_name": "WEINGARTEN, YOEL"})
+    with pytest.raises(ValueError, match="one row per key"):
+        identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
 
 
 # No join without proof (the owner, 2026-12-14): a shared street, ZIP5 or employer, else a proposal for review.
@@ -339,12 +340,10 @@ def test_a_shared_employer_joins_two_cities():
     assert keys["601"] == keys["602"]
 
 
-def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof(monkeypatch):
-    from fec.matching import identity_rules
-
+def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
     apart = _keys(_identify(_two_cities()))
-    monkeypatch.setitem(identity_rules.KEY_MERGES, apart["602"], apart["601"])
-    keys = _keys(_identify(_two_cities()))
+    merge = identity_rules({"action": "merge_keys", "donor_key_a": apart["601"], "donor_key_b": apart["602"]})
+    keys = _keys(_identify(_two_cities(), merge))
     assert keys["601"] == keys["602"] == apart["601"]
 
 

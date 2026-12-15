@@ -5,11 +5,12 @@ by several donors), named_org (PENSAM CAPITAL), unknown (MATTEL), or blank. A jo
 """
 
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 
 import pandas as pd
 
-from fec.cleaning.work.company_names import employer_rule_key, read_company_name_rules
+from fec.cleaning.work.company_names import CompanyNames, employer_rule_key
 from fec.cleaning.work.employer_status import is_job_title, is_real_employer
 from fec.vocabulary.legal_forms import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS
 from fec.vocabulary.tables import words
@@ -17,7 +18,6 @@ from fec.vocabulary.work_words import (
     JOB_TITLE_HEADS,
     JOB_TITLE_MODIFIERS,
     NOT_REAL_EMPLOYER,
-    OCCUPATION_CATEGORIES,
     ROLE_AS_EMPLOYER,
     STATUS_WORDS,
 )
@@ -34,25 +34,31 @@ _FILLER_WORDS = words("filler_words")
 _WORDS_RE = re.compile(r"[A-Z0-9][A-Z0-9'&-]*")
 _PART_SPLIT_RE = re.compile(r"\s*(?:/|,|;| AND | & )\s*")
 
-# NOT_REAL_EMPLOYER holds the roles, occupations, titles, sectors and placeholders filed as employers.
-_JOB_WORDS = frozenset(
-    {text for text, category in OCCUPATION_CATEGORIES.items() if category != "OTHER"} | STATUS_WORDS | NOT_REAL_EMPLOYER
-)
+
+@dataclass(frozen=True)
+class WorkRules:
+    """What the reviewed rules say about a work text; work_rules builds it once, every work step reads it."""
+
+    # The reviewed company names (employer_name_rules.csv).
+    company_names: CompanyNames
+    # Each reviewed occupation text and its category (occupation_categories.csv).
+    categories: dict[str, str]
+    # The texts a reviewed row names as a company, and the texts that name a job.
+    companies: frozenset[str]
+    jobs: frozenset[str]
 
 
-def _read_reviewed_names() -> frozenset[str]:
-    aliases, scoped = read_company_name_rules(with_spellings=False)
-    names = set(aliases) | set(aliases.values()) | words("known_company_occupations")
-    names |= {name for _anchor, variant, canonical in scoped for name in (variant, canonical)}
-    names |= {employer_rule_key(name) for name in names}
-    return frozenset(names - _JOB_WORDS)
+def work_rules(company_names: CompanyNames, categories: dict[str, str]) -> WorkRules:
+    """Build what the work steps read from the reviewed company names and occupation categories."""
+    companies = set(company_names.renamed) | words("known_company_occupations")
+    companies |= {employer_rule_key(name) for name in companies}
+    # NOT_REAL_EMPLOYER holds the roles, occupations, titles, sectors and placeholders filed as employers.
+    jobs = {text for text, category in categories.items() if category != "OTHER"} | STATUS_WORDS | NOT_REAL_EMPLOYER
+    return WorkRules(company_names, categories, frozenset(companies), frozenset(jobs))
 
 
-_REVIEWED_NAMES = _read_reviewed_names()
-
-
-def _is_job(text: str) -> bool:
-    if text in _JOB_WORDS or is_job_title(text):
+def _is_job(text: str, jobs: frozenset[str]) -> bool:
+    if text in jobs or is_job_title(text):
         return True
     words = _WORDS_RE.findall(text)
     # "HEALTHCARE EXECUTIVE": a title word last, unless it also names an organisation (CRESCENT REALTY ADVISORS).
@@ -76,12 +82,12 @@ def _has_legal_form_end(key: str) -> bool:
     return bool(_CO_AFTER_WORD_RE.search(key)) and not _has_only_common_words(key[:-3])
 
 
-def _describes_job(key: str) -> bool:
-    if _is_job(key) or _is_job(key.replace(" AND ", " & ")):
+def _describes_job(key: str, jobs: frozenset[str]) -> bool:
+    if _is_job(key, jobs) or _is_job(key.replace(" AND ", " & "), jobs):
         return True
     # "CHAIRMAN AND CEO", "RETIRED/REAL ESTATE": every part a job or status.
     parts = [part.strip() for part in _PART_SPLIT_RE.split(key) if part.strip()]
-    if len(parts) > 1 and all(_is_job(part) or _has_only_common_words(part) for part in parts):
+    if len(parts) > 1 and all(_is_job(part, jobs) or _has_only_common_words(part) for part in parts):
         return True
     if any(part in STATUS_WORDS for part in parts):
         return True
@@ -90,12 +96,12 @@ def _describes_job(key: str) -> bool:
     return bool(words) and (words[0] in JOB_TITLE_HEADS or words[0] in ROLE_AS_EMPLOYER)
 
 
-def _read_proper_name_evidence(words: list[str]) -> str:
+def _read_proper_name_evidence(words: list[str], jobs: frozenset[str]) -> str:
     rest = [word for word in words if word not in ORGANISATION_WORDS and word not in _FILLER_WORDS and word != "AND"]
     if not rest:
         # Organisation words alone (CAPITAL GROUP): a name or a field; only other filings can tell.
         return "unknown"
-    if _is_job(" ".join(rest)) or any(_is_head_word(word) for word in rest):
+    if _is_job(" ".join(rest), jobs) or any(_is_head_word(word) for word in rest):
         return "job"
     # Every remaining word is a title word: a described role, not a name.
     if all(word in JOB_TITLE_HEADS or word in JOB_TITLE_MODIFIERS for word in rest):
@@ -104,25 +110,26 @@ def _read_proper_name_evidence(words: list[str]) -> str:
 
 
 @lru_cache(maxsize=65536)
-def _read_text_evidence(key: str, ampersand: bool) -> str:
+def _read_text_evidence(key: str, ampersand: bool, companies: frozenset[str], jobs: frozenset[str]) -> str:
     # ampersand says the filing wrote "&" (SMITH & JONES), which the key spells AND.
     if not key:
         return ""
     if _has_legal_form_end(key):
         return "legal_form"
-    if _describes_job(key):
+    # A text the occupation table lists as a job is a job, whatever a company rule says.
+    if _describes_job(key, jobs):
         return "job"
-    if key in _REVIEWED_NAMES:
+    if key in companies:
         return "reviewed"
     words = _WORDS_RE.findall(key)
     if not any(word in ORGANISATION_WORDS for word in words) and not ampersand:
         return "unknown"
-    return _read_proper_name_evidence(words)
+    return _read_proper_name_evidence(words, jobs)
 
 
-def company_evidence_level(text: str) -> str:
+def company_evidence_level(text: str, work: WorkRules) -> str:
     """Return the evidence level of a text on its own."""
-    return _read_text_evidence(employer_rule_key(text), "&" in text)
+    return _read_text_evidence(employer_rule_key(text), "&" in text, work.companies, work.jobs)
 
 
 class Filings:
@@ -135,10 +142,10 @@ class Filings:
         self.filers = names[filed].groupby(keys[filed].to_numpy()).nunique().to_dict()
         self.own = set(zip(names[filed], keys[filed], strict=True))
 
-    def level(self, text: str, min_filers: int) -> str:
+    def level(self, text: str, min_filers: int, work: WorkRules) -> str:
         """Return the evidence level of a text; 'frequent' when enough different filers name it."""
         key = employer_rule_key(text)
-        level = company_evidence_level(text)
+        level = company_evidence_level(text, work)
         if (
             level in ("unknown", "named_org")
             and self.filers.get(key, 0) >= min_filers

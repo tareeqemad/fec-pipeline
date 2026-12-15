@@ -6,7 +6,7 @@ from itertools import combinations
 import pandas as pd
 
 from fec.common.log import get_logger
-from fec.matching.identity_rules import HELD_FILINGS, KEY_MERGES, identities_must_stay_separate, resolve_donor_key
+from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate, resolve_donor_key
 from fec.matching.name_compare import normalize_committee_name
 from fec.matching.scoring import Profile
 
@@ -67,28 +67,28 @@ def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[
     return sorted(set(pairs["old"]) - taken)
 
 
-def apply_curated_key_merges(df: pd.DataFrame) -> None:
+def apply_curated_key_merges(df: pd.DataFrame, key_merges: dict[str, str]) -> None:
     """Repoint verified duplicate keys to their preferred key."""
     # A rule naming two keys that are both gone merges nobody.
     present = set(df["donor_key"])
-    missing = sorted(drop for drop, keep in KEY_MERGES.items() if drop not in present and keep not in present)
+    missing = sorted(drop for drop, keep in key_merges.items() if drop not in present and keep not in present)
     if missing:
         logger.warning("WARNING: %s donor merge rules found no donor: %s", len(missing), ", ".join(missing[:5]))
-    merged = df["donor_key"].isin(KEY_MERGES)
-    df.loc[merged, "donor_key"] = df.loc[merged, "donor_key"].map(resolve_donor_key)
+    merged = df["donor_key"].isin(key_merges)
+    df.loc[merged, "donor_key"] = df.loc[merged, "donor_key"].map(lambda key: resolve_donor_key(key, key_merges))
 
 
-def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series) -> None:
+def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series, held_filings: dict[str, str]) -> None:
     """Unresolved filing groups (held_groups) get separate keys, away from totals."""
     held = groups != ""
-    missing = len(set(HELD_FILINGS) - set(df.loc[held, "sub_id"].astype(str)))
+    missing = len(set(held_filings) - set(df.loc[held, "sub_id"].astype(str)))
     if missing:
         logger.warning("  %s held filings not in the data", missing)
     df.loc[held, "donor_key"] = ("HOLD|" + groups[held]).map(_short_hash)
     df.loc[held, "identity_status"] = "held"
 
 
-def validate_separations(df: pd.DataFrame) -> None:
+def validate_separations(df: pd.DataFrame, rules: IdentityRules) -> None:
     """Reject a donor containing a verified separation pair."""
     columns = ["donor_key", "contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
     profiles = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
@@ -98,6 +98,6 @@ def validate_separations(df: pd.DataFrame) -> None:
             for _, name, city, state, zip_code in group.itertuples(index=False)
         ]
         for person_a, person_b in combinations(people, 2):
-            if identities_must_stay_separate(person_a, person_b):
+            if identities_must_stay_separate(person_a, person_b, rules):
                 pair = f"{person_a} / {person_b}"
                 raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")

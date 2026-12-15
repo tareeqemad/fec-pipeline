@@ -6,30 +6,26 @@ house_spellings.csv read as two streets or a move. Either leaves its report, so 
 to be read.
 """
 
-from functools import cache
+from pathlib import Path
 
 from fec.common.settings import ADDRESSES_LEFT_AS_FILED_CSV
 from fec.vocabulary.tables import read_rows
 
 
-@cache
-def _read_rows() -> tuple:
-    return tuple(read_rows(ADDRESSES_LEFT_AS_FILED_CSV))
+def read_addresses_left_as_filed(path: Path = ADDRESSES_LEFT_AS_FILED_CSV) -> tuple[dict, ...]:
+    """Read addresses_left_as_filed.csv, one dict per row."""
+    return tuple(read_rows(path))
 
 
-def addresses_left_as_filed() -> set[str]:
+def addresses_left_as_filed(rows: tuple[dict, ...]) -> set[str]:
     """Return the cache keys (street|city|state|zip) of the addresses read and left as filed."""
-    return {
-        "|".join((row["street"], row["city"], row["state"], row["zip"]))
-        for row in _read_rows()
-        if not row["other_street"]
-    }
+    return {"|".join((row["street"], row["city"], row["state"], row["zip"])) for row in rows if not row["other_street"]}
 
 
-def house_pairs_left_as_filed() -> set[tuple]:
+def house_pairs_left_as_filed(rows: tuple[dict, ...]) -> set[tuple]:
     """Return (donor_key, street, zip, other street, other zip) for each house pair read, both ways round."""
     pairs = set()
-    for row in _read_rows():
+    for row in rows:
         if row["other_street"]:
             other_zip = row["other_zip"] or row["zip"]
             pairs.add((row["donor_key"], row["street"], row["zip"], row["other_street"], other_zip))

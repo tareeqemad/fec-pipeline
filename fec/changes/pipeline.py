@@ -41,6 +41,7 @@ from fec.changes.compare import (
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.settings import CLEANED_CSV, PROJECT_ROOT, REPORTS_DIR
+from fec.matching.identity_rules import IdentityRules, read_identity_rules
 
 logger = get_logger(__name__)
 
@@ -75,13 +76,19 @@ def read_proposed_pairs(path: Path = IDENTITY_PROPOSALS_CSV) -> set[frozenset[st
 
 
 def build_report(
-    before: pd.DataFrame, after: pd.DataFrame, proposed_pairs: set[frozenset[str]] | None = None
+    before: pd.DataFrame,
+    after: pd.DataFrame,
+    identity_rules: IdentityRules,
+    proposed_pairs: set[frozenset[str]] | None = None,
 ) -> pd.DataFrame:
-    """Compare two cleaned files and return the rows of changes.csv, identity changes first."""
+    """Compare two cleaned files and return the rows of changes.csv, identity changes first.
+
+    identity_rules are the reviewed rows that may join or split earlier donors (read_identity_rules).
+    """
     keys = old_filing_keys(before, after)
     rows = [
-        *join_rows(before, after, keys),
-        *split_rows(before, after, keys, proposed_pairs or set()),
+        *join_rows(before, after, keys, identity_rules.key_merges),
+        *split_rows(before, after, keys, proposed_pairs or set(), identity_rules),
         *removed_rows(before, after),
         *unanchored_new_filing_rows(before, after),
         *changed_value_rows(before, after),
@@ -141,7 +148,7 @@ def main() -> None:
         earlier_name,
         f"{len(before):,}",
     )
-    report = build_report(before, after, read_proposed_pairs())
+    report = build_report(before, after, read_identity_rules(), read_proposed_pairs())
     waiting = report["reviewed"].eq("proposal").sum()
     if waiting:
         logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)

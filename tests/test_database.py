@@ -11,6 +11,7 @@ from fec.database import filing_tables
 from fec.database.display_names import cased_name
 from fec.database.filing_tables import load_addresses, load_employers, load_employments
 from fec.database.offices import offices_under_reviewed_names
+from tests.rule_rows import company_names
 
 
 def _schema_unique_columns() -> tuple[str, ...]:
@@ -147,8 +148,11 @@ def _office(name, street, primary):
     }
 
 
+# GOOGLE LLC and GOOGLE INC are reviewed spellings of GOOGLE.
+GOOGLE_SPELLINGS = (("GOOGLE LLC", "GOOGLE", "spelling"), ("GOOGLE INC", "GOOGLE", "spelling"))
+
+
 def test_offices_of_a_joined_spelling_go_under_the_reviewed_name():
-    # GOOGLE LLC is a reviewed spelling of GOOGLE (data/rules/employer_name_rules.csv).
     locations = pd.DataFrame(
         [
             _office("GOOGLE LLC", "111 8TH AVE", "True"),
@@ -158,7 +162,7 @@ def test_offices_of_a_joined_spelling_go_under_the_reviewed_name():
             _office("ZORVAL TRADING", "", "True"),
         ]
     )
-    offices = offices_under_reviewed_names(locations)
+    offices = offices_under_reviewed_names(locations, company_names(*GOOGLE_SPELLINGS))
     google = offices[offices["employer_name"].eq("GOOGLE")]
     # GOOGLE's own rows stay; the joined spelling adds no empty row and no address GOOGLE already has.
     assert list(zip(google["employer_address"], google["is_primary"])) == [
@@ -172,7 +176,7 @@ def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
     locations = pd.DataFrame(
         [_office("GOOGLE LLC", "111 8TH AVE", "True"), _office("GOOGLE INC", "76 9TH AVE", "True")]
     )
-    offices = offices_under_reviewed_names(locations)
+    offices = offices_under_reviewed_names(locations, company_names(*GOOGLE_SPELLINGS))
     assert list(offices["employer_name"]) == ["GOOGLE", "GOOGLE"]
     assert list(offices["is_primary"]) == ["True", "False"]
 
@@ -192,10 +196,9 @@ def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatc
     (tmp_path / "leaders.csv").write_text(leaders, encoding="utf-8")
     (tmp_path / "key_accomplices.csv").write_text(cards, encoding="utf-8")
     monkeypatch.setattr(rosters, "REFERENCE_DIR", tmp_path)
-    monkeypatch.setattr(rosters, "resolve_donor_key", lambda key: key)
     filings = pd.DataFrame({"donor_key": ["known"], "entity_type": ["INDIVIDUAL"]})
 
-    people = rosters.read_roster_people(filings)
+    people = rosters.read_roster_people(filings, {}, {"ATTORNEY": "LEGAL"})
 
     jane, richard, richard_card = people.to_dict("records")
     assert (jane["contributor_first_name"], jane["contributor_last_name"]) == ("JANE", "DOE")
@@ -208,7 +211,7 @@ def test_roster_people_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatc
 
     filings = pd.DataFrame({"donor_key": ["other"], "entity_type": ["INDIVIDUAL"]})
     with pytest.raises(ValueError, match=r"Unknown donor_key for .*DOE, JANE"):
-        rosters.read_roster_people(filings)
+        rosters.read_roster_people(filings, {}, {"ATTORNEY": "LEGAL"})
 
 
 @pytest.mark.parametrize(

@@ -82,12 +82,14 @@ def run_sample() -> pd.DataFrame:
     from fec.cleaning.pipeline import clean_and_match
     from fec.cleaning.work.previous_employer import resolve_employers
     from fec.common.columns import CLEAN_COLUMNS
+    from fec.rules import read_rules
 
     raw = read_pipeline_csv(SAMPLE_RAW)
     keys = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
     earlier_keys = dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
-    cleaned = clean_and_match(raw, earlier_keys=earlier_keys)
-    resolved = resolve_employers(cleaned)[[*CLEAN_COLUMNS, "employer_status"]]
+    rules = read_rules()
+    cleaned = clean_and_match(raw, rules, earlier_keys=earlier_keys)
+    resolved = resolve_employers(cleaned, rules.previous_employers, rules.work)[[*CLEAN_COLUMNS, "employer_status"]]
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 

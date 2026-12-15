@@ -41,7 +41,7 @@ from fec.cleaning.entity_types import (
 )
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.work.company_names import (
-    APART_FOR_EVERYONE,
+    CompanyNames,
     company_spelling_key,
     documented_employer_name,
     employer_rule_key,
@@ -61,7 +61,7 @@ from fec.matching.donor_work import recategorize_occupations
 from fec.matching.name_compare import extract_generational_suffix
 from fec.matching.pipeline import identify_donors, standardize_donors
 from fec.matching.proposals import identity_proposals
-from fec.vocabulary.work_words import OCCUPATION_CATEGORIES
+from fec.rules import Rules, read_rules
 
 logger = get_logger(__name__)
 
@@ -70,34 +70,34 @@ _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix", "_retired_marker"
 IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
 
 
-def clean_and_match(df: pd.DataFrame, earlier_keys: dict | None = None) -> pd.DataFrame:
+def clean_and_match(df: pd.DataFrame, rules: Rules, earlier_keys: dict | None = None) -> pd.DataFrame:
     """Clean records and match donors; foreign addresses end as filed."""
     df = df.copy()
-    foreign = snapshot_foreign_addresses(df)
-    df_clean = clean_records(df)
+    foreign = snapshot_foreign_addresses(df, rules.foreign_filings)
+    df_clean = clean_records(df, rules)
     logger.info("[4/5] Matching and standardizing donors")
-    df_clean = identify_donors(df_clean, earlier_keys)
-    df_clean = standardize_donors(df_clean)
+    df_clean = identify_donors(df_clean, rules.identity, earlier_keys)
+    df_clean = standardize_donors(df_clean, rules)
     logger.info("[5/5] Checking data and saving")
     restore_foreign_addresses(df_clean, foreign)
     return df_clean
 
 
-def clean_records(df: pd.DataFrame) -> pd.DataFrame:
+def clean_records(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     """Clean names, entity types and addresses, then read the work fields, one record at a time."""
     logger.info("[1/5] Cleaning names and work")
     df = _prepare_records(df)
-    df = _clean_people(df)
+    df = _clean_people(df, rules)
     logger.info("[2/5] Cleaning addresses")
-    df = clean_addresses(df)
+    df = clean_addresses(df, rules.address_rules, rules.foreign_filings)
     df["recipient_committee"] = df["committee_id"].map(committee_id_to_name()).fillna(df["committee_id"])
     # The cleaned columns, and the working columns donor matching still reads.
     df = df[[column for column in df.columns if column in CLEAN_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[3/5] Reading the work fields")
-    normalize_business_names(df)
-    read_work(df)
+    normalize_business_names(df, rules.entity_overrides, rules.work.company_names)
+    read_work(df, rules.work)
     # Donors are matched on the category of the occupation as it now reads.
-    recategorize_occupations(df)
+    recategorize_occupations(df, rules.filing_corrections, rules.work.categories)
     return df
 
 
@@ -122,15 +122,15 @@ def _prepare_records(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _clean_people(df: pd.DataFrame) -> pd.DataFrame:
+def _clean_people(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     preclean_name_punctuation(df)
     # The type is read from the name and the employer as filed; the work fields are read once the type is known.
-    classify_entities(df)
-    clean_names(df)
-    apply_name_corrections(df)
+    classify_entities(df, rules.work)
+    clean_names(df, rules.contributor_names["committee_name"])
+    apply_name_corrections(df, rules.contributor_names)
     # A reviewed name can name an organisation (BANK, FIRST CENTRAL is FIRST CENTRAL SAVINGS BANK): its type is
     # set here, so it is matched as an organisation, not as a person.
-    apply_entity_overrides(df)
+    apply_entity_overrides(df, rules.entity_overrides)
     return df
 
 
@@ -140,13 +140,16 @@ def main() -> pd.DataFrame:
     env.load_env()
     df = read_pipeline_csv(RAW_CSV)
     logger.info("Reading: %s (%s rows)", os.path.relpath(RAW_CSV, env.PROJECT_ROOT), f"{len(df):,}")
-    cleaned = clean_and_match(df, earlier_keys=_read_earlier_donor_keys())
-    output = resolve_employers(cleaned.copy())[[*CLEAN_COLUMNS, "employer_status"]]
+    rules = read_rules()
+    cleaned = clean_and_match(df, rules, earlier_keys=_read_earlier_donor_keys())
+    output = resolve_employers(cleaned.copy(), rules.previous_employers, rules.work)[
+        [*CLEAN_COLUMNS, "employer_status"]
+    ]
     _assert_known_committees(output)
-    _save_if_gates_pass(output)
+    _save_if_gates_pass(output, rules)
     _save_donor_keys(cleaned)
-    _write_new_occupations(output)
-    _write_employer_spellings(output, df)
+    _write_new_occupations(output, rules.work.categories)
+    _write_employer_spellings(output, df, rules.work.company_names)
     _write_identity_proposals(cleaned)
     _print_summary(output, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
@@ -179,9 +182,9 @@ def _save_donor_keys(cleaned: pd.DataFrame) -> None:
     write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), str(DONOR_KEYS_CSV))
 
 
-def _write_new_occupations(df: pd.DataFrame) -> None:
+def _write_new_occupations(df: pd.DataFrame, categories: dict[str, str]) -> None:
     occupation = df["contributor_occupation"].fillna("")
-    new = df[df["entity_type"].eq("INDIVIDUAL") & occupation.ne("") & ~occupation.isin(OCCUPATION_CATEGORIES)]
+    new = df[df["entity_type"].eq("INDIVIDUAL") & occupation.ne("") & ~occupation.isin(categories)]
     report = new.groupby(["contributor_occupation", "occupation_category"]).size().reset_index(name="rows")
     write_csv_atomic(report, REPORTS_DIR / "new_occupations.csv")
     if len(report):
@@ -218,15 +221,17 @@ def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _pair_row(kind: str, name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set) -> dict:
+def _pair_row(
+    name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set, company_names: CompanyNames
+) -> dict:
     # own: the names as the donor (or, with no donor, everyone) files them; everyone: how many donors file each.
-    row = {"kind": kind, "name_a": name, "name_b": other}
+    row = {"name_a": name, "name_b": other}
     for side, text in (("a", name), ("b", other)):
         row[f"filings_{side}"] = own.at[text, "filings"]
         row[f"first_{side}"] = own.at[text, "first"]
         row[f"last_{side}"] = own.at[text, "last"]
         row[f"donors_{side}"] = everyone.at[text, "donors"]
-        row[f"reviewed_{side}"] = documented_employer_name(text) or ""
+        row[f"reviewed_{side}"] = documented_employer_name(text, company_names) or ""
     row["cut_at_38"] = " ".join(side for side, text in (("a", name), ("b", other)) if text in cut)
     return row
 
@@ -237,7 +242,7 @@ def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
     return set(output.loc[output["sub_id"].astype(str).isin(long_enough.index), "contributor_employer"].dropna())
 
 
-def _write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame) -> None:
+def _write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_names: CompanyNames) -> None:
     """List pairs of employer names that may be one company, one row per pair; a reviewed row decides.
 
     Code cannot tell whether COMPASS and COMPASS INC are one company: "spelling" joins them, "apart" says a person
@@ -251,18 +256,24 @@ def _write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame) -> None:
     by_form = everyone.index.to_series().groupby(everyone.index.map(company_spelling_key))
     for _, names in by_form:
         for name, other in combinations(sorted(names), 2):
-            if frozenset((employer_rule_key(name), employer_rule_key(other))) not in APART_FOR_EVERYONE:
-                rows.append(_pair_row("legal form or THE", name, other, everyone, everyone, cut))
+            if frozenset((employer_rule_key(name), employer_rule_key(other))) not in company_names.apart_for_everyone:
+                pair = _pair_row(name, other, everyone, everyone, cut, company_names)
+                rows.append({"kind": "legal form or THE", **pair})
     # One donor's two names: a slip, a shorter name, a second name after a separator, initials.
     confirmed = people[people["identity_status"].eq("confirmed")]
     a_filing = confirmed.groupby(confirmed["donor_key"].astype(str))["sub_id"].min().astype(str)
     donors = dict(tuple(confirmed.groupby(confirmed["donor_key"].astype(str))))
-    for donor, name, other, kind in own_spelling_pairs(output):
+    for donor, name, other, kind in own_spelling_pairs(output, company_names):
         if kind == "legal form":
             continue
         own = _describe_names(donors[donor])
         rows.append(
-            {**_pair_row(kind, name, other, own, everyone, cut), "donor_key": donor, "anchor_sub_id": a_filing[donor]}
+            {
+                "kind": kind,
+                **_pair_row(name, other, own, everyone, cut, company_names),
+                "donor_key": donor,
+                "anchor_sub_id": a_filing[donor],
+            }
         )
     report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     report = report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
@@ -290,8 +301,8 @@ def _print_summary(df: pd.DataFrame, elapsed: float) -> None:
     logger.info("Completed in %dm %02ds.", minutes, seconds)
 
 
-def _save_if_gates_pass(output: pd.DataFrame) -> None:
-    quality = run_quality_gates(output)
+def _save_if_gates_pass(output: pd.DataFrame, rules: Rules) -> None:
+    quality = run_quality_gates(output, rules)
     write_json_atomic(REPORTS_DIR / "quality_gates.json", {**quality, "stage": "clean"}, indent=2)
     if not quality["passed"]:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", CLEANED_CSV)

@@ -6,7 +6,7 @@ import pandas as pd
 
 from fec.common.text import stripped_text
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
-from fec.matching.identity_rules import NAME_MERGES, split_zip
+from fec.matching.identity_rules import IdentityRules, split_zip
 from fec.matching.name_compare import extract_middle, normalize_name
 from fec.matching.phases import (
     MatchContext,
@@ -31,14 +31,14 @@ PHASES = (
 _GENERIC_OCC_CATEGORIES = words("generic_occupation_categories")
 
 
-def match_donors(individuals: pd.DataFrame) -> tuple[pd.Series, pd.Series, list[tuple]]:
+def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> tuple[pd.Series, pd.Series, list[tuple]]:
     """Score-based donor matching.
 
     Returns the donor key of each individual's filing, its profile id (one name in one place), and the pairs that
     scored as one person with no shared street, ZIP5 or employer, each as the row labels of the first filing of
     its two profiles.
     """
-    profiles, profile_ids = build_profiles(individuals)
+    profiles, profile_ids = build_profiles(individuals, identity_rules.zip_split_names)
     name_groups = defaultdict(list)
     for profile_id, profile in profiles.items():
         name_groups[profile.norm_name].append(profile_id)
@@ -47,27 +47,29 @@ def match_donors(individuals: pd.DataFrame) -> tuple[pd.Series, pd.Series, list[
         union_find.find(profile_id): ({profile.suffix} if profile.suffix else set())
         for profile_id, profile in profiles.items()
     }
-    context = MatchContext(name_groups, profiles, union_find, component_suffixes)
+    context = MatchContext(name_groups, profiles, union_find, component_suffixes, identity_rules)
     for phase in PHASES:
         phase(context)
 
     components = defaultdict(set)
     for profile_id in union_find.parent:
         components[union_find.find(profile_id)].add(profile_id)
-    _apply_force_merges(components, profiles)
+    _apply_force_merges(components, profiles, identity_rules.name_merges)
     first_filing = {profile_id: label for label, profile_id in profile_ids[~profile_ids.duplicated()].items()}
     unproven = [(first_filing[profile_a], first_filing[profile_b]) for profile_a, profile_b in context.unproven]
     return profile_ids.map(keys_for_groups(components)), profile_ids, unproven
 
 
-def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
+def build_profiles(individuals: pd.DataFrame, zip_split_names: frozenset[str]) -> tuple[dict[str, Profile], pd.Series]:
     """Build profiles by cleaned name, location, and generation suffix; return them and each filing's profile id."""
     name = stripped_text(individuals["contributor_name"])
     city = stripped_text(individuals["contributor_city"])
     state = stripped_text(individuals["contributor_state"])
     zip_code = stripped_text(individuals["contributor_zip"])
     suffix = stripped_text(individuals["_generational_suffix"]).str.upper()
-    split_zips = [split_zip(each_name, each_zip) for each_name, each_zip in zip(name, zip_code, strict=True)]
+    split_zips = [
+        split_zip(each_name, each_zip, zip_split_names) for each_name, each_zip in zip(name, zip_code, strict=True)
+    ]
     profile_ids = pd.Series(
         [individual_record_id(*parts) for parts in zip(name, city, state, suffix, split_zips, strict=True)],
         index=individuals.index,
@@ -153,9 +155,9 @@ def _is_reviewed(profile: Profile, reviewed: tuple) -> bool:
     return any(profile.name.startswith(name) and profile.state in states for name, states in reviewed)
 
 
-def _apply_force_merges(components: dict, profiles: dict) -> None:
+def _apply_force_merges(components: dict, profiles: dict, name_merges: dict[str, tuple]) -> None:
     root_of = {profile_id: root for root, members in components.items() for profile_id in members}
-    for reviewed in NAME_MERGES.values():
+    for reviewed in name_merges.values():
         roots = sorted(
             {root_of[profile_id] for profile_id, profile in profiles.items() if _is_reviewed(profile, reviewed)}
         )

@@ -13,7 +13,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.work.company_evidence import COMPANY_LEVELS, Filings, company_evidence_level
+from fec.cleaning.work.company_evidence import COMPANY_LEVELS, Filings, WorkRules, company_evidence_level
 from fec.cleaning.work.company_names import documented_employer_name, employer_rule_key, reviewed_employer_name
 from fec.cleaning.work.employer_status import collapse_doubled_letters, is_job_title, is_real_employer
 from fec.cleaning.work.retired import read_retired
@@ -26,7 +26,6 @@ from fec.vocabulary.work_words import (
     JOBS_AS_EMPLOYER,
     JUNK_EMPLOYER_RE,
     MISSING_VALUES,
-    OCCUPATION_CATEGORIES,
     OCCUPATION_SPELLINGS,
     REFUSAL_EMPLOYERS,
     ROLE_AS_EMPLOYER,
@@ -101,11 +100,11 @@ def split_self_marker(value: object) -> tuple[bool, str]:
     return marked, ""
 
 
-def firm_after_self_marker(rest: str) -> str:
+def firm_after_self_marker(rest: str, work: WorkRules) -> str:
     """Return the firm a SELF marker was written beside (ACME LLC), or '' for a trade (DENTIST) or nothing."""
     if not rest or rest in ROLE_AS_EMPLOYER or rest in JOBS_AS_EMPLOYER or is_job_title(rest):
         return ""
-    level = company_evidence_level(rest)
+    level = company_evidence_level(rest, work)
     if level in COMPANY_LEVELS or _FIRM_WORD_RE.search(rest):
         return rest
     # DR RICHARD ALPERIN beside SELF is the person, not a firm.
@@ -196,14 +195,14 @@ def names_no_employer(text: str) -> bool:
     )
 
 
-def _read_status_words(employer: str, occupation: str) -> tuple[str, str]:
+def _read_status_words(employer: str, occupation: str, work: WorkRules) -> tuple[str, str]:
     if status_word(employer) == "SELF-EMPLOYED":
         employer = "SELF-EMPLOYED"
     if employer in _HOMEMAKER_EMPLOYER_VALUES:
         employer = "NOT EMPLOYED"
         if occupation in ("", "NOT DISCLOSED", "NOT EMPLOYED"):
             occupation = "HOMEMAKER"
-    employer = reviewed_employer_name(employer) if employer else ""
+    employer = reviewed_employer_name(employer, work.company_names) if employer else ""
     return employer, occupation
 
 
@@ -216,22 +215,22 @@ def _is_empty_occupation(occupation: str) -> bool:
     )
 
 
-def _clear_boxes_naming_nothing(employer: str, occupation: str) -> tuple[str, str]:
+def _clear_boxes_naming_nothing(employer: str, occupation: str, work: WorkRules) -> tuple[str, str]:
     if _is_empty_occupation(occupation):
         occupation = ""
     occupation = re.sub(r"^([A-Z ]+?)\s+\d+$", r"\1", occupation)
     if names_no_employer(employer):
-        if employer_rule_key(occupation) == employer_rule_key(employer) and occupation not in OCCUPATION_CATEGORIES:
+        if employer_rule_key(occupation) == employer_rule_key(employer) and occupation not in work.categories:
             occupation = ""
-        employer = documented_employer_name(employer) or ""
+        employer = documented_employer_name(employer, work.company_names) or ""
     return employer, occupation
 
 
-def _split_self_employed(employer: str, occupation: str) -> tuple[str, str]:
+def _split_self_employed(employer: str, occupation: str, work: WorkRules) -> tuple[str, str]:
     marked, rest = split_self_marker(employer)
     if not marked or employer == "SELF-EMPLOYED":
         return employer, occupation
-    firm = "" if rest in _GENERIC_SELF_TAILS else firm_after_self_marker(rest)
+    firm = "" if rest in _GENERIC_SELF_TAILS else firm_after_self_marker(rest, work)
     if not occupation:
         occupation = rest if not firm and is_job_title(rest) else ""
     return firm or "SELF-EMPLOYED", occupation
@@ -249,11 +248,11 @@ def _settle_same_text(employer: str, occupation: str, first: str, last: str) -> 
     return employer, ""
 
 
-def _move_job_as_employer(employer: str, occupation: str) -> tuple[str, str]:
+def _move_job_as_employer(employer: str, occupation: str, categories: dict[str, str]) -> tuple[str, str]:
     says_self = (
         occupation == "SELF-EMPLOYED"
         or bool({employer, occupation} & _SELF_EMPLOYMENT_WORDS)
-        or OCCUPATION_CATEGORIES.get(employer) == "SELF-EMPLOYED"
+        or categories.get(employer) == "SELF-EMPLOYED"
     )
     self_employed = "SELF-EMPLOYED" if says_self else ""
     occupation_open = occupation in ("", "SELF-EMPLOYED", "RETIRED", "NOT EMPLOYED") or (
@@ -266,14 +265,14 @@ def _move_job_as_employer(employer: str, occupation: str) -> tuple[str, str]:
     return self_employed, employer  # ATTORNEY | (empty)
 
 
-def _move_job_out_of_employer(employer: str, occupation: str, filings: Filings) -> tuple[str, str]:
+def _move_job_out_of_employer(employer: str, occupation: str, filings: Filings, work: WorkRules) -> tuple[str, str]:
     if employer in _SWAP_JOBS and (
         occupation == "SELF-EMPLOYED"
-        or (occupation not in _SWAP_JOBS and filings.level(occupation, 1) in COMPANY_LEVELS)
+        or (occupation not in _SWAP_JOBS and filings.level(occupation, 1, work) in COMPANY_LEVELS)
     ):
         return occupation, TEXT_CORRECTIONS.get(employer, employer)  # ATTORNEY | WOLF RIFKIN LLP
     if employer in _JOBS:
-        return _move_job_as_employer(employer, occupation)
+        return _move_job_as_employer(employer, occupation, work.categories)
     if employer in SECTOR_AS_EMPLOYER:
         return "", occupation  # HEALTHCARE | NURSE
     return employer, occupation
@@ -288,8 +287,10 @@ def _replace_own_name(employer: str, first: str, last: str, legal_form: bool) ->
     return employer
 
 
-def _move_company_out_of_occupation(employer: str, occupation: str, name: str, filings: Filings) -> tuple[str, str]:
-    level = filings.level(occupation, 2) if occupation else ""
+def _move_company_out_of_occupation(
+    employer: str, occupation: str, name: str, filings: Filings, work: WorkRules
+) -> tuple[str, str]:
+    level = filings.level(occupation, 2, work) if occupation else ""
     own_employer = (
         (name, employer_rule_key(occupation)) in filings.own
         and employer_rule_key(occupation) != employer_rule_key(employer)
@@ -309,7 +310,7 @@ def _move_company_out_of_occupation(employer: str, occupation: str, name: str, f
         role, company = "", occupation
     if employer in ("", "SELF-EMPLOYED"):
         employer = company
-    elif not role and company_evidence_level(employer) == "job":
+    elif not role and company_evidence_level(employer, work) == "job":
         # The boxes are swapped: REAL ESTATE MANAGEMENT | SKY MANAGEMENT CORPORATION.
         return company, employer
     elif role and is_real_employer(employer) and employer_rule_key(company) != employer_rule_key(employer):
@@ -318,13 +319,13 @@ def _move_company_out_of_occupation(employer: str, occupation: str, name: str, f
     return employer, role
 
 
-def _fill_from_status(employer: str, occupation: str) -> tuple[str, str]:
+def _fill_from_status(employer: str, occupation: str, work: WorkRules) -> tuple[str, str]:
     if employer and employer != "SELF-EMPLOYED":
-        employer = reviewed_employer_name(employer)
+        employer = reviewed_employer_name(employer, work.company_names)
     # SELF-EMPLOYED says how a donor works, not what they do: it never fills an empty occupation.
     if not occupation and employer in ("RETIRED", "NOT EMPLOYED"):
         occupation = employer
-    if occupation and company_evidence_level(occupation) not in ("legal_form", "reviewed"):
+    if occupation and company_evidence_level(occupation, work) not in ("legal_form", "reviewed"):
         occupation = read_occupation_spelling(occupation)
     return employer, occupation
 
@@ -340,50 +341,52 @@ def read_occupation_spelling(occupation: str) -> str:
 
 
 def settle_work_pair(
-    employer: str, occupation: str, name: str, first: str, last: str, filings: Filings
+    employer: str, occupation: str, filer: tuple[str, str, str], filings: Filings, work: WorkRules
 ) -> tuple[str, str]:
-    """Read the employer and the occupation of one filing together."""
+    """Read the employer and the occupation of one filing together; filer is the filed name, first and last name."""
+    name, first, last = filer
     legal_form = bool(LEGAL_SUFFIX_RE.search(employer))
-    employer, occupation = _read_status_words(employer, occupation)
-    employer, occupation = _clear_boxes_naming_nothing(employer, occupation)
-    employer, occupation = _split_self_employed(employer, occupation)
+    employer, occupation = _read_status_words(employer, occupation, work)
+    employer, occupation = _clear_boxes_naming_nothing(employer, occupation, work)
+    employer, occupation = _split_self_employed(employer, occupation, work)
     employer, occupation = _settle_same_text(employer, occupation, first, last)
-    employer, occupation = _move_job_out_of_employer(employer, occupation, filings)
+    employer, occupation = _move_job_out_of_employer(employer, occupation, filings, work)
     employer = _replace_own_name(employer, first, last, legal_form)
-    employer, occupation = _move_company_out_of_occupation(employer, occupation, name, filings)
-    return _fill_from_status(employer, occupation)
+    employer, occupation = _move_company_out_of_occupation(employer, occupation, name, filings, work)
+    return _fill_from_status(employer, occupation, work)
 
 
-def companies_named(texts: pd.Series) -> pd.Series:
+def companies_named(texts: pd.Series, work: WorkRules) -> pd.Series:
     """Return the company each employer text names, read as the employer box is; '' for a status or a job."""
     filed = pd.Series(texts.dropna().astype(str).unique())
     spelled = clean_box_text(filed, employer=True).fillna("")
     alone = Filings(pd.Series(dtype=str), pd.Series(dtype=str))
-    read = (settle_work_pair(text, "", "", "", "", alone)[0] for text in spelled)
+    read = (settle_work_pair(text, "", ("", "", ""), alone, work)[0] for text in spelled)
     named = {text: (company if is_real_employer(company) else "") for text, company in zip(filed, read, strict=True)}
     return texts.map(named).fillna("")
 
 
-def company_named(text: str) -> str:
+def company_named(text: str, work: WorkRules) -> str:
     """Return the company one employer text names, or '' for a status, a job or nothing."""
-    return companies_named(pd.Series([text])).iloc[0]
+    return companies_named(pd.Series([text]), work).iloc[0]
 
 
-def read_work(df: pd.DataFrame) -> None:
+def read_work(df: pd.DataFrame, work: WorkRules) -> None:
     """Set the work fields of every person from the employer and occupation they filed."""
     rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
     employers = clean_box_text(df.loc[rows, "contributor_employer"], employer=True)
     occupations = clean_box_text(df.loc[rows, "contributor_occupation"], employer=False)
     # RETIRED, read in both boxes (see fec.cleaning.work.retired).
     filed = list(zip(filled_text(employers), filled_text(occupations), strict=True))
-    retired = {pair: read_retired(*pair) for pair in set(filed)}
-    work = pd.DataFrame([retired[pair] for pair in filed], index=rows, columns=["e", "o", "previous", "said_retired"])
+    retired = {pair: read_retired(*pair, work) for pair in set(filed)}
+    boxes = pd.DataFrame([retired[pair] for pair in filed], index=rows, columns=["e", "o", "previous", "said_retired"])
     names = upper_text(df.loc[rows, "contributor_name"])
-    filings = Filings(names, work["e"])
+    filings = Filings(names, boxes["e"])
     first = upper_text(df.loc[rows, "contributor_first_name"])
     last = upper_text(df.loc[rows, "contributor_last_name"])
-    keys = list(zip(work["e"], work["o"], names, first, last, strict=True))
-    read = {key: settle_work_pair(*key, filings) for key in set(keys)}
+    filers = zip(names, first, last, strict=True)
+    keys = list(zip(boxes["e"], boxes["o"], filers, strict=True))
+    read = {key: settle_work_pair(*key, filings, work) for key in set(keys)}
     employer = pd.Series([read[key][0] for key in keys], index=rows, dtype=object)
     # A work status filed in the employer box (RETIRED, SELF-EMPLOYED) leaves it for its own column: the box
     # holds a company or nothing, and classify_employer_status reads the status.
@@ -392,8 +395,8 @@ def read_work(df: pd.DataFrame) -> None:
     df.loc[rows, "contributor_employer"] = employer.where(~is_status & employer.ne(""), np.nan)
     occupation = pd.Series([read[key][1] or np.nan for key in keys], index=rows, dtype=object)
     df.loc[rows, "contributor_occupation"] = occupation
-    df.loc[rows, "previous_employer"] = work["previous"].replace("", np.nan).astype(object)
-    df["_retired_marker"] = work["said_retired"].reindex(df.index, fill_value=False)
+    df.loc[rows, "previous_employer"] = boxes["previous"].replace("", np.nan).astype(object)
+    df["_retired_marker"] = boxes["said_retired"].reindex(df.index, fill_value=False)
     # A one- or two-letter employer names nothing, unless a reviewed rule of this donor says what it is (NM, TH):
     # the text is kept aside until the donors are known (canonicalize_current_employers).
     short = filled_text(employers)

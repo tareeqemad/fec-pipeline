@@ -112,12 +112,14 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
 
     use_providers(monkeypatch, nominatim, census=lambda *_address: None)
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", cache_path)
-    monkeypatch.setattr(geocoding_pipeline, "foreign_address_mask", lambda df: df["contributor_city"].eq("LONDON"))
+    monkeypatch.setattr(
+        geocoding_pipeline, "foreign_address_mask", lambda df, _foreign: df["contributor_city"].eq("LONDON")
+    )
     addresses = [key.split("|") for key in (found, missed, down, moved, kept, found, abroad)] + [[None] * 4]
     columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
     df = pd.DataFrame(addresses, columns=columns)
 
-    geocoding_pipeline.geocode_addresses(df, cache)
+    geocoding_pipeline.geocode_addresses(df, cache, frozenset())
 
     assert cache_path.read_text(encoding="utf-8") == json.dumps(cache, ensure_ascii=False)
     assert geocoding_pipeline.read_geocode_cache() == cache
@@ -130,7 +132,7 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
     }
     assert list(cache[found]) == ["lat", "lng", "source", "country"]
 
-    df = geocoding_pipeline.apply_coordinates(df, cache)
+    df = geocoding_pipeline.apply_coordinates(df, cache, frozenset())
     assert df["latitude"].iloc[0] == 30.2672 and df["longitude"].iloc[0] == -97.7431
     assert df["latitude"].notna().tolist() == [True, False, False, False, True, True, False, False]
 
@@ -151,18 +153,18 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     df = pd.DataFrame([key.split("|") for key in (new, old, corrected, "PO BOX 1|AUSTIN|TX|78701")], columns=columns)
     df["sub_id"], df["contributor_street_2"], df["donor_key"] = ["1", "2", "3", "4"], "", ["a", "b", "c", "d"]
 
-    geocoding_pipeline.geocode_addresses(df, cache)
+    geocoding_pipeline.geocode_addresses(df, cache, frozenset())
     assert asked == [[new, old, corrected]]  # a PO box is never sent
     assert cache[new] == {**point(30.2, -97.7, "census"), "census_check": "Exact"}  # an exact match keeps no address
     assert cache[old] == {**point(30.27, -97.74, "nominatim"), "census_check": "No_Match"}  # its point stays
     assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
 
     # Both have a point at the house from OpenStreetMap: they exist, and the review list is empty.
-    geocoding_pipeline.write_address_review(df, cache)
+    geocoding_pipeline.write_address_review(df, cache, frozenset(), ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
     # No map found 2 B ST: it is listed.
     cache[old] = {"lat": None, "lng": None, "source": "not_found", "census_check": "No_Match"}
-    geocoding_pipeline.write_address_review(df, cache)
+    geocoding_pipeline.write_address_review(df, cache, frozenset(), ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review["street"].tolist() == ["2 B ST"] and review["census_check"].tolist() == ["No_Match"]
 
@@ -181,7 +183,7 @@ def test_nothing_to_look_up_leaves_the_cache_file_alone(tmp_path, monkeypatch):
             "contributor_zip": ["78701"],
         }
     )
-    geocoding_pipeline.geocode_addresses(df, {AUSTIN: point(30.2672, -97.7431, "census")})
+    geocoding_pipeline.geocode_addresses(df, {AUSTIN: point(30.2672, -97.7431, "census")}, frozenset())
     assert not (tmp_path / "geocode_cache.json").exists()
 
 
@@ -349,7 +351,10 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
     # The house report reads donor columns this frame lacks; it is tested in test_addresses.py.
-    monkeypatch.setattr(geocoding_pipeline, "write_house_spellings", lambda _frame, _cache: None)
+    monkeypatch.setattr(geocoding_pipeline, "write_house_spellings", lambda _frame, _cache, _foreign, _read: None)
+    # No reviewed row: the foreign filings and the addresses left as filed are none.
+    monkeypatch.setattr(geocoding_pipeline, "read_foreign_filings", frozenset)
+    monkeypatch.setattr(geocoding_pipeline, "read_addresses_left_as_filed", tuple)
     monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])
 
     geocoding_pipeline.main()

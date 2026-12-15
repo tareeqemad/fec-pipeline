@@ -10,6 +10,7 @@ from fec.common.files import read_pipeline_csv
 from fec.common.settings import CLEANED_CSV, EMPLOYER_LOCATIONS_CSV
 from fec.common.text import stripped_text
 from fec.database.offices import ADDRESS_TRUST_VALUES, offices_under_reviewed_names, publishable_offices
+from fec.rules import Rules
 
 
 def _check_employer_locations(locations: pd.DataFrame) -> None:
@@ -44,15 +45,16 @@ def _check_committees(df: pd.DataFrame) -> None:
         raise ValueError("recipient_committee is missing from committees.csv: " + ", ".join(unknown))
 
 
-def read_load_input() -> tuple[pd.DataFrame, list[dict]]:
-    """Read and check the cleaned filings and the company offices."""
+def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
+    """Read and check the cleaned filings and the company offices, under the reviewed company names."""
     if not CLEANED_CSV.exists():
         raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
     df = read_pipeline_csv(CLEANED_CSV)
-    locations = offices_under_reviewed_names(pd.read_csv(EMPLOYER_LOCATIONS_CSV, dtype=str, keep_default_na=False))
+    locations = pd.read_csv(EMPLOYER_LOCATIONS_CSV, dtype=str, keep_default_na=False)
+    locations = offices_under_reviewed_names(locations, rules.work.company_names)
 
     check_loadable(df.columns)
-    quality = run_quality_gates(df)
+    quality = run_quality_gates(df, rules)
     if not quality["passed"]:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
     # Only the offices of companies in this data are checked.

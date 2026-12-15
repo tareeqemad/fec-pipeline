@@ -297,9 +297,9 @@ def standard_address(street_1: str, street_2: str, city: str, state: str, zipcod
     return (*standard_street(street_1, street_2, town, state, five), town, state, zipcode)
 
 
-def standardize_addresses(df: pd.DataFrame) -> int:
+def standardize_addresses(df: pd.DataFrame, foreign_filings: frozenset[str]) -> int:
     """Rewrite every US address in its standard form; return how many filings changed."""
-    us_rows = ~foreign_address_mask(df)
+    us_rows = ~foreign_address_mask(df, foreign_filings)
     if not us_rows.any():
         return 0
     columns = list(ADDRESS_FIELDS)

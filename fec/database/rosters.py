@@ -61,16 +61,16 @@ def _check_donor_keys(people: pd.DataFrame, filings: pd.DataFrame) -> None:
         raise ValueError(f"Unknown donor_key for {unknown['name'].tolist()}; update the roster CSV")
 
 
-def read_roster_people(filings: pd.DataFrame) -> pd.DataFrame:
+def read_roster_people(filings: pd.DataFrame, key_merges: dict[str, str], categories: dict[str, str]) -> pd.DataFrame:
     """Return the people of both rosters as rows with the columns of the filings.
 
     A person the filings do not know becomes a new donor. A person gets the roster's job
-    only when the filings give them none.
+    only when the filings give them none. key_merges and categories are the reviewed rules clean.py applied.
     """
     people = pd.concat([_read_roster(roster, prefix) for roster, prefix in ROSTERS.items()], ignore_index=True)
     people = people.fillna("")
     # Follow merged keys, so that an old roster key creates no second donor.
-    people["donor_key"] = people["donor_key"].map(lambda key: resolve_donor_key(key) if key else "")
+    people["donor_key"] = people["donor_key"].map(lambda key: resolve_donor_key(key, key_merges) if key else "")
     _check_donor_keys(people, filings)
 
     # leaders.csv has no name columns; its names are written LAST, FIRST.
@@ -106,7 +106,7 @@ def read_roster_people(filings: pd.DataFrame) -> pd.DataFrame:
     standard = [standard_address(*parts) for parts in rows[address].itertuples(index=False, name=None)]
     rows[address] = pd.DataFrame(standard, index=rows.index, columns=address)
     rows = rows.replace("", None)
-    rows["occupation_category"] = categorize_occupations(rows["contributor_occupation"]).where(has_job)
+    rows["occupation_category"] = categorize_occupations(rows["contributor_occupation"], categories).where(has_job)
     for column in ("latitude", "longitude"):
         # A coordinate that is not a number stops the load, so that a typing slip is seen.
         rows[column] = pd.to_numeric(rows[column])

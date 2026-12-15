@@ -7,7 +7,7 @@ import pandas as pd
 HOUSE_FILINGS = Path(__file__).parent / "fixtures" / "house_filings.csv"
 
 
-def test_address_rule_can_clear_the_street(monkeypatch, tmp_path):
+def test_address_rule_can_clear_the_street(tmp_path):
     from fec.cleaning.addresses import address_rules
 
     rules_csv = tmp_path / "address_rules.csv"
@@ -17,7 +17,6 @@ def test_address_rule_can_clear_the_street(monkeypatch, tmp_path):
         "1150 KANE CONCOURSE,FL,33154,1150 KANE CONCOURSE,,BAY HARBOR ISLANDS,,,county records,,\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(address_rules, "ADDRESS_RULES_CSV", rules_csv)
     df = pd.DataFrame(
         {
             "sub_id": ["1", "2"],
@@ -29,7 +28,7 @@ def test_address_rule_can_clear_the_street(monkeypatch, tmp_path):
         }
     )
 
-    assert address_rules.apply_address_rules(df) == 2
+    assert address_rules.apply_address_rules(df, address_rules.read_address_rules(rules_csv)) == 2
     assert df["contributor_street_1"].isna().tolist() == [True, False]
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
@@ -82,13 +81,13 @@ def test_standard_address_follows_usps_with_no_table_of_ours():
             "contributor_zip": ["362011234", "SW1A 2AA"],
         }
     )
-    assert standardize_addresses(df) == 1
+    assert standardize_addresses(df, frozenset()) == 1
     assert df.loc[0, ["contributor_street_1", "contributor_street_2"]].tolist() == [
         "123 E 13TH ST",
         "APT 4",
     ]
     assert df.loc[1, "contributor_street_1"] == "10 Downing St"  # foreign: as filed
-    assert standardize_addresses(df) == 0  # the standard form is stable
+    assert standardize_addresses(df, frozenset()) == 0  # the standard form is stable
 
 
 def _house_filings():
@@ -144,7 +143,7 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 def test_a_house_under_two_streets_is_listed_with_its_evidence():
     from fec.geocoding.house_spellings import find_house_spellings
 
-    found = find_house_spellings(_house_filings(), {}, pd.Series(dtype=str)).set_index("donor_key")
+    found = find_house_spellings(_house_filings(), {}, pd.Series(dtype=str), frozenset(), ()).set_index("donor_key")
 
     # Before align_houses, the house of a1 is listed too; after it only the two-street houses would remain.
     assert set(found.index) == {"a1", "b2", "c3", "d4", "e5"}
@@ -192,7 +191,7 @@ def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
             "contributor_zip": ["28012", "00000"],
         }
     )
-    snapshot = snapshot_foreign_addresses(filed)
+    snapshot = snapshot_foreign_addresses(filed, frozenset())
     cleaned = filed.copy()
     cleaned["contributor_street_1"] = ["CALLE DOCTOR FOURQUET", "27 VERIDIAN CORPORATE CTR"]
     restore_foreign_addresses(cleaned, snapshot)
@@ -202,7 +201,7 @@ def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
     assert cleaned["contributor_zip"].isna().all()
 
 
-def test_a_house_pair_read_and_left_as_filed_leaves_the_report(monkeypatch):
+def test_a_house_pair_read_and_left_as_filed_leaves_the_report():
     from fec.geocoding import house_spellings
 
     df = pd.DataFrame(
@@ -222,12 +221,8 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(monkeypatch):
             "longitude": None,
         }
     )
-    read = {
-        ("k", "10 E MAIN ST", "62701", "10 W MAIN ST", "62701"),
-        ("k", "10 W MAIN ST", "62701", "10 E MAIN ST", "62701"),
-    }
-    monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
-    found = house_spellings.find_house_spellings(df, {}, pd.Series(dtype=str))
+    read = (_left_as_filed("k", "10 E MAIN ST", "62701", "10 W MAIN ST", ""),)
+    found = house_spellings.find_house_spellings(df, {}, pd.Series(dtype=str), frozenset(), read)
     assert list(found["donor_key"]) == ["m"]
     # The spelling filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
     assert list(found[["state", "sub_id_a", "sub_id_b"]].iloc[0]) == ["IL", "4", "3"]
@@ -247,7 +242,21 @@ def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
     assert proof_of_filings(filings).streets == frozenset()
 
 
-def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(monkeypatch):
+def _left_as_filed(donor_key, street, zip_code, other_street, other_zip):
+    """A row of addresses_left_as_filed.csv: a pair of one donor's house read and left as filed."""
+    return {
+        "street": street,
+        "city": "",
+        "state": "",
+        "zip": zip_code,
+        "other_street": other_street,
+        "other_zip": other_zip,
+        "donor_key": donor_key,
+        "source": "test",
+    }
+
+
+def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off():
     from fec.geocoding import house_spellings
 
     df = pd.DataFrame(
@@ -268,14 +277,10 @@ def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(mon
         }
     )
     plus4 = pd.Series({"1": "1234", "2": "1234", "3": ""})
-    found = house_spellings.find_house_spellings(df, {}, plus4)
+    found = house_spellings.find_house_spellings(df, {}, plus4, frozenset(), ())
     assert list(found[["zip_a", "zip_b", "plus4_a", "plus4_b"]].iloc[0]) == ["90210", "90310", "1234", ""]
-    read = {
-        ("k", "203 N MAPLE DR", "90210", "203 N MAPLE DR", "90310"),
-        ("k", "203 N MAPLE DR", "90310", "203 N MAPLE DR", "90210"),
-    }
-    monkeypatch.setattr(house_spellings, "house_pairs_left_as_filed", lambda: read)
-    assert house_spellings.find_house_spellings(df, {}, plus4).empty
+    read = (_left_as_filed("k", "203 N MAPLE DR", "90310", "203 N MAPLE DR", "90210"),)
+    assert house_spellings.find_house_spellings(df, {}, plus4, frozenset(), read).empty
 
 
 def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
