@@ -797,3 +797,21 @@ people. The second reading, blind to the first, proved 34 of the 36.
 
 One key may hold two people: RICHTER, WESTON (pair 160, side A) files as a veterinarian and as a managing director
 of Levine Leichtman Capital Partners, who public pages show are two men. It was not changed; it needs a reading.
+## Simplification, step 1: repeated rows and jobs not filed (2026-12-14)
+
+A read of every file of `data/` (2026-12-14) found rows that another row already gives, and rows that break the
+owner's rules. Step 1 removes them; each was measured with the full run and `changes.py`.
+
+| Removed | Rows | Effect on the output |
+| --- | --- | --- |
+| Global employer rows whose lookup key repeats another row (GIBSON, DUNN x2, EDW C LEVY x4 and others); where the repeat was a rename followed by a spelling row, the rename went and the spelling row keeps the chain | 20 | none |
+| Status spellings written as company renames (NO EMPLOYER, NOTEMPLOYS, NAT EMPLOYED, SE;F EMPLOYED, SEND-EMPLOYED, SEPT EMPLOYED, RETIREDE): `status_word` already reads them | 7 | none |
+| SEF (LUBARSKY): the donor no longer files it | 1 | none |
+| `hold` rows whose filings a `hold_address` row of the same group holds (GOLDSTEIN, RICHARD 12, HEALTH, GOOD 2, VIOLIN, JON 1) | 15 | none, the same 84 held |
+| Name rows the amended filings made true (DAITCH, EISENBERG) | 2 | none |
+| HOUSWIFE in `homemaker_employer_values`; BROWN & BROWN, BAKER TILLY, NFI INDUSTRIES in `known_company_occupations` (reviewed names already); UNEMPLOYED in `employer_from_occupation.csv` (made NOT EMPLOYED before it is read) | 5 | none |
+| Jobs the filing does not name: SHOKRIAN's FOUNDER / CEO (news pages), ART to ARTIST (the shape of LAW to LAWYER, rejected 2026-11-29), BERLINER's job taken from another filing, ACMIO and REMD emptied as web text (real titles), BORMAN's SELF-EMPLOYED as a job | 9 cells | 18 filings show the job as filed |
+| Previous employers with no source, called not proven on 2026-12-07 (SNYDER, SORBARO, STIER, WEINER) | 4 | 110 retired filings show no previous employer |
+
+`zcta_state_rel.csv` is read by nothing in the pipeline but the website and the chatbot query its table (the
+owner, 2026-12-14): it stays.
