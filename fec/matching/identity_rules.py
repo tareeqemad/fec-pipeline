@@ -23,7 +23,7 @@ from fec.common.log import get_logger
 from fec.common.text import upper_single_spaced
 
 if TYPE_CHECKING:
-    from fec.matching.scoring import Profile
+    from fec.matching.phases import Profile
 
 logger = get_logger(__name__)
 

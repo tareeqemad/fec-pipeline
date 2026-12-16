@@ -310,16 +310,6 @@ credential_suffixes,PHD,,a credential after a name: donor matching ignores it
 credential_suffixes,DDS,,a credential after a name: donor matching ignores it
 credential_suffixes,CPA,,a credential after a name: donor matching ignores it
 credential_suffixes,DO,,a credential after a name: donor matching ignores it
-generic_occupation_categories,RETIRED,,a category that supports no donor match (retirement is scored on its own)
-generic_occupation_categories,NOT EMPLOYED,,a category that supports no donor match
-generic_occupation_categories,SELF-EMPLOYED,,a category that supports no donor match
-generic_occupation_categories,OTHER,,a category that supports no donor match
-generic_occupation_categories,NO OCCUPATION,,a category that supports no donor match
-generic_occupation_categories,ORGANIZATION,,a category that supports no donor match
-generic_occupation_categories,POLITICAL COMMITTEE,,a category that supports no donor match
-generic_occupation_categories,HOMEMAKER,,a category that supports no donor match
-generic_occupation_categories,STUDENT,,a category that supports no donor match
-generic_occupation_categories,NAN,,a category that supports no donor match
 unit_designators,APARTMENT,,a word that names a unit (APT 4); a floor or a building is not a unit
 unit_designators,APT,,
 unit_designators,UNIT,,
@@ -1450,6 +1440,13 @@ nicknames,HERB,HERBERT,
 nicknames,STU,STUART,
 nicknames,MORT,MORTON,
 nicknames,JOSH,JOSHUA,
+nicknames,TIM,TIMOTHY,a short form; the count of first names filed with a surname went on 2026-12-16
+nicknames,BRAD,BRADLEY,a short form; the count of first names filed with a surname went on 2026-12-16
+nicknames,MEL,MELVIN,a short form; the count of first names filed with a surname went on 2026-12-16
+nicknames,ZACH,ZACHARIAH,a short form; the count of first names filed with a surname went on 2026-12-16
+nicknames,MICH,MICHAEL,a short form; the count of first names filed with a surname went on 2026-12-16
+nicknames,JON,JONATHAN,a short form beside JON for JOHN: a word may name two full names
+nicknames,JON,JONATHON,a short form of the spelling JONATHON
 different_first_names,DAN,DANA,
 different_first_names,DANIEL,DANA,
 different_first_names,BETH,SETH,

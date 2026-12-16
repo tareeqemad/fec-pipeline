@@ -17,7 +17,7 @@ from rapidfuzz.distance import OSA
 from fec.common.log import get_logger
 from fec.common.text import WORD_TOKEN_RE, upper_text
 from fec.common.words import words
-from fec.matching.name_compare import NICKNAME_MAP
+from fec.matching.name_compare import FULL_NAMES
 
 logger = get_logger(__name__)
 _ASIDE = re.compile(r"\([^()]*\)?")
@@ -130,7 +130,8 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
         if not tokens:
             continue
         others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in own and token not in asides)
-        groups[(NICKNAME_MAP.get(tokens[0], tokens[0])[0], others)].append(position)
+        initial = min(FULL_NAMES.get(tokens[0], {tokens[0]}))[0]
+        groups[(initial, others)].append(position)
     first_words = [(_split_tokens(first) or [""])[0] for first in given]
     for key in sorted(groups, key=lambda group_key: len(group_key[1])):
         initials = {

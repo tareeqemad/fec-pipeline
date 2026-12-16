@@ -130,15 +130,15 @@ hand would give that figure.
 
 Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`share_proof` in
 `fec/matching/proof.py`, the one definition matching, the proposals and `changes.py` read); the same name in one state, however rare, never joins. That split 262 donors (666
-filings, $7.29M took a new key). The pairs that scored as one person without proof are in
-`data/reports/identity_proposals.csv`, most money first, with the distance between the homes; a `merge_keys` row
-joins a pair. `docs/decisions.md`, "No join without proof (2026-12-14)".
+filings, $7.29M took a new key). The candidate pairs filed in one state without proof are in
+`data/reports/identity_proposals.csv` (`no_shared_proof`), most money first, with the distance between the homes;
+a `merge_keys` row joins a pair. `docs/decisions.md`, "No join without proof (2026-12-14)".
 
 Since 2026-12-16 a profile is one name in one ZIP5 with its generation suffix (`build_profiles`): the ZIP is the
 proof that joins its filings, so the same name in two ZIPs of one city is two donors until a street, a ZIP5 or an
 employer links them (183 earlier donors split, 2,521 filings, $15.25M; all 191 pairs are in the report, kind
-`one_name_one_city` when no other kind lists them). A filing with no ZIP5 is its name at its city, state and
-street. The phases only score; `join_scored_pairs` joins afterwards, the strongest proof first (street, ZIP5,
+`no_shared_proof` since 2026-12-16). A filing with no ZIP5 is its name at its city, state and
+street. The phases only find candidate pairs; `join_on_proof` joins afterwards, the strongest proof first (street, ZIP5,
 employer), so no join depends on the row order, and a profile that proof links to both sides of a `separate` row
 goes with the stronger proof (WEINBERG, BARBARA ANNE). A `separate` row keeps whole groups apart; with two ZIPs it
 names the name at each ZIP5, without them every ZIP of each city. A donor's own company row (`anchor_sub_id`) is
@@ -147,12 +147,16 @@ applied after matching and is no proof for it: 11 split donors show one employer
 hyphen as a space (ER-KOHEN-HURWITZ holds ER-KOHEN): 16 donors joined, each pair at one street.
 `docs/decisions.md`, "Redesign, branch 7".
 
-Since 2026-12-15 how rare a name is comes from the Census Bureau's name tables (`fec/matching/name_rarity.py`,
-`data/reference/census_surnames.csv` and `census_first_names.csv`): the expected number of people in the country
-with that first and last name, at most 100 rare, at most 10 very rare. Before, it was the count of profiles of the
-name in this file, so one namesake in a later pull split 37 donors ($4.0M) that nothing new disproved. A pair that
-shares proof but scores under the line is listed too (`proof_below_line`). The proposals report and the 2026-12-14
-reviews of the split pairs are in `docs/decisions.md`.
+Since 2026-12-16 a candidate pair joins on proof and the guards alone, with no score (`fec/matching/phases.py`):
+a shared street, ZIP5 or employer joins it unless two different middle names (two different initials too, but not
+an initial of the other's name, not a one-letter slip), a JR beside a SR, or a `separate` row stops it. The Census name tables, the name rarity and the occupation
+category went out of matching; the score had only kept proven pairs apart. 22 groups joined (45 earlier keys, 329
+filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A first name is read alone: a short
+form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN), or
+when it is at most two letters shorter (CHRIS, CHRISTA), never by counting the other first names of the surname in
+the file. A pair joined on an employer alone whose filings share no state is listed as `employer_only_join`, every run,
+until a reviewed `merge_keys` row confirms it (a `separate` row parts it). `docs/decisions.md`,
+"Redesign, branch 9: proof alone".
 
 A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
 it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The 73 rows proposed on

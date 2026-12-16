@@ -1,46 +1,56 @@
 """Build profiles, match donors, and assign their keys."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 
 import pandas as pd
 
 from fec.common.log import get_logger
 from fec.common.text import stripped_text
-from fec.common.words import words
 from fec.matching.donor_keys import individual_record_id, keys_for_groups
 from fec.matching.identity_rules import IdentityRules, filed_places
 from fec.matching.name_compare import extract_middle, normalize_name
 from fec.matching.phases import (
     MatchContext,
+    Profile,
     UnionFind,
-    join_scored_pairs,
-    score_compound_surnames,
-    score_first_name_variants,
-    score_name_formats,
-    score_same_names,
-    score_surname_variants,
+    join_on_proof,
+    pair_compound_surnames,
+    pair_first_name_variants,
+    pair_name_formats,
+    pair_same_names,
+    pair_surname_variants,
 )
 from fec.matching.proof import Proof, employers_as_proof, streets_as_proof, typed_streets_bare
-from fec.matching.scoring import Profile
 
 PHASES = (
-    score_same_names,
-    score_first_name_variants,
-    score_surname_variants,
-    score_name_formats,
-    score_compound_surnames,
+    pair_same_names,
+    pair_first_name_variants,
+    pair_surname_variants,
+    pair_name_formats,
+    pair_compound_surnames,
 )
 logger = get_logger(__name__)
-# Generic categories support no match; retirement is scored separately.
-_GENERIC_OCC_CATEGORIES = words("generic_occupation_categories")
 
 
-def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> tuple[pd.Series, list[tuple]]:
-    """Score-based donor matching of profiles: one name in one ZIP5.
+@dataclass(frozen=True)
+class MatchResult:
+    """What matching gives each individual's filing, and the pairs of profiles a person should read.
 
-    Returns the donor key of each individual's filing and the pairs that scored as one person with no shared
-    street, ZIP5 or employer, each as the row labels of the first filing of its two profiles. The reviewed merges
-    join the profiles of their two filings after the phases, before the keys are named.
+    Each pair is the row labels of the first filing of its two profiles: to_read are the candidate pairs left as
+    two donors (identity_proposals.csv), employer_joins the pairs joined on a shared employer alone.
+    """
+
+    donor_keys: pd.Series
+    profile_ids: pd.Series
+    to_read: list
+    employer_joins: list
+
+
+def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> MatchResult:
+    """Match donor profiles (one name in one ZIP5) on proof, then join the reviewed merges.
+
+    The reviewed merges join the profiles of their two filings after the phases, before the keys are named.
     """
     profiles, profile_ids = build_profiles(individuals)
     name_groups = defaultdict(list)
@@ -51,15 +61,19 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> tu
     context = MatchContext(name_groups, profiles, union_find, members, identity_rules)
     for phase in PHASES:
         phase(context)
-    unproven_pairs = join_scored_pairs(context)
+    to_read = join_on_proof(context)
     join_reviewed_merges(union_find, individuals["sub_id"], profile_ids, identity_rules.merges)
 
     components = defaultdict(set)
     for profile_id in profiles:
         components[union_find.find(profile_id)].add(profile_id)
     first_filing = {profile_id: label for label, profile_id in profile_ids[~profile_ids.duplicated()].items()}
-    unproven = [(first_filing[profile_a], first_filing[profile_b]) for profile_a, profile_b in unproven_pairs]
-    return profile_ids.map(keys_for_groups(components)), unproven
+    return MatchResult(
+        donor_keys=profile_ids.map(keys_for_groups(components)),
+        profile_ids=profile_ids,
+        to_read=[(first_filing[profile_a], first_filing[profile_b]) for profile_a, profile_b in to_read],
+        employer_joins=[(first_filing[a], first_filing[b]) for a, b in context.employer_joins],
+    )
 
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
@@ -84,16 +98,11 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
         dtype=object,
     )
 
-    # Only a filed street, a real employer and a category naming a field can support a match.
     employer = employers_as_proof(individuals["contributor_employer"])
-    category = stripped_text(individuals["occupation_category"]).str.upper()
-    field = category.ne("") & category.ne("RETIRED") & ~category.isin(_GENERIC_OCC_CATEGORIES)
     streets = street[street.ne("")].groupby(profile_ids).agg(set)
     bare = typed_streets_bare(individuals["contributor_street_1"])
     bare_streets = bare[bare.ne("")].groupby(profile_ids).agg(set)
     employers = employer[employer.ne("")].groupby(profile_ids).agg(set)
-    categories = category[field].groupby(profile_ids).agg(set)
-    retired = set(profile_ids[category.eq("RETIRED")])
     # A ZIP5 can hold filings under two city names (NEWTON, NEWTON CENTER): the profile keeps every one.
     places = filed_places(individuals).groupby(profile_ids).agg(frozenset)
 
@@ -111,7 +120,6 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     for filing in first_filings.itertuples(index=False):
         profiles[filing.profile_id] = Profile(
             name=filing.name,
-            zip5=filing.zip5,
             places=places[filing.profile_id],
             norm_name=normalize_name(filing.filed_name),
             middle=extract_middle(filing.filed_name),
@@ -122,8 +130,6 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
                 employers=frozenset(employers.get(filing.profile_id, set())),
                 typed_streets_bare=frozenset(bare_streets.get(filing.profile_id, set())),
             ),
-            occ_categories=categories.get(filing.profile_id, set()),
-            retired=filing.profile_id in retired,
         )
     return profiles, profile_ids
 

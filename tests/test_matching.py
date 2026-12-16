@@ -90,8 +90,8 @@ def test_keys_stay_with_their_filings_across_runs():
     assert lost == ["old-x"]
 
 
-def test_truncated_first_name_matches_with_an_anchor():
-    # TIM / TIMOTHY at one street are one donor; without an anchor they stay apart.
+def test_a_nickname_row_matches_a_short_first_name_on_proof():
+    # TIM / TIMOTHY (a nickname row) at one street are one donor; with no shared proof they stay apart.
     rows = [
         _row("601", "WULIGER, TIMOTHY", "TIMOTHY", "WULIGER", "SOLON", "OH", "44139", "7 OAK LN"),
         _row("602", "WULIGER, TIM", "TIM", "WULIGER", "SOLON", "OH", "44139", "7 OAK LN"),
@@ -101,8 +101,9 @@ def test_truncated_first_name_matches_with_an_anchor():
     assert keys["601"] == keys["602"] != keys["603"]
 
 
-def test_short_form_of_two_names_matches_neither():
-    # MARI beside MARIANNE and MARISOL names nobody in particular.
+def test_a_short_form_with_no_nickname_row_matches_neither_long_name():
+    # MARI beside MARIANNE and MARISOL names nobody in particular: no row reads it, and the other first names
+    # filed with the surname are not counted.
     rows = [
         _row("611", "HALE, MARIANNE", "MARIANNE", "HALE", "SOLON", "OH", "44139", "7 OAK LN"),
         _row("612", "HALE, MARISOL", "MARISOL", "HALE", "SOLON", "OH", "44139", "7 OAK LN"),
@@ -362,13 +363,13 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
     ]
     df = _identify(rows)
     df["identity_status"] = "confirmed"
-    # A profile is one name in one ZIP5: the city alone proves nothing, and a common name scores under the line.
+    # A profile is one name in one ZIP5: the city alone proves nothing.
     assert df["donor_key"].nunique() == 2
     report = identity_proposals(df, {}, IdentityRules())
-    assert report["kind"].tolist() == ["one_name_one_city"]
+    assert report["kind"].tolist() == ["no_shared_proof"]
     assert pd.isna(report.iloc[0]["distance_km"])
     # A separate row records that the two were read apart: the pair is no longer listed.
-    separate = identity_rules(
+    separate_rules = identity_rules(
         {
             "action": "separate",
             "name_a": "SMITH, JOHN",
@@ -381,7 +382,39 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
             "zip_b": "10018",
         }
     )
-    assert identity_proposals(df, {}, separate).empty
+    df = _identify(rows, separate_rules)
+    df["identity_status"] = "confirmed"
+    assert identity_proposals(df, {}, separate_rules).empty
+
+
+def test_a_join_on_an_employer_alone_across_two_states_is_listed_every_run_until_a_reviewed_row():
+    from fec.matching.proposals import identity_proposals
+
+    rows = [
+        _row("711", "ROSEN, DAVID", "DAVID", "ROSEN", "CARMEL", "IN", "46032", "1 ELM ST", employer="AMI"),
+        _row("712", "ROSEN, DAVID", "DAVID", "ROSEN", "GLENCOE", "IL", "60022", "2 OAK ST", employer="AMI"),
+    ]
+    df = _identify(rows)
+    df["identity_status"] = "confirmed"
+    assert df["donor_key"].nunique() == 1
+    report = identity_proposals(df, {}, IdentityRules())
+    assert report["kind"].tolist() == ["employer_only_join"]
+    merge = identity_rules({"action": "merge_keys", "sub_id_a": "711", "sub_id_b": "712"})
+    assert identity_proposals(df, {}, merge).empty
+    # The next run reads the keys this one gave: the row is still listed.
+    earlier_keys = dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True))
+    df = identify_donors(pd.DataFrame(rows), IdentityRules(), earlier_keys)
+    df["identity_status"] = "confirmed"
+    assert identity_proposals(df, {}, IdentityRules())["kind"].tolist() == ["employer_only_join"]
+
+
+def test_two_different_middle_initials_at_one_employer_in_two_states_stay_two_donors():
+    rows = [
+        _row("721", "COHEN, DAVID A", "DAVID A", "COHEN", "CARMEL", "IN", "46032", "1 ELM ST", employer="AMI"),
+        _row("722", "COHEN, DAVID S", "DAVID S", "COHEN", "GLENCOE", "IL", "60022", "2 OAK ST", employer="AMI"),
+    ]
+    keys = _keys(_identify(rows))
+    assert keys["721"] != keys["722"]
 
 
 def test_one_name_in_one_zip_is_one_donor_and_a_filing_with_no_zip_joins_only_on_proof():
@@ -453,18 +486,6 @@ def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street()
     keys = _keys(_identify(rows))
     assert keys["731"] == keys["732"]
     assert keys["733"] != keys["731"]  # another street in another ZIP, and no employer: nothing proves one person
-
-
-def test_how_rare_a_name_is_comes_from_the_census_not_from_this_data():
-    from fec.matching.name_rarity import PEOPLE_WITH_UNLISTED_SURNAME, people_with_name
-    from fec.matching.scoring import RARE_NAME_PEOPLE, VERY_RARE_NAME_PEOPLE
-
-    assert people_with_name("SMITH|JOHN") > 10_000
-    assert people_with_name("LAUDER|GARY") <= VERY_RARE_NAME_PEOPLE
-    # A common name: rare in this data (one donor files it), common in the country.
-    assert people_with_name("PRICE|STEVEN") > RARE_NAME_PEOPLE
-    # A surname the Census does not list is held by fewer than 100 people.
-    assert people_with_name("QXZWYLK|JOHN") < PEOPLE_WITH_UNLISTED_SURNAME
 
 
 def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():

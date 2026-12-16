@@ -2500,3 +2500,86 @@ Left for the owner:
 - The tie rule for a city (the longer name, 55 filings) is a choice, not a fact: both names are USPS cities of the
   ZIP and the donor files both as often. A reviewed address rule overrides it for any house.
 - 11 addresses need a lookup on the owner's machine (`python geocode.py`): 18 filings have no map point until then.
+
+## Redesign, branch 9: proof alone (2026-12-16)
+
+What was measured. In `phases.py` no pair ever joined without `share_proof`: the match score (`scoring.py`, with
+the Census name rarity of `name_rarity.py` and the occupation categories of each profile) was a second gate that
+could only keep a proven pair apart. The truncated first names (TIM, TIMOTHY) were read by counting the other first
+names filed with the surname in this file, so a stranger of the same surname could change who a donor is.
+
+What was done. A candidate pair of the five phases joins when it shares a street, ZIP5 or employer, the strongest
+proof first, unless two different middle names (`middle_names_conflict`: two different initials, DAVID A and
+DAVID S, are a conflict, as the score's penalty of 30 points made them; an initial of the other's name or a
+one-letter slip of a longer name is not), a JR beside a SR, or a `separate` row stops it. Turning the penalty into
+this guard split and joined no donor of the whole file. `scoring.py`, `name_rarity.py`, `census_surnames.csv`, `census_first_names.csv` and the
+list `generic_occupation_categories` went; matching no longer reads `occupation_category`. A first name is read
+alone: the nickname rows of `words.csv` (a word may now name two full names, JON for JOHN or JONATHAN) or a short
+form at most two letters shorter. The count of first names went; six short forms it had joined became
+`nicknames` rows (TIM, BRAD, MEL, ZACH, MICH, JON for JONATHAN and JONATHON), so no donor split.
+
+The identity proposals. `no_shared_proof` is now every candidate pair filed in one state with no proof (it was
+the pairs that scored as one person); it holds what `one_name_one_city` listed, which went. `proof_below_line`
+went with the score; a pair that shares proof in the cleaned file and was not joined is `proof_not_joined`. New:
+`employer_only_join`, two profiles joined on an employer alone whose filings share no state, listed every run
+until a reviewed `merge_keys` row names a filing of each side. It does not read the key cache: a first build listed
+only the pairs that were not one donor in the cache, and since `clean.py` rewrites the cache with the joined keys,
+a second run listed none (20 rows, then 0). On the whole file: 531 `no_shared_proof` ($27.0M), 206
+`employer_only_join` ($14.52M: LAUDER, GARY MARK; GELLER, MARTIN; MOELIS, KENNETH D first), 62 `proposed_merge`,
+14 `proof_not_joined`; 813 rows in all (514 before). Most of the 206 are donors the score joined before this branch
+too; they are listed because no person has read them, and a second `clean.py` lists the same rows.
+
+Effect against 9995a89, run on the key cache of 9995a89 (`git show 9995a89:data/cache/donor_keys.csv`; the cache
+on `main` differs from it, and the comparison is with 9995a89's output): 22 groups joined (45 earlier keys, 329 filings, $1,013,128.67), 0 split.
+Cells: donor_key 76 filings (the other filings keep an earlier key), contributor_name and first name 16 filings of 3
+donors (LEVIN, MICHAEL to LEVIN, MICHAEL E; GREGORY, RON to GREGORY, RONALD; JACOBS, BILLY to JACOBS, WILLIAM: one
+name per donor), previous_employer 9 retired filings of LEVIN, MICHAEL E (SPOKE REAL ESTATE CAPITAL, named by his
+filing of 2022-09-29 from Columbus). No address changed. The 22: 20 on one employer across two states (PRICE, STEVEN
+at TOWNSQUARE MEDIA; LEVIN at SPOKE; GROSS, MARK at SURRY INVESTMENT ADVISORS; MILLER, CAROLINE at DEREK SMITH LAW
+GROUP; SHERMAN, JOSEPH at RELIANT GROUP; DAVIDSON, MICHAEL at NEW AMSTERDAM PHARMA; COHEN, ADAM at LISCR; COOPER,
+WAYNE at CHIEF EXECUTIVE GROUP; MEYERS, THOMAS at STEIN INDUSTRIES; SOLOMON, STEVEN at UC BERKELEY; MILLER, MIRIAM
+at CORDARY; SUTTON, JACK at CUDLIE; SNYDER, AARON at US HEALTH PARTNERS; MOSES, MICHAEL at GBX GROUP; ROBERTS,
+BENJAMIN at BANK OF AMERICA in NY and NC; ROSEN, DAVID at AMI; MILLER, ERIC at GREYWOLF CAPITAL; CUTLER, DAVID at
+THE CLOSET WORKS; JACOBSON, STEPHEN at MESIROW; ALLEN, ELLEN at TRANSATLANTIC DESIGN), 2 in one ZIP5 (GREGORY, RON
+and RONALD, retired, Palm Desert; JACOBS, BILLY and WILLIAM, Greenwich). `changes.py` stops on each until a
+person's row joins or separates it: no row was written here, since a model never merges or separates donors.
+
+The plan measured 12 joins before the build; the build gives 22. None of the 22 groups files two different middle
+initials, so the old 30-point penalty explains none of the extra 10: they are common names at one employer in two
+states that the Census rarity held under the score's line, and that the employer alone now joins.
+
+Three joins the filings themselves put in doubt, to read first:
+- LEVIN, MICHAEL at SPOKE REAL ESTATE CAPITAL. The Tequesta FL profile files RETIRED (66 filings, 2021-12 to
+  2026-09); the Columbus OH profile files active at SPOKE (10 filings, 2022-09 to 2026-07). The only link is 4
+  Tequesta filings of 2023-10-20 that name SPOKE. The join renames the 10 Columbus filings to LEVIN, MICHAEL E, an
+  initial only Tequesta files, and writes SPOKE as `previous_employer` on 9 more retired Tequesta filings.
+- ROBERTS, BENJAMIN at BANK OF AMERICA: NY 10003 (SALES, 2022), NY 10044 and Tarrytown, and Chapel Hill NC
+  (FINANCIAL ADVISOR). A common name at a very large employer.
+- JACOBS, BILLY (18 HERONVUE RD, employer WHITE LAKE) and JACOBS, WILLIAM (17 HERONVUE RD, SELF) in Greenwich: two
+  house numbers, joined on the ZIP5.
+
+Not done. The FEC pages of the 22 were not read on this branch; each waits for the owner's `merge_keys` or
+`separate` row.
+
+### Review of branch 9 (2026-12-16)
+
+What was rerun. `ruff check`, `ruff format --check`, 244 tests (the golden and invariance tests unchanged, no
+xfail left), `clean.py` and `geocode.py --cache-only` on the key cache of 9995a89, then `clean.py` a second time:
+the cleaned file, the key cache and `identity_proposals.csv` are the same bytes on both runs.
+`python changes.py --base 9995a89` exits 1 on the 22 joins, as it should until each has a reviewed row.
+
+What was read. Every changed cell against `data/raw/contributions.csv`: 76 donor keys (22 groups, 0 split), 16
+names of 3 donors, 9 `previous_employer` cells of LEVIN. Every one of the 22 pairs shared proof before this branch
+and was kept apart by the score alone; the plan's 12 are all among them. Why the plan counted 12 and not 22 was
+not measured again: it measured before the branches built since.
+
+Lines in `fec/`: 7,254 before, 7,150 after, 104 removed against the 210 planned. Nothing was cut to reach a
+number: `Profile`, the middle-name guard and the `employer_only_join` rows took back part of what the score freed.
+
+Left for the owner:
+- The 22 joins, each a `merge_keys` or a `separate` row. Read LEVIN, MICHAEL first: the join writes SPOKE REAL
+  ESTATE CAPITAL as the previous employer of 9 Tequesta filings that say only RETIRED, on the strength of 4
+  Tequesta filings of 2023-10-20 that name SPOKE. If they are two men, a `separate` row takes all of it back.
+- `employer_only_join` lists all 206 such pairs ($14.52M), not only new ones: `clean.py` reads files only and
+  cannot know which join is new. Most were joined before this branch. A `merge_keys` row takes a pair off the list.
+- This reverses the choice of 2026-12-15 to read how rare a name is from the Census tables.

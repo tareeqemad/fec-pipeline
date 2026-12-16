@@ -3,32 +3,30 @@
 Four kinds of rows, most money first:
     proposed_merge      the donors of the two filings of a merge_keys row nobody has read (review_status proposed),
                         with its evidence and source. The owner's reading turns it into a reviewed row, or deletes it.
-    no_shared_proof     two donors whose names scored as one person, with no shared street, ZIP5 or employer:
-                        matching did not join them. A reviewed merge_keys row joins them.
-    proof_below_line    two donors of such a pair, or of a pair that shared proof and scored under the line (or
-                        that pairs of one proof left apart, join_scored_pairs), who share a street, ZIP5 or
-                        employer in the cleaned file. A donor's own company row
-                        (anchor_sub_id) is applied once donors are known, so matching never read it as proof: it
-                        can make two employer texts one here (LSV, LSV ASSET MANAGEMENT). A reviewed merge_keys
-                        row joins them.
-    one_name_one_city   two donors of one name (last and first) in one city that no kind above lists: a profile
-                        is one name in one ZIP5 (2026-12-16), so one name in two ZIPs of a city that shares no
-                        proof, or scores under the line, stands as two donors. A reviewed merge_keys row joins
-                        them; a separate row records that they were read apart.
+    no_shared_proof     two donors of candidate names (one name, or a nickname or a typo of it) filed in one state,
+                        with no shared street, ZIP5 or employer: matching did not join them. One name in two ZIPs of
+                        one city is such a pair, since a profile is one name in one ZIP5. A reviewed merge_keys row
+                        joins them; a separate row records that they were read apart.
+    proof_not_joined    two donors of candidate names who share a street, ZIP5 or employer in the cleaned file and
+                        were not joined: pairs of one proof that together would join what a separate row keeps
+                        apart, or a donor's own company row (anchor_sub_id), applied once donors are known, that
+                        makes two employer texts one (LSV, LSV ASSET MANAGEMENT). A reviewed merge_keys row joins
+                        them.
+    employer_only_join  two profiles matching joined on a shared employer alone, whose filings name no common
+                        state: one donor now, read so a separate row can part them if they are two people. The row
+                        stays, run after run, until a reviewed merge_keys row naming a filing of each side takes the
+                        pair off the list.
 A pair is listed once: a proposed row takes the place of its pair in the other kinds. A pair a separate row keeps
 apart is not listed.
 Each row shows both sides as filed: names, cities, ZIPs, streets, employers, first and last date, filings, money,
 and the distance between their nearest two homes when the geocode cache places both.
 """
 
-from itertools import combinations
-
 import pandas as pd
 
 from fec.common.places import address_keys, distance_km
 from fec.geocoding.coordinate_checks import accepted_coordinates
-from fec.matching.identity_rules import IdentityRules, filings_kept_apart
-from fec.matching.name_compare import normalize_name
+from fec.matching.identity_rules import IdentityRules
 from fec.matching.proof import proof_of_filings, share_proof
 
 PROPOSAL_COLUMNS = [
@@ -61,13 +59,16 @@ PROPOSAL_COLUMNS = [
 
 
 def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rules: IdentityRules) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with)."""
+    """Return the rows of identity_proposals.csv from the cleaned filings (with the columns matching notes)."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
     people["_address_key"] = address_keys(people)
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
     proposed_rows, listed = _proposed_merge_rows(people, points, identity_rules.proposed_merges)
-    scored_rows = _no_shared_proof_rows(people, points, listed)
-    rows = [*proposed_rows, *scored_rows, *_one_name_one_city_rows(people, points, listed, identity_rules)]
+    rows = [
+        *proposed_rows,
+        *_unjoined_pair_rows(people, points, listed),
+        *_employer_only_join_rows(people, points, identity_rules.merges),
+    ]
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
@@ -89,8 +90,8 @@ def _proposed_merge_rows(people: pd.DataFrame, points: dict, proposed_merges: tu
     return rows, pairs
 
 
-def _no_shared_proof_rows(people: pd.DataFrame, points: dict, listed: set) -> list[list]:
-    """Rows for the pairs matching scored as one person and did not join; each pair goes into listed."""
+def _unjoined_pair_rows(people: pd.DataFrame, points: dict, listed: set) -> list[list]:
+    """Rows for the candidate pairs matching left as two donors; each pair goes into listed."""
     key_of_sub_id = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
     pairs = set()
     for sub_id, others in zip(people["sub_id"].astype(str), people["_unproven_with"].fillna(""), strict=True):
@@ -106,24 +107,26 @@ def _no_shared_proof_rows(people: pd.DataFrame, points: dict, listed: set) -> li
     for key_a, key_b in sorted(pairs):
         side_a, side_b = by_key[key_a], by_key[key_b]
         kind = (
-            "proof_below_line" if share_proof(proof_of_filings(side_a), proof_of_filings(side_b)) else "no_shared_proof"
+            "proof_not_joined" if share_proof(proof_of_filings(side_a), proof_of_filings(side_b)) else "no_shared_proof"
         )
         rows.append(_proposal_row(kind, side_a, side_b, points))
     return rows
 
 
-def _one_name_one_city_rows(people: pd.DataFrame, points: dict, listed: set, identity_rules: IdentityRules) -> list:
-    """Rows for two donors of one name in one city that no other kind lists and no separate row keeps apart."""
-    by_key = dict(tuple(people.groupby("donor_key")))
-    pairs = set()
-    # One name as matching compares it: last and first name, a middle name left aside (COHEN, CHERYL R).
-    name = people["contributor_name"].map(normalize_name)
-    for _, filings in people.groupby([name, people["contributor_city"], people["contributor_state"]]):
-        pairs.update(combinations(sorted(set(filings["donor_key"])), 2))
+def _employer_only_join_rows(people: pd.DataFrame, points: dict, merges: tuple[tuple[str, str], ...]) -> list:
+    """Rows for the profiles joined on an employer alone that name no common state and no reviewed row joins."""
+    by_profile = dict(tuple(people.groupby("_profile_id")))
+    profile_of_sub_id = dict(zip(people["sub_id"].astype(str), people["_profile_id"], strict=True))
+    reviewed = {frozenset(profile_of_sub_id.get(sub_id) for sub_id in merge) for merge in merges}
     rows = []
-    for key_a, key_b in sorted(pairs - listed):
-        if not filings_kept_apart(by_key[key_a], by_key[key_b], identity_rules):
-            rows.append(_proposal_row("one_name_one_city", by_key[key_a], by_key[key_b], points))
+    for sub_id, others in zip(people["sub_id"].astype(str), people["_employer_join_with"].fillna(""), strict=True):
+        for other in others.split():
+            profile_a, profile_b = profile_of_sub_id.get(sub_id), profile_of_sub_id.get(other)
+            if not profile_a or not profile_b or frozenset((profile_a, profile_b)) in reviewed:
+                continue
+            side_a, side_b = by_profile[profile_a], by_profile[profile_b]
+            if not set(side_a["contributor_state"].dropna()) & set(side_b["contributor_state"].dropna()):
+                rows.append(_proposal_row("employer_only_join", side_a, side_b, points))
     return rows
 
 

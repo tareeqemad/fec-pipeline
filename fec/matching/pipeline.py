@@ -3,12 +3,14 @@
 Steps, in the order the code runs them:
     identify_donors
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
-        2. match_donors                 one name in one ZIP5 is a profile; score name pairs, then join the same
-                                        person on proof, strongest first: a shared street, ZIP5, employer
-                                        (matcher.py, phases.py); then the reviewed merges join the donors of
-                                        their two filings (data/rules/identity_rules.csv)
+        2. match_donors                 one name in one ZIP5 is a profile; find candidate name pairs, then join
+                                        them on proof, strongest first: a shared street, ZIP5, employer, unless
+                                        a middle name, a JR/SR or a separate row stops it (matcher.py,
+                                        phases.py); then the reviewed merges join the donors of their two
+                                        filings (data/rules/identity_rules.csv)
         3. apply_donor_key              write the key on every matched filing, committee and organisation;
-                                        a pair with no proof goes in _unproven_with, for
+                                        the pairs left apart go in _unproven_with and the pairs joined on an
+                                        employer alone in _employer_join_with, for
                                         data/reports/identity_proposals.csv (proposals.py)
         4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv): it names groups only
         5. hold_unproven_filings        filings whose owner is not proven count toward nobody
@@ -55,9 +57,11 @@ def identify_donors(
     hold_group = held_groups(df_clean, identity_rules)
     # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
     matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
-    matched_keys, unproven = match_donors(df_clean[matched], identity_rules)
-    apply_donor_key(df_clean, matched_keys)
-    _note_unproven_pairs(df_clean, unproven)
+    match = match_donors(df_clean[matched], identity_rules)
+    apply_donor_key(df_clean, match.donor_keys)
+    df_clean["_profile_id"] = match.profile_ids
+    _note_pairs(df_clean, match.to_read, "_unproven_with")
+    _note_pairs(df_clean, match.employer_joins, "_employer_join_with")
     if earlier_keys:
         lost = keep_earlier_keys(df_clean, earlier_keys, skip=hold_group.ne(""))
         if lost:
@@ -72,14 +76,14 @@ def identify_donors(
     return df_clean
 
 
-def _note_unproven_pairs(df: pd.DataFrame, unproven: list[tuple]) -> None:
-    """Write on the first filing of a profile the sub_ids of the profiles it may be but was not joined to."""
+def _note_pairs(df: pd.DataFrame, pairs: list[tuple], column: str) -> None:
+    """Write in column, on the first filing of a profile, the sub_ids of the first filings of its paired profiles."""
     others = {}
-    for label_a, label_b in unproven:
+    for label_a, label_b in pairs:
         others.setdefault(label_a, []).append(str(df.at[label_b, "sub_id"]))
-    df["_unproven_with"] = ""
+    df[column] = ""
     for label, sub_ids in others.items():
-        df.at[label, "_unproven_with"] = " ".join(sub_ids)
+        df.at[label, column] = " ".join(sub_ids)
 
 
 def standardize_donors(df_clean: pd.DataFrame, rules: Rules) -> pd.DataFrame:

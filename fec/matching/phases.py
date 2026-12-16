@@ -1,4 +1,4 @@
-"""Score donor pairs in the five matching phases, then join them on proof (join_scored_pairs).
+"""Find candidate pairs of donor profiles in the five matching phases, then join them on proof (join_on_proof).
 
 1. the same normalised name (LAST|FIRST)
 2. first-name variants of one surname: nickname, typo, truncation
@@ -6,12 +6,13 @@
 4. other formats of one name: FIRST, LAST or the words reordered
 5. a surname inside a compound surname, on the same street
 
-In every phase a pair joins only on proof: a shared street, ZIP5 or employer. The same name in the same state,
-however rare, is no proof (the owner, 2026-12-14): such a pair is returned by join_scored_pairs and listed in
-data/reports/identity_proposals.csv, where a reviewed merge_keys row can join it. How rare a name is comes from the
-Census tables (name_rarity.py), never from this data (2026-12-15); a pair that shares proof but scores under the
-line is listed there too. The phases only score; the joins come after, the strongest proof first, so no join
-depends on the order of the rows or of the phases (2026-12-16).
+A candidate pair joins when it shares proof (a shared street, ZIP5 or employer, proof.py) and no guard stops it:
+two different middle names, two generation suffixes (JR and SR), or a reviewed separate row. No score sits beside
+the proof (2026-12-16): the same name in the same state, however rare, is no proof (the owner, 2026-12-14), and
+two profiles that share proof are not kept apart for a common name. A candidate pair filed in one state with no
+proof is returned by join_on_proof and listed in data/reports/identity_proposals.csv, where a reviewed merge_keys
+row can join it. The phases only find pairs; the joins come after, the strongest proof first, so no join depends
+on the order of the rows or of the phases.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import combinations
 
+from rapidfuzz.distance import Levenshtein
+
 from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate
 from fec.matching.name_compare import (
     GENERATION_SUFFIXES,
@@ -29,11 +32,22 @@ from fec.matching.name_compare import (
     first_names_may_match,
     is_surname_variant,
 )
-from fec.matching.name_rarity import people_with_name
-from fec.matching.proof import share_proof, share_street
-from fec.matching.scoring import MERGE_THRESHOLD, Profile, compare_profiles
+from fec.matching.proof import Proof, share_proof, share_street
 
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
+
+
+@dataclass(slots=True)
+class Profile:
+    """One name in one ZIP5: what its filings share, the evidence a pair of profiles is compared on."""
+
+    name: str
+    # Every (name, city, state, ZIP5) its filings name, as filed_places reads them: a ZIP can hold two city names.
+    places: frozenset = frozenset()
+    norm_name: str = ""
+    middle: str = ""
+    suffix: str = ""
+    proof: Proof = field(default_factory=lambda: Proof(frozenset(), frozenset(), frozenset()))
 
 
 @dataclass
@@ -47,8 +61,10 @@ class MatchContext:
     members: dict
     # The reviewed separations: two groups holding a pair they name never join.
     identity_rules: IdentityRules
-    # Every pair a phase scored, as (profile id, profile id, score): join_scored_pairs reads them once all are in.
-    scored: list = field(default_factory=list)
+    # Every candidate pair a phase found, as (profile id, profile id): join_on_proof reads them once all are in.
+    candidates: set = field(default_factory=set)
+    # The pairs that joined on an employer alone, the strength join_on_proof records for identity_proposals.csv.
+    employer_joins: list = field(default_factory=list)
 
 
 class UnionFind:
@@ -115,25 +131,43 @@ def _proof_strength(profile_a: Profile, profile_b: Profile) -> int:
     return 1 if _share_zip5(profile_a, profile_b) else 2
 
 
-def join_scored_pairs(context: MatchContext) -> list[tuple[str, str]]:
-    """Join the pairs scored as one person that share proof, the strongest proof first; return the pairs to read.
+def middle_names_conflict(profile_a: Profile, profile_b: Profile) -> bool:
+    """Tell whether two profiles file two different middle names: two different people.
+
+    The same words in another order (LAST, MIDDLE FIRST) name one person, so their middle names are not compared. A
+    middle name on one side only, an initial of the other side's middle name or a one-letter slip of a longer
+    middle name is no conflict; two different initials are (DAVID A and DAVID S).
+    """
+    middle_a, middle_b = profile_a.middle, profile_b.middle
+    if filed_name_words(profile_a.name) == filed_name_words(profile_b.name) or not middle_a or not middle_b:
+        return False
+    if middle_a[0] == middle_b[0] and (len(middle_a) == 1 or len(middle_b) == 1):
+        return False
+    if len(middle_a) == 1 and len(middle_b) == 1:
+        return middle_a != middle_b
+    return Levenshtein.distance(middle_a, middle_b) > 1
+
+
+def join_on_proof(context: MatchContext) -> list[tuple[str, str]]:
+    """Join the candidate pairs that share proof, the strongest proof first; return the pairs to read.
 
     The strongest proof is a shared street, then a ZIP5, then an employer, so when proof links a profile to both
     sides of a separate row its street decides (WEINBERG, BARBARA ANNE, 2026-12-16). Pairs of one strength are read
     against the groups the stronger ones made, never against each other: if together they would make a group that
-    a separate row or two generation suffixes forbid, none of them in that group joins and each is listed. No join
-    depends on the order of the rows.
+    a separate row or two generation suffixes forbid, none of them in that group joins. No join depends on the
+    order of the rows.
     """
     find = context.union_find.find
     pairs_by_strength = [[], [], []]
-    for profile_id_a, profile_id_b, score in sorted(context.scored):
+    for profile_id_a, profile_id_b in sorted(context.candidates):
         profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
-        if score >= MERGE_THRESHOLD and share_proof(profile_a.proof, profile_b.proof):
+        if share_proof(profile_a.proof, profile_b.proof) and not middle_names_conflict(profile_a, profile_b):
             pairs_by_strength[_proof_strength(profile_a, profile_b)].append((profile_id_a, profile_id_b))
-    for same_strength in pairs_by_strength:
+    for strength, same_strength in enumerate(pairs_by_strength):
         pairs = [pair for pair in same_strength if find(pair[0]) != find(pair[1]) and _groups_may_join(context, *pair)]
         for profile_id_a, profile_id_b in _pairs_that_join_without_conflict(context, pairs):
-            _join(context, profile_id_a, profile_id_b)
+            if _join(context, profile_id_a, profile_id_b) and strength == 2:
+                context.employer_joins.append((profile_id_a, profile_id_b))
     return _pairs_to_read(context)
 
 
@@ -154,40 +188,38 @@ def _pairs_that_join_without_conflict(context: MatchContext, pairs: list) -> lis
     return [pair for pair in pairs if trial.find(find(pair[0])) not in refused]
 
 
-def _join(context: MatchContext, profile_id_a: str, profile_id_b: str) -> None:
+def _join(context: MatchContext, profile_id_a: str, profile_id_b: str) -> bool:
     root_a, root_b = context.union_find.find(profile_id_a), context.union_find.find(profile_id_b)
-    if root_a != root_b:
-        context.union_find.union(root_a, root_b)
-        context.members[context.union_find.find(root_a)] = context.members.pop(root_a) + context.members.pop(root_b)
+    if root_a == root_b:
+        return False
+    context.union_find.union(root_a, root_b)
+    context.members[context.union_find.find(root_a)] = context.members.pop(root_a) + context.members.pop(root_b)
+    return True
 
 
 def _pairs_to_read(context: MatchContext) -> list:
-    """Return the pairs in two groups no separate row keeps apart: scored as one person, or under it with proof.
+    """Return the candidate pairs left in two groups that no guard stops: no proof in one state, or proof refused.
 
-    Scored as one person and not joined: no shared proof, or a conflict among pairs of one strength. Under the
-    line with shared proof: a common name at one employer in two cities.
+    Proof is refused when pairs of one strength together would make a group a separate row or two generation
+    suffixes forbid.
     """
     find = context.union_find.find
-    pairs = set()
-    for profile_id_a, profile_id_b, score in context.scored:
-        root_a, root_b = find(profile_id_a), find(profile_id_b)
-        if root_a == root_b:
+    pairs = []
+    for profile_id_a, profile_id_b in sorted(context.candidates):
+        profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
+        if find(profile_id_a) == find(profile_id_b) or middle_names_conflict(profile_a, profile_b):
             continue
-        proof = share_proof(context.profiles[profile_id_a].proof, context.profiles[profile_id_b].proof)
-        if (score >= MERGE_THRESHOLD and _groups_may_join(context, profile_id_a, profile_id_b)) or (
-            0 < score < MERGE_THRESHOLD and proof and not _kept_apart(context, root_a, root_b)
-        ):
-            pairs.add(tuple(sorted((profile_id_a, profile_id_b))))
-    return sorted(pairs)
+        one_state = {place[2] for place in profile_a.places} & {place[2] for place in profile_b.places} - {""}
+        proof = share_proof(profile_a.proof, profile_b.proof)
+        if (one_state or proof) and _groups_may_join(context, profile_id_a, profile_id_b):
+            pairs.append((profile_id_a, profile_id_b))
+    return pairs
 
 
-def score_same_names(context: MatchContext) -> None:
-    """Score all candidate pairs within each name group."""
+def pair_same_names(context: MatchContext) -> None:
+    """Every two profiles of one normalised name are a candidate pair."""
     for profile_ids in context.name_groups.values():
-        for profile_id_a, profile_id_b in combinations(sorted(profile_ids), 2):
-            profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
-            score = compare_profiles(profile_a, profile_b, people_with_name(profile_a.norm_name))
-            context.scored.append((profile_id_a, profile_id_b, score))
+        context.candidates.update(combinations(sorted(profile_ids), 2))
 
 
 def _group_norms_by_name_part(name_groups: dict) -> tuple[dict, dict]:
@@ -202,12 +234,7 @@ def _group_norms_by_name_part(name_groups: dict) -> tuple[dict, dict]:
     return by_last, by_first
 
 
-def _people_with_either_name(profile_a: Profile, profile_b: Profile) -> float:
-    # Two forms of a name are as rare as the commoner of the two.
-    return max(people_with_name(profile_a.norm_name), people_with_name(profile_b.norm_name))
-
-
-def _score_group_pairs(
+def _pair_groups(
     context: MatchContext,
     profile_ids_a: list,
     profile_ids_b: list,
@@ -216,13 +243,11 @@ def _score_group_pairs(
     for profile_id_a in profile_ids_a:
         for profile_id_b in profile_ids_b:
             profile_a, profile_b = context.profiles[profile_id_a], context.profiles[profile_id_b]
-            if profiles_match and not profiles_match(profile_a, profile_b):
-                continue
-            score = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
-            context.scored.append((profile_id_a, profile_id_b, score))
+            if profiles_match is None or profiles_match(profile_a, profile_b):
+                context.candidates.add(tuple(sorted((profile_id_a, profile_id_b))))
 
 
-def _score_bucket_pairs(
+def _pair_buckets(
     context: MatchContext,
     buckets: dict,
     names_match: Callable[[str, str], bool],
@@ -232,7 +257,7 @@ def _score_bucket_pairs(
         for name_a, name_b in combinations(sorted(norm_names), 2):
             if names_match(name_a, name_b):
                 ids_a, ids_b = context.name_groups[name_a], context.name_groups[name_b]
-                _score_group_pairs(context, ids_a, ids_b, profiles_match)
+                _pair_groups(context, ids_a, ids_b, profiles_match)
 
 
 def _share_street(profile_a: Profile, profile_b: Profile) -> bool:
@@ -252,28 +277,20 @@ def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) ->
     return _share_street(profile_a, profile_b) or (_share_zip5(profile_a, profile_b) and same_employer)
 
 
-def score_first_name_variants(context: MatchContext) -> None:
-    """First-name variants only with a shared street, ZIP or employer."""
+def pair_first_name_variants(context: MatchContext) -> None:
+    """Two first names of one surname that may be one: a nickname, a typo, a short form."""
     buckets, _ = _group_norms_by_name_part(context.name_groups)
-    first_names_by_surname = {
-        last: {norm_name.split("|", 1)[1] for norm_name in norm_names} for last, norm_names in buckets.items()
-    }
-
-    def are_candidates(name_a: str, name_b: str) -> bool:
-        surname = name_a.split("|", 1)[0]
-        return first_names_may_match(name_a, name_b, first_names_by_surname[surname])
-
-    _score_bucket_pairs(context, buckets, are_candidates)
+    _pair_buckets(context, buckets, first_names_may_match)
 
 
 def _are_surname_variants(name_a: str, name_b: str) -> bool:
     return is_surname_variant(name_a.split("|", 1)[0], name_b.split("|", 1)[0])
 
 
-def score_surname_variants(context: MatchContext) -> None:
+def pair_surname_variants(context: MatchContext) -> None:
     """Surname typos need a shared street, or ZIP and employer."""
     _, buckets = _group_norms_by_name_part(context.name_groups)
-    _score_bucket_pairs(context, buckets, _are_surname_variants, _share_street_or_zip_and_employer)
+    _pair_buckets(context, buckets, _are_surname_variants, _share_street_or_zip_and_employer)
 
 
 def _long_tokens(text: str) -> frozenset:
@@ -293,7 +310,7 @@ def _group_profiles_by_name_words(profiles: dict) -> dict:
     return buckets
 
 
-def score_name_formats(context: MatchContext) -> None:
+def pair_name_formats(context: MatchContext) -> None:
     """Other formats of one name (FIRST, LAST; LAST, MIDDLE FIRST; FIRST-MIDDLE), sharing a street or ZIP."""
     buckets = _group_profiles_by_name_words(context.profiles)
     seen = set()
@@ -304,10 +321,8 @@ def score_name_formats(context: MatchContext) -> None:
             if profile_a.norm_name == profile_b.norm_name or pair in seen:
                 continue
             seen.add(pair)
-            if not (_share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b)):
-                continue
-            score = compare_profiles(profile_a, profile_b, _people_with_either_name(profile_a, profile_b))
-            context.scored.append((profile_id_a, profile_id_b, score))
+            if _share_street(profile_a, profile_b) or _share_zip5(profile_a, profile_b):
+                context.candidates.add(pair)
 
 
 def _index_superset_names(name_groups: dict) -> tuple[dict, dict, dict]:
@@ -336,7 +351,7 @@ def _is_valid_superset(short_tokens: frozenset, long_tokens: frozenset, short_fi
     return bool(short_first_tokens & long_tokens)
 
 
-def score_compound_surnames(context: MatchContext) -> None:
+def pair_compound_surnames(context: MatchContext) -> None:
     """Short and compound surnames only on the same exact street."""
     tokens_of, first_tokens_of, names_with_token = _index_superset_names(context.name_groups)
     for short_name, short_tokens in tokens_of.items():
@@ -346,4 +361,4 @@ def score_compound_surnames(context: MatchContext) -> None:
             if not _is_valid_superset(short_tokens, tokens_of[long_name], first_tokens_of[short_name]):
                 continue
             short_ids, long_ids = context.name_groups[short_name], context.name_groups[long_name]
-            _score_group_pairs(context, short_ids, long_ids, _share_street)
+            _pair_groups(context, short_ids, long_ids, _share_street)

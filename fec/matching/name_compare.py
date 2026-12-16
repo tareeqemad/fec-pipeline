@@ -4,11 +4,14 @@ from rapidfuzz.distance import Levenshtein
 
 from fec.cleaning.work.company_names import company_spelling_key
 from fec.common.text import WORD_TOKEN_RE
-from fec.common.words import word_map, word_rows, words
+from fec.common.words import word_rows, words
 
 GENERATION_SUFFIXES = words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | words("credential_suffixes")
-NICKNAME_MAP = word_map("nicknames")
+# A first name -> the full names it is short for: JON is JOHN or JONATHAN, so a word may have several rows.
+FULL_NAMES: dict[str, set] = {}
+for _row in word_rows("nicknames"):
+    FULL_NAMES.setdefault(_row["word"], set()).add(_row["means"])
 # First names that look alike but name different people (DAN / DANA).
 _BLOCKED_FIRST_PAIRS = {frozenset((row["word"], row["means"])) for row in word_rows("different_first_names")}
 
@@ -63,25 +66,24 @@ def normalize_committee_name(name: str) -> str:
     return str(name or "").upper().replace(".", "").replace(" ", "").strip()
 
 
-def first_names_may_match(norm_name_a: str, norm_name_b: str, surname_firsts: set[str]) -> bool:
-    """Tell whether two different LAST|FIRST names of one surname have nickname, near or truncated first names."""
+def first_names_may_match(norm_name_a: str, norm_name_b: str) -> bool:
+    """Tell whether two different LAST|FIRST names of one surname have nickname, near or short first names.
+
+    A short form is a first name of three letters or more that begins the other and is at most two letters
+    shorter (CHRIS, CHRISTA); a shorter one is a nickname row (TIM, TIMOTHY). Both names are read alone: which
+    other first names this file holds changes nothing (2026-12-16).
+    """
     first_a = norm_name_a.split("|", 1)[1]
     first_b = norm_name_b.split("|", 1)[1]
     if not first_a or not first_b or frozenset((first_a, first_b)) in _BLOCKED_FIRST_PAIRS:
         return False
-    if NICKNAME_MAP.get(first_a, first_a) == NICKNAME_MAP.get(first_b, first_b):
+    if ({first_a} | FULL_NAMES.get(first_a, set())) & ({first_b} | FULL_NAMES.get(first_b, set())):
         return True
     distance = Levenshtein.distance(first_a, first_b)
     if distance <= 1 and len(first_a) >= 3 and len(first_b) >= 3:
         return True
     short, long = (first_a, first_b) if len(first_a) <= len(first_b) else (first_b, first_a)
-    if len(short) < 3 or not long.startswith(short):
-        return False
-    if distance == 2:
-        return True
-    # Truncated further (TIM / TIMOTHY) only when the short form begins one name filed with this surname.
-    longer = {NICKNAME_MAP.get(name, name) for name in surname_firsts if name != short and name.startswith(short)}
-    return len(longer) == 1
+    return len(short) >= 3 and long.startswith(short) and distance == 2
 
 
 def is_surname_variant(last_a: str, last_b: str) -> bool:
