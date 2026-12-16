@@ -15,7 +15,7 @@ def rule_rows(name: str, *rows: dict) -> list[dict]:
             writer = csv.DictWriter(handle, fieldnames=rules.RULE_FILES[name][0].split())
             writer.writeheader()
             writer.writerows(rows)
-        return rules.read_rule_rows(name, Path(folder))
+        return rules.read_rule_rows(Path(folder) / name)
 
 
 def identity_rules(*rows: dict) -> keys.IdentityRules:

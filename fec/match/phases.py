@@ -18,40 +18,6 @@ SHORTEST_NAME_WORD = 2
 MOST_EXTRA_SURNAME_WORDS = 2
 
 
-class UnionFind:
-    """Track connected items and the items of each group."""
-
-    def __init__(self) -> None:
-        """Start with no items."""
-        self.parent = {}
-        self.rank = {}
-        self.members = {}
-
-    def find(self, item: str) -> str:
-        """Return the root of an item's group."""
-        if item not in self.parent:
-            self.parent[item] = item
-            self.rank[item] = 0
-            self.members[item] = {item}
-        while self.parent[item] != item:
-            self.parent[item] = self.parent[self.parent[item]]
-            item = self.parent[item]
-        return item
-
-    def join(self, item_a: str, item_b: str) -> bool:
-        """Join two items' groups; False if already one."""
-        root_a, root_b = self.find(item_a), self.find(item_b)
-        if root_a == root_b:
-            return False
-        if self.rank[root_a] < self.rank[root_b]:
-            root_a, root_b = root_b, root_a
-        self.parent[root_b] = root_a
-        self.members[root_a] |= self.members.pop(root_b)
-        if self.rank[root_a] == self.rank[root_b]:
-            self.rank[root_a] += 1
-        return True
-
-
 def identify_donors(
     df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict
 ) -> tuple[pd.DataFrame, list]:
@@ -211,7 +177,7 @@ class _Matcher:
         """Start with each profile a group of its own."""
         self.profiles = profiles
         self.rules = identity_rules
-        self.groups = UnionFind()
+        self.groups = common.UnionFind()
 
     def _get_suffixes(self, root: str) -> set[str]:
         """Return the generation suffixes of a group."""
@@ -273,7 +239,7 @@ class _Matcher:
     def _drop_conflicting_pairs(self, pairs: list) -> list:
         """Return the pairs whose joins break no guard together."""
         find = self.groups.find
-        trial = UnionFind()
+        trial = common.UnionFind()
         for id_a, id_b in pairs:
             trial.join(find(id_a), find(id_b))
         refused = set()

@@ -47,7 +47,7 @@ held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-
 | 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
-| 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
+| 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` today and on `main` (each side's held filings by its own `hold` rows) | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
 | 4 | `python loader.py --reset` | `fec/database` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 **The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
@@ -88,7 +88,10 @@ with `_` stays inside its file.
 
 One style (2026-12-16, branch 22): a step that changes the frame in place returns nothing; a step that builds a new
 frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
-None. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
+None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error or a
+malformed answer of the model, a failed database connection), and `fec/common.py` stops itself on a missing column,
+word list or required setting, a word filed twice in one list, and a file another program holds open; `clean.py`
+also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
 is text from `_read_filings` on. `select_action_rows` (`fec/common.py`) picks the rows of one action.

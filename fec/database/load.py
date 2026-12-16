@@ -16,6 +16,8 @@ from fec.match import keys
 logger = common.get_logger(__name__)
 
 REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
+DATABASE_OWNER = "fec_owner"
+DATABASE_READER = "fec_app"
 
 OBJECTS_SQL = """
     SELECT matviewname, 'MATERIALIZED VIEW', matviewowner
@@ -39,11 +41,10 @@ def main() -> None:
 
     common.load_env()
     try:
-        settings = common.get_db_config()
-    except OSError as error:
-        logger.error("%s", error)
+        connection = psycopg2.connect(**get_db_config())
+    except psycopg2.OperationalError as error:
+        logger.error("Cannot connect to PostgreSQL: %s", error)
         raise SystemExit(1) from error
-    connection = psycopg2.connect(**settings)
     logger.info("Reading: %s (%s rows)", paths.CLEANED_FILINGS.name, f"{len(df):,}")
     logger.info("Database: %s", connection.info.dbname)
     try:
@@ -59,6 +60,17 @@ def main() -> None:
     logger.info("Database load committed.")
     logger.info("Input: %s rows | %s donor groups", f"{len(df):,}", f"{df['donor_key'].nunique():,}")
     logger.info("Completed in %dm %02ds.", minutes, seconds)
+
+
+def get_db_config() -> dict:
+    """Build PostgreSQL connection settings from the environment."""
+    return {
+        "host": common.get_env("PG_HOST", "localhost"),
+        "port": int(common.get_env("PG_PORT", "5432")),
+        "dbname": common.get_env("PG_DBNAME", "fec_db"),
+        "user": common.get_env("PG_USER", required=True),
+        "password": common.get_env("PG_PASSWORD", required=True),
+    }
 
 
 def _require_reset_flag() -> None:
@@ -146,15 +158,15 @@ def check_reader_role(cursor: Any) -> None:
         FROM pg_roles
         WHERE rolname = %s
         """,
-        (common.DATABASE_READER,),
+        (DATABASE_READER,),
     )
     role = cursor.fetchone()
     if role is None:
-        raise RuntimeError(f"Database role {common.DATABASE_READER} does not exist")
+        raise RuntimeError(f"Database role {DATABASE_READER} does not exist")
     if role[0]:
-        raise RuntimeError(f"{common.DATABASE_READER} must be unprivileged")
+        raise RuntimeError(f"{DATABASE_READER} must be unprivileged")
     if role[1]:
-        raise RuntimeError(f"{common.DATABASE_READER} must not inherit another role")
+        raise RuntimeError(f"{DATABASE_READER} must not inherit another role")
 
 
 def verify_extensions(cursor: Any) -> None:
@@ -175,16 +187,14 @@ def reset_schema(cursor: Any) -> None:
     """Drop every public table and view the loader owns."""
     cursor.execute("SELECT current_user")
     current_user = cursor.fetchone()[0]
-    if current_user != common.DATABASE_OWNER:
-        raise RuntimeError(
-            f"Loader must run as {common.DATABASE_OWNER}, not {current_user}. Set PG_USER={common.DATABASE_OWNER}."
-        )
+    if current_user != DATABASE_OWNER:
+        raise RuntimeError(f"Loader must run as {DATABASE_OWNER}, not {current_user}. Set PG_USER={DATABASE_OWNER}.")
 
     cursor.execute(OBJECTS_SQL)
     objects = cursor.fetchall()
-    wrongly_owned = [f"{kind} {name} ({owner})" for name, kind, owner in objects if owner != common.DATABASE_OWNER]
+    wrongly_owned = [f"{kind} {name} ({owner})" for name, kind, owner in objects if owner != DATABASE_OWNER]
     if wrongly_owned:
-        raise RuntimeError(f"Ownership check failed. Expected {common.DATABASE_OWNER}: {', '.join(wrongly_owned[:5])}")
+        raise RuntimeError(f"Ownership check failed. Expected {DATABASE_OWNER}: {', '.join(wrongly_owned[:5])}")
 
     for name, kind, _ in objects:
         cursor.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cursor)} CASCADE")
@@ -220,10 +230,10 @@ def grant_read_access(cursor: Any) -> None:
     """Give the reader login SELECT on every table."""
     for statement in (
         "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC",
-        f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {common.DATABASE_READER}",
+        f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_READER}",
         "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC",
-        f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {common.DATABASE_READER}",
-        f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {common.DATABASE_READER}",
+        f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {DATABASE_READER}",
+        f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {DATABASE_READER}",
     ):
         cursor.execute(statement)
 

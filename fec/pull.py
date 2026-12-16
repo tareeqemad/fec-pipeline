@@ -6,7 +6,6 @@ import math
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 from time import monotonic, sleep
 
 import requests
@@ -41,7 +40,6 @@ RAW_FIELDS = [
     "contributor_zip",
     "contributor_employer",
     "contributor_occupation",
-    "is_individual",
     "contribution_receipt_date",
     "contribution_receipt_amount",
 ]
@@ -70,7 +68,8 @@ def main(argv: list[str] | None = None) -> None:
 
     committee_id = args.committee_id.strip().upper()
     if committee_id not in common.map_committee_names():
-        parser.error(f"{committee_id} is not configured in data/reference/committees.csv")
+        logger.error("%s is not configured in data/reference/committees.csv", committee_id)
+        raise SystemExit(1)
     period = args.period + args.period % 2
 
     try:
@@ -86,14 +85,11 @@ def pull_committee(committee_id: str, period: int) -> None:
     """Append new filings, then drop those the FEC dropped."""
     query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
-    known = read_saved_ids(paths.RAW_FILINGS, committee_id, period)
+    known = read_saved_ids(committee_id, period)
     logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(known):,}")
     logger.info("[START] %s / %s -> %s", committee_id, period, paths.RAW_FILINGS)
     pages = iter_pages(query)
-    counts = _append_new_filings(pages, known, f"{committee_id}/{period}")
-    current_ids, filings_in_period = counts.pop("current_ids"), counts.pop("filings_in_period")
-    current_ids.discard("")
-
+    counts, current_ids, filings_in_period = _append_new_filings(pages, known, f"{committee_id}/{period}")
     if filings_in_period and len(current_ids) == filings_in_period:
         drop_replaced(committee_id, period, current_ids)
     else:
@@ -119,19 +115,22 @@ def _build_query(committee_id: str, period: int) -> dict:
     }
 
 
-def read_saved_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
+def read_saved_ids(committee_id: str, period: int) -> set[str]:
     """Return the filing IDs saved for this committee and period."""
-    if not csv_path.exists() or csv_path.stat().st_size == 0:
+    if not paths.RAW_FILINGS.exists() or paths.RAW_FILINGS.stat().st_size == 0:
         return set()
-    with open(csv_path, newline="", encoding="utf-8-sig") as handle:
+    with open(paths.RAW_FILINGS, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames != COLUMNS:
-            raise PullError(f"{csv_path} has other columns than a pulled row: {', '.join(reader.fieldnames or [])}")
-        return {
-            row["sub_id"]
-            for row in reader
-            if row["committee_id"] == committee_id and row["two_year_transaction_period"] == str(period)
-        }
+            raise PullError(f"{paths.RAW_FILINGS} has other columns than a pulled row: {reader.fieldnames}")
+        return {row["sub_id"] for row in _select_period_rows(list(reader), committee_id, period)}
+
+
+def _select_period_rows(rows: list[dict], committee_id: str, period: int) -> list[dict]:
+    """Return the saved rows of one committee and period."""
+    return [
+        row for row in rows if row["committee_id"] == committee_id and row["two_year_transaction_period"] == str(period)
+    ]
 
 
 def iter_pages(params: dict) -> Iterator[dict]:
@@ -195,38 +194,45 @@ def _read_answer(response: requests.Response, api_key: str) -> dict:
 
 def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
     """Return how long to wait before asking again."""
+    backoff = min(LONGEST_RETRY_DELAY, 2 ** (attempt - 1))
+    if response is None:
+        return backoff
     try:
         return max(1.0, float(response.headers.get("Retry-After")))
-    except (AttributeError, TypeError, ValueError):
-        return min(LONGEST_RETRY_DELAY, 2 ** (attempt - 1))
+    except (TypeError, ValueError):
+        return backoff
 
 
-def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> dict:
-    """Append each new filing to the raw file; count them."""
-    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0, "current_ids": set(), "filings_in_period": None}
+def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
+    """Append new filings; return counts, listed IDs, the FEC's count."""
+    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
+    current_ids, filings_in_period = set(), None
     with open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
         writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
         if handle.tell() == 0:
             writer.writeheader()
         for page in pages:
-            counts["filings_in_period"] = (page.get("pagination") or {}).get("count") or counts["filings_in_period"]
-            if counts["filings_in_period"]:
-                progress.total = math.ceil(counts["filings_in_period"] / PER_PAGE)
+            filings_in_period = (page.get("pagination") or {}).get("count") or filings_in_period
+            if filings_in_period:
+                progress.total = math.ceil(filings_in_period / PER_PAGE)
             progress.update(1)
             counts["pages"] += 1
-            _write_page(page.get("results", []), writer, known, counts)
+            _write_page(page.get("results", []), writer, known, counts, current_ids)
             handle.flush()
-    return counts
+    return counts, current_ids, filings_in_period
 
 
-def _write_page(results: list[dict], writer: csv.DictWriter, known: set[str], counts: dict) -> None:
+def _write_page(
+    results: list[dict], writer: csv.DictWriter, known: set[str], counts: dict, current_ids: set[str]
+) -> None:
     """Write one page's new filings; count the others."""
     for result in results:
         sub_id = str(result.get("sub_id") or "").strip()
-        counts["current_ids"].add(sub_id)
         if not sub_id:
             counts["no_sub_id"] += 1
-        elif sub_id in known:
+            continue
+        current_ids.add(sub_id)
+        if sub_id in known:
             counts["skipped"] += 1
         else:
             known.add(sub_id)
@@ -236,28 +242,33 @@ def _write_page(results: list[dict], writer: csv.DictWriter, known: set[str], co
 
 def build_raw_row(sub_id: str, result: dict) -> dict:
     """Build the raw row of one filing."""
-    row = {field: result.get(field) for field in RAW_FIELDS}
-    row["sub_id"] = sub_id
     filed_date = str(result.get("contribution_receipt_date") or "")
-    row["contribution_receipt_date"] = filed_date[:10] if filed_date.strip() else None
-    amount = result.get("contribution_receipt_amount")
+    return (
+        {field: result.get(field) for field in RAW_FIELDS}
+        | {
+            "sub_id": sub_id,
+            "contribution_receipt_date": filed_date[:10] if filed_date.strip() else None,
+            "contribution_receipt_amount": read_amount(sub_id, result.get("contribution_receipt_amount")),
+        }
+        | {column: str(result.get(field) or "").strip().upper() for column, field in SOURCE_FIELDS.items()}
+    )
+
+
+def read_amount(sub_id: str, amount: object) -> Decimal:
+    """Return a filed amount; stop on a non-number."""
     try:
-        row["contribution_receipt_amount"] = Decimal(str(amount).strip())
-    except InvalidOperation:
-        row["contribution_receipt_amount"] = Decimal("NaN")
-    if not row["contribution_receipt_amount"].is_finite():
-        raise ValueError(f"Invalid contribution_receipt_amount for sub_id {sub_id}: {amount!r}")
-    for column, field in SOURCE_FIELDS.items():
-        row[column] = str(result.get(field) or "").strip().upper()
-    return row
+        value = Decimal(str(amount).strip())
+    except InvalidOperation as error:
+        raise PullError(f"sub_id {sub_id} has the amount {amount!r}, not a number") from error
+    if not value.is_finite():
+        raise PullError(f"sub_id {sub_id} has the amount {amount!r}, not a number")
+    return value
 
 
 def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:
     """Drop saved filings the FEC no longer lists."""
     saved = common.read_rows(paths.RAW_FILINGS)
-    in_period = [
-        row for row in saved if (row["committee_id"], row["two_year_transaction_period"]) == (committee_id, str(period))
-    ]
+    in_period = _select_period_rows(saved, committee_id, period)
     successor = {row["transaction_id"]: row["sub_id"] for row in in_period if row["sub_id"] in current_ids}
     gone = [row for row in in_period if row["sub_id"] not in current_ids]
     if not gone:
@@ -275,7 +286,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
                 [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
             )
     _move_anchors({old: new for old, new in new_id_of.items() if new})
-    _write_rows(paths.RAW_FILINGS, COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
+    common.write_rows_atomic(paths.RAW_FILINGS, COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
@@ -292,14 +303,4 @@ def _move_anchors(new_id_of: dict[str, str]) -> None:
         for row, column in moved:
             row[column] = new_id_of[row[column]]
         if moved:
-            _write_rows(path, list(rows[0]), rows)
-
-
-def _write_rows(path: Path, columns: list[str], rows: list[dict]) -> None:
-    """Write a file beside the old one, then replace it."""
-    temporary = path.with_name(path.name + ".tmp")
-    with open(temporary, "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    common.replace_file(temporary, path)
+            common.write_rows_atomic(path, list(rows[0]), rows)

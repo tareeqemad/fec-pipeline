@@ -97,11 +97,11 @@ def find_rule_paths() -> list[Path]:
 
 def read_rules(folder: Path = paths.RULES_DIR) -> Rules:
     """Read every rule file clean.py reads."""
-    identity_rows = read_rule_rows("identity_rules.csv", folder)
-    address_rows = read_rule_rows("address_rules.csv", folder)
-    employer_rows = read_rule_rows("employer_rules.csv", folder)
-    correction_rows = read_rule_rows("filing_corrections.csv", folder)
-    occupation_rows = read_rule_rows("occupations.csv", folder)
+    identity_rows = read_rule_rows(folder / paths.IDENTITY_RULES.name)
+    address_rows = read_rule_rows(folder / paths.ADDRESS_RULES.name)
+    employer_rows = read_rule_rows(folder / paths.EMPLOYER_RULES.name)
+    correction_rows = read_rule_rows(folder / paths.FILING_CORRECTIONS.name)
+    occupation_rows = read_rule_rows(folder / paths.OCCUPATIONS.name)
     work_rules = work.WorkRules(work.build_company_names(employer_rows), work.build_occupations(occupation_rows))
     return Rules(
         identity=keys.build_identity_rules(identity_rows),
@@ -117,11 +117,12 @@ def read_rules(folder: Path = paths.RULES_DIR) -> Rules:
     )
 
 
-def read_rule_rows(name: str, folder: Path = paths.RULES_DIR) -> list[dict]:
+def read_rule_rows(path: Path) -> list[dict]:
     """Read one rule file; stop on an invalid row."""
+    name = path.name
     columns, actions = RULE_FILES[name]
     rows, decided = [], {}
-    with open(folder / name, encoding="utf-8-sig", newline="") as handle:
+    with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         if sorted(reader.fieldnames or ()) != sorted(columns.split()):
             raise ValueError(f"{name} has the columns {reader.fieldnames}, not {columns.split()}")

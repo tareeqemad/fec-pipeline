@@ -154,7 +154,8 @@ def _cleaned(*filings):
             {"sub_id": sub_id, "recipient_committee": "AIPAC", "donor_key": key, "entity_type": "INDIVIDUAL"}
             | {"contributor_first_name": first, "contributor_last_name": last, "contributor_state": "MA"}
             | place
-            | {"contributor_employer": "", "employer_status": "", "contribution_receipt_amount": "100.0"}
+            | {"contributor_employer": "", "previous_employer": "", "employer_status": ""}
+            | {"contribution_receipt_amount": "100.0"}
         )
     return pd.DataFrame(rows).set_index("sub_id")
 
@@ -166,14 +167,15 @@ def test_a_join_or_split_of_earlier_donors_stops_until_a_reviewed_row_says_why()
     friedman_b = ("4", "keyC", "FRIEDMAN, HOWARD", "PIKESVILLE", "21282", "PO BOX 32196")
     before = _cleaned(haber_a, haber_b, friedman_a, friedman_b)
     after = _cleaned(haber_a, ("2", "keyA", *haber_b[2:]), friedman_a, ("4", "keyF", *friedman_b[2:]))
-    report = changes.build_report(before, after, rule_rows.identity_rules())
+    report = changes.build_report(before, after, rule_rows.identity_rules(), rule_rows.identity_rules())
     assert sorted(report.loc[report["reviewed"].ne("yes"), "kind"]) == ["joined", "split"]
     with pytest.raises(SystemExit):
         changes.stop_on_unreviewed(report)
     merge = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
     apart = {"action": "separate", "name_a": "FRIEDMAN, HOWARD", "name_b": "FRIEDMAN, HOWARD"}
     apart |= {"city_a": "BALTIMORE", "state_a": "MA", "city_b": "PIKESVILLE", "state_b": "MA"}
-    changes.stop_on_unreviewed(changes.build_report(before, after, rule_rows.identity_rules(merge, apart)))
+    reviewed = rule_rows.identity_rules(merge, apart)
+    changes.stop_on_unreviewed(changes.build_report(before, after, reviewed, reviewed))
 
 
 class TotalsCursor:

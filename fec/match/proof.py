@@ -276,9 +276,10 @@ def _join_listed(texts: pd.Series) -> str:
     return " | ".join(sorted(set(texts[texts.ne("")])))
 
 
-def collect_proof(filings: pd.DataFrame) -> Proof:
-    """Return the streets, ZIP5s and employers of some filings."""
-    columns = _build_proof_columns(filings, filings["contributor_employer"])
+def collect_proof(cleaned: pd.DataFrame) -> Proof:
+    """Return the proof of cleaned filings, previous employers included."""
+    employers = common.fill_text(cleaned["contributor_employer"])
+    columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
     return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in columns})
 
 
