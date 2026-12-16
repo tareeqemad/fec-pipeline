@@ -23,7 +23,6 @@ from fec.common import (
     read_pipeline_csv,
     read_text_csv,
 )
-from fec.database.display_names import case_stored_text
 from fec.database.tables import (
     check_employer_locations,
     employer_names,
@@ -37,6 +36,7 @@ from fec.database.tables import (
     load_reference_tables,
     offices_under_reviewed_names,
     publishable_offices,
+    set_id_sequences,
 )
 from fec.rules import Rules, read_rules
 
@@ -130,6 +130,19 @@ def grant_read_access(cur: Any) -> None:
         cur.execute(statement)
 
 
+def check_loaded_totals(cur: Any, df: pd.DataFrame) -> None:
+    """Stop unless counts and sums per committee and cycle match."""
+    cur.execute(
+        "SELECT committee_id, election_cycle, count(*), sum(amount) FROM contributions GROUP BY 1, 2 ORDER BY 1, 2"
+    )
+    loaded = [(committee, cycle, count, round(float(total), 2)) for committee, cycle, count, total in cur.fetchall()]
+    cycles = pd.to_numeric(df["two_year_transaction_period"])
+    totals = df.groupby([df["committee_id"], cycles])["contribution_receipt_amount"].agg(["count", "sum"])
+    filed = [(*group, count, round(total, 2)) for group, count, total in totals.itertuples(name=None)]
+    if loaded != filed:
+        raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")
+
+
 def _require_reset_flag() -> None:
     """Stop unless the command was given --reset."""
     parser = argparse.ArgumentParser(description="Load FEC data into normalized PostgreSQL")
@@ -138,7 +151,7 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
-def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
+def read_load_input(rules: Rules) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Read and check the cleaned filings and company offices."""
     if not CLEANED_CSV.exists():
         raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
@@ -155,7 +168,7 @@ def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
     return df, publishable_offices(locations)
 
 
-def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
+def _reload_tables(cur: Any, df: pd.DataFrame, offices: pd.DataFrame) -> None:
     """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cur)
@@ -164,23 +177,23 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
     logger.info("[2/5] Resetting schema and loading lookups")
     reset_schema(cur)
     create_schema(cur)
-    committee_ids = load_lookups(cur, df)
+    committees = load_lookups(cur, df)
 
     logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
     load_donors(cur, df)
-    companies = set(employer_names(df))
-    offices = [office for office in offices if office["employer_name"] in companies]
-    address_ids = load_addresses(cur, df, offices)
-    load_employers(cur, df, offices, address_ids)
+    offices = offices[offices["employer_name"].isin(employer_names(df))]
+    addresses = load_addresses(cur, df, offices)
+    load_employers(cur, df, offices, addresses)
     load_donor_links(cur, df)
     load_contributions(cur, df)
 
     logger.info("[4/5] Loading reference data and leadership")
     load_reference_tables(cur)
-    load_leadership(cur, committee_ids)
+    load_leadership(cur, committees)
 
-    logger.info("[5/5] Casing names, updating views and read access")
-    case_stored_text(cur)
+    logger.info("[5/5] Checking totals, updating views and read access")
+    check_loaded_totals(cur, df)
+    set_id_sequences(cur)
     refresh_donor_profiles(cur)
     grant_read_access(cur)
 
@@ -200,9 +213,14 @@ def main() -> None:
     conn = psycopg2.connect(**get_db_config())
     logger.info("Reading: %s (%s rows)", CLEANED_CSV.name, f"{len(df):,}")
     logger.info("Database: %s", conn.info.dbname)
-    with conn:
-        _reload_tables(conn.cursor(), df, offices)
-    conn.close()
+    try:
+        with conn:
+            _reload_tables(conn.cursor(), df, offices)
+    except (RuntimeError, ValueError) as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
+    finally:
+        conn.close()
 
     minutes, seconds = divmod(round(time.perf_counter() - total_start), 60)
     logger.info("Database load committed.")

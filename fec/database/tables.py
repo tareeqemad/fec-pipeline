@@ -8,6 +8,7 @@ from psycopg2.extras import execute_values
 from fec.clean.addresses import standard_address
 from fec.clean.work import CompanyNames, reviewed_employer_name
 from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, read_committees, read_text_csv
+from fec.database.display_names import CASED_COLUMNS, cased_name
 
 ADDRESS_TRUST_VALUES = frozenset({"verified", "grounded", "corroborated", "uncorroborated"})
 
@@ -16,6 +17,8 @@ PUBLISHABLE_ADDRESS_TRUST = frozenset({"verified", "grounded"})
 ROWS_PER_STATEMENT = 5000
 
 ADDRESS_TABLE_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
+
+OFFICE_COLUMNS = ["employer_name", *ADDRESS_TABLE_COLUMNS, "latitude", "longitude"]
 
 EMPLOYMENT_COLUMNS = {
     "donor_id": "donor_id",
@@ -70,7 +73,7 @@ def check_employer_locations(locations: pd.DataFrame) -> None:
         raise ValueError("employer_locations.csv contains an invalid address_trust value")
 
 
-def publishable_offices(locations: pd.DataFrame) -> list[dict]:
+def publishable_offices(locations: pd.DataFrame) -> pd.DataFrame:
     """Return each company's publishable primary office, standardized."""
     offices = []
     for row in locations.to_dict("records"):
@@ -79,71 +82,63 @@ def publishable_offices(locations: pd.DataFrame) -> list[dict]:
         if not (is_primary and has_place and row["address_trust"] in PUBLISHABLE_ADDRESS_TRUST):
             continue
         filed = (row["employer_address"], "", row["employer_city"], row["employer_state"], row["employer_zip"])
-        street_1, street_2, city, state, zip_code = (_text_or_none(part) for part in standard_address(*filed))
-        offices.append(
-            {
-                "employer_name": row["employer_name"],
-                "address": (street_1, street_2, city, state, zip_code),
-                "latitude": _coordinate_or_none(row["employer_latitude"]),
-                "longitude": _coordinate_or_none(row["employer_longitude"]),
-            }
-        )
-    return offices
-
-
-def missing_as_none(frame: pd.DataFrame) -> pd.DataFrame:
-    """Return the frame with None for missing values."""
-    return frame.astype(object).where(frame.notna(), None)
+        address = [_text_or_none(part) for part in standard_address(*filed)]
+        coordinates = [_coordinate_or_none(row["employer_latitude"]), _coordinate_or_none(row["employer_longitude"])]
+        offices.append([row["employer_name"], *address, *coordinates])
+    return pd.DataFrame(offices, columns=OFFICE_COLUMNS)
 
 
 def to_rows(frame: pd.DataFrame) -> list[tuple]:
-    """Return the frame's rows as tuples."""
-    return list(missing_as_none(frame).itertuples(index=False, name=None))
+    """Return the frame's rows as tuples, None for missing."""
+    return list(frame.astype(object).where(frame.notna(), None).itertuples(index=False, name=None))
 
 
-def row_keys(frame: pd.DataFrame) -> list:
-    """Return each row as insert_rows keys it."""
-    rows = to_rows(frame)
-    return [row[0] for row in rows] if len(frame.columns) == 1 else rows
+def numbered(frame: pd.DataFrame, key: list[str], id_column: str) -> pd.DataFrame:
+    """Sort rows by their natural key; number them from one."""
+    rows = frame.sort_values(key, kind="stable").reset_index(drop=True)
+    rows.insert(0, id_column, rows.index + 1)
+    return rows
 
 
-def insert_rows(cur: Any, table: str, frame: pd.DataFrame, returning: str = "", key: list[str] | None = None) -> dict:
-    """Insert a frame into a table; return new IDs."""
-    columns = ", ".join(frame.columns)
-    sql = f"INSERT INTO {table} ({columns}) VALUES %s"
-    rows = to_rows(frame)
-    if not returning:
-        execute_values(cur, sql, rows, page_size=ROWS_PER_STATEMENT)
-        return {}
-    key = key or list(frame.columns)
-    sql += f" RETURNING {returning}, {', '.join(key)}"
-    inserted = execute_values(cur, sql, rows, page_size=ROWS_PER_STATEMENT, fetch=True)
-    return {(row[1] if len(key) == 1 else row[1:]): row[0] for row in inserted}
+def ids_of(keys: pd.DataFrame, table: pd.DataFrame) -> pd.array:
+    """Match keys to the table's rows; return its last column."""
+    columns = list(range(keys.shape[1]))
+    table_keys = table.set_axis([*columns, "id"], axis=1).astype(dict.fromkeys(columns, object))
+    found = keys.set_axis(columns, axis=1).astype(object).merge(table_keys, how="left")
+    return pd.array(found["id"], dtype="Int64")
 
 
-def load_lookups(cur: Any, df: pd.DataFrame) -> dict[str, int]:
-    """Load occupation categories and committees; return committee IDs."""
-    categories = pd.DataFrame({"name": sorted(df["occupation_category"].dropna().unique())})
-    category_ids = insert_rows(cur, "occupation_categories", categories, "occupation_category_id")
-    df["occupation_category_id"] = df["occupation_category"].map(category_ids)
-
-    committee_ids = insert_rows(cur, "committees", pd.DataFrame(read_committees()), "committee_id", ["committee_short"])
-    committee_ids.pop(None, None)
-    df["committee_id"] = df["recipient_committee"].map(committee_ids).astype("Int64")
-    return committee_ids
+def insert_rows(cur: Any, table: str, frame: pd.DataFrame) -> None:
+    """Insert a frame into a table, names in normal capitals."""
+    rows = frame.copy()
+    for column in CASED_COLUMNS.get(table, ()):
+        rows[column] = rows[column].map(cased_name)
+    sql = f"INSERT INTO {table} ({', '.join(rows.columns)}) VALUES %s"
+    execute_values(cur, sql, to_rows(rows), page_size=ROWS_PER_STATEMENT)
 
 
-def load_donors(cur: Any, df: pd.DataFrame) -> dict[str, int]:
+def load_lookups(cur: Any, df: pd.DataFrame) -> pd.DataFrame:
+    """Load occupation categories and committees; return the committees."""
+    names = pd.DataFrame({"name": df["occupation_category"].dropna().unique()})
+    categories = numbered(names, ["name"], "occupation_category_id")
+    insert_rows(cur, "occupation_categories", categories)
+    df["occupation_category_id"] = ids_of(df[["occupation_category"]], categories[["name", "occupation_category_id"]])
+
+    committees = numbered(pd.DataFrame(read_committees()), ["committee_short"], "committee_id")
+    insert_rows(cur, "committees", committees)
+    df["committee_id"] = ids_of(df[["recipient_committee"]], committees[["committee_short", "committee_id"]])
+    return committees
+
+
+def load_donors(cur: Any, df: pd.DataFrame) -> None:
     """Load each donor under their latest filing's name."""
     latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
-    latest = latest.sort_values("donor_key")
     unnamed = latest["contributor_last_name"].isna() & latest["entity_type"].ne("INDIVIDUAL")
     latest.loc[unnamed, "contributor_last_name"] = latest["contributor_name"]
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
-    donors = latest[["donor_key", "entity_type", *names]].rename(columns=names)
-    donor_ids = insert_rows(cur, "donors", donors, "donor_id", ["donor_key"])
-    df["donor_id"] = df["donor_key"].map(donor_ids)
-    return donor_ids
+    donors = numbered(latest[["donor_key", "entity_type", *names]].rename(columns=names), ["donor_key"], "donor_id")
+    insert_rows(cur, "donors", donors)
+    df["donor_id"] = ids_of(df[["donor_key"]], donors[["donor_key", "donor_id"]])
 
 
 def employer_names(df: pd.DataFrame) -> list[str]:
@@ -151,43 +146,44 @@ def employer_names(df: pd.DataFrame) -> list[str]:
     return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
 
 
-def load_addresses(cur: Any, df: pd.DataFrame, offices: list[dict]) -> dict[tuple, int]:
-    """Load each donor and office address once."""
-    columns = [*ADDRESS_COLUMNS, "latitude", "longitude"]
-    filed = df.drop_duplicates(columns).sort_values(ADDRESS_COLUMNS, kind="stable")[columns]
-    office_rows = pd.DataFrame([(*office["address"], office["latitude"], office["longitude"]) for office in offices])
-    in_order = pd.concat([filed, office_rows.set_axis(columns, axis=1) if offices else None])
-    with_coordinates_first = in_order.sort_values("latitude", key=lambda latitude: latitude.isna(), kind="stable")
-    addresses = with_coordinates_first.drop_duplicates(ADDRESS_COLUMNS).set_axis(
-        [*ADDRESS_TABLE_COLUMNS, "latitude", "longitude"], axis=1
+def load_addresses(cur: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
+    """Load each donor and office address once; return them."""
+    columns = [*ADDRESS_TABLE_COLUMNS, "latitude", "longitude"]
+    filed = df[[*ADDRESS_COLUMNS, "latitude", "longitude"]].set_axis(columns, axis=1)
+    every = pd.concat([filed, offices[columns]]) if len(offices) else filed
+    with_coordinates_first = every.sort_values("latitude", key=lambda latitude: latitude.isna(), kind="stable")
+    addresses = numbered(
+        with_coordinates_first.drop_duplicates(ADDRESS_TABLE_COLUMNS), ADDRESS_TABLE_COLUMNS, "address_id"
     )
-    address_ids = insert_rows(cur, "addresses", addresses, "address_id", ADDRESS_TABLE_COLUMNS)
-    df["address_id"] = [address_ids[address] for address in row_keys(df[ADDRESS_COLUMNS])]
-    return address_ids
+    insert_rows(cur, "addresses", addresses)
+    df["address_id"] = ids_of(df[ADDRESS_COLUMNS], addresses[[*ADDRESS_TABLE_COLUMNS, "address_id"]])
+    return addresses
 
 
-def load_employers(cur: Any, df: pd.DataFrame, offices: list[dict], address_ids: dict[tuple, int]) -> None:
+def load_employers(cur: Any, df: pd.DataFrame, offices: pd.DataFrame, addresses: pd.DataFrame) -> None:
     """Load the companies with their primary office."""
-    office_ids = {office["employer_name"]: address_ids[office["address"]] for office in offices}
-    employers = pd.DataFrame({"name": employer_names(df)})
-    employers["address_id"] = employers["name"].map(office_ids).astype("Int64")
-    employer_ids = insert_rows(cur, "employers", employers, "employer_id", ["name"])
-    df["employer_id"] = df["contributor_employer"].map(employer_ids).astype("Int64")
-    df["previous_employer_id"] = df["previous_employer"].map(employer_ids).astype("Int64")
+    offices = offices.assign(
+        address_id=ids_of(offices[ADDRESS_TABLE_COLUMNS], addresses[[*ADDRESS_TABLE_COLUMNS, "address_id"]])
+    )
+    employers = numbered(pd.DataFrame({"name": employer_names(df)}), ["name"], "employer_id")
+    employers["address_id"] = ids_of(employers[["name"]], offices[["employer_name", "address_id"]])
+    insert_rows(cur, "employers", employers)
+    df["employer_id"] = ids_of(df[["contributor_employer"]], employers[["name", "employer_id"]])
+    df["previous_employer_id"] = ids_of(df[["previous_employer"]], employers[["name", "employer_id"]])
 
 
 def load_donor_links(cur: Any, df: pd.DataFrame) -> None:
     """Load each donor's addresses and employments."""
-    links = df[["donor_id", "address_id"]]
-    address_link_ids = insert_rows(cur, "donor_addresses", links.drop_duplicates(), "donor_address_id")
-    df["donor_address_id"] = [address_link_ids[link] for link in row_keys(links)]
+    link = ["donor_id", "address_id"]
+    links = numbered(df[link].drop_duplicates(), link, "donor_address_id")
+    insert_rows(cur, "donor_addresses", links)
+    df["donor_address_id"] = ids_of(df[link], links[[*link, "donor_address_id"]])
 
-    employments = df.loc[df["entity_type"].eq("INDIVIDUAL"), list(EMPLOYMENT_COLUMNS)].drop_duplicates()
-    employment_ids = insert_rows(
-        cur, "donor_employments", employments.rename(columns=EMPLOYMENT_COLUMNS), "donor_employment_id"
-    )
-    filing_ids = [employment_ids.get(key) for key in row_keys(df[list(EMPLOYMENT_COLUMNS)])]
-    df["donor_employment_id"] = pd.array(filing_ids, dtype="Int64")
+    employment = list(EMPLOYMENT_COLUMNS)
+    filed = df.loc[df["entity_type"].eq("INDIVIDUAL"), employment].drop_duplicates()
+    employments = numbered(filed, employment, "donor_employment_id")
+    insert_rows(cur, "donor_employments", employments.rename(columns=EMPLOYMENT_COLUMNS))
+    df["donor_employment_id"] = ids_of(df[employment], employments[[*employment, "donor_employment_id"]])
 
 
 def load_contributions(cur: Any, df: pd.DataFrame) -> None:
@@ -201,6 +197,16 @@ def load_contributions(cur: Any, df: pd.DataFrame) -> None:
     insert_rows(cur, "contributions", contributions)
 
 
+def set_id_sequences(cur: Any) -> None:
+    """Move each ID sequence past the IDs the loader wrote."""
+    cur.execute(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = 'public' AND column_default LIKE 'nextval%'"
+    )
+    for table, column in cur.fetchall():
+        cur.execute(f"SELECT setval(pg_get_serial_sequence('{table}', '{column}'), max({column})) FROM {table}")
+
+
 def load_reference_tables(cur: Any) -> None:
     """Load the state and ZIP reference tables."""
     for table, columns in REFERENCE_TABLES.items():
@@ -211,8 +217,9 @@ def load_reference_tables(cur: Any) -> None:
     )
 
 
-def load_leadership(cur: Any, committee_ids: dict) -> None:
+def load_leadership(cur: Any, committees: pd.DataFrame) -> None:
     """Load leadership.csv, one row per person and committee."""
+    committee_ids = committees.set_index("committee_short")["committee_id"]
     people = read_text_csv(REFERENCE_DIR / "leadership.csv")
     names = people["first_name"] + " " + people["last_name"]
     for flag in ["is_leader", "is_key_accomplice"]:
@@ -225,7 +232,7 @@ def load_leadership(cur: Any, committee_ids: dict) -> None:
         raise ValueError(
             f"leadership.csv has a row that is neither leader nor key accomplice, for {names[no_role].tolist()}"
         )
-    unknown_committees = sorted(set(people["committee"]) - set(committee_ids) - {""})
+    unknown_committees = sorted(set(people["committee"]) - set(committee_ids.index) - {""})
     if unknown_committees:
         raise ValueError(f"leadership.csv names unknown committees {unknown_committees}")
     rows = people.replace("", None).assign(

@@ -88,7 +88,7 @@ is text from `_read_filings` on. `rows_of` (`fec/common.py`) picks the rows of o
   job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs; the
   job `load` loads the committed output into an empty PostgreSQL 16.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
-  internal IDs: the IDs change whenever rows are inserted in another order.
+  internal IDs: the same cleaned file gives the same IDs, but a changed file can renumber them.
 - Before a real `clean.py` run that will be compared, keep `data/cache/donor_keys.csv` as it is on `main`; it
   keeps donor keys stable between runs.
 - The same output as before proves only that nothing changed, not that the output is right (the owner,
@@ -212,7 +212,8 @@ the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting
    15 seconds, so many new addresses take long. The cache holds paid lookups: never delete it.
 5. The README asks for Python 3.12 and PostgreSQL 18; this work was run with Python 3.13 and PostgreSQL 16. The
    schema needs PostgreSQL 15 or later (`UNIQUE NULLS NOT DISTINCT`).
-6. Internal database IDs change on every load. Anything that points at a donor must use `donor_key`.
+6. Internal database IDs are the same on every load of the same cleaned file (2026-12-16, branch 25), but a new
+   file can renumber them. Anything that points at a donor must use `donor_key`, a filing `sub_id`.
 
 ## The 86 open filings
 
@@ -356,7 +357,11 @@ official pages.
   (2026-12-15).
 - The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
-  A company is inserted with its office, after the addresses.
+  A company is inserted with its office, after the addresses. Each table's ID is its row number after sorting by
+  its natural key (`numbered`), set in pandas before the insert; foreign keys are matched in pandas (`ids_of`);
+  names, places and work are written in normal capitals as they are inserted. Before COMMIT the count and sum of
+  the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
+  rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database: the cleaned file keeps `identity_status`, and the held filings are
   loaded as their own donors (22 keys on 2026-12-16, none shared with a confirmed donor), so they count toward no

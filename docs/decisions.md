@@ -4959,3 +4959,41 @@ Each row's source says it was judged by a model on the owner's instruction and n
 one donor whose name a new row renamed again (LNC to LNC LLC, EMA INV and its slips) point to the last name, so no
 rule leads to another. Measured against the commit before: 396 filings of 92 donors take the joined company name,
 1 previous employer changes, no donor key, join or split changes, and the report goes from 163 pairs to 46.
+
+## Branch 25: a simpler load (2026-12-16)
+
+The owner: the least complexity; nobody minds waiting during a night load, which takes under 3 minutes. So the
+load stays one transaction with `execute_values` (no staging table, no COPY, no schema swap, no table of runs), and
+only what made it complex or patched went.
+
+| Before | After |
+| --- | --- |
+| Each insert returned its IDs (`RETURNING`), read back into dicts keyed by text tuples (`row_keys`) | Each table's ID is its row number after sorting by its natural key (`numbered`), set before the insert; foreign keys are matched in pandas (`ids_of`) |
+| Committee IDs in file order (AIPAC 1), addresses in an order mixed from filings and offices | Committees by short name (AIEF 1, AIPAC 2), addresses by their five columns, links by donor and address, employments by their six columns |
+| `case_stored_text` rewrote the capitals with an `UPDATE` per table after the load (a step repairing the insert) | `insert_rows` writes the capitals as it inserts (`CASED_COLUMNS` of `display_names.py`) |
+| No check of what was loaded | `check_loaded_totals`: count and sum of the contributions per committee and cycle equal the cleaned file, else the transaction rolls back |
+| A loader error was a traceback | `RuntimeError` or `ValueError` in the transaction: `logger.error`, roll back, exit 1 |
+
+SERIAL stays the column type; the loader writes the ID and then moves each sequence to the largest ID
+(`set_id_sequences`, read from the schema, so no list of tables in code).
+
+Measured on PostgreSQL 16 with the committed cleaned file (228,031 filings, 20,620 donors): the old and the new code
+loaded into two empty databases give the same content in all 18 tables and views, compared on every column that is
+not an ID, and in five joins that name each link by its content (employer office, donor address, employment,
+contribution, leadership); every sequence ends at the same value. Two loads of the new code give the same IDs in
+every table; only `zip_centroids.fetched_at` (the time of the load) differs. Load time: 19 s before, 17 to 18 s
+after. The cleaned file and the reports do not change (`changes.py`: no change). Lines in `fec/database`: 524
+before, 531 after; in `fec/`, 5,269 before, 5,276 after. The plan hoped for 40 fewer: the check before COMMIT, the
+sequence step and the clean stop are new lines, and the numbering and matching in pandas take about what the
+returned IDs took.
+
+Review, the same day, on three fresh databases: the old code once and the new code twice. Content equal in 23 of 23
+comparisons; the two new loads equal in every ID (18 of 19 tables and views, `zip_centroids.fetched_at` apart);
+the 106,583 filings of committees and organisations have no employment row in both, as before; the next donor ID
+after the load is 20,621. A load whose totals were made to differ stopped with exit 1 and left the 228,031 filings
+of the load before it in place. Loads took 20 s (old) and 17 and 18 s (new). `clean.py`, `geocode.py --cache-only`
+and `changes.py --base 4cd1cc0`: no change; no address lost its map point.
+
+Left for the owner: the IDs of this load differ from the last one made with the old code (AIPAC was committee 1 and
+is 2), so anything outside the database that kept an internal ID must be read again by `donor_key`, `sub_id` or the
+committee's short name. GitHub's `load` job runs on the push of this branch. The line count did not go down.
