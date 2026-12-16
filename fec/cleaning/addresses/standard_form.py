@@ -23,7 +23,7 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec.common.text import upper_text
+from fec.common.text import filled_text, upper_text
 from fec.common.words import ordered_words, word_map, words
 
 ADDRESS_FIELDS = tuple(f"contributor_{field}" for field in ("street_1", "street_2", "city", "state", "zip"))
@@ -359,6 +359,16 @@ def _zip_city_names(zipcode: str) -> frozenset[str]:
 def city_is_in_zip(city: str, zipcode: str) -> bool:
     """Say whether a city, as standard_city writes it, is a USPS city of the ZIP (MOUNTAIN BROOK, 35213)."""
     return city in _zip_city_names(zipcode)
+
+
+def settle_state_and_zip(df: pd.DataFrame) -> None:
+    """Settle a ZIP of another state: the state is wrong when the city belongs to the ZIP, else the ZIP is."""
+    zips, states, cities = (filled_text(df[f"contributor_{field}"]) for field in ("zip", "state", "city"))
+    zip_state = zips.map(lambda zipcode: zip_place(zipcode)[0])
+    conflict = zips.ne("") & states.ne("") & zip_state.ne("") & zip_state.ne(states)
+    city_fits = pd.Series([city_is_in_zip(city, code) for city, code in zip(cities, zips, strict=True)], index=df.index)
+    df.loc[conflict & city_fits, "contributor_state"] = zip_state[conflict & city_fits]
+    df.loc[conflict & ~city_fits, "contributor_zip"] = np.nan
 
 
 def standard_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:

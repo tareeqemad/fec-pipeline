@@ -19,14 +19,14 @@ Steps, in the order the code runs them:
            apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it, by a filing
         2. apply_donor_company_rows     the reviewed company rows of one donor (those for everyone were read with
                                         the filing)
-        3. align_houses, fill_number_only_streets, unify_units   one spelling of one house and its units
+        3. align_donor_addresses        one spelling of one house: its ZIP, street, unit and city
         4. the person columns of a committee or an organisation are emptied
 """
 
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.addresses.donor_addresses import align_houses, fill_number_only_streets, unify_units
+from fec.cleaning.addresses.donor_addresses import align_donor_addresses
 from fec.cleaning.work.company_names import apply_donor_company_rows
 from fec.common.log import get_logger
 from fec.matching.donor_keys import (
@@ -93,11 +93,8 @@ def standardize_donors(df_clean: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     canonicalize_donor_names(df)
     apply_reviewed_donor_names(df, rules.identity.donor_names)
     apply_donor_company_rows(df, rules.work.company_names)
-    # After matching, so a street spelling never changes who a donor is; before the units, which key on the street.
-    align_houses(df)
-    # A house number filed alone takes the donor's one street at that number, before the units key on the street.
-    fill_number_only_streets(df)
-    unify_units(df, donor="donor_key")
+    # After matching, so an address spelling never changes who a donor is.
+    align_donor_addresses(df)
 
     df.loc[df["entity_type"].ne("INDIVIDUAL"), _PERSON_COLUMNS] = np.nan
     df.loc[matched_keys.index, "donor_key"] = matched_keys

@@ -105,11 +105,16 @@ def test_two_spellings_of_one_street_read_the_same():
     same = [
         ("6620 24TH ST N", "6620 NORTH 24TH ST"),
         ("230 W78 ST", "230 W 78TH ST"),
+        ("866 E8TH ST", "866 E 8TH ST"),
         ("7904 SEVEN MILE LN", "7904 7 MILE LANE"),
         ("1148 FIFTH AVE", "1148 5TH AVE"),
         ("27 SAINT JAMES DR", "27 ST JAMES DRIVE"),
         ("3626 TIMBERSIDE CIRCLE DR", "3626 TIMBERSIDE CIR DR"),
         ("478 SOUTH PKWY", "478 SOUTH PARKWAY"),
+        ("2108 SAWMILL CT", "2108 SAW MILL CT"),
+        ("35-11 35TH AVE", "3511 35TH AVE"),
+        ("25A HANOVER RD", "25 A HANOVER RD"),
+        ("4500 GARMON RD NW", "4500 GARMON RD N W"),
     ]
     for first, second in same:
         assert street_reading(first) == street_reading(second), (first, second)
@@ -120,17 +125,25 @@ def test_two_spellings_of_one_street_read_the_same():
         ("2373 BROADWAY", "2373 BRODWAY"),
         ("250 W 81ST ST", "250 W 81"),
         ("35 E 67TH ST", "35 E 68TH ST"),
+        # The house number stays apart from the street name, also when a direction stood between them.
+        ("200 E 83RD ST", "2008 E 3RD ST"),
+        ("150 E 23RD ST", "1502 E 3RD ST"),
+        ("533 48TH AVE", "5 33 48TH AVE"),
+        ("25 HANOVER RD", "25A HANOVER RD"),
     ]
     for first, second in apart:
         assert street_reading(first) != street_reading(second), (first, second)
+    # Without its type: a street filed without the type reads as the same street with it (19539 TULSA).
+    assert street_reading("19539 TULSA ST", with_type=False) == street_reading("19539 TULSA")
+    assert street_reading("4435 LA PORTALADA DR", with_type=False) == street_reading("4435 LA PORTALADA")
 
 
 def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
-    from fec.cleaning.addresses.donor_addresses import align_houses
+    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
 
     df = _house_filings()
     filed = df["contributor_street_1"].copy()
-    align_houses(df)
+    align_donor_addresses(df)
     street = df["contributor_street_1"]
 
     assert street[["1", "2", "3"]].eq("6620 24TH ST N").all()
@@ -141,42 +154,68 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
     assert street[unchanged].eq(filed[unchanged]).all()
 
 
-def test_a_house_under_two_streets_is_listed_with_its_evidence():
-    from fec.geocoding.house_spellings import find_house_spellings
+def _address_review(df, tmp_path, monkeypatch, left_as_filed=()):
+    from fec.geocoding import address_review
 
-    found = find_house_spellings(_house_filings(), {}, pd.Series(dtype=str), ()).set_index("donor_key")
+    monkeypatch.setattr(address_review, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    address_review.write_address_review(df, {}, left_as_filed)
+    review = pd.read_csv(tmp_path / "address_review.csv", dtype=str, keep_default_na=False)
+    return review[review["reason"].eq("two_streets")]
 
-    # Before align_houses, the house of a1 is listed too; after it only the two-street houses would remain.
+
+def test_a_house_under_two_streets_is_listed_with_the_distance_of_its_points(tmp_path, monkeypatch):
+    found = _address_review(_house_filings(), tmp_path, monkeypatch).set_index("donor_keys")
+
+    # Before the address pass, the house of a1 is listed too; after it only the two-street houses would remain.
     assert set(found.index) == {"a1", "b2", "c3", "d4", "e5"}
     merrill = found.loc["d4"]
-    assert (merrill["street_a"], merrill["filings_a"], merrill["street_b"], merrill["filings_b"]) == (
+    assert list(merrill[["street", "filings", "other_street", "other_filings"]]) == [
         "111 E MERRILL ST",
-        2,
+        "2",
         "111 W MERRILL ST",
-        1,
-    )
-    assert merrill["first_b"] == "2025-02-05" and not merrill["same_month"]
-    assert 0.04 < merrill["km_apart"] < 0.06
-    broadway = found.loc["e5"]
-    assert broadway["same_month"] and broadway["km_apart"] == ""  # BRODWAY has no map point
+        "1",
+    ]
+    assert 0.04 < float(merrill["km_apart"]) < 0.06
+    assert found.loc["e5", "km_apart"] == ""  # BRODWAY has no map point
 
 
 def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
-    from fec.cleaning.addresses.donor_addresses import align_place
+    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
 
     # Hidden Hills and Calabasas share ZIP 91302: the city filed at a street stays with that street.
     df = pd.DataFrame(
         {
-            "entity_type": ["INDIVIDUAL"] * 4,
-            "contributor_name": ["ROE, JANE", "ROE, JANE", "ROE, JANE", "DOE, JOHN"],
+            "donor_key": ["k", "k", "k", "m"],
             "contributor_street_1": ["1 SPUR LN", "1 SPUR LN", "2 PARK SORRENTO", "3 BRIDLE PATH"],
+            "contributor_street_2": None,
             "contributor_city": ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"],
-            "contributor_state": ["CA"] * 4,
-            "contributor_zip": ["91302"] * 4,
+            "contributor_state": "CA",
+            "contributor_zip": "91302",
         }
     )
-    align_place(df)
+    align_donor_addresses(df)
     assert df["contributor_city"].tolist() == ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"]
+
+
+def test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_its_type_takes_it():
+    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
+
+    # Filed by STRICKLAND FOR WASHINGTON: TACOMA 61 times at 98516, a ZIP of OLYMPIA, filed there 26 times.
+    df = pd.DataFrame(
+        {
+            "donor_key": "k",
+            "contributor_street_1": ["4250 MARTIN WAY E", "4250 MARTIN WAY E", "4250 MARTIN WAY E", "103 STANTON"],
+            "contributor_street_2": None,
+            "contributor_city": ["TACOMA", "TACOMA", "OLYMPIA", "NEWTON"],
+            "contributor_state": ["WA", "WA", "WA", "MA"],
+            "contributor_zip": ["98516", "98516", "98516", "02466"],
+        }
+    )
+    stanton = df.iloc[[3, 3]].assign(contributor_street_1=["103 STANTON AVE", "103 STANTON AVE"])
+    df = pd.concat([df, stanton], ignore_index=True)
+    align_donor_addresses(df)
+    assert df["contributor_city"].tolist()[:3] == ["OLYMPIA"] * 3
+    assert df["contributor_street_1"].tolist()[3:] == ["103 STANTON AVE"] * 3
 
 
 def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
@@ -209,31 +248,25 @@ def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
     assert cleaned["contributor_zip"].isna().tolist() == [True, True, False]
 
 
-def test_a_house_pair_read_and_left_as_filed_leaves_the_report():
-    from fec.geocoding import house_spellings
-
+def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeypatch):
     df = pd.DataFrame(
         {
             "sub_id": ["1", "2", "3", "4"],
             "donor_key": ["k", "k", "m", "m"],
-            "contributor_name": ["DOE, JOHN", "DOE, JOHN", "ROE, JANE", "ROE, JANE"],
-            "entity_type": "INDIVIDUAL",
             "identity_status": "confirmed",
             "contributor_street_1": ["10 E MAIN ST", "10 W MAIN ST", "5 OAK RD", "5 OAK LN"],
-            "contributor_street_2": None,
             "contributor_city": "SPRINGFIELD",
             "contributor_state": "IL",
             "contributor_zip": "62701",
-            "contribution_receipt_date": ["2024-01-01", "2025-01-01", "2024-01-01", "2024-01-05"],
             "latitude": None,
             "longitude": None,
         }
     )
     read = (_left_as_filed("1", "10 E MAIN ST", "62701", "10 W MAIN ST", ""),)
-    found = house_spellings.find_house_spellings(df, {}, pd.Series(dtype=str), read)
-    assert list(found["donor_key"]) == ["m"]
-    # The spelling filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
-    assert list(found[["state", "sub_id_a", "sub_id_b"]].iloc[0]) == ["IL", "4", "3"]
+    found = _address_review(df, tmp_path, monkeypatch, read)
+    assert list(found["donor_keys"]) == ["m"]
+    # The place filed most first; at a tie, in alphabetical order (5 OAK LN, then 5 OAK RD).
+    assert list(found[["state", "sub_id", "other_sub_id"]].iloc[0]) == ["IL", "4", "3"]
 
 
 def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
@@ -250,6 +283,19 @@ def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
     assert proof_of_filings(filings).streets == frozenset()
 
 
+def test_a_street_filed_without_its_type_proves_the_same_street_and_two_types_prove_nothing():
+    from fec.matching.proof import proof_of_filings, share_street
+
+    def proof(street):
+        filing = {"contributor_street_1": [street], "contributor_zip": [""], "contributor_employer": [""]}
+        return proof_of_filings(pd.DataFrame(filing))
+
+    # Filed by RABER, SHERRY at 91325 and 91326, and by STROM, CAREY at 90048 and 90049.
+    assert share_street(proof("19539 TULSA"), proof("19539 TULSA ST"))
+    assert share_street(proof("8631 W THIRD"), proof("8631 W 3RD ST"))
+    assert not share_street(proof("595 WICKLOW RD"), proof("595 WICKLOW CT"))
+
+
 def _left_as_filed(anchor_sub_id, street, zip_code, other_street, other_zip):
     """A left_as_filed row of address_rules.csv: a pair of the house of one filing's donor read and left as filed."""
     return {
@@ -264,63 +310,58 @@ def _left_as_filed(anchor_sub_id, street, zip_code, other_street, other_zip):
     }
 
 
-def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off():
-    from fec.geocoding import house_spellings
-
+def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(tmp_path, monkeypatch):
     df = pd.DataFrame(
         {
             "sub_id": ["1", "2", "3"],
             "donor_key": "k",
-            "contributor_name": "DOE, JOHN",
-            "entity_type": "INDIVIDUAL",
             "identity_status": "confirmed",
             "contributor_street_1": "203 N MAPLE DR",
-            "contributor_street_2": None,
             "contributor_city": "BEVERLY HILLS",
             "contributor_state": "CA",
-            "contributor_zip": ["90210", "90210", "90310"],
-            "contribution_receipt_date": ["2024-01-01", "2024-02-01", "2025-01-01"],
+            "contributor_zip": ["90210", "90210", "90211"],
             "latitude": None,
             "longitude": None,
         }
     )
-    plus4 = pd.Series({"1": "1234", "2": "1234", "3": ""})
-    found = house_spellings.find_house_spellings(df, {}, plus4, ())
-    assert list(found[["zip_a", "zip_b", "plus4_a", "plus4_b"]].iloc[0]) == ["90210", "90310", "1234", ""]
-    read = (_left_as_filed("1", "203 N MAPLE DR", "90310", "203 N MAPLE DR", "90210"),)
-    assert house_spellings.find_house_spellings(df, {}, plus4, read).empty
+    found = _address_review(df, tmp_path, monkeypatch)
+    assert list(found[["zip", "other_zip", "filings", "other_filings"]].iloc[0]) == ["90210", "90211", "2", "1"]
+    read = (_left_as_filed("1", "203 N MAPLE DR", "90211", "203 N MAPLE DR", "90210"),)
+    assert _address_review(df, tmp_path, monkeypatch, read).empty
 
 
 def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
-    from fec.cleaning.addresses.donor_addresses import settle_zip_by_city
+    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
 
+    # Filed by KHODARI, ALBERT: 90310 is no ZIP of BEVERLY HILLS; the ZIP left blank is filled too.
     df = pd.DataFrame(
         {
-            "entity_type": "INDIVIDUAL",
-            "contributor_name": "KHODARI, ALBERT",
+            "donor_key": "k",
             "contributor_street_1": "203 N MAPLE DR",
+            "contributor_street_2": None,
             "contributor_city": "BEVERLY HILLS",
             "contributor_state": "CA",
-            "contributor_zip": ["90210", "90210", "90310"],
+            "contributor_zip": ["90210", "90210", "90310", None],
         }
     )
-    settle_zip_by_city(df)
-    assert df["contributor_zip"].tolist() == ["90210", "90210", "90210"]
+    align_donor_addresses(df)
+    assert df["contributor_zip"].tolist() == ["90210", "90210", "90210", "90210"]
 
 
 def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number():
-    from fec.cleaning.addresses.donor_addresses import fill_number_only_streets
+    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
 
     df = pd.DataFrame(
         {
-            "entity_type": "INDIVIDUAL",
-            "identity_status": "confirmed",
             "donor_key": ["k", "k", "m", "m", "m"],
             "contributor_street_1": ["2655", "2655 E LAKE OF THE ISLES PKWY", "70", "70 FIVE TREES", "70 OAK ST"],
+            "contributor_street_2": None,
+            "contributor_city": "MINNEAPOLIS",
+            "contributor_state": "MN",
             "contributor_zip": "55408",
         }
     )
-    fill_number_only_streets(df)
+    align_donor_addresses(df)
     # Donor m files two streets at 70: the number stays as filed.
     assert df["contributor_street_1"].tolist()[:3] == [
         "2655 E LAKE OF THE ISLES PKWY",
@@ -384,8 +425,7 @@ def test_a_placeholder_is_cleared_from_both_street_lines():
 
 
 def test_a_city_written_in_full_is_a_city_of_its_zip():
-    from fec.cleaning.addresses.donor_addresses import settle_state_and_zip
-    from fec.cleaning.addresses.standard_form import city_is_in_zip
+    from fec.cleaning.addresses.standard_form import city_is_in_zip, settle_state_and_zip
 
     # USPS lists MOUNTAIN BRK for 35213; standard_city writes MOUNTAIN BROOK.
     assert city_is_in_zip("MOUNTAIN BROOK", "35213")

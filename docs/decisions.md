@@ -2419,3 +2419,84 @@ Left for the owner:
   is two people (a mother and a daughter of one first name).
 - RHODA, SCHNEIDER (8 filings, 33432) shows the reversed name her part files most: a `donor_name` row fixes it.
 
+
+## Redesign, branch 8: one address pass by donor, after matching (2026-12-16)
+
+**The ruling.** An address spelling must not decide who a donor is. Before matching each filing's address is now
+read alone (`clean_addresses`: standard form, ZIP5, address rules, a ZIP of another state settled by the USPS
+table); nothing there compares two filings. The steps that gave one spelling per filed name before matching went:
+`unify_state`, `unify_street_types`, `unify_street_spacing`, `align_place`, `settle_zip_by_city` and the by-name
+`unify_units`. After matching one pass by donor key (`align_donor_addresses` in
+`fec/cleaning/addresses/donor_addresses.py`) gives each donor's filings of one house one spelling, in this order:
+the ZIP by city (a ZIP left blank or not a USPS ZIP of the filed city takes, with its state, the donor's one ZIP of
+that city at the same house, when filed as often or more), the street spelling (spellings that read the same take
+the one filed most), the street type (a street filed without its type takes the donor's one typed street of that
+name), a house number filed alone, the unit, and the city (the one filed most at the house, a USPS city of the ZIP
+before any other). Where two spellings are filed as often, the longer wins, then the first in alphabetical order;
+before this branch a tie stayed as filed. Every key starts with the donor key, so the pass cannot change a donor key. It replaces
+`align_houses`, `fill_number_only_streets` and `unify_units` by donor key too, and runs on every donor with a key
+(organisations and committees too), never on a filing abroad or a held one (a held filing has a key of its own).
+
+**One street reading.** `street_reading` reads the house number apart from the street: the first word without
+punctuation (35-11 and 3511), a letter written after it read as the street's first word (25A HANOVER RD and 25 A
+HANOVER RD). The street words are read without spaces or punctuation, each street type in full and the directions
+set aside (a short type glued to a word, 2425 LST NW, stays apart; SAW MILL CT and SAWMILL CT, E8TH and E 8TH, N W
+and NW read the same). A first version glued the number to the street words: once the direction between them was
+set aside, 200 E 83RD ST and 2008 E 3RD ST read the same, and so did 150 E 23RD ST and 1502 E 3RD ST (two groups of
+18,368 readings, all four addresses filed). The review caught it before any join: the filers have different names,
+but proof would have taken two namesakes at those houses for one person. The number now stays apart, so a number
+split by a space (10 17 GREENTREE DR, 5 33 48TH AVE, 13 867 LE BATEAU ISLE) is not joined to 1017, 533 or 13867:
+it stays as filed and is listed in `address_review.csv` (`two_streets`), which pairs two streets of one donor when
+their first numbers match or when the digits they start with match read across a space (a listing only). Proof (`fec/matching/proof.py`)
+compares streets by the same reading, and a street filed without its type is the same street filed with it
+(`share_street`): 19539 TULSA and 19539 TULSA ST, 8631 W THIRD and 8631 W 3RD ST. Two different types (595 WICKLOW RD
+and CT) are two streets.
+
+**One report.** `house_spellings.py` and `addresses_read.py` went. `address_review.csv` lists the addresses no map
+found (`reason` `no_map`, as before) and one donor's house number in one state filed under two places the pass did
+not join (`two_streets`), with the distance of their map points. The +4 digits of the ZIP and the Census reading
+of each side, which `house_spellings.csv` showed, are not in the new rows: the Census reading of the first place
+is (`census_check`, `census_address`), and the +4 stays in `data/raw`.
+
+Measured on the whole file against 003bf7f (`changes.py --base 003bf7f`):
+
+| What | Count |
+| --- | --- |
+| Lines in `fec/` | 7,391 to 7,254 (137 fewer; the proof of a street filed without its type added 27, the review pairs of a split number 18) |
+| Cells changed | 254 in 252 filings: city 206, street 27, unit 16, ZIP 1, donor key 1 |
+| Cities | all 206 now a USPS city of the filing's ZIP: 76 replaced a city USPS does not give the ZIP (STRICKLAND FOR WASHINGTON, 61 filings at 98516 filed TACOMA, now OLYMPIA, which the committee files there 26 times), 130 took another city of the ZIP. Counted inside the city step, on the cities as the step reads them: 74 lost to a city filed more at the house, 67 to a USPS city of the ZIP filed less than theirs, 55 at a tie (1 to 1, 2 to 2, 4 to 4, 6 to 6) where the longer name won: SANDY SPRINGS over ATLANTA, NEWTON CENTER over NEWTON, PIKESVILLE over BALTIMORE 4 to 4 (ATTMAN), PORT WASHINGTON over SANDS POINT 6 to 6 (MASTERS); AURORA over DENVER (GROSS) is alphabetical, both of one length. 10 keep the city they filed, which the by-name steps had changed (CORNFELD, RICHARD, CREVE COEUR) |
+| Streets | 13 filings take the donor's spelling filed most at one house in one ZIP: LASSON, JEREMY 7904 7 MILE LN (8 filed) over SEVEN MILE LANE (1), 9 filings, where 003bf7f took SEVEN MILE; LOCKERMAN (185-44 80 RD to 18544 80TH RD, 3) and FINKEL (1). 10 keep what they filed: the by-name steps had aligned them across two ZIPs (RABER 91325 and 91326, LIDJI 75201 and 75209, BAKER 33131 and 33138) or the slip is one the reading does not join (2425 LST NW, 60 E 88 TH ST, 9W WALTON ST). 4 more keep a number split by a space (IZOWER, ARON 5 33 48TH AVE, 2; WEINER, I RICHARD 10 17 GREENTREE DR, 1; KASSOFF, ERIC 13 867 LE BATEAU ISLE, 1). Each kept pair is in `address_review.csv` |
+| Units | 16 filings take the unit their donor files most at that street (LOU CORREA FOR CONGRESS, HAKIMI; IZOWER's 3 filings at 533 48TH AVE take PH 3, filed 2 to 1, since his 2 filings at 5 33 48TH AVE with UNIT PH-3 are another street to the pass) |
+| A letter after the number | KLEIN, JACOB (25A and 25 A HANOVER RD, 17 filings) and BLANK, GEORGE (148A and 148 A OLD YORK RD, 25) stay one spelling, as at 003bf7f |
+| ZIP | FRANKEL, DOVID files 620 MADISON AVE with WEST HEMPSTEAD 11552 10 times and with NEW YORK 10022 7 times; his one filing of NEW YORK with 11552 now follows its city (10022) where it used to follow its ZIP. The two places are a `two_streets` pair of `address_review.csv`, 27 km apart: the owner's to read |
+| Donor key | STROM, CAREY: 8631 W THIRD at 90049 (1 filing) joins his 8631 W 3RD ST at 90048 (9 filings) by the street reading; `changes.py` asks for a row |
+| State | EPSTEIN, NANCY (AVENTURA, NJ 07094) and FISCH, SHERI (MERRICK, VT 11567) keep the state and ZIP of their own filings at that house, as before, now by the ZIP-by-city step |
+| Map points | 18 filings at 11 spellings have no cached point until a lookup; 144 points change |
+| `address_review.csv` | 31 no map (33 before: two spellings went) and 85 house pairs (70 in `house_spellings.csv` before; 11 come from the pairing by digits read across a space: the three split numbers above, and a number with a letter beside it without (25A and 25 CRESCENT DR, 145E E 76TH ST, 9W WALTON ST, 148 OLD YORK RD # A)) |
+| Golden sample | 23 cells, the same kinds; the stranger test's xfail (ALTHEIM, NEMES, GANZ) now passes and its mark went |
+
+**Review (2026-12-16).** The reviewer ran the three checks (243 tests), the full run from the key cache of 003bf7f
+and `geocode.py --cache-only`, and got the engineer's output byte for byte. Every changed street, unit, ZIP and key
+cell was read against `data/raw/contributions.csv`, and the cities of eleven donors. All 18,813 streets of the raw
+file in standard form were grouped by `street_reading`: 71 groups hold two spellings or more, none holds two house
+numbers, and the 39 that differ by more than spacing were read (SAINT and ST, MOUNT and MT, a direction moved, a
+type misspelt as USPS lists it: TARIL, SREET, CITCLE). No held filing changed. Without a cached point: 82,097
+filings before, 82,114 now (18 lost at 11 new spellings, 1 gained).
+
+Known and left: two one-letter directions filed apart read as their two-letter direction only for NW and SW
+(N W, S W); N E and S E read apart from NE and SE. It keeps apart, never joins, and such a pair shows in
+`address_review.csv`.
+
+Left for the owner:
+
+- STROM, CAREY: `changes.py --base 003bf7f` stops on this one join (8631 W THIRD, 90049, 1 filing, with 8631 W
+  3RD ST, 90048, 9 filings). A `merge_keys` row confirms it, a `separate` row undoes it. No row was added.
+- The split numbers and spacing slips now left as filed, each a `two_streets` row of `address_review.csv` waiting
+  for an address rule: IZOWER 5 33 48TH AVE (2 filings), WEINER 10 17 GREENTREE DR (1), KASSOFF 13 867 LE BATEAU
+  ISLE (1), BOOK 9W WALTON ST (2), KOHR 2425 LST NW (1), SILVERSTEIN 60 E 88 TH ST (1), and one street without its
+  type across two ZIPs (RABER 19539 TULSA, 3; LIDJI 9024 BROKEN ARROW, 2).
+- FRANKEL, DOVID: 620 MADISON AVE in WEST HEMPSTEAD 11552 (10 filings) and in NEW YORK 10022 (8), 27 km apart: one
+  of the two is probably a slip, and only a reviewed row can say which.
+- The tie rule for a city (the longer name, 55 filings) is a choice, not a fact: both names are USPS cities of the
+  ZIP and the donor files both as often. A reviewed address rule overrides it for any house.
+- 11 addresses need a lookup on the owner's machine (`python geocode.py`): 18 filings have no map point until then.

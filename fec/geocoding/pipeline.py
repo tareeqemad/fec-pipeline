@@ -11,11 +11,10 @@ Steps, in order (main):
                                one what it did not place (providers.py), and save the cache; with --cache-only,
                                count_uncached instead
     4. apply_coordinates       latitude and longitude from the cache; a filing abroad (state ZZ) stays empty
-    5. write_address_review    data/reports/address_review.csv: the addresses no map found; a decision goes to
-                               data/rules/address_rules.csv
-    6. write_house_spellings   data/reports/house_spellings.csv: one donor's house filed under two streets, with
-                               the distance of their points (house_spellings.py); a decision goes to address_rules
-    7. write_csv_atomic        save the CSV with the coordinates, once the columns clean.py wrote are found
+    5. write_address_review    data/reports/address_review.csv: the addresses no map found, and one donor's house
+                               filed under two places with the distance of their points (address_review.py); a
+                               decision goes to data/rules/address_rules.csv
+    6. write_csv_atomic        save the CSV with the coordinates, once the columns clean.py wrote are found
                                as they were read (_clean_columns_as_text)
 """
 
@@ -31,10 +30,9 @@ from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, che
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys, is_abroad
-from fec.common.settings import ADDRESS_REVIEW_CSV, CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
-from fec.geocoding.addresses_read import addresses_left_as_filed
-from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
-from fec.geocoding.house_spellings import write_house_spellings
+from fec.common.settings import CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
+from fec.geocoding.address_review import write_address_review
+from fec.geocoding.coordinate_checks import accepted_coordinates, can_have_point, is_street_address, is_us_state
 from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError, census, census_batch, nominatim
 from fec.rules import read_rule_rows, rows_of
 
@@ -93,18 +91,13 @@ def _look_up_and_record(key: str, cache: dict) -> str:
     return outcome
 
 
-def _can_have_point(key: str) -> bool:
-    street, _, state, _ = key.split("|")
-    return is_street_address(street) and is_us_state(state)
-
-
 def check_with_census(keys: list[str], cache: dict) -> None:
     """Check with the Census batch every address the cache holds no Census check for.
 
     The answer is kept in the cache entry (census_check, census_address). An address with no accepted point yet,
     one an earlier lookup did not find included, takes the Census point; a point an earlier lookup found is kept.
     """
-    unchecked = [key for key in keys if "census_check" not in cache.get(key, {}) and _can_have_point(key)]
+    unchecked = [key for key in keys if "census_check" not in cache.get(key, {}) and can_have_point(key)]
     for start in range(0, len(unchecked), CENSUS_BATCH_SIZE):
         batch = unchecked[start : start + CENSUS_BATCH_SIZE]
         try:
@@ -130,56 +123,6 @@ def _record_census_check(key: str, check: dict, cache: dict) -> None:
     if check["census_check"] == "Non_Exact":
         entry["census_address"] = check["census_address"]
     cache[key] = entry
-
-
-def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> None:
-    """List the addresses no map found: no lookup found them, or the Census did not find them exactly.
-
-    An address OpenStreetMap or Google placed at its house number exists, even when the Census writes it another
-    way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it; it is not listed, nor is an address a
-    person read and left as filed (the left_as_filed rows of address_rules.csv).
-    """
-    keys = address_keys(df)[~is_abroad(df)]
-    filings = keys.value_counts()
-    read = addresses_left_as_filed(left_as_filed)
-    # A filing of the address and its donors, so that a rule can name them (match_sub_id).
-    first_sub_id = df.loc[keys.index, "sub_id"].groupby(keys).first()
-    donors = df.loc[keys.index, "donor_key"].groupby(keys).agg(lambda found: " ".join(sorted(set(found))))
-    rows = []
-    for key in filings.index:
-        entry = cache.get(key, {})
-        not_found = entry.get("lookup_status") == "not_found"
-        census_missed = entry.get("census_check") in ("Non_Exact", "Tie", "No_Match")
-        if not (not_found or census_missed) or not _can_have_point(key) or key in read:
-            continue
-        if accepted_coordinates(key, entry) is not None:
-            continue
-        rows.append(
-            (
-                *key.split("|"),
-                entry.get("lookup_status", ""),
-                entry.get("census_check", ""),
-                entry.get("census_address", ""),
-                filings[key],
-                donors[key],
-                first_sub_id[key],
-            )
-        )
-    columns = [
-        "street",
-        "city",
-        "state",
-        "zip",
-        "lookup_status",
-        "census_check",
-        "census_address",
-        "filings",
-        "donor_keys",
-        "sub_id",
-    ]
-    write_csv_atomic(pd.DataFrame(rows, columns=columns), ADDRESS_REVIEW_CSV)
-    if rows:
-        logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", ADDRESS_REVIEW_CSV.name)
 
 
 def geocode_addresses(df: pd.DataFrame, cache: dict) -> None:
@@ -268,7 +211,6 @@ def main() -> None:
         geocode_addresses(df, cache)
     df = apply_coordinates(df, cache)
     write_address_review(df, cache, left_as_filed)
-    write_house_spellings(df, cache, left_as_filed)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")

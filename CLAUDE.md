@@ -34,7 +34,7 @@ order, in its docstring: start reading there.
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config`, the rosters of `data/reference` (for the new-occupations report) | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
-| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json`, the filed ZIP+4 in `data/raw` (house report only) | latitude and longitude columns, `data/reports/address_review.csv`, `data/reports/house_spellings.csv` |
+| 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
@@ -212,7 +212,8 @@ official pages.
   over one of them wins, as any reviewed row.
 - Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: needed, and kept, the
   name corrections before matching (30 donor keys change; a name row also gives the reviewed entity type, in its
-  `entity_type` column) and units by name and by donor key (38 filings). The reviewed filing corrections are written
+  `entity_type` column). The units ran by name and by donor key until 2026-12-16; they now run once, by donor key.
+  The reviewed filing corrections are written
   once, first, on the filed boxes, and read as filed text (2026-12-16): a corrected employer is proof for matching
   (it joined GOLDSTEIN, PHIL and VERON, JANE on 2026-12-16), and no later step writes over it.
 - What a work text means is one table, `data/rules/occupations.csv` (text, occupation, status, category, source),
@@ -253,17 +254,25 @@ official pages.
   filings do not know is read as a row shaped like a filing, the employer under its reviewed name and the
   occupation categorized like a filing's, and goes through the same loaders; its occupations not in the table are
   listed in `new_occupations.csv` (2026-12-15).
-- The address rules run once, before the alignment (2026-12-15: the second, city-only pass only undid a step that
-  gave one donor's ZIP the city filed most there, across streets; both went). Addresses are aligned twice.
-  Before matching, by filed name (`clean_addresses`): those steps feed the matcher
-  and were measured on 2026-12-12; do not move them. After matching, by donor key (`align_houses`, then
-  `unify_units`): one donor's house, in one ZIP, under spellings that read alike (a direction moved, a number
-  written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, words in `address_words.csv`) takes the
-  spelling the donor files most; this step cannot change a donor key. Two streets that do not read alike (E and
-  W, another type, another name) are never joined in code: `geocode.py` lists them in
-  `data/reports/house_spellings.csv` with the distance of their map points, and a reviewed address rule decides.
-  A pair or an address read and left as filed is a row of `data/rules/addresses_left_as_filed.csv`
-  (2026-12-15), so the reports hold only what is still to be read.
+- Addresses are aligned once, after matching, by donor key (2026-12-16, `align_donor_addresses` in
+  `fec/cleaning/addresses/donor_addresses.py`). Before matching each filing's address is read alone
+  (`clean_addresses`: standard form, ZIP5, the address rules, a ZIP of another state): nothing there compares two
+  filings, so an address spelling never decides who a donor is. The pass by donor, in order: the ZIP by city, the
+  street spelling, the street type, a house number filed alone, the unit, the city. Every key starts with the
+  donor key, so the pass cannot change one; it runs on every donor with a key, never on a filing abroad.
+  One donor's house, in one ZIP, under spellings that read alike (`street_reading`: a direction moved, a number
+  written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, SAW MILL for SAWMILL, 35-11 for 3511, 25A for
+  25 A) takes the spelling the donor files most, the longer at a tie, then the first in alphabetical order.
+  The house number is read apart from the street: 200 E 83RD ST and 2008 E 3RD ST are two houses, and a number
+  split by a space (10 17 GREENTREE DR) is not joined to 1017. The city is the one filed most at the house, a
+  USPS city of the ZIP before any other, however often filed. Two streets that do not read alike (E and W,
+  another type, another name) are never joined in code: `geocode.py` lists them in `address_review.csv` (`reason`
+  `two_streets`) with the distance of their map points, and a reviewed address rule decides. A pair or an address
+  read and left as filed is a `left_as_filed` row of `data/rules/address_rules.csv`, so the report holds only
+  what is still to be read.
+- Proof reads a street by the same `street_reading` (2026-12-16), and a street filed without its type is the
+  same street filed with it (`share_street`: 19539 TULSA and 19539 TULSA ST); two types (RD and CT) are two
+  streets, and a house number filed alone proves nothing.
 - An address rule reads the filings as they stand in standard form before any rule (2026-12-15), so the order
   of the rows does not matter and no row is written against another row's result. A row with `match_sub_id`
   names that filing alone; two rows that write one cell of one filing stop the run; a row that matches nothing
@@ -275,10 +284,10 @@ official pages.
   (`match_sub_id`), and by nothing else (2026-12-16): `mark_foreign`, the first address step, gives it ZZ and no
   ZIP, no later step reads it, and `geocode.py` gives it no map point. No city or country list guesses it: a new
   filing abroad filed with a US state reads as a US address, shows in `address_review.csv`, and needs its row.
-- Two fills from the donor's own filings, agreed by the owner on 2026-12-15: a ZIP that USPS does not give the
-  filed city takes the ZIP of the same house in that city when it is filed as often or more (`settle_zip_by_city`,
-  before matching, by filed name), and a house number filed alone takes the donor's one street at that number in
-  that ZIP (`fill_number_only_streets`, after matching, by donor key). Neither changed a donor key.
+- Two fills from the donor's own filings, agreed by the owner on 2026-12-15, both steps of the pass by donor key
+  since 2026-12-16: a ZIP left blank, or one USPS does not give the filed city, takes (with its state) the one ZIP
+  of that city the donor files at the same house, when it is filed as often or more, and a house number filed
+  alone takes the donor's one street at that number in that ZIP.
 - One kind of decision has one file (2026-12-15): a name's reviewed type is the `entity_type` column of
   `contributor_name_rules.csv`, and a committee the FEC registers under two names is one row there per old name
   (no `merge_keys` row names a committee); a text that is a work status is a row of

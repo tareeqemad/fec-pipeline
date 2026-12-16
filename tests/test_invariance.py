@@ -65,11 +65,6 @@ def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     return strangers
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a stranger in the same ZIP moves the city of ALTHEIM, MARC (9 filings, GREAT NECK to LAKE SUCCESS), "
-    "NEMES, ALAN (3, UNIVERSITY CITY to SAINT LOUIS) and GANZ, CHARLES (2, SANDY SPRINGS to ATLANTA)",
-)
 def test_a_stranger_with_a_shared_surname_and_city_changes_no_other_donor():
     raw, earlier_keys = read_sample()
     expected = read_expected()

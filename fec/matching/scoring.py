@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from rapidfuzz.distance import Levenshtein
 
 from fec.matching.name_compare import filed_name_words
-from fec.matching.proof import Proof
+from fec.matching.proof import Proof, share_street
 
 MERGE_THRESHOLD = 50  # a pair at this score is one donor, unless a rule separates it
 BLOCKED = -999  # two different full middle names: different people
@@ -64,7 +64,7 @@ def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: f
     people_with_name is how many people in the United States carry the name, so the score does not depend on who
     else files in this data.
     """
-    street = bool(profile_a.proof.streets & profile_b.proof.streets)
+    street = share_street(profile_a.proof, profile_b.proof)
     employer = bool(profile_a.proof.employers & profile_b.proof.employers)
     state = bool({place[2] for place in profile_a.places} & {place[2] for place in profile_b.places} - {""})
     zip_a, zip_b = profile_a.zip5, profile_b.zip5

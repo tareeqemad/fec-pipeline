@@ -26,6 +26,12 @@ def is_us_state(state: str) -> bool:
     return state.strip().upper() in US_STATES
 
 
+def can_have_point(key: str) -> bool:
+    """Return whether the address of a cache key (street|city|state|zip) is a US street a map can place."""
+    street, _, state, _ = key.split("|")
+    return is_street_address(street) and is_us_state(state)
+
+
 def _is_within_state(lat: float, lng: float, state: str) -> bool:
     # One degree of margin around the state's bounding box.
     south, north, west, east = US_STATE_BBOX[state]

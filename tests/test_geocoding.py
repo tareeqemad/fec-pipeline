@@ -8,8 +8,8 @@ import pytest
 import requests
 
 from fec.common.columns import ContractError
+from fec.geocoding import address_review, providers
 from fec.geocoding import pipeline as geocoding_pipeline
-from fec.geocoding import providers
 from fec.geocoding.coordinate_checks import accepted_coordinates
 
 AUSTIN = "10 MAIN ST|AUSTIN|TX|78701"
@@ -146,10 +146,11 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     asked = []
     use_providers(monkeypatch, _unavailable, _unavailable, lambda keys: asked.append(keys) or answers)
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", tmp_path / "geocode_cache.json")
-    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    monkeypatch.setattr(address_review, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
     df = pd.DataFrame([key.split("|") for key in (new, old, corrected, "PO BOX 1|AUSTIN|TX|78701")], columns=columns)
     df["sub_id"], df["contributor_street_2"], df["donor_key"] = ["1", "2", "3", "4"], "", ["a", "b", "c", "d"]
+    df["identity_status"] = "confirmed"
 
     geocoding_pipeline.geocode_addresses(df, cache)
     assert asked == [[new, old, corrected]]  # a PO box is never sent
@@ -158,33 +159,33 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
 
     # Both have a point at the house from OpenStreetMap: they exist, and the review list is empty.
-    geocoding_pipeline.write_address_review(df, cache, ())
+    address_review.write_address_review(df, cache, ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
     # No map found 2 B ST: it is listed.
     cache[old] = {"lookup_status": "not_found", "census_check": "No_Match"}
-    geocoding_pipeline.write_address_review(df, cache, ())
+    address_review.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review["street"].tolist() == ["2 B ST"] and review["census_check"].tolist() == ["No_Match"]
 
 
 def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_until_then(tmp_path, monkeypatch):
     missed = "2 B ST|AUSTIN|TX|78701"
-    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    monkeypatch.setattr(address_review, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     df = pd.DataFrame(
         [missed.split("|")],
         columns=["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"],
     )
-    df["sub_id"], df["contributor_street_2"], df["donor_key"] = "1", "", "a"
+    df["sub_id"], df["contributor_street_2"], df["donor_key"], df["identity_status"] = "1", "", "a", "confirmed"
     # The Census found it exactly but gave no point at its house: no map placed it, so it is listed.
     cache = {missed: {"lookup_status": "not_found", "census_check": "Exact"}}
-    geocoding_pipeline.write_address_review(df, cache, ())
+    address_review.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review[["street", "lookup_status"]].values.tolist() == [["2 B ST", "not_found"]]
 
     geocoding_pipeline._record_census_check(missed, {"census_check": "Exact", "lat": 30.2, "lng": -97.7}, cache)
     assert accepted_coordinates(missed, cache[missed]) == (30.2, -97.7)
     assert cache[missed]["source"] == "census"
-    geocoding_pipeline.write_address_review(df, cache, ())
+    address_review.write_address_review(df, cache, ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
 
 
@@ -361,7 +362,6 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     )
     saved = {}
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", cache_path)
-    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     monkeypatch.setattr(geocoding_pipeline, "CLEANED_CSV", cleaned)
     monkeypatch.setattr(geocoding_pipeline, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(geocoding_pipeline, "read_pipeline_csv", lambda _path: df)
@@ -370,8 +370,8 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(geocoding_pipeline, "CLEAN_COLUMNS", tuple(df.columns))
     monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
-    # The house report reads donor columns this frame lacks; it is tested in test_addresses.py.
-    monkeypatch.setattr(geocoding_pipeline, "write_house_spellings", lambda _frame, _cache, _read: None)
+    # The review reads donor columns this frame lacks; it is tested in test_addresses.py.
+    monkeypatch.setattr(geocoding_pipeline, "write_address_review", lambda _frame, _cache, _read: None)
     # No reviewed row: the foreign filings and the addresses left as filed are none.
     monkeypatch.setattr(geocoding_pipeline, "read_rule_rows", lambda _name: [])
     monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])

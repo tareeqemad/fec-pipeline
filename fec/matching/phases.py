@@ -30,7 +30,7 @@ from fec.matching.name_compare import (
     is_surname_variant,
 )
 from fec.matching.name_rarity import people_with_name
-from fec.matching.proof import share_proof
+from fec.matching.proof import share_proof, share_street
 from fec.matching.scoring import MERGE_THRESHOLD, Profile, compare_profiles
 
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
@@ -236,7 +236,7 @@ def _score_bucket_pairs(
 
 
 def _share_street(profile_a: Profile, profile_b: Profile) -> bool:
-    return bool(profile_a.proof.streets & profile_b.proof.streets)
+    return share_street(profile_a.proof, profile_b.proof)
 
 
 def _share_zip5(profile_a: Profile, profile_b: Profile) -> bool:

@@ -8,10 +8,9 @@ Steps, in order (clean_addresses):
     2. clear_non_street        a street line that holds the filer's own name, a placeholder in either line
     3. _clean_zips             five-digit US ZIP codes
     4. apply_address_rules     reviewed corrections (data/rules/address_rules.csv)
-    5. unify_state, settle_state_and_zip, unify_street_types, unify_street_spacing, align_place,
-       settle_zip_by_city, unify_units
-                               one spelling per filed name and place, before matching (donor_addresses.py); a
-                               ZIP that is no USPS ZIP of the filed city takes the house's own ZIP of that city
+    5. settle_state_and_zip    a ZIP of another state: the state when the city belongs to the ZIP, else the ZIP
+Each filing is read alone: nothing here compares two filings. One donor's spellings of one house are aligned after
+matching, by donor key (donor_addresses.py).
 """
 
 from __future__ import annotations
@@ -20,34 +19,24 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning.addresses.address_rules import apply_address_rules
-from fec.cleaning.addresses.donor_addresses import (
-    align_place,
+from fec.cleaning.addresses.standard_form import (
+    clear_non_street,
+    five_digit_zip,
     settle_state_and_zip,
-    settle_zip_by_city,
-    unify_state,
-    unify_street_spacing,
-    unify_street_types,
-    unify_units,
+    standardize_addresses,
 )
-from fec.cleaning.addresses.standard_form import clear_non_street, five_digit_zip, standardize_addresses
 from fec.common.places import FOREIGN_STATE_CODE, is_abroad
 
 
 def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
-    """Mark the filings abroad, then clean every US address: standard form, ZIPs, rules and alignment."""
+    """Mark the filings abroad, then clean every US address: standard form, ZIPs, rules, state and ZIP."""
     abroad = mark_foreign(df, foreign_filings)
     home = df.loc[~abroad].copy()
     standardize_addresses(home)
     clear_non_street(home)
     _clean_zips(home)
     apply_address_rules(home, address_rules)
-    unify_state(home)
     settle_state_and_zip(home)
-    unify_street_types(home)
-    unify_street_spacing(home)
-    align_place(home)
-    settle_zip_by_city(home)
-    unify_units(home)
     return pd.concat([home, df.loc[abroad]]).loc[df.index]
 
 
