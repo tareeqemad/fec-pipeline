@@ -453,3 +453,7 @@ no map point lost. The review ran all of it again, and counted the 48 filings of
 result. `fec/` 5,215 lines to 5,202 (13 fewer): the four readers were short, so the 40 lines planned were not
 there. Nothing waits for the owner from this branch.
 
+- **Identity proved from the FEC's filings to every committee (2026-12-16).** With the owner's FEC key the filings of
+  every name in the 307 open pairs were read to all committees: 171 pairs proved one person (one gift under both
+  addresses, one employer at both, or one record that moves), 17 two people, 119 stay open. 161 earlier donors
+  joined (2,071 filings, $4.44M). Verdicts and links: `docs/fec_proof_2026-12-16.csv`; details in the archive.
