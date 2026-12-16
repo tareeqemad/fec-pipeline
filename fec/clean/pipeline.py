@@ -97,7 +97,7 @@ def clean(
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    """Read the sub_id as text, the suffix, date and flag."""
+    """Read the sub_id as text, the suffix and the date."""
     df["sub_id"] = df["sub_id"].astype(str)
     df["_generational_suffix"] = df["contributor_name"].map(proof.extract_generational_suffix)
     repeated = int(df["sub_id"].duplicated().sum())
@@ -105,7 +105,6 @@ def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
         logger.warning("Dropping %s duplicate sub_ids", f"{repeated:,}")
         df = df.drop_duplicates(subset="sub_id")
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    df["is_individual"] = common.strip_text(df["is_individual"]).eq("True")
     return df
 
 
@@ -134,14 +133,16 @@ def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ..
     checks, issues = {}, []
     for must_hold, breaking in CHECKS:
         try:
-            count = int(breaking(df).sum())
+            broken = df.loc[breaking(df), "sub_id"]
         except KeyError as missing:
             checks[must_hold] = f"failed: no column {missing}"
             issues.append(f"{must_hold}: the file has no column {missing}")
             continue
-        checks[must_hold] = count
-        if count:
-            issues.append(f"{must_hold}: {count:,} filing(s) do not")
+        checks[must_hold] = len(broken)
+        if len(broken):
+            issues.append(
+                f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5).astype(str))}"
+            )
     filed = set(common.strip_text(df["sub_id"]))
     gone = [place for place, sub_id in named_filings if sub_id not in filed]
     checks["every sub_id a rule names is a filing"] = len(gone)
@@ -331,5 +332,6 @@ CHECKS = (
     ("every two-year period is a number", _find_unreadable_period),
     ("the recipient is a committee of data/reference/committees.csv", _find_unknown_committee),
     ("no name holds ` ; [ ] or @", _find_odd_name_characters),
+    ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
     ("an employer or previous employer is not a work status or no answer", _find_not_an_employer),
 )

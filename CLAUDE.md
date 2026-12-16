@@ -62,8 +62,12 @@ display capitals (`case_name`, at insert), with its reason in `docs/decisions.md
 
 The steps of `clean.py` are listed once, in `fec/clean/pipeline.py` (2026-12-16): read, corrections, names,
 addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
-(`read_names`, `fec/clean/names.py`): a reviewed row wins, else the FEC's code, else the name classifier. The
-quality gates (`run_quality_gates` in `fec/clean/pipeline.py`, the same list in `clean.py` and in the loader's input check) hold
+(`read_names`, `fec/clean/names.py`): a reviewed row wins, else the FEC's code of that filing; no name classifier
+(2026-12-16, branch 30: every filing carries the FEC's code, `pull.py --fill-source-fields` filled the older ones),
+and a filing with neither stops `clean.py` at a gate that names it. One filing waits for the owner: SUNPAC, SUNPAC
+(4062420241962022358, $5,000), coded IND by the FEC, is shown as a person until a `name_fix` row names it, and
+`changes.py` (GitHub's `full-run` too) exits 1 on that split until then. The quality gates (`run_quality_gates` in
+`fec/clean/pipeline.py`, the same list in `clean.py` and in the loader's input check) hold
 only what a new filing, a reviewed row or a reference table can break; a value a step sets by construction is not
 checked again.
 

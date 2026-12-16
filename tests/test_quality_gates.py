@@ -42,6 +42,7 @@ BREAKING = {
     "the recipient is a committee of data/reference/committees.csv": {"recipient_committee": "NO SUCH PAC"},
     "no name holds ` ; [ ] or @": {"contributor_first_name": "JA[NE"},
     "an employer or previous employer is not a work status or no answer": {"contributor_employer": "N/A"},
+    "every filing has an entity type, the FEC's code or a reviewed row's": {"entity_type": None},
 }
 
 
@@ -64,7 +65,7 @@ def test_a_filing_that_breaks_nothing_passes_every_check():
 def test_each_check_fails_on_the_filing_that_breaks_it(must_hold):
     result = pipeline.run_quality_gates(_filings(BREAKING[must_hold]), ())
     assert result["checks"][must_hold] == 1
-    assert not result["passed"]
+    assert not result["passed"] and result["issues"][0].endswith(BREAKING[must_hold].get("sub_id", "2001"))
 
 
 def test_a_missing_column_fails_the_check_that_needs_it():

@@ -5256,3 +5256,72 @@ Measured: `fec/` 5,257 lines before, 5,218 after (39 fewer); 243 tests pass; ruf
 key cache of `main`, `clean.py` and `geocode.py --cache-only` write byte-identical `contributions_cleaned.csv`,
 `employer_offices_cleaned.csv`, `donor_keys.csv`, `geocode_cache.json` and reports; `changes.py --base 8a3ee68`
 says "No change.": 0 cells changed.
+
+## Branch 30: the entity type is the FEC's code (2026-12-16)
+
+**The backfill.** 203,931 of the 228,031 filings of `data/raw/contributions.csv` had been pulled before the raw file
+kept the FEC's entity type, contributor ID and image number. `pull.py <committee> --period <year>
+--fill-source-fields` (`fill_source_fields`) asks the same FEC pages as a pull, through the same reader
+(`iter_pages`, `fetch_page`, the same rate and retry rules), and fills those three columns, and nothing else, of the
+saved filings that lack them, by sub_id. It saves every 50 pages and asks only for filings dated on or before the
+newest one still empty, so a stopped run starts again where it stopped (this one was stopped three times by the
+session's time limit, and waited twice for the FEC's hourly limit). Run on 2026-12-16 for the ten committee periods: all 203,931 filled,
+none the FEC no longer lists. Checked against the file before: no other cell of any row changed, no filled cell was
+written over, the row order is the same. The FEC gives no contributor ID for 45,112 filings (people); it gives an
+entity type and an image number for every one. Codes now: IND 121,454, CCM 104,530, PAC 1,753, ORG 292, COM 2.
+
+**The classifier went.** `read_names` takes a reviewed row (`name_fix` or `entity_type` with a type), else the FEC's
+code of that filing (`fec_entity_types` of `words.csv`; CAN is a person). Gone: `_get_filed_types`,
+`_find_company_evidence`, `is_committee_name`, the spread of one filing's code to every filing of the same name, the
+`is_individual` flag (nothing else read it), `LEGAL_FORMS_NEVER_WORDS`, and five word lists (119 rows of `words.csv`:
+`organization_words`, `committee_words`, `committee_word_endings`, `office_words_after_name`,
+`legal_forms_also_words`). A filing with neither a code nor a reviewed type now stops `clean.py` at the gate "every
+filing has an entity type", and every failing gate names its first five sub_ids. None does today.
+
+**Measured against the commit before (950c064), with its key cache.** The classifier and the FEC agreed on all but
+three filings:
+
+| Filing | Filed | FEC code | Before | Now | Why |
+| --- | --- | --- | --- | --- | --- |
+| 4072320241978428552, LEVELFIELD, New York, $2,106.48 to UDP | no employer, no occupation | ORG | committee | organization | the FEC is right: a company, not a committee. Same donor key |
+| 4102420231807009795, KAHAN TRUST, DAVID, Troy MI, $1,000 | NOT EMPLOYED | IND | organization (DAVID KAHAN TRUST) | unchanged | the reviewed `name_fix` row says "a trust filed in person-name order" and renames it, but gave no type: the classifier gave it. Read as a person, the renamed name has no comma and the shown name then depended on row order and the key cache (three invariance tests failed). Its `entity_type` is now written in that row (ORGANIZATION), which keeps what the row decided; no row was added |
+| 4062420241962022358, SUNPAC, SUNPAC, Coral Gables FL, $5,000 (2024-05-03) | NOT EMPLOYED | IND | SUN POLITICAL ACTION COMMITTEE, committee | a person, SUNPAC, SUNPAC, NOT EMPLOYED, a new donor key (dce33a545245) | the classifier read a committee, cut ", SUNPAC", and the reviewed `name_fix` row of the name SUNPAC (C00378216) named it. The FEC codes this one filing IND; the other 42 filings of the committee are PAC. Not changed: one filing split from the committee (43 filings, $92,900), and `changes.py` stops on it |
+
+For the owner: SUNPAC, SUNPAC is very likely the committee SUNPAC filed in a person's two boxes (same name, same city,
+the committee's own name in both boxes). A `name_fix` row naming filing 4062420241962022358 with `canonical_name` SUN
+POLITICAL ACTION COMMITTEE and `entity_type` COMMITTEE/PAC would join it back; leaving it gives $5,000 to a person
+named SUNPAC.
+
+Five `entity_type` rows now restate the FEC's own code (MANZANITA ACTION FUND, UNITED ASSOCIATION POLITICAL ISSUES
+FUND, the NON FEDERAL POLITICAL EDUCATIONAL FUND of the building trades, AMERICAN ISRAEL PUBLIC AFFAIRS COMMITTEE,
+HDS HERCULES: each ORGANIZATION, each coded ORG): deleting them changes no cell. They were kept, as reviewed rows; the
+other seven typed rows change one filing each.
+
+Lines of `fec/`: 5,218 before, 5,215 after. The classifier and its readers went (52 lines of `names.py`, 1 of
+`common.py`); the backfill added 47 to `pull.py` (the command, `fill_source_fields`, and the query and the source
+fields now read once for both uses) and the gate 2 to `pipeline.py`. Every filing now carries the FEC's code and
+every new pull writes it, so `fill_source_fields` has no further use: removing it and its option would take about 40
+lines more, the owner's choice. The golden sample's raw rows took the same three columns from the raw file; its
+expected output did not change.
+
+**Review of branch 30 (2026-12-16).** Run again from the commit before (950c064) with its key cache: ruff clean, 245
+tests pass, `clean.py` and `geocode.py --cache-only` give the same cleaned file and key cache as reported, byte for
+byte. The raw file against the one of 950c064, cell by cell: 228,031 rows in the same order, 203,931 entity types,
+163,017 contributor IDs and 203,931 image numbers filled, 0 cells written over, 0 other cells changed; the golden
+sample's raw rows carry the same three values as the raw file (0 of 10,166 differ). Six filings asked again from
+the FEC by image number (the three of the table and three drawn at random) give the same code, contributor ID and
+image number as the file. A filing with its code blanked in the sample reaches the gate, which names it. The
+cleaned file differs from 950c064 in 2 rows ($7,106.48): LEVELFIELD (type, category and status, same key) and
+SUNPAC, SUNPAC (name, last name, occupation NOT EMPLOYED as filed, type, category, status, a new key); no address
+changed, so no map point was lost.
+
+What waits for the owner:
+
+| What | Numbers | The choice |
+| --- | --- | --- |
+| SUNPAC, SUNPAC (4062420241962022358) | 1 filing, $5,000, split from the committee's 43 ($92,900) | Filed at 60 EDGEWATER DR # 17E, Coral Gables, the address of 37 of the committee's own filings, so very likely the committee. A `name_fix` row with `match_sub_id`, the committee's name and COMMITTEE/PAC joins it back. Until then `changes.py --base main` exits 1, and so does GitHub's `full-run` job (it passed before this branch) |
+| `fill_source_fields` and `--fill-source-fields` | 47 lines of `pull.py` | Done its work; kept so the fill can be repeated. Removing it brings the branch to about 50 lines fewer |
+| Five `entity_type` rows that repeat the FEC's ORG | 0 cells | Delete or keep |
+| `is_individual` of the raw file | 1 column | No code reads it now; `pull.py` still asks the FEC for it and saves it |
+
+Lines of `fec/`: 5,218 before, 5,215 after; the plan expected 60 fewer and the backfill command took 47 of them.

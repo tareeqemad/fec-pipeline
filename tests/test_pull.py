@@ -101,18 +101,42 @@ def test_fetch_page_reports_a_refused_request_without_the_key():
     assert "api_key=***" in str(raised.value) and "secret" not in str(raised.value)
 
 
-def test_iter_pages_follows_the_cursor_until_a_page_has_no_results_or_no_cursor():
+def test_iter_pages_follows_the_cursor_until_a_page_has_no_results_or_no_cursor(monkeypatch):
     cursor = {"last_index": "230", "last_contribution_receipt_date": "2026-03-01"}
     first = {"results": [{"sub_id": "1"}], "pagination": {"last_indexes": cursor}}
     empty = {"results": [], "pagination": {"last_indexes": cursor}}
     session = Session(Response(200, first), Response(200, empty))
     params = {"api_key": "secret", "per_page": 100}
+    monkeypatch.setenv("FEC_RPM", "600000")
+    monkeypatch.setattr(pull.requests, "Session", lambda: session)
 
-    assert list(pull.iter_pages(session, params, 0)) == [first, empty]
+    assert list(pull.iter_pages(params)) == [first, empty]
     assert session.params_sent == [params, {**params, **cursor}]
 
     last = {"results": [{"sub_id": "2"}], "pagination": {"last_indexes": None}}
-    assert list(pull.iter_pages(Session(Response(200, last)), params, 0)) == [last]
+    monkeypatch.setattr(pull.requests, "Session", lambda: Session(Response(200, last)))
+    assert list(pull.iter_pages(params)) == [last]
+
+
+def test_fill_source_fields_fills_only_the_three_empty_columns(tmp_path, monkeypatch):
+    csv_path = tmp_path / "contributions.csv"
+    _write_raw(csv_path, [_filing("1"), _filing("2", entity_type="ind"), _filing("3")])
+    with csv_path.open(encoding="utf-8") as handle:
+        before = list(csv.DictReader(handle))
+    answer = [_filing("1", entity_type="org", contributor_id="C1", contributor_name="CHANGED"), _filing("2")]
+    session = Session(Response(200, {"results": answer, "pagination": {}}))
+    monkeypatch.setattr(paths, "RAW_FILINGS", csv_path)
+    monkeypatch.setattr(pull.requests, "Session", lambda: session)
+    monkeypatch.setenv("FEC_API_KEY", "test")
+    monkeypatch.setenv("FEC_RPM", "600000")
+
+    pull.fill_source_fields("C00000001", 2026)
+
+    with csv_path.open(encoding="utf-8") as handle:
+        after = list(csv.DictReader(handle))
+    assert after[0] == {**before[0], "fec_entity_type": "ORG", "fec_contributor_id": "C1"}
+    assert after[1:] == before[1:]
+    assert session.params_sent[0]["max_date"] == "2026-08-31"
 
 
 def test_request_starts_are_spaced_also_before_a_retry(monkeypatch):

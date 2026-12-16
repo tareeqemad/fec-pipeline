@@ -100,8 +100,6 @@ def test_each_legal_form_is_written_once_with_its_source():
     rows = common.get_word_rows("legal_forms")
     assert {row["word"] for row in rows} == set(common.LEGAL_FORMS)
     assert all(row["note"] for row in rows), "a legal form without its source"
-    assert {"LLC", "INC"} <= common.LEGAL_FORMS_NEVER_WORDS
-    assert not {"CO", "PA"} & common.LEGAL_FORMS_NEVER_WORDS
     assert common.LEGAL_SUFFIX_RE.sub("", "ACME, L.L.C.") == "ACME"
     assert common.LEGAL_SUFFIX_RE.sub("", "ACME PAC, INC.") == "ACME PAC"
     assert common.LEGAL_SUFFIX_RE.sub("", "CHAMBER OF CO") == "CHAMBER OF CO"
@@ -124,94 +122,21 @@ def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
     assert work.make_company_spelling_key("CITY AND COUNTY OF SAN FRANCISCO") == "CITY AND COUNTY OF SAN FRANCISCO"
 
 
-def test_entity_type_from_committee_signal_and_company_evidence():
-
-    filed_names = [
-        "BANK, ELLYN",
-        "KAHAN TRUST, DAVID",
-        "BRITT FOR ALABAMA INC, KATIE MS.",
-        "SUNPAC, SUNPAC",
-        "AMALGAMATED BANK",
-        "KRAFT GROUP LLC",
-        "CLEVELAND BUILDING AND CONSTRUCTION TRADES COUNCIL",
-        "SMITH, JOHN",
-        "KLAIMAN OFFICE, ALLAN",
-        "BELLFORMISSOURI, WESLEY MR",
-    ]
+def test_the_entity_type_is_the_fec_code_of_each_filing():
     df = pd.DataFrame(
         {
-            "sub_id": [str(i) for i in range(len(filed_names))],
-            "contributor_name": filed_names,
-            "contributor_first_name": [
-                "ELLYN",
-                "DAVID",
-                "KATIE",
-                "",
-                "",
-                "",
-                "",
-                "JOHN",
-                "ALLAN",
-                "WESLEY",
-            ],
-            "contributor_last_name": [
-                "BANK",
-                "KAHAN TRUST",
-                "BRITT FOR ALABAMA INC",
-                "",
-                "",
-                "",
-                "",
-                "SMITH",
-                "KLAIMAN OFFICE",
-                "BELLFORMISSOURI",
-            ],
-            "contributor_employer": [
-                "ACME LLC",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "ACME LLC",
-                "UROLOGY CENTER",
-                "",
-            ],
-            "contributor_occupation": [
-                "ANALYST",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "ANALYST",
-                "MEDICAL DOCTOR",
-                "",
-            ],
-            "occupation_category": [None] * len(filed_names),
-            "is_individual": [False, False, False, True, False, True, False, False, True, True],
+            "sub_id": ["1", "2", "3", "4", "5"],
+            "contributor_name": ["SMITH, JOHN", "SMITH, JOHN", "SUNPAC, SUNPAC", "KRAFT GROUP LLC", "BANK, ELLYN"],
+            "contributor_first_name": ["JOHN", "JOHN", "", "", "ELLYN"],
+            "contributor_last_name": ["SMITH", "SMITH", "", "", "BANK"],
+            "contributor_employer": ["ACME LLC", "ACME LLC", "", "", ""],
+            "contributor_occupation": ["ANALYST", "ANALYST", "", "", ""],
+            "fec_entity_type": ["IND", "CAN", "PAC", "ORG", None],
         }
     )
-    df["fec_entity_type"] = None
-
     names.read_names(df, rule_rows.name_rules(), rule_rows.company_names())
-
-    assert df["entity_type"].tolist() == [
-        "INDIVIDUAL",
-        "ORGANIZATION",
-        "COMMITTEE/PAC",
-        "COMMITTEE/PAC",
-        "ORGANIZATION",
-        "ORGANIZATION",
-        "ORGANIZATION",
-        "INDIVIDUAL",
-        "INDIVIDUAL",
-        "COMMITTEE/PAC",
-    ]
-    assert names.is_committee_name("TEAM HAGERTY, BILL SEN.") and names.is_committee_name("DON DAVIS FOR NC, DON")
-    assert not names.is_committee_name("BANK OF AMERICA") and not names.is_committee_name("SMITH, JOHN")
+    assert df["entity_type"].tolist()[:4] == ["INDIVIDUAL", "INDIVIDUAL", "COMMITTEE/PAC", "ORGANIZATION"]
+    assert pd.isna(df.at[4, "entity_type"])
 
 
 def test_an_occupation_with_no_row_has_no_category():
@@ -755,7 +680,6 @@ def test_a_reviewed_name_row_gives_the_name_and_the_type():
             "contributor_employer": ["SELF", None, "ACME", None],
             "contributor_occupation": ["BANKER", None, "CEO", None],
             "fec_entity_type": ["IND", "PAC", "IND", "PAC"],
-            "is_individual": [True, False, True, False],
         }
     )
     names.read_names(df, reviewed_rules, rule_rows.company_names())

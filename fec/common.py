@@ -274,7 +274,6 @@ def get_word_map(name: str) -> dict:
 MISSING_VALUES = get_words("missing_values")
 STATUS_WORDS = get_words("status_words")
 LEGAL_FORMS = tuple(sorted(get_ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
-LEGAL_FORMS_NEVER_WORDS = frozenset(LEGAL_FORMS) - get_words("legal_forms_also_words")
 _KEPT_FORMS = get_words("legal_forms_kept_in_committee_names")
 _WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form not in _KEPT_FORMS]
 LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)

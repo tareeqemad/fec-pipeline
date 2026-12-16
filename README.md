@@ -181,7 +181,7 @@ donor's other filings never give a filing a job or a category: the job a donor f
 
 | Folder | What is in it |
 | --- | --- |
-| `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC; the FEC's own entity type, contributor ID and image number are the last three columns (empty for filings pulled before 2026-09). Never edit it by hand |
+| `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC; the FEC's own entity type, contributor ID and image number are the last three columns (for the filings pulled before 2026-09, `pull.py <committee> --period <year> --fill-source-fields` filled them on 2026-12-16; the FEC gives no contributor ID for most people). Never edit it by hand |
 | `data/output/` | The two cleaned files the database loads: the filings and the company offices. The loader cleans nothing again |
 | `data/reports/` | Lists to review: `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv` and `name_forms.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`), `changes.csv` and `changes_summary.csv` (after `changes.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
