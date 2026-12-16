@@ -86,7 +86,6 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
     names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work_rules.company_names)
     logger.info("[3/6] Cleaning addresses")
     df = addresses.clean_addresses(df, reviewed_rules.address_rules, reviewed_rules.foreign_filings)
-    df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
     df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
@@ -98,11 +97,12 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    """Read the sub_id as text, the suffix and the date."""
+    """Read the sub_id, suffix, date and committee name."""
     df["sub_id"] = df["sub_id"].astype(str)
     filed_names = common.fill_text(df["contributor_name"])
     df["_generational_suffix"] = [proof.read_filed_name(name).suffix for name in filed_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
+    df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
     return df
 
 

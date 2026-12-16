@@ -138,7 +138,7 @@ def load_contributions(cursor: Any, df: pd.DataFrame) -> None:
 def load_reference_tables(cursor: Any) -> None:
     """Load the state and ZIP reference tables."""
     for table, columns in REFERENCE_TABLES.items():
-        frame = pd.read_csv(paths.REFERENCE_DIR / f"{table}.csv", dtype=str, keep_default_na=False, na_values=[""])
+        frame = common.read_text_csv(paths.REFERENCE_DIR / f"{table}.csv").replace("", None)
         insert_rows(cursor, table, frame[columns])
     cursor.execute(
         "INSERT INTO zcta_state_rel (zcta5, state_fips) SELECT zcta5, left(county_fips, 2) FROM zcta_county_rel"

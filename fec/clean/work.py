@@ -388,7 +388,7 @@ def _get_scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) ->
         if key in donor_rules and donor_rules[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
         donor_rules[key] = name
-    _check_donor_rules(donor_rules, find_names_kept_apart_for_donors(df, company_names), company_names)
+    _check_donor_rules(donor_rules, _find_names_kept_apart_for_donors(anchors, company_names), company_names)
     if missing:
         logger.warning("%s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
     return donor_rules
@@ -412,9 +412,8 @@ def _check_donor_rules(
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
-def find_names_kept_apart_for_donors(df: pd.DataFrame, company_names: CompanyNames) -> set[tuple[str, frozenset[str]]]:
+def _find_names_kept_apart_for_donors(anchors: dict[str, str], company_names: CompanyNames) -> set:
     """Return the apart rows that hold for one donor."""
-    anchors = _map_anchor_donors(df)
     return {(anchors[anchor], pair) for anchor, pair in company_names.apart_for_one_donor if anchor in anchors}
 
 
@@ -493,9 +492,8 @@ def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames,
     offices = _put_offices_under_reviewed_names(locations, company_names)
     offices = offices[offices["employer_name"].isin(employers)]
     _check_employer_offices(offices)
-    has_place = common.strip_text(offices["employer_address"]).ne("") | common.strip_text(offices["employer_city"]).ne(
-        ""
-    )
+    street, city = common.strip_text(offices["employer_address"]), common.strip_text(offices["employer_city"])
+    has_place = street.ne("") | city.ne("")
     publish = offices["address_trust"].map(_ADDRESS_TRUST).eq("publish")
     published = offices[offices["is_primary"].eq("True") & has_place & publish]
     places = [
@@ -538,7 +536,7 @@ def find_own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> li
     """Find one donor's employer names that may be one."""
     named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
     filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
-    apart_for_donors = find_names_kept_apart_for_donors(df, company_names)
+    apart_for_donors = _find_names_kept_apart_for_donors(_map_anchor_donors(df), company_names)
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         for name, other in combinations(sorted(names), 2):

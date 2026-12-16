@@ -111,6 +111,15 @@ def test_two_different_middle_initials_at_one_employer_in_one_state_stay_two_don
     assert donor_keys["721"] != donor_keys["722"]
 
 
+def test_a_father_and_son_of_one_name_at_one_house_stay_two_donors():
+    father = _row("731", "KATZEL, MARVIN", "SKOKIE", "IL", "60076", "1 ELM ST") | {"_generational_suffix": "SR"}
+    son = _row("732", "KATZEL, MARVIN", "SKOKIE", "IL", "60076", "1 ELM ST") | {"_generational_suffix": "JR"}
+    donor_keys, _ = _keys([father, son])
+    assert donor_keys["731"] != donor_keys["732"]
+    with pytest.raises(ValueError, match="JR/SR"):
+        _keys([father, son], {"action": "merge_keys", "sub_id_a": "731", "sub_id_b": "732"})
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_a_separate_row_keeps_two_people_apart_in_either_row_order(reverse):
     rows = [

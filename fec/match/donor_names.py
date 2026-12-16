@@ -54,12 +54,13 @@ def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | N
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
     given = [" ".join(word for word in first.split() if word not in surname_words) for first in firsts]
     groups = _group_given_names(given, own, asides)
-    shown_name = _choose_fullest_spelling([name for name in given if name], asides)
     if len(groups) > 1:
         filed = Counter()
         for positions in groups.values():
             filed[_choose_fullest_spelling([given[position] for position in positions], asides)] += len(positions)
         shown_name = _choose_most_filed(filed, filed)
+    else:
+        shown_name = _choose_fullest_spelling([name for name in given if name], asides)
     if initial and not (shown_name and initial[0] in _split_tokens(shown_name)):
         shown_name = f"{shown_name or ''} {initial}".strip()
     return surname, shown_name, list_unlinked_first_names([_get_first_word(name) for name in given])

@@ -665,3 +665,167 @@ Left for the owner:
   loader's values and the reports other than `identity_proposals.csv` are read by no test. Say which, if any,
   should get a test back.
 - The checks of GitHub were not seen before this commit; a red check on `tests-800` means it is not ready.
+
+
+## Final quality pass (2026-12-16)
+
+Branch 37, the last pass before delivery. Measured against the commit before it (dce9a38) and against `main`;
+`changes.py` exits 0 on both.
+
+Reviewed company names (`employer_rules.csv`), each source `reviewed: <reason> <link>`: five spellings for every
+filer (FULCRUM PROPERTY GROUP is FULCRUM PROPERTY, the name on its own site, in place of the proposed row that
+sent FRIEDMAN, MARK the other way; GARSON AND ASSOCIATES LPA; ROBINSON FINANCIAL; STANBERY DEVELOPMENT, whose
+proposed row for one donor now holds for both MEYERs; UROLOGY CENTER WINTER PARK), three for one donor (CORPAC,
+CROMWELL, OPPENHEIMER) and nine pairs kept apart (ADLER, COLUMBIA, EAR NOSE THROAT CENTER, FORBES, GELLER AND
+COMPANY, METROPOLITAN REALTY, REGENT, SLS, STONY BROOK). Left unsure, with no page that settles them: HEALTH
+QUALITY MANAGEMENT, BAIN for LANCRY, GREYSTONE, HAWK. Effect: 18 `contributor_employer` cells of 9 donors
+($29,800), each the filed text under its reviewed name; 7 employer names leave the database; the offices of
+ROBINSON FINANCIAL and STANBERY DEVELOPMENT follow their reviewed names.
+
+66 company offices were added to `data/reference/employer_locations.csv` (primary, trust as read). 10 points come
+from the geocode cache and 49 from the Census one-line lookup of those addresses alone; 7 have no point: no Census
+match (ENCOMPASS HEALTH, GIBBONS PC, DELL TECHNOLOGIES, UCSD, OPTUM HEALTHCARE) or a match on another street
+(JLL: 200 E RANDOLPH ST for DR; MONTLICK AND ASSOCIATES: EXECUTIVE PARK W for DR). The file has no source column,
+so the sources are here:
+
+- CEDARS-SINAI: https://hcai.ca.gov/facility/cedars-sinai-medical-center/
+- STIFEL: https://www.stifel.com/careers/map-to-headquarters
+- HERZL-NER TAMID CONSERVATIVE CONGREGATION: https://www.guidestar.org/profile/91-0254210
+- JEWISH CHILDREN AND FAMILY SERVICES: https://jweekly.com/resource/jewish-family-and-childrens-services-of-san-francisco-the-peninsula-marin-and-sonoma-counties-3-2/
+- EQUITABLE ADVISORS: https://www.sec.gov/Archives/edgar/data/1333986/0001333986-24-000009-index.htm
+- HOGAN LOVELLS US LLP: https://www.hlc.com/en/locations/new-york
+- MULTNOMAH COUNTY: https://multco.us/info/visiting-and-parking-multnomah-building
+- CHILDRENS HOSPITAL LA: https://chla.org/locations-and-directions
+- WESTPAC WEALTH PARTNERS: https://superpages.com/san-diego-ca/bpp/westpac-wealth-partners-564933253
+- MESIROW: https://www.mesirow.com/locations
+- BROWN AND BROWN: https://www.sec.gov/Archives/edgar/data/79282/0001193125-23-076803-index.htm
+- ENCOMPASS HEALTH: https://investor.encompasshealth.com/resources/investor-contacts/default.aspx
+- OCHSNER HEALTH SYSTEM: https://www.ochsner.org/locations/ochsner-medical-center/
+- NYU LANGONE: https://nyulangone.org/contact-us
+- GIBBONS PC: https://fbtgibbons.com/about/locations/
+- LAPIN AND LANDA LLP: https://lawyers.findlaw.com/profile/view/2601900_1
+- MWE: https://www.legal500.com/firms/50652-mcdermott-will-schulte/c-united-states/contact
+- EVERSHEDS-SUTHELRAND LLP (US): https://chambers.com/law-firm/eversheds-sutherland-usa-5:3664
+- PERGAMENT PROPERTIES: https://www.pei-privaterealestate.com/institution-profiles/pergament-properties.html
+- DELL TECHNOLOGIES: https://www.sec.gov/Archives/edgar/data/1571996/0001959173-24-001988-index.htm
+- MORGAN STANLEY INVESTMENT MANAGEMENT: https://www.morganstanley.com/im/en-us/financial-advisor/contact-us.html
+- DENTONS US LLP: https://chambers.com/law-firm/dentons-us-llp-usa-5:111
+- MEDSTAR: https://www.medstarhealth.org/contact-us
+- BARUCH COLLEGE: https://baruch.cuny.edu/contact
+- AMERICAN CENTURY INVESTMENTS: https://www.sec.gov/Archives/edgar/data/908186/000090818617000261/accppwp3012018485a.htm
+- HSF KRAMER: https://www.hsfkramer.com/locations/united-states
+- WEIL: https://chambers.com/office/weil-gotshal-manges-llp-new-york-usa-5:3667
+- UNIVERSITY OF KANSAS HEALTH SYSTEM: https://www.kansashealthsystem.com/locations/The-University-of-Kansas-Hospital-Kansas-City-KS
+- UNIVERSITY OF KANSAS HOSPITAL: https://www.kansashealthsystem.com/locations/The-University-of-Kansas-Hospital-Kansas-City-KS
+- CLEVELAND CLINIC FLORIDA: https://my.clevelandclinic.org/florida/locations/weston-hospital/about
+- MARSH: https://www.marsh.com/content/mmc-web/mmc-v2/en/contact.html
+- UCSD: https://ucsd.edu/about/contact.html
+- DEPT OF STATE: https://www.state.gov/contact-us/
+- DAVIS + GILBERT LLP: https://www.dglaw.com/office/directions
+- NYU LANGONE HUNTINGTON MEDICAL GROUP: https://nyulangone.org/locations/nyu-langone-huntington-medical-group
+- CBIZ MARKS PANETH: https://cbiz.com/locations/company-details/cbiz-marks-paneth---new-york
+- JEFFERIES: https://www.sec.gov/Archives/edgar/data/96223/0001140361-23-059911-index.htm
+- LURIE LLP: https://eisneramper.com/about-us/locations/minneapolis-mn
+- NYU GROSSMAN SCHOOL OF MEDICINE: https://nyulangone.org/contact-us
+- IOWA STATE UNIVERSITY: https://www.iastate.edu/contact
+- OPTUM HEALTHCARE: https://www.optum.com/business/federal-government/about-optum-serve/locations.
+- JLL: https://www.jll.com/en-us/about-jll
+- OAKTREE CAPITAL MANAGEMENT: https://www.oaktreecapital.com/contact-us
+- MOUNT SINAI: https://www.mountsinai.org/nondiscrimination-notice
+- BOFA: https://www.bankofamerica.com/help/facts/
+- US STATE DEPARTMENT: https://www.stateoig.gov/node/79413
+- NMRK: https://en.wikipedia.org/wiki/Newmark_Group
+- BODMAN PLC: https://www.bodmanlaw.com/offices/
+- WEILL MEDICAL COLLEGE: https://weill.cornell.edu/our-story/maps-and-directions
+- MONTLICK AND ASSOCIATES: https://www.montlick.com/locations/atlanta-ga-office
+- SCHOOL OF LAW OF BOSTON UNIVERSITY: https://www.bu.edu/law/
+- INTERFAITH MINISTRIES FOR GREATER HOUS: https://imgh.org/contact-us
+- INC VLG OF LAKE GROVE: https://lakegroveny.gov/contact/
+- MCGUIREWOODS CONSULTING: https://www.mcguirewoods.com/locations/raleigh/
+- JPMORGAN: https://www.jpmorganchase.com/newsroom/press-releases/2025/grand-opening-270-park
+- DENTONS SIROTE: https://www.lawyers.com/birmingham/alabama/dentons-sirote-pc-25505-f/
+- NYU SCHOOL OF MEDICINE: https://nyulangone.org/contact-us
+- PWC US TAX LLP: https://pwc.com/gx/en/about/office-locations.html
+- MONTEFIORE MEDICAL CENTER: https://montefioreeinstein.org/moses-campus
+- SCOR GLOBAL LIFE AMERICAS REINSURANCE: https://insurance.mo.gov/insurance-company/scor-global-life-americas-reinsurance-company
+- ALPHA EPSILON PI: https://aepi.org/?p=5506
+- ADAT ARI EL: https://www.jewishla.org/jeceli-la/jeceli-la-participating-institutions/
+- AKIN GUMP: https://www.akingump.com/en/locations/los-angeles-century-city.html
+- ST PETERS UNIVERSITY HOSPITAL: https://saintpetershcs.com/Locations/Saint-Peter-s-University-Hospital
+- KANE AND KOLTUN: https://www.floridabar.org/mybarprofile/866751
+- WARNER NORCROSS + JUDD LLP: https://www.wnj.com/offices/grand-rapids/
+
+Found and fixed:
+
+- The JR beside SR guard had no test. `test_a_father_and_son_of_one_name_at_one_house_stay_two_donors` holds it
+  both ways: the matcher keeps them apart, and a `merge_keys` row joining them stops the run. It fails when
+  `_get_suffixes` returns nothing and when `validate_donors` does nothing.
+- `_name_businesses` (`fec/clean/names.py`) wrote a business name three times, each layer over the last (the
+  organization's spelling, the committee without its legal form, then the reviewed name over both). One function
+  now chooses once, in order: the reviewed name, the organization's spelling, the committee's name, the filed name.
+- `choose_donor_name` computed the shown first name, then replaced it when the donor files two groups of names. It
+  now computes it once, for one group or for several.
+- `_map_anchor_donors` ran twice for one step (`fec/clean/work.py`); the anchors are read once and passed on.
+- The committee name is read with the other filed values (`_read_filings`), not between the address and work
+  steps.
+- `load_reference_tables` read its CSV its own way; it now uses `common.read_text_csv`, the one reader of a text
+  CSV. A long wrapped line of `clean_employer_offices` is two clear ones.
+
+The code changes leave the cleaned file, the offices and every report the same bytes (run with and without
+them). The load of both commits into PostgreSQL 16, compared by content: 18 `giving` rows and 7 donor profiles
+take the reviewed employer, 2 employment rows join (GARSON, FLEISCH), 66 offices and 30 addresses are added;
+`zip_centroids` differs only by its load time.
+
+Left, with the reason:
+
+- `mark_foreign` turns the ZIP column into plain text (`astype("str")`): read as pandas `string`, a missing ZIP is
+  `pd.NA`, which the later steps cannot test as true or false. Removing the conversion stops `clean.py`.
+- `read_names` writes a reviewed name's two boxes over those read from the filing, and `read_work` writes a
+  reviewed category over the one read: a reviewed row wins over the reading. That is the order of the rules, not a
+  repair of an earlier step.
+- Checks that repeat what a step sets: the loader checks one name per donor and runs the quality gates on its
+  input, and `geocode.py` checks it changed no column `clean.py` wrote. They guard a file edited between commands;
+  kept.
+- `fec/` holds 5,149 lines (5,136 before: the shorter code was offset by the one-function business name). The
+  3,600 the owner aims at is not reached by this pass, which removed no feature.
+
+## Review of the final quality pass (2026-12-16)
+
+The reviewer of branch 37 read the whole diff and ran every check again, from the commit before it (dce9a38).
+
+What changed: 17 reviewed rows of `employer_rules.csv` (8 spellings, 9 `apart`) and the FULCRUM and STANBERY rows
+rewritten; 66 offices in `employer_locations.csv`; one test of the JR beside SR guard; five small code fixes that
+write a value once (`_name_business`, `choose_donor_name`, the anchors of `_get_scoped_employer_rules`, the
+committee name in `_read_filings`, the one text CSV reader in `load_reference_tables`).
+
+What was measured:
+
+- `ruff check`, `ruff format --check`, 36 tests pass. The new test fails when `_get_suffixes` returns nothing.
+- The code alone changes nothing: the commit before, run with the new rows, writes the same bytes as this branch
+  (the cleaned file, the offices file, every report, the key cache, which equals `main`'s).
+- `changes.py --base dce9a38` and `--base main` exit 0. 18 `contributor_employer` cells of 9 donors ($29,800)
+  changed and no other column; no key changed. Each cell was read beside `data/raw/contributions.csv`: MEYER, JON
+  6 (STANBERY DEVELOPMENT, the name PAUL MEYER files in full), FRIEDMAN, MARK 4 (3 of them go back to FULCRUM
+  PROPERTY as he filed it), KLAIMAN 2, the two ROBINSONs 1 each, WOLDENBERG, JONATHAN 1, FLEISCH 1, ROSIN 1,
+  GARSON 1 (filed GARSON & ASSOCIATES LPA). The nine `apart` pairs are each filed by two different donors in two
+  places, as their sources say.
+- The 66 offices are the 66 of the decided list, each an employer of the cleaned file, none a second primary
+  office; 56 of the 59 map points lie within 3.2 miles of the centre of their ZIP (3 ZIPs have no centre in
+  `zip_centroids.csv`). `employer_spellings.csv` holds 49
+  pairs.
+- `load_reference_tables` reads the three reference tables into the same frames as before.
+
+Not measured by the reviewer: the load into PostgreSQL (no password for the local database in this session); the
+engineer's comparison by content stands above, and GitHub's job `load` runs it on the push.
+
+Left for the owner:
+
+- The 17 rows carry the source `reviewed:` as the plan asked; a model read them, the owner has not. HEALTH QUALITY
+  MANAGEMENT, BAIN for LANCRY, GREYSTONE and HAWK stay undecided.
+- 7 new offices have no map point (ENCOMPASS HEALTH, GIBBONS PC, DELL TECHNOLOGIES, UCSD, OPTUM HEALTHCARE, JLL,
+  MONTLICK AND ASSOCIATES): a lookup on his machine, or a point by hand. GIBBONS PC is written ONE GATEWAY CENTER
+  beside the older 1 GATEWAY CTR rows.
+- No second reader ran the newcomer test, and `pull.py`, `categorize.py`, most of `common.py` and the ends of
+  `geocode.py` and `changes.py` were scanned (repeated column writes, readers, exits, settings: none found), not
+  read line by line.
+- `fec/` is 5,149 lines, not the 3,600 aimed at; reaching it would take cutting a feature, which he decides.

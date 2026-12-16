@@ -171,9 +171,23 @@ def _shorten_committee_name(name: str) -> str:
 def _name_businesses(names: pd.Series, kinds: pd.Series, company_names: work.CompanyNames) -> pd.Series:
     """Return organizations' and committees' reviewed names."""
     keys = names.map(work.make_employer_rule_key)
-    organization = keys.isin(set(keys[kinds.eq("ORGANIZATION")]))
-    cleaned = names.where(~organization, names.map(lambda name: work.get_reviewed_employer_name(name, company_names)))
-    committee = kinds.eq("COMMITTEE/PAC") & ~organization & ~names.str.contains(_FOR_STATE_RE)
-    cleaned = cleaned.where(~committee, names.str.replace(common.LEGAL_SUFFIX_RE, "", regex=True).str.strip())
-    cleaned = names.map(lambda name: work.get_documented_employer_name(name, company_names)).fillna(cleaned)
-    return cleaned.where(cleaned.ne(""), names)
+    organizations = set(keys[kinds.eq("ORGANIZATION")])
+    named = [
+        _name_business(name, kind, key in organizations, company_names)
+        for name, kind, key in zip(names, kinds, keys, strict=True)
+    ]
+    return pd.Series(named, index=names.index, dtype=object)
+
+
+def _name_business(name: str, kind: str, organization: bool, company_names: work.CompanyNames) -> str:
+    """Return one organization's or committee's reviewed name."""
+    reviewed = work.get_documented_employer_name(name, company_names)
+    if reviewed is not None:
+        named = reviewed
+    elif organization:
+        named = work.get_reviewed_employer_name(name, company_names)
+    elif kind == "COMMITTEE/PAC" and not _FOR_STATE_RE.search(name):
+        named = common.LEGAL_SUFFIX_RE.sub("", name).strip()
+    else:
+        named = name
+    return named or name
