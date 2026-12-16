@@ -37,7 +37,12 @@ def main() -> None:
         raise SystemExit(1) from error
 
     common.load_env()
-    connection = psycopg2.connect(**common.get_db_config())
+    try:
+        settings = common.get_db_config()
+    except OSError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
+    connection = psycopg2.connect(**settings)
     logger.info("Reading: %s (%s rows)", paths.CLEANED_FILINGS.name, f"{len(df):,}")
     logger.info("Database: %s", connection.info.dbname)
     try:

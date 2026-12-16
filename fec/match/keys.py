@@ -94,16 +94,16 @@ def _get_held_address(row: dict) -> tuple[str, str, str]:
     )
 
 
-def find_held_groups(df: pd.DataFrame, rules: IdentityRules) -> pd.Series:
+def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
-    groups = df["sub_id"].map(rules.held_filings).fillna("")
+    groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
     places = zip(
         df["contributor_name"].map(common.uppercase_text),
         df["contributor_street_1"].map(common.uppercase_text),
         df["contributor_zip"].map(common.uppercase_text).str[:5],
         strict=True,
     )
-    by_place = pd.Series([rules.held_addresses.get(place, "") for place in places], index=df.index)
+    by_place = pd.Series([identity_rules.held_addresses.get(place, "") for place in places], index=df.index)
     return groups.where(groups != "", by_place)
 
 
@@ -118,6 +118,11 @@ def read_filed_places(filings: pd.DataFrame) -> pd.Series:
 def build_group_key(text: str) -> str:
     """Return the key of a group named by text."""
     return hashlib.sha256(text.encode()).hexdigest()[:KEY_LENGTH]
+
+
+def build_hold_key(group: str) -> str:
+    """Return the donor key of a hold group."""
+    return build_group_key(f"HOLD|{group}")
 
 
 def apply_donor_key(df: pd.DataFrame, matched_keys: pd.Series) -> None:
@@ -154,11 +159,17 @@ def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series, held_filings: dic
     missing = len(set(held_filings) - set(df.loc[held, "sub_id"]))
     if missing:
         logger.warning("  %s held filings not in the data", missing)
-    df.loc[held, "donor_key"] = ("HOLD|" + groups[held]).map(build_group_key)
+    df.loc[held, "donor_key"] = groups[held].map(build_hold_key)
     df.loc[held, "identity_status"] = "held"
 
 
-def validate_donors(df: pd.DataFrame, rules: IdentityRules) -> None:
+def find_held_keys(identity_rules: IdentityRules) -> set[str]:
+    """Return the donor keys of the held groups."""
+    groups = set(identity_rules.held_filings.values()) | set(identity_rules.held_addresses.values())
+    return {build_hold_key(group) for group in groups}
+
+
+def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """Stop on a donor with JR and SR, or separated."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
@@ -166,33 +177,33 @@ def validate_donors(df: pd.DataFrame, rules: IdentityRules) -> None:
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
     for donor_key, filings in people.groupby("donor_key"):
-        pair = find_separated_places(filings, rules)
+        pair = find_separated_places(filings, identity_rules)
         if pair:
             raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
 
 
-def find_separated_places(filings: pd.DataFrame, rules: IdentityRules) -> tuple | None:
+def find_separated_places(filings: pd.DataFrame, identity_rules: IdentityRules) -> tuple | None:
     """Return two places of these filings kept apart, or None."""
     for place_a, place_b in combinations(sorted(set(read_filed_places(filings))), 2):
-        if are_places_kept_apart({place_a}, {place_b}, rules):
+        if are_places_kept_apart({place_a}, {place_b}, identity_rules):
             return place_a, place_b
     return None
 
 
-def are_places_kept_apart(places_a: set, places_b: set, rules: IdentityRules) -> bool:
+def are_places_kept_apart(places_a: set, places_b: set, identity_rules: IdentityRules) -> bool:
     """Say whether a separate row names a place per side."""
     for place_a in places_a:
         for place_b in places_b:
             in_city = frozenset(((*place_a[:3], ""), (*place_b[:3], "")))
             if (
-                frozenset((place_a[0], place_b[0])) in rules.separate_names
-                or in_city in rules.separate_places
-                or frozenset((place_a, place_b)) in rules.separate_places
+                frozenset((place_a[0], place_b[0])) in identity_rules.separate_names
+                or in_city in identity_rules.separate_places
+                or frozenset((place_a, place_b)) in identity_rules.separate_places
             ):
                 return True
     return False
 
 
-def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, rules: IdentityRules) -> bool:
+def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
     """Say whether a separate row keeps two sides apart."""
-    return are_places_kept_apart(set(read_filed_places(filings_a)), set(read_filed_places(filings_b)), rules)
+    return are_places_kept_apart(set(read_filed_places(filings_a)), set(read_filed_places(filings_b)), identity_rules)

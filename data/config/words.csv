@@ -1130,8 +1130,6 @@ category_names,FOOD / HOSPITALITY,,
 category_names,NONPROFIT / PHILANTHROPY,,
 category_names,OTHER,,no category fits or the text names no job
 category_names,NO OCCUPATION,,not a person's job: the occupation box is empty
-category_names,POLITICAL COMMITTEE,,not a person: set from the contributor type
-category_names,ORGANIZATION,,not a person: set from the contributor type
 web_endings,COM,,a web address ending inside a company name (AMAZON.COM): its dot stays
 web_endings,ORG,,
 web_endings,NET,,
@@ -1161,9 +1159,7 @@ numbered_road_types,FWY,,
 numbered_road_types,EXPY,,
 country_words,USA,,"the country written in a street box after the city (moved from standard_form.py, 2026-12-15)"
 country_words,US,,
-categories_not_for_a_job,NO OCCUPATION,,"categorize.py offers the model none of these: an empty box or a contributor type, not a job (2026-12-15)"
-categories_not_for_a_job,POLITICAL COMMITTEE,,
-categories_not_for_a_job,ORGANIZATION,,
+categories_not_for_a_job,NO OCCUPATION,,"categorize.py offers the model none of these: an empty box, not a job (2026-12-15; the contributor types left the categories on 2026-12-16)"
 foreign_state_code,ZZ,,"the FEC's state code for an address abroad: a filing with it is foreign, and every foreign filing ends with it (2026-12-15)"
 company_name_separators,/,,"a second organisation written after the first: SUMMIT HEALTH / VILLAGEMD is two names, not a longer spelling of one (supervisor review of employer_spellings.csv, 2026-12-15)"
 company_name_separators,;,,

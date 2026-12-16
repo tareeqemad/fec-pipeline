@@ -217,7 +217,6 @@ def test_a_strangers_filings_change_no_donors_name():
     alone = shown([("a", "HAL")] * 2 + [("a", "HALLEY")])
     among = shown([("a", "HAL")] * 2 + [("a", "HALLEY")] + [("b", "HALLEY")] * 50)
     assert alone["contributor_name"].tolist() == among["contributor_name"].tolist()[:3] == ["TARR, HAL"] * 3
-    assert among["contributor_name_filed"].tolist()[:3] == ["TARR, HAL", "TARR, HAL", "TARR, HALLEY"]
     assert alone["_first_name_forms"].tolist() == ["HAL 2; HALLEY 1"] * 3
 
 

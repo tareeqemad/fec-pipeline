@@ -349,12 +349,12 @@ def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
         }
     )
     work.resolve_employers(df, (), _work())
-    assert df["employer_status"].tolist() == [
+    assert df["employer_status"].fillna("").tolist() == [
         "self_employed",
         "not_employed",
         "retired",
-        "missing",
-        "active",
+        "",
+        "",
         "self_employed",
     ]
     assert df["contributor_employer"].fillna("").tolist() == ["", "", "", "", "ACME LLC", "BETA LLC"]
@@ -479,23 +479,24 @@ def _previous_employers_of(filings, reviewed_rows="", row_order=None):
             "identity_status": [filing[5] for filing in filings],
         }
     )
-    status = pd.Series([filing[2] for filing in filings])
-    df["contributor_employer"] = df["contributor_employer"].where(status.isin(["active", "self_employed"]), "")
-    df.loc[status.eq("retired"), "contributor_employer"] = df.loc[status.eq("retired"), "previous_employer"]
+    df["employer_status"] = [filing[2] for filing in filings]
+    retired = df["employer_status"].eq("retired")
+    df["contributor_employer"] = df["contributor_employer"].where(df["employer_status"].ne("not_employed"), "")
+    df.loc[retired, "contributor_employer"] = df.loc[retired, "previous_employer"]
     if row_order is not None:
-        df, status = df.loc[row_order], status.loc[row_order]
+        df = df.loc[row_order]
     reviewed = tuple(rule_rows.rule_rows("filing_corrections.csv", *written))
-    return work.find_previous_employers(df, status, reviewed, rule_rows.work_rules())
+    return work.find_previous_employers(df, reviewed, rule_rows.work_rules())
 
 
 def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one():
     filings = [
-        ("epstein", "2024-02-10", "active", "MAGIC", "", "confirmed"),
+        ("epstein", "2024-02-10", "", "MAGIC", "", "confirmed"),
         ("epstein", "2024-05-21", "retired", "RETIRED", "", "confirmed"),
         ("epstein", "2025-09-28", "not_employed", "NOT EMPLOYED", "", "confirmed"),
         ("epstein", "2025-10-01", "retired", "RETIRED", "", "confirmed"),
         ("adler", "2022-03-21", "retired", "RETIRED", "", "confirmed"),
-        ("adler", "2023-06-01", "active", "ACME", "", "confirmed"),
+        ("adler", "2023-06-01", "", "ACME", "", "confirmed"),
         ("adler", "2025-01-10", "retired", "RETIRED", "", "confirmed"),
     ]
     found = _previous_employers_of(filings)
@@ -508,10 +509,10 @@ def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one():
 
 def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later():
     filings = [
-        ("shamah", "2023-05-22", "active", "OLD FIRM", "", "confirmed"),
+        ("shamah", "2023-05-22", "", "OLD FIRM", "", "confirmed"),
         ("shamah", "2024-02-13", "retired", "RETIRED", "FIT FOR LIFE", "confirmed"),
         ("shamah", "2024-03-08", "retired", "RETIRED", "", "confirmed"),
-        ("shamah", "2024-10-22", "active", "NEW FIRM", "", "confirmed"),
+        ("shamah", "2024-10-22", "", "NEW FIRM", "", "confirmed"),
     ]
     found = _previous_employers_of(filings)
     assert found[1] == "FIT FOR LIFE"
@@ -521,9 +522,9 @@ def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later(
 def test_a_reviewed_previous_employer_wins_on_every_retired_filing():
     filings = [
         ("storch", "2022-06-23", "retired", "RETIRED", "", "confirmed"),
-        ("storch", "2022-09-16", "active", "ARISE", "", "confirmed"),
+        ("storch", "2022-09-16", "", "ARISE", "", "confirmed"),
         ("storch", "2024-03-05", "retired", "RETIRED", "NAMED HERE", "confirmed"),
-        ("cleared", "2022-01-01", "active", "TIGER", "", "confirmed"),
+        ("cleared", "2022-01-01", "", "TIGER", "", "confirmed"),
         ("cleared", "2023-01-01", "retired", "RETIRED", "", "confirmed"),
     ]
     rows = "1002,STORCH,ARISE CAPITAL PARTNERS,test,\n1004,CLEARED,[CLEAR],test,\n"
@@ -535,7 +536,7 @@ def test_a_reviewed_previous_employer_wins_on_every_retired_filing():
 
 def test_a_held_donor_keeps_only_what_its_own_filing_names():
     filings = [
-        ("meyers", "2022-01-01", "active", "ACME", "", "held"),
+        ("meyers", "2022-01-01", "", "ACME", "", "held"),
         ("meyers", "2023-01-01", "retired", "RETIRED", "", "held"),
         ("meyers", "2024-01-01", "retired", "RETIRED", "OWN FIRM", "held"),
     ]
@@ -546,8 +547,8 @@ def test_a_held_donor_keeps_only_what_its_own_filing_names():
 
 def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order():
     filings = [
-        ("calmas", "2026-08-08", "active", "NPS RENT ASSURANCE", "", "confirmed"),
-        ("calmas", "2026-09-08", "active", "OTHER FIRM", "", "confirmed"),
+        ("calmas", "2026-08-08", "", "NPS RENT ASSURANCE", "", "confirmed"),
+        ("calmas", "2026-09-08", "", "OTHER FIRM", "", "confirmed"),
         ("calmas", "2026-09-08", "retired", "RETIRED", "", "confirmed"),
     ]
     found = _previous_employers_of(filings)

@@ -3,8 +3,9 @@
 import pandas as pd
 import pytest
 
-from fec import rules
+from fec import common, rules
 from fec.clean import pipeline, work
+from fec.match import keys
 from tests.fixtures import build_golden
 
 STRANGERS = 300
@@ -14,7 +15,8 @@ def _changed_rows(expected: pd.DataFrame, actual: pd.DataFrame) -> list[str]:
     """Return the rows that differ between two outputs."""
     changed = expected.ne(actual)
     rows = changed.index[changed.any(axis=1)]
-    return [f"{expected.at[row, 'contributor_name']} {expected.at[row, 'sub_id']}" for row in rows]
+    names = common.show_names(expected)
+    return [f"{names[row]} {expected.at[row, 'sub_id']}" for row in rows]
 
 
 def _donors(output: pd.DataFrame) -> set[frozenset]:
@@ -38,7 +40,7 @@ def test_without_the_key_cache_the_donors_and_their_names_are_the_same():
     expected = build_golden.read_expected()
     actual = build_golden.as_text(build_golden.clean_sample(raw, {}))
     assert _donors(actual) == _donors(expected)
-    renamed = expected["contributor_name"].ne(actual["contributor_name"])
+    renamed = common.show_names(expected).ne(common.show_names(actual))
     assert list(expected.loc[renamed, "sub_id"]) == []
 
 
@@ -46,7 +48,7 @@ def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     """Return filings of strangers sharing a surname and city."""
     people = expected[
         expected["entity_type"].eq("INDIVIDUAL")
-        & expected["identity_status"].eq("confirmed")
+        & ~expected["donor_key"].isin(keys.find_held_keys(rules.read_rules().identity))
         & expected["contributor_city"].ne("")
     ]
     copied = people.drop_duplicates("contributor_last_name").head(STRANGERS)["sub_id"]
@@ -107,11 +109,11 @@ def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
     assert shared
 
     whole = before.copy()
-    work.read_work(whole, reviewed_rules.work, categories)
+    work.read_work(whole, reviewed_rules.work_rules, categories)
     differs = []
     for key in sorted(set(donor[employer.isin(shared)])):
         alone = before[donor.eq(key)].copy()
-        work.read_work(alone, reviewed_rules.work, categories)
+        work.read_work(alone, reviewed_rules.work_rules, categories)
         among = whole.loc[alone.index, alone.columns]
         if not alone.fillna("").astype(str).equals(among.fillna("").astype(str)):
             differs.append(key)

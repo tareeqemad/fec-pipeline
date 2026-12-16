@@ -11,8 +11,6 @@ import pandas as pd
 from fec import common
 from fec.clean import work
 
-# The category of a contributor that is not a person.
-CATEGORY_OF_TYPE = {"ORGANIZATION": "ORGANIZATION", "COMMITTEE/PAC": "POLITICAL COMMITTEE"}
 # FEC entity codes; a candidate (CAN) giving is a person.
 _FEC_ENTITY_TYPES = common.get_word_map("fec_entity_types")
 # Keep campaign phrases such as ROB FOR PA intact.
@@ -44,15 +42,15 @@ class NameRules:
 
 def build_name_rules(rows: list[dict]) -> NameRules:
     """Read the name_fix and entity_type rows."""
-    rules = NameRules()
+    name_rules = NameRules()
     for row in common.select_action_rows(rows, "name_fix") + common.select_action_rows(rows, "entity_type"):
         if bool(row["sub_id"]) == bool(row["name_a"]):
             raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
-        found, key = (rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (rules.by_name, row["name_a"])
+        found, key = (name_rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (name_rules.by_name, row["name_a"])
         if key in found:
             raise ValueError(f"{row['where']} names {key} again: one name has one row")
         found[key] = NameRule(row["canonical_name"] or row["name_a"], row["entity_type"])
-    return rules
+    return name_rules
 
 
 def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.CompanyNames) -> None:
@@ -82,7 +80,6 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     df.loc[reviewed_type.index, ["contributor_employer", "contributor_occupation"]] = np.nan
 
     df["entity_type"] = reviewed_type.reindex(df.index).fillna(filed_type)
-    df["occupation_category"] = df["entity_type"].map(CATEGORY_OF_TYPE)
     _apply_business_names(df, company_names)
 
 

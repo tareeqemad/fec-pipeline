@@ -55,8 +55,9 @@ What holds:
   pull runs unattended, and the FEC's hourly limit needs that long; a server that answers `Retry-After: 0` is no
   longer asked for ever. [Branch 16: pull.py, compact](decisions_archive.md#branch-16-pullpy-compact-2026-12-16).
 - The raw file carries the FEC's entity type, contributor ID and image number for every filing: 203,931 older
-  filings were filled by `pull.py --fill-source-fields` on 2026-12-16, no other cell written
-  ([Branch 30](decisions_archive.md#branch-30-the-entity-type-is-the-fecs-code-2026-12-16)). `is_individual` is
+  filings were filled by a one-time `pull.py --fill-source-fields` on 2026-12-16, no other cell written
+  ([Branch 30](decisions_archive.md#branch-30-the-entity-type-is-the-fecs-code-2026-12-16)); the option went
+  with branch 34 (no filing lacks its entity type; each new filing is written with all three). `is_individual` is
   written one way, `True` or `False` (2026-12-15,
   [One form for the FEC's person flag](decisions_archive.md#one-form-for-the-fecs-person-flag-in-the-raw-file-2026-12-15)), and no code reads it now.
 - A link to the FEC's individual-contributions page names its periods: with none the page searches every year and
@@ -67,8 +68,7 @@ What holds:
   filing before it is taken as the donor's (2026-12-07).
   [The rule gaps closed on 2026-12-07](decisions_archive.md#the-rule-gaps-closed-on-2026-12-07).
 
-Open: no real pull has run since the retry rule; `fill_source_fields` (47 lines) has done its work and stays so
-the fill can be repeated (the owner's choice).
+Open: no real pull has run since the retry rule.
 
 ## Names
 
@@ -99,8 +99,9 @@ What holds:
   [What the cleaned file contradicts itself on](decisions_archive.md#what-the-cleaned-file-contradicts-itself-on-2026-12-14),
   [Branch 22](decisions_archive.md#branch-22-one-style-2026-12-16),
   [Branch 23](decisions_archive.md#branch-23-the-shown-first-name-from-the-donors-own-filings-2026-12-16).
-- `contributor_name_filed` keeps each filing's name as filed after the reviewed corrections (2026-12-16); the
-  database has no table of name forms since schema v1.3.
+- The name each filing filed stays in `data/raw/contributions.csv` by `sub_id`; the cleaned file has no
+  `contributor_name_filed` and no `contributor_name` since branch 34 (2026-12-16): the database has no table of
+  name forms since schema v1.3, and the full name is the two name boxes (`common.show_names`).
 - No row corrects the spelling of a person's name without a source (KOSINSKI, JUDI DEOBRAH stays as filed).
 - The earmark record settles a name: the committee that receives an earmarked gift reports it under the name it
   holds, same day and amount, with an earmark memo (DENNIS and ISHOFSKY, 2026-12-14).
@@ -120,8 +121,8 @@ What holds:
   `occupations.csv` is a job, a status or nothing unless `employer_rules.csv` names it a company; a text with no
   row is a company in the employer box and a job, as filed, in the occupation box; one or two characters, no
   letter or an email name nothing; the filer's own name says self-employed; a status slip is read by
-  `read_status_word`. The status is the first the boxes state of retired, not employed, self-employed, else active
-  with a company, else missing. Why: the evidence levels and counts over the file let other filers decide what one
+  `read_status_word`. The status is the first the boxes state of retired, not employed, self-employed, else none
+  (branch 34; it was active with a company, else missing). Why: the evidence levels and counts over the file let other filers decide what one
   filing says, and `read_work` on the whole file must equal `read_work` per donor. 215 filings changed, each read
   against its two raw boxes.
   [Redesign, branch 5](decisions_archive.md#redesign-branch-5-the-two-work-boxes-read-by-lookup-2026-12-16).
@@ -134,8 +135,9 @@ What holds:
   (2026-12-14, 2026-12-16): OTHER is a job that fits no category (908 filings had it for an empty box).
 - The reviewed filing corrections are written first, on the filed boxes (2026-12-16), so matching reads a
   corrected employer as proof and no later step writes over it.
-- The employer box holds a company only (2026-12-15): a status lives in `_work_status`, then `employer_status`.
-  `resolve_employers` keeps a company only on an active or self-employed filing and moves a retired filing's
+- The employer box holds a company only (2026-12-15): a status lives in `_work_status`, then `employer_status`,
+  which holds only what the filing states (branch 34). `resolve_employers` keeps no company on a retired or
+  not-employed filing and moves a retired filing's
   company to `previous_employer`. A retired filing's company stays in the box through matching because matching
   reads it as proof (run before matching, the step split one donor).
   [The employer box holds a company only](decisions_archive.md#the-employer-box-holds-a-company-only-2026-12-15),
@@ -332,8 +334,9 @@ What holds:
   [Branch 25: a simpler load](decisions_archive.md#branch-25-a-simpler-load-2026-12-16),
   [Branch 15: the loader, one insert](decisions_archive.md#branch-15-the-loader-one-insert-2026-12-16).
 - The schema is the owner's v1.3 (2026-12-16) apart from `zcta_county_rel`: no `donor_name_forms`, no
-  `previous_self_employed`, no `identity_status`. The 84 held filings load under keys of their own, none shared
-  with a confirmed donor, so they add to no one else's total.
+  `previous_self_employed`, no `identity_status` (and none in the cleaned file since branch 34). The 84 held
+  filings load under keys of their own, none shared with a confirmed donor, so they add to no one else's total.
+  `employer_status` holds `retired`, `self_employed`, `not_employed` or NULL (branch 34).
   [Schema v1.3](decisions_archive.md#schema-v13-2026-12-16).
 - `leadership` is one table and one file, one row per person and committee, not linked to donors (the owner,
   2026-12-16); people with no filing are no donor rows.
@@ -457,3 +460,55 @@ there. Nothing waits for the owner from this branch.
   every name in the 307 open pairs were read to all committees: 171 pairs proved one person (one gift under both
   addresses, one employer at both, or one record that moves), 17 two people, 119 stay open. 161 earlier donors
   joined (2,071 filings, $4.44M). Verdicts and links: `docs/fec_proof_2026-12-16.csv`; details in the archive.
+
+### Branch 34: what a newcomer found unclear (2026-12-16)
+
+A reader who knew only the code and `docs/code_map.md` answered 12 questions; what confused them was fixed.
+
+- **Three columns out of the cleaned file.** Every column left maps to a column of schema v1.3. `identity_status`
+  and the full name `contributor_name` stay working columns inside `clean.py` (held filings are held there as
+  before, each with its own key); `contributor_name_filed` went (the filed name is in the raw file, by `sub_id`).
+  A report or `changes.py` writes a name from the two name boxes (`common.show_names`): measured on the whole
+  file, it gives the old `contributor_name` for all 228,031 filings. `geocode.py` and `changes.py` know a held
+  filing by its key (`keys.find_held_keys`, from the `hold` and `hold_address` rows): the 84 filings the old column
+  held, no more, no fewer. In `changes.py` the status of both files comes from today's rules, so "held to
+  confirmed" still shows a filing that left a hold group that stays; a filing whose whole hold group left the
+  rules now shows as a `joined` row, which asks for the same `merge_keys` row.
+- **`employer_status` says only what the filing states**: `retired`, `not_employed` or `self_employed`, else
+  empty, and empty for a committee or an organization. `active` (a company filed) and `missing` (neither) were the
+  employer column again; `committee` and `organization` were `entity_type` again. Committees and organizations
+  carry no occupation category either: POLITICAL COMMITTEE and ORGANIZATION left `category_names` and
+  `categories_not_for_a_job` of `words.csv`. The schema CHECK allows the three values or NULL, and the rule that a
+  previous employer needs a retired filing reads NULL as not retired (`IS NOT DISTINCT FROM`).
+- `LOADED_COLUMNS` names the coordinates' place (after `previous_employer`) instead of slicing off the last column.
+- One way to stop: `ContractError` went; `check_input` and `geocode.py` log and exit 1, and each `main` catches
+  the `ValueError` of a bad rule row. `PullError` stays: a deep step of the pull raises it and `pull.main` stops on
+  it.
+- No parameter is named like a module (`work_rules`, `address_rules`, `identity_rules`, `donor_rules`; the
+  `Rules` field `work` is `work_rules`); the log numbers clean's six steps in their real order (the corrections
+  are step 1); `share_zip5` sits beside `share_street`.
+
+Measured against f405279 (the commit before this branch) with main's key cache: `clean.py` and
+`geocode.py --cache-only` change only `employer_status` (171,001 filings: 62,678 active, 1,738 missing, 106,286
+committee, 299 organization to empty) and `occupation_category` (106,585 filings of committees and organizations
+to empty); every other cell, the key cache, the offices file and every report are the same bytes, and no map point
+was lost. `changes.py --base f405279` and `--base main` exit 0. Loaded into PostgreSQL 16 beside the base, the two
+databases are equal by what each row names apart from `employer_status` (the employments of 64,416 filings, 62,678 active and
+1,738 missing filings to NULL) and the two category names gone; committees and organizations had no employment
+row before either. `fec/` 5,202 lines to 5,191 (11 fewer). The newcomer test was not run again in this session.
+
+Review (2026-12-16). The whole run was repeated by the reviewer, and the base commit was run beside it in a second
+checkout: the same figures, cell by cell. Read against the raw file, by kind: an `active` filing names a company in
+its employer box (MELAND BUDWICK, P.A.; TOWNSQUARE), a `missing` one names none (NONE, NA, an empty box), a
+`committee` or `organization` one is filed by the FEC as CCM, PAC or ORG. The three statuses left: 31,980 retired,
+14,735 self_employed, 10,315 not_employed; no previous employer sits on a filing that is not retired. The `giving`
+view of the two databases, read by receipt, is the same on every column but `employer_status` (62,678 active and
+1,738 missing to NULL); 28,294 employment rows on both sides, so no two rows fell into one. Two things the review
+changed, with no effect on the output: the locals named `keys` in `geocode.py` became `address_keys` (the file now
+imports the module `keys`, so they shadowed it), and the key of a hold group is written once (`keys.build_hold_key`,
+read by `hold_unproven_filings` and `find_held_keys`).
+
+Left for the owner: the website and the chatbot must read an empty `employer_status` as "no status stated" (the
+company column says whether the donor works somewhere) and no longer find the categories Political Committee and
+Organization; the header of `schema.sql` still says v1.3 although the CHECK of `employer_status` changed; the
+newcomer test waits for a fresh reader; the comparison with `main` shows no identity change.

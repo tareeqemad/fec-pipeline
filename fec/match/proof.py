@@ -203,6 +203,14 @@ def share_street(proof_a: Proof, proof_b: Proof) -> bool:
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
 
+def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
+    """Tell whether a shared ZIP5 proves one person."""
+    shared = proof_a.zip5s & proof_b.zip5s
+    if not shared or proof_a.first_names & proof_b.first_names:
+        return bool(shared)
+    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))
+
+
 def list_identity_proposals(
     cleaned: pd.DataFrame, unproven: list[tuple[str, str]], geocode_cache: dict, proposed_merges: tuple[dict, ...]
 ) -> pd.DataFrame:
@@ -297,11 +305,3 @@ def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
         return 1
     share_state = proof_a.states & proof_b.states
     return 2 if proof_a.employers & proof_b.employers and share_state else None
-
-
-def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether a shared ZIP5 proves one person."""
-    shared = proof_a.zip5s & proof_b.zip5s
-    if not shared or proof_a.first_names & proof_b.first_names:
-        return bool(shared)
-    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))

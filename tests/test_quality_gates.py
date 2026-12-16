@@ -13,9 +13,7 @@ GOOD_FILING = {
     "two_year_transaction_period": "2026",
     "recipient_committee": "AIPAC",
     "donor_key": "a1b2c3d4e5f6",
-    "identity_status": "confirmed",
     "entity_type": "INDIVIDUAL",
-    "contributor_name": "SMITH, JANE",
     "contributor_first_name": "JANE",
     "contributor_last_name": "SMITH",
     "contributor_street_1": "1 MAIN ST",
@@ -29,7 +27,7 @@ GOOD_FILING = {
     "contribution_receipt_date": "2026-01-05",
     "contribution_receipt_amount": "100.00",
     "previous_employer": "",
-    "employer_status": "active",
+    "employer_status": "",
 }
 
 BREAKING = [

@@ -178,11 +178,10 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
     assert street[unchanged].eq(filed[unchanged]).all()
 
 
-def _address_review(df, tmp_path, monkeypatch, left_as_filed=()):
+def _address_review(df, tmp_path, monkeypatch, left_as_filed=(), held_keys=frozenset()):
     """Write the address review and return its two_streets rows."""
-
     monkeypatch.setattr(paths, "ADDRESS_REVIEW_REPORT", tmp_path / "address_review.csv")
-    geocode.write_address_review(df, {}, left_as_filed)
+    geocode.write_address_review(df, {}, left_as_filed, held_keys)
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str, keep_default_na=False)
     return review[review["reason"].eq("two_streets")]
 
@@ -200,6 +199,8 @@ def test_a_house_under_two_streets_is_listed_with_the_distance_of_its_points(tmp
     ]
     assert 0.04 < float(merrill["km_apart"]) < 0.06
     assert found.loc["e5", "km_apart"] == ""
+    held = _address_review(_house_filings(), tmp_path, monkeypatch, held_keys={"d4"})
+    assert set(held["donor_keys"]) == {"a1", "b2", "c3", "e5"}
 
 
 def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
@@ -269,7 +270,6 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeyp
         {
             "sub_id": ["1", "2", "3", "4"],
             "donor_key": ["k", "k", "m", "m"],
-            "identity_status": "confirmed",
             "contributor_street_1": ["10 E MAIN ST", "10 W MAIN ST", "5 OAK RD", "5 OAK LN"],
             "contributor_city": "SPRINGFIELD",
             "contributor_state": "IL",
@@ -309,7 +309,6 @@ def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(tmp
         {
             "sub_id": ["1", "2", "3"],
             "donor_key": "k",
-            "identity_status": "confirmed",
             "contributor_street_1": "203 N MAPLE DR",
             "contributor_city": "BEVERLY HILLS",
             "contributor_state": "CA",

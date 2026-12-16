@@ -118,24 +118,6 @@ def test_iter_pages_follows_the_cursor_until_a_page_has_no_results_or_no_cursor(
     assert list(pull.iter_pages(params)) == [last]
 
 
-def test_fill_source_fields_fills_only_the_three_empty_columns(tmp_path, monkeypatch):
-    csv_path = tmp_path / "contributions.csv"
-    _write_raw(csv_path, [_filing("1"), _filing("2", entity_type="ind"), _filing("3")])
-    with csv_path.open(encoding="utf-8") as handle:
-        before = list(csv.DictReader(handle))
-    answer = [_filing("1", entity_type="org ", contributor_id="C1", contributor_name="CHANGED"), _filing("2")]
-    session = Session(Response(200, {"results": answer, "pagination": {}}))
-    _point_at(tmp_path, monkeypatch, lambda: session)
-
-    pull.fill_source_fields("C00000001", 2026)
-
-    with csv_path.open(encoding="utf-8") as handle:
-        after = list(csv.DictReader(handle))
-    assert after[0] == {**before[0], "fec_entity_type": "ORG", "fec_contributor_id": "C1"}
-    assert after[1:] == before[1:]
-    assert session.params_sent[0]["max_date"] == "2026-08-31"
-
-
 def test_request_starts_are_spaced_also_before_a_retry(monkeypatch):
     clock = iter([1000.0, 1000.0, 1001.0, 1004.0])
     asked = []
@@ -182,6 +164,8 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
         contribution_receipt_date="2026-02-03T12:00:00",
         contribution_receipt_amount="25.50",
         entity_type="ind",
+        contributor_id="c9 ",
+        image_number="202602039",
     )
     cursor = {"last_index": "2", "last_contribution_receipt_date": "2026-02-03"}
     pages = [
@@ -212,7 +196,7 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
     assert saved[1]["contribution_receipt_date"] == "2026-02-03"
     assert saved[0]["contribution_receipt_amount"] == "10"
     assert saved[1]["contribution_receipt_amount"] == "25.50"
-    assert [saved[1][column] for column in pull.SOURCE_FIELDS] == ["IND", "", ""]
+    assert [saved[1][column] for column in pull.SOURCE_FIELDS] == ["IND", "C9", "202602039"]
 
     first_request, second_request = sessions[0].params_sent
     assert first_request == {

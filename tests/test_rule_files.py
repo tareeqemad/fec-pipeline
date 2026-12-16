@@ -18,7 +18,7 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
     reviewed_rules = rules.read_rules()
     assert (
         reviewed_rules.identity.merges
-        and reviewed_rules.work.company_names.aliases
+        and reviewed_rules.work_rules.company_names.aliases
         and len(reviewed_rules.filing_corrections)
     )
     assert (

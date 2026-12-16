@@ -138,7 +138,6 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
     df = pd.DataFrame([key.split("|") for key in (new, old, corrected, "PO BOX 1|AUSTIN|TX|78701")], columns=columns)
     df["sub_id"], df["contributor_street_2"], df["donor_key"] = ["1", "2", "3", "4"], "", ["a", "b", "c", "d"]
-    df["identity_status"] = "confirmed"
 
     geocode.geocode_addresses(df, cache)
     assert asked == [[new, old, corrected]]
@@ -146,10 +145,10 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     assert cache[old] == {**point(30.27, -97.74, "nominatim"), "census_check": "No_Match"}
     assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
 
-    geocode.write_address_review(df, cache, ())
+    geocode.write_address_review(df, cache, (), set())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
     cache[old] = {"lookup_status": "not_found", "census_check": "No_Match"}
-    geocode.write_address_review(df, cache, ())
+    geocode.write_address_review(df, cache, (), set())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review["street"].tolist() == ["2 B ST"] and review["census_check"].tolist() == ["No_Match"]
 
@@ -161,16 +160,16 @@ def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_unt
         [missed.split("|")],
         columns=["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"],
     )
-    df["sub_id"], df["contributor_street_2"], df["donor_key"], df["identity_status"] = "1", "", "a", "confirmed"
+    df["sub_id"], df["contributor_street_2"], df["donor_key"] = "1", "", "a"
     cache = {missed: {"lookup_status": "not_found", "census_check": "Exact"}}
-    geocode.write_address_review(df, cache, ())
+    geocode.write_address_review(df, cache, (), set())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review[["street", "lookup_status"]].to_numpy().tolist() == [["2 B ST", "not_found"]]
 
     geocode._record_census_check(missed, {"census_check": "Exact", "lat": 30.2, "lng": -97.7}, cache)
     assert geocode.get_accepted_coordinates(missed, cache[missed]) == (30.2, -97.7)
     assert cache[missed]["source"] == "census"
-    geocode.write_address_review(df, cache, ())
+    geocode.write_address_review(df, cache, (), set())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
 
 
@@ -356,7 +355,7 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(common, "CLEANED_COLUMNS", tuple(df.columns))
     monkeypatch.setattr(common, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(common, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
-    monkeypatch.setattr(geocode, "write_address_review", lambda _frame, _cache, _read: None)
+    monkeypatch.setattr(geocode, "write_address_review", lambda _frame, _cache, _read, _held: None)
     monkeypatch.setattr(rules, "read_rule_rows", lambda _name: [])
     monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])
 
@@ -376,6 +375,6 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
         frame["contributor_city"] = "DALLAS"
 
     monkeypatch.setattr(geocode, "apply_coordinates", add_points_and_change_a_city)
-    with pytest.raises(common.ContractError):
+    with pytest.raises(SystemExit):
         geocode.main()
     assert cleaned not in written

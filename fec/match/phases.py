@@ -114,10 +114,10 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
     return pairs | _find_name_format_pairs(profiles)
 
 
-def _find_variant_name_pairs(names: dict) -> list[tuple]:
+def _find_variant_name_pairs(ids_of_name: dict) -> list[tuple]:
     """Pair names whose first names or surnames may be one."""
     by_last, by_first = defaultdict(set), defaultdict(set)
-    for name in names:
+    for name in ids_of_name:
         if "|" in name:
             last, first = name.split("|", 1)
             by_last[last].add(name)
@@ -140,10 +140,10 @@ def _share_street_or_zip_and_employer(proof_a: proof.Proof, proof_b: proof.Proof
     )
 
 
-def _find_compound_surname_pairs(names: dict) -> list[tuple]:
+def _find_compound_surname_pairs(ids_of_name: dict) -> list[tuple]:
     """Pair a compound surname with the shorter one it holds."""
     tokens_of, first_tokens_of, names_with_token = {}, {}, defaultdict(set)
-    for name in names:
+    for name in ids_of_name:
         if "|" not in name:
             continue
         last, _, first = name.partition("|")

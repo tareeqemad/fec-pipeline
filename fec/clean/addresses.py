@@ -89,13 +89,13 @@ _BUILDING_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("building
 
 def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
     """Read the fix rows of address_rules.csv."""
-    rules = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source", "where"], dtype=object)
+    fixes = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source", "where"], dtype=object)
     for column in MATCH_TEXT:
-        rules[column] = rules[column].str.upper()
-    invalid = rules["unit"].eq(common.CLEAR) & rules["match_unit"].eq("")
+        fixes[column] = fixes[column].str.upper()
+    invalid = fixes["unit"].eq(common.CLEAR) & fixes["match_unit"].eq("")
     if invalid.any():
-        raise ValueError(f"{', '.join(rules.loc[invalid, 'where'])} clears a unit it does not name")
-    return rules
+        raise ValueError(f"{', '.join(fixes.loc[invalid, 'where'])} clears a unit it does not name")
+    return fixes
 
 
 def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
@@ -459,14 +459,14 @@ def _clean_zips(df: pd.DataFrame) -> None:
     df["contributor_zip"] = five
 
 
-def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
+def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
     """Apply each address rule to the filings it names."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     sub_ids = df["sub_id"]
     before = df[list(FIXED.values())].fillna("")
     written = pd.DataFrame(False, index=df.index, columns=list(FIXED.values()))
     unused, moved, idle = [], [], []
-    for rule in rules.itertuples(index=False):
+    for rule in address_rules.itertuples(index=False):
         mask = _find_rule_filings(before, rule, sub_ids)
         if not mask.any():
             unused.append(_describe(rule))
@@ -495,17 +495,17 @@ def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
             logger.warning(message, len(rows), "; ".join(rows[:5]))
 
 
-def _find_rule_filings(addresses: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.Series:
+def _find_rule_filings(standard_addresses: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.Series:
     """Return the filings one address rule names."""
     if rule.match_sub_id:
         return sub_ids.eq(rule.match_sub_id)
     mask = (
-        addresses[FIXED["street"]].eq(rule.match_street)
-        & addresses[FIXED["state"]].eq(rule.match_state)
-        & addresses[FIXED["zip"]].eq(rule.match_zip)
+        standard_addresses[FIXED["street"]].eq(rule.match_street)
+        & standard_addresses[FIXED["state"]].eq(rule.match_state)
+        & standard_addresses[FIXED["zip"]].eq(rule.match_zip)
     )
     if rule.match_unit:
-        mask &= addresses[FIXED["unit"]].eq(rule.match_unit)
+        mask &= standard_addresses[FIXED["unit"]].eq(rule.match_unit)
     return mask
 
 

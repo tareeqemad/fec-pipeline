@@ -68,11 +68,11 @@ def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
     execute_values(cursor, sql, list(values), page_size=ROWS_PER_STATEMENT)
 
 
-def find_ids(keys: pd.DataFrame, table: pd.DataFrame) -> pd.array:
+def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:
     """Match keys to the table's rows; return its last column."""
-    columns = list(range(keys.shape[1]))
+    columns = list(range(key_columns.shape[1]))
     table_keys = table.set_axis([*columns, "id"], axis=1).astype(dict.fromkeys(columns, object))
-    found = keys.set_axis(columns, axis=1).astype(object).merge(table_keys, how="left")
+    found = key_columns.set_axis(columns, axis=1).astype(object).merge(table_keys, how="left")
     return pd.array(found["id"], dtype="Int64")
 
 
@@ -99,10 +99,10 @@ def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.D
     return addresses
 
 
-def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, addresses: pd.DataFrame) -> None:
+def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address_rows: pd.DataFrame) -> None:
     """Load the companies with their primary office."""
     offices = offices.assign(
-        address_id=find_ids(offices[ADDRESS_TABLE_COLUMNS], addresses[[*ADDRESS_TABLE_COLUMNS, "address_id"]])
+        address_id=find_ids(offices[ADDRESS_TABLE_COLUMNS], address_rows[[*ADDRESS_TABLE_COLUMNS, "address_id"]])
     )
     employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
     employers["address_id"] = find_ids(employers[["name"]], offices[["employer_name", "address_id"]])

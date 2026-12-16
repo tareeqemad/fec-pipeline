@@ -15,7 +15,7 @@ from fec.match import donor_names, phases, proof
 
 logger = common.get_logger(__name__)
 
-_WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix")
+_WORKING_COLUMNS = ("contributor_name", "fec_entity_type", "_generational_suffix")
 _PERSON_COLUMNS = ["contributor_first_name", "contributor_employer", "contributor_occupation"]
 
 REPORT_COLUMNS = [
@@ -47,10 +47,15 @@ def main() -> None:
     common.load_env()
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
-    reviewed_rules = rules.read_rules()
-    matched, output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
-    logger.info("[5/5] Checking data and saving")
-    quality = run_quality_gates(output, reviewed_rules.named_filings)
+    try:
+        reviewed_rules = rules.read_rules()
+        matched, output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
+    except ValueError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
+    logger.info("[6/6] Checking data and saving")
+    cleaned = output[list(common.CLEANED_COLUMNS)]
+    quality = run_quality_gates(cleaned, reviewed_rules.named_filings)
     common.write_json_atomic(paths.QUALITY_GATES_REPORT, {**quality, "stage": "clean"}, indent=2)
     if not quality["passed"]:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", paths.CLEANED_FILINGS)
@@ -59,10 +64,10 @@ def main() -> None:
         raise SystemExit(1)
     offices = work.clean_employer_offices(
         common.read_text_csv(paths.EMPLOYER_LOCATIONS),
-        reviewed_rules.work.company_names,
+        reviewed_rules.work_rules.company_names,
         common.get_employer_names(output),
     )
-    common.write_csv_atomic(output, paths.CLEANED_FILINGS)
+    common.write_csv_atomic(cleaned, paths.CLEANED_FILINGS)
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
     _save_donor_keys(matched)
     write_reports(output, matched, unproven, raw, reviewed_rules)
@@ -77,23 +82,24 @@ def main() -> None:
 def clean(
     raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict
 ) -> tuple[pd.DataFrame, pd.DataFrame, list]:
-    """Return the matched filings, cleaned output and unproven pairs."""
-    logger.info("[1/5] Reading names")
+    """Return the matched filings, resolved filings and unproven pairs."""
     df = _read_filings(raw.copy())
+    logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
-    names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work.company_names)
-    logger.info("[2/5] Cleaning addresses")
+    logger.info("[2/6] Reading names")
+    names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work_rules.company_names)
+    logger.info("[3/6] Cleaning addresses")
     df = addresses.clean_addresses(df, reviewed_rules.address_rules, reviewed_rules.foreign_filings)
     df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
     df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
-    logger.info("[3/5] Reading the work fields")
-    work.read_work(df, reviewed_rules.work, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
-    logger.info("[4/5] Matching and aligning donors")
+    logger.info("[4/6] Reading the work fields")
+    work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
+    logger.info("[5/6] Matching and aligning donors")
     matched, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
     _align_donors(matched, reviewed_rules)
     output = matched.copy()
-    work.resolve_employers(output, reviewed_rules.previous_employers, reviewed_rules.work)
-    return matched, output[list(common.CLEANED_COLUMNS)], unproven
+    work.resolve_employers(output, reviewed_rules.previous_employers, reviewed_rules.work_rules)
+    return matched, output, unproven
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
@@ -114,7 +120,7 @@ def _align_donors(df: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     held = df["identity_status"].ne("confirmed")
     donors = df["donor_key"].where(~held, df["donor_key"] + "|" + df["sub_id"])
     donor_names.name_donors(df, donors, reviewed_rules.identity.donor_names)
-    work.apply_donor_company_rows(df, reviewed_rules.work.company_names)
+    work.apply_donor_company_rows(df, reviewed_rules.work_rules.company_names)
     addresses.align_donor_addresses(df, donors)
     organization = df["entity_type"].ne("INDIVIDUAL")
     df.loc[organization, _PERSON_COLUMNS] = np.nan
@@ -166,7 +172,7 @@ def write_reports(
         (
             paths.EMPLOYER_SPELLINGS_REPORT,
             "Company names that may be one company",
-            list_employer_spellings(output, raw, reviewed_rules.work.company_names),
+            list_employer_spellings(output, raw, reviewed_rules.work_rules.company_names),
         ),
         (
             paths.IDENTITY_PROPOSALS_REPORT,
@@ -262,10 +268,11 @@ def _build_pair_row(
 def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     """List donors filing unlinked first names, most money first."""
     listed = matched[matched["_first_name_forms"].ne("")]
+    listed = listed.assign(shown_name=common.show_names(listed))
     report = (
         listed.groupby("donor_key")
         .agg(
-            shown_name=("contributor_name", "first"),
+            shown_name=("shown_name", "first"),
             forms=("_first_name_forms", "first"),
             filings=("sub_id", "size"),
             money=("contribution_receipt_amount", "sum"),

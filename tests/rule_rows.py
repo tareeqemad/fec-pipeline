@@ -83,7 +83,7 @@ def no_rules() -> rules.Rules:
         contributor_names=name_rules(),
         address_rules=address_fixes(),
         foreign_filings=frozenset(),
-        work=work_rules(),
+        work_rules=work_rules(),
         filing_corrections=filing_corrections(),
         previous_employers=(),
         named_filings=(),

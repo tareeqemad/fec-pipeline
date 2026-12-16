@@ -14,6 +14,7 @@ import requests
 
 from fec import common, paths, rules
 from fec.clean import addresses
+from fec.match import keys
 
 logger = common.get_logger(__name__)
 
@@ -65,17 +66,23 @@ def main() -> None:
 
     logger.info("[1/2] Finding contributor coordinates")
     cache = read_geocode_cache()
-    address_rules = rules.read_rule_rows("address_rules.csv")
+    try:
+        address_rules = rules.read_rule_rows("address_rules.csv")
+        held_keys = keys.find_held_keys(keys.build_identity_rules(rules.read_rule_rows("identity_rules.csv")))
+    except ValueError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
     left_as_filed = tuple(common.select_action_rows(address_rules, "left_as_filed"))
     geocode_addresses(df, cache, arguments.cache_only)
     apply_coordinates(df, cache)
-    write_address_review(df, cache, left_as_filed)
+    write_address_review(df, cache, left_as_filed, held_keys)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")
     df = df[[column for column in common.LOADED_COLUMNS if column in df.columns]]
     if _clean_columns_as_text(df) != cleaned_as_read:
-        raise common.ContractError(f"geocode.py changed a column clean.py wrote; {csv_name} was left as it was")
+        logger.error("geocode.py changed a column clean.py wrote; %s was left as it was", csv_name)
+        raise SystemExit(1)
     common.write_csv_atomic(df, paths.CLEANED_FILINGS)
 
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
@@ -98,16 +105,16 @@ def read_geocode_cache() -> dict:
 
 def geocode_addresses(df: pd.DataFrame, cache: dict, cache_only: bool = False) -> None:
     """Look up new addresses: Census first, then OpenStreetMap."""
-    keys = common.make_address_keys(df)[~common.is_abroad(df)]
-    keys = [key for key in keys.unique() if can_have_point(key)]
+    address_keys = common.make_address_keys(df)[~common.is_abroad(df)]
+    address_keys = [key for key in address_keys.unique() if can_have_point(key)]
     if not cache_only:
-        check_with_census(keys, cache)
-    todo = [key for key in keys if _needs_lookup(key, cache.get(key))]
+        check_with_census(address_keys, cache)
+    todo = [key for key in address_keys if _needs_lookup(key, cache.get(key))]
     remaining = "not looked up (--cache-only)" if cache_only else "remaining"
     logger.info(
         "Addresses: %s | cached: %s | %s: %s",
-        f"{len(keys):,}",
-        f"{len(keys) - len(todo):,}",
+        f"{len(address_keys):,}",
+        f"{len(address_keys) - len(todo):,}",
         remaining,
         f"{len(todo):,}",
     )
@@ -136,9 +143,9 @@ def can_have_point(key: str) -> bool:
     return is_street and state.strip().upper() in common.US_STATES
 
 
-def check_with_census(keys: list[str], cache: dict) -> None:
+def check_with_census(address_keys: list[str], cache: dict) -> None:
     """Check with the Census batch every unchecked address."""
-    unchecked = [key for key in keys if "census_check" not in cache.get(key, {})]
+    unchecked = [key for key in address_keys if "census_check" not in cache.get(key, {})]
     for start in range(0, len(unchecked), CENSUS_BATCH_SIZE):
         batch = unchecked[start : start + CENSUS_BATCH_SIZE]
         try:
@@ -153,11 +160,11 @@ def check_with_census(keys: list[str], cache: dict) -> None:
         logger.info("Census batch check: %s of %s addresses", f"{start + len(batch):,}", f"{len(unchecked):,}")
 
 
-def ask_census_batch(keys: list[str]) -> dict[str, dict]:
+def ask_census_batch(address_keys: list[str]) -> dict[str, dict]:
     """Check addresses in one Census batch request."""
     lines = io.StringIO()
     writer = csv.writer(lines)
-    for number, key in enumerate(keys):
+    for number, key in enumerate(address_keys):
         writer.writerow([number, *key.split("|")])
     files = {"addressFile": ("addresses.csv", lines.getvalue(), "text/csv")}
     data = {"benchmark": "Public_AR_Current"}
@@ -165,7 +172,7 @@ def ask_census_batch(keys: list[str]) -> dict[str, dict]:
     results = {}
     for row in csv.reader(io.StringIO(response.text)):
         if len(row) >= 3 and row[0].isdigit():
-            results[keys[int(row[0])]] = _read_census_batch_row(row, keys[int(row[0])])
+            results[address_keys[int(row[0])]] = _read_census_batch_row(row, address_keys[int(row[0])])
     return results
 
 
@@ -319,22 +326,22 @@ def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str)
 
 def apply_coordinates(df: pd.DataFrame, cache: dict) -> None:
     """Set latitude and longitude from accepted cache entries."""
-    keys = common.make_address_keys(df)
+    address_keys = common.make_address_keys(df)
     latitudes, longitudes = {}, {}
-    for key in keys.unique():
+    for key in address_keys.unique():
         point = get_accepted_coordinates(key, cache.get(key))
         if point is not None:
             latitudes[key], longitudes[key] = point
-    df["latitude"] = keys.map(latitudes).astype(float)
-    df["longitude"] = keys.map(longitudes).astype(float)
+    df["latitude"] = address_keys.map(latitudes).astype(float)
+    df["longitude"] = address_keys.map(longitudes).astype(float)
     df.loc[common.is_abroad(df), ["latitude", "longitude"]] = np.nan
 
 
-def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> None:
+def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...], held_keys: set[str]) -> None:
     """Write the addresses a person must read."""
     rows = [
         *_find_addresses_no_map_found(df, cache, left_as_filed),
-        *_find_houses_under_two_places(df, cache, left_as_filed),
+        *_find_houses_under_two_places(df[~df["donor_key"].isin(held_keys)], cache, left_as_filed),
     ]
     blank = dict.fromkeys(REVIEW_COLUMNS, "")
     common.write_csv_atomic(
@@ -346,11 +353,12 @@ def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dic
 
 def _find_addresses_no_map_found(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[dict]:
     """List the addresses no map service placed."""
-    keys = common.make_address_keys(df)[~common.is_abroad(df)]
-    filings = keys.value_counts()
+    address_keys = common.make_address_keys(df)[~common.is_abroad(df)]
+    filings = address_keys.value_counts()
     read = {"|".join((row["street"], row["city"], row["state"], row["zip"])) for row in left_as_filed}
-    first_sub_id = df.loc[keys.index, "sub_id"].groupby(keys).first()
-    donors = df.loc[keys.index, "donor_key"].groupby(keys).agg(lambda found: " ".join(sorted(set(found))))
+    first_sub_id = df.loc[address_keys.index, "sub_id"].groupby(address_keys).first()
+    donors_at = df.loc[address_keys.index, "donor_key"].groupby(address_keys)
+    donors = donors_at.agg(lambda found: " ".join(sorted(set(found))))
     rows = []
     for key in filings.index:
         entry = cache.get(key, {})
@@ -377,7 +385,7 @@ def _find_houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: 
             read |= {(donor, row["street"], row["zip"], row["other_street"], other_zip)}
             read |= {(donor, row["other_street"], other_zip, row["street"], row["zip"])}
     house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
-    people = df["identity_status"].eq("confirmed") & common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
+    people = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
     filings = df[people].assign(key=common.make_address_keys(df[people]))
     rows = []
     for (donor, state), own in filings.groupby(["donor_key", "contributor_state"]):

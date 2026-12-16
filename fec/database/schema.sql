@@ -61,13 +61,12 @@ CREATE TABLE donor_employments (
     employer_id             INT                 REFERENCES employers(employer_id),
     occupation              TEXT,
     occupation_category_id  INT                 REFERENCES occupation_categories(occupation_category_id),
+    -- What the filing states; NULL when it states no status.
     employer_status         TEXT                CHECK (employer_status IN (
-                                                    'active', 'retired', 'self_employed',
-                                                    'not_employed', 'committee',
-                                                    'organization', 'missing')),
+                                                    'retired', 'self_employed', 'not_employed')),
     previous_employer_id    INT                 REFERENCES employers(employer_id),
     CONSTRAINT donor_employments_previous_only_retired CHECK (
-        employer_status = 'retired' OR previous_employer_id IS NULL
+        employer_status IS NOT DISTINCT FROM 'retired' OR previous_employer_id IS NULL
     ),
     -- Keep each filing's employment details separate.
     UNIQUE NULLS NOT DISTINCT (donor_id, employer_id, occupation, employer_status,
@@ -331,7 +330,7 @@ COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; 
 COMMENT ON COLUMN contributions.sub_id IS 'FEC record identifier.';
 COMMENT ON COLUMN committees.committee_id IS 'Internal committee identifier.';
 COMMENT ON COLUMN donor_employments.previous_employer_id IS 'Previous company for a retired donor.';
-COMMENT ON COLUMN donor_employments.employer_status IS 'Employment status for this record.';
+COMMENT ON COLUMN donor_employments.employer_status IS 'The work status the filing states: retired, self_employed or not_employed; NULL when it states none.';
 COMMENT ON COLUMN donors.donor_key IS 'Donor identity key from the matching process.';
 COMMENT ON COLUMN leadership.is_leader IS 'The person leads this committee.';
 COMMENT ON COLUMN leadership.is_key_accomplice IS 'The key-accomplice card names this committee (NULL committee: the card names none).';

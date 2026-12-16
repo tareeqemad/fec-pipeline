@@ -18,8 +18,7 @@ _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
 
 
 def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
-    """Keep the filed name; give each donor one name."""
-    df["contributor_name_filed"] = df["contributor_name"]
+    """Give each donor one name, shown on all their filings."""
     df["_first_name_forms"] = ""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor_of_filing = dict(zip(people["sub_id"], donors[people.index], strict=True))

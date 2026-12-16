@@ -12,19 +12,20 @@ from tests import rule_rows
 
 def _filing(sub_id, key, name, city, zip5, street, employer="ACME LLP", amount="100.0"):
     """Return one cleaned filing row."""
+    last, _, first = name.partition(", ")
     return {
         "sub_id": sub_id,
         "recipient_committee": "AIPAC",
         "donor_key": key,
-        "identity_status": "confirmed",
         "entity_type": "INDIVIDUAL",
-        "contributor_name": name,
+        "contributor_first_name": first,
+        "contributor_last_name": last,
         "contributor_street_1": street,
         "contributor_city": city,
         "contributor_state": "MA",
         "contributor_zip": zip5,
         "contributor_employer": employer,
-        "employer_status": "active",
+        "employer_status": "",
         "contribution_receipt_amount": amount,
     }
 
@@ -53,7 +54,7 @@ def _after():
     rows = [dict(row) for row in BEFORE if row["sub_id"] != "5"]
     rows[1]["donor_key"] = "keyA"
     rows[3]["donor_key"] = "keyF"
-    rows[4]["contributor_name"] = "ROATH, ROBERT"
+    rows[4]["contributor_first_name"] = "ROBERT"
     rows.append(_filing("7", "keyE", "ROATH, ROBERT", "SEATTLE", "98101", "9 PINE ST", employer="SEATTLE CO"))
     rows.append(_filing("8", "keyE", "ROATH, ROBERT", "NEWTON", "02459", "7 OAK ST", employer="OTHER CO"))
     rows.append(_filing("9", "keyG", "KATZ, ANDREW", "ANDOVER", "01810", "3 HILL RD"))
@@ -93,8 +94,8 @@ def test_a_removed_filing_is_listed_by_its_donor():
 
 def test_a_renamed_donor_is_one_row_per_column_and_change():
     changed = _kind(_report(), "old filing")
-    renamed = changed[changed["column"].eq("contributor_name")]
-    assert list(zip(renamed["before"], renamed["after"])) == [("ROATH, BOB", "ROATH, ROBERT")]
+    renamed = changed[changed["column"].eq("contributor_first_name")]
+    assert list(zip(renamed["name"], renamed["before"], renamed["after"])) == [("ROATH, ROBERT", "BOB", "ROBERT")]
 
 
 def test_a_new_filing_of_an_earlier_donor_with_no_shared_street_zip_or_employer_is_listed():
@@ -164,20 +165,36 @@ def test_a_key_renamed_passes_even_when_a_rule_names_the_donor():
     changes.stop_on_unreviewed(report)
 
 
-def test_a_held_filing_that_joins_an_earlier_donor_stops_like_a_join():
+HELD_KEY = keys.build_hold_key("LEVY")
+HOLD_ROW = {"action": "hold", "sub_id": "2", "group": "LEVY"}
+
+
+def test_a_held_filing_whose_hold_row_stays_and_that_joins_a_donor_stops_like_a_join():
     before = [
         _filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
-        dict(_filing("2", "held1", "LEVY, DAN AND RUTH", "BOSTON", "02116", "1 MAIN ST"), identity_status="held"),
+        _filing("2", HELD_KEY, "LEVY, DAN AND RUTH", "BOSTON", "02116", "1 MAIN ST"),
     ]
-    after = [dict(before[0]), dict(before[1], donor_key="keyA", identity_status="confirmed")]
-    report, joined = _one_kind(before, after, "held to confirmed")
-    assert list(zip(joined["before"], joined["after"], joined["reviewed"])) == [("held1", "keyA", "no")]
+    after = [dict(before[0]), dict(before[1], donor_key="keyA")]
+    report, joined = _one_kind(before, after, "held to confirmed", rule_rows.identity_rules(HOLD_ROW))
+    assert list(zip(joined["before"], joined["after"], joined["reviewed"])) == [(HELD_KEY, "keyA", "no")]
     with pytest.raises(SystemExit):
         changes.stop_on_unreviewed(report)
-    merge = rule_rows.identity_rules({"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"})
-    report, joined = _one_kind(before, after, "held to confirmed", merge)
+    merge = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
+    report, joined = _one_kind(before, after, "held to confirmed", rule_rows.identity_rules(HOLD_ROW, merge))
     assert list(joined["reviewed"]) == ["yes"]
     assert _kind(report, "old filing").empty
+
+
+def test_a_filing_released_from_its_hold_row_that_joins_a_donor_stops_as_a_join():
+    before = [
+        _filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
+        _filing("2", HELD_KEY, "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
+    ]
+    after = [dict(before[0]), dict(before[1], donor_key="keyA")]
+    report, joined = _one_kind(before, after, "joined")
+    assert list(zip(joined["before"], joined["reviewed"])) == [(f"{HELD_KEY} + keyA", "no")]
+    with pytest.raises(SystemExit):
+        changes.stop_on_unreviewed(report)
 
 
 def test_a_filing_held_now_is_listed_and_does_not_stop():
@@ -185,9 +202,9 @@ def test_a_filing_held_now_is_listed_and_does_not_stop():
         _filing("1", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
         _filing("2", "keyA", "LEVY, DAN", "BOSTON", "02116", "1 MAIN ST"),
     ]
-    after = [dict(before[0]), dict(before[1], donor_key="held1", identity_status="held")]
-    report, held = _one_kind(before, after, "confirmed to held")
-    assert list(zip(held["before"], held["after"], held["evidence"])) == [("keyA", "held1", "2")]
+    after = [dict(before[0]), dict(before[1], donor_key=HELD_KEY)]
+    report, held = _one_kind(before, after, "confirmed to held", rule_rows.identity_rules(HOLD_ROW))
+    assert list(zip(held["before"], held["after"], held["evidence"])) == [("keyA", HELD_KEY, "2")]
     changes.stop_on_unreviewed(report)
 
 
