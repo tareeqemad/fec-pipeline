@@ -251,7 +251,7 @@ the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting
    2025-09-09) came back as MORRIS, ELLEN alone; the owner decided the FEC's version stands and it counts for
    Ellen. A pipeline stop on a separation pair after a pull means the same: read the amended filing, then decide.
 3. New filings bring new texts. After `clean.py`, read `data/reports/new_occupations.csv` (occupations not yet in
-   `data/rules/occupations.csv`) and the warnings listed in the README.
+   `data/rules/occupations.csv`) and the warnings listed in `docs/review_guide.md`.
 4. `geocode.py` looks up only addresses not in the cache; the public Nominatim server allows one request per
    15 seconds, so many new addresses take long. The cache holds paid lookups: never delete it.
 5. The README asks for Python 3.12 and PostgreSQL 18; this work was run with Python 3.13 and PostgreSQL 16. The
