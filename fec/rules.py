@@ -149,11 +149,6 @@ def rows_of(rows: list[dict], action: str) -> list[dict]:
     return [row for row in rows if row["action"] == action]
 
 
-def filings_abroad(address_rows: list[dict]) -> frozenset[str]:
-    """Return the filings the foreign rows of address_rules.csv name: abroad, though they look like US places."""
-    return frozenset(row["match_sub_id"] for row in rows_of(address_rows, "foreign"))
-
-
 @dataclass(frozen=True)
 class Rules:
     """Every file of data/rules that clean.py reads, each as its step uses it."""
@@ -178,7 +173,7 @@ def read_rules(folder: Path = RULES_DIR) -> Rules:
         identity=build_identity_rules(identity),
         contributor_names=build_name_rules(identity),
         address_rules=build_address_fixes(rows_of(addresses, "fix")),
-        foreign_filings=filings_abroad(addresses),
+        foreign_filings=frozenset(row["match_sub_id"] for row in rows_of(addresses, "foreign")),
         work=work,
         filing_corrections=build_filing_corrections(corrections),
         previous_employers=tuple(row for row in corrections if row["previous_employer"]),

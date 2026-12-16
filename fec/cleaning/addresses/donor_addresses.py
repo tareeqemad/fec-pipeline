@@ -15,6 +15,7 @@ import pandas as pd
 from scourgify.address_constants import DIRECTIONAL_REPLACEMENTS, LONGHAND_STREET_TYPES, STREET_TYPE_ABBREVIATIONS
 
 from fec.cleaning.addresses.standard_form import ORDINAL_ENDING, city_is_in_zip, zip_place
+from fec.common.places import is_abroad
 from fec.common.text import filled_text
 from fec.common.words import ordered_words, word_map, words
 
@@ -127,10 +128,10 @@ def unit_core(unit: str) -> str:
 
 
 def unify_units(df: pd.DataFrame, donor: str = "contributor_name") -> None:
-    """APT 4, UNIT 4 and # 4 at one street are one unit."""
+    """APT 4, UNIT 4 and # 4 at one street are one unit; a filing abroad keeps its own."""
     unit = _read_text(df, "contributor_street_2")
     core = unit.map(unit_core)
-    people = df["entity_type"].eq("INDIVIDUAL") & _read_text(df, donor).ne("")
+    people = df["entity_type"].eq("INDIVIDUAL") & _read_text(df, donor).ne("") & ~is_abroad(df)
     eligible = people & _read_text(df, "contributor_street_1").ne("") & core.ne("")
     place = ("contributor_street_1", "contributor_city", "contributor_state", "contributor_zip")
     if donor == "donor_key":

@@ -1,11 +1,13 @@
-"""US states and territories, foreign cities, the geocode cache key of an address, the distance of two points."""
+"""US states and territories, the FEC's code for abroad, the geocode cache key of an address, two points' distance."""
 
 import math
 
 import pandas as pd
 
 from fec.common.files import read_rows
-from fec.common.settings import CONFIG_DIR, REFERENCE_DIR
+from fec.common.settings import REFERENCE_DIR
+from fec.common.text import upper_text
+from fec.common.words import ordered_words
 
 EARTH_RADIUS_KM = 6371.0
 
@@ -16,10 +18,13 @@ US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
 # Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
 _BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
 US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
-# Cities abroad and in the US: flagged when filed with none of their US states.
-AMBIGUOUS_CITIES: dict[str, set] = {}
-for _row in read_rows(CONFIG_DIR / "ambiguous_cities.csv"):
-    AMBIGUOUS_CITIES.setdefault(_row["city"], set()).add(_row["state"])
+# The FEC's state code for an address abroad: every foreign filing ends with it, and nothing else does.
+FOREIGN_STATE_CODE = ordered_words("foreign_state_code")[0]
+
+
+def is_abroad(df: pd.DataFrame) -> pd.Series:
+    """Mark the filings whose state is the FEC's code for abroad."""
+    return upper_text(df["contributor_state"]).eq(FOREIGN_STATE_CODE)
 
 
 def address_keys(df: pd.DataFrame) -> pd.Series:

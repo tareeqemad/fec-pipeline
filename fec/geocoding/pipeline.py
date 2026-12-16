@@ -10,7 +10,7 @@ Steps, in order (main):
     3. geocode_addresses       check new addresses with the Census batch (check_with_census), then look up one by
                                one what it did not place (providers.py), and save the cache; with --cache-only,
                                count_uncached instead
-    4. apply_coordinates       latitude and longitude from the cache; foreign filings stay empty
+    4. apply_coordinates       latitude and longitude from the cache; a filing abroad (state ZZ) stays empty
     5. write_address_review    data/reports/address_review.csv: the addresses no map found; a decision goes to
                                data/rules/address_rules.csv
     6. write_house_spellings   data/reports/house_spellings.csv: one donor's house filed under two streets, with
@@ -27,17 +27,16 @@ import time
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input, check_output
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
-from fec.common.places import address_keys
+from fec.common.places import address_keys, is_abroad
 from fec.common.settings import ADDRESS_REVIEW_CSV, CLEANED_CSV, GEOCODE_CACHE_JSON, PROJECT_ROOT, load_env
 from fec.geocoding.addresses_read import addresses_left_as_filed
 from fec.geocoding.coordinate_checks import accepted_coordinates, is_street_address, is_us_state
 from fec.geocoding.house_spellings import write_house_spellings
 from fec.geocoding.providers import CENSUS_BATCH_SIZE, GeocoderUnavailableError, census, census_batch, nominatim
-from fec.rules import filings_abroad, read_rule_rows, rows_of
+from fec.rules import read_rule_rows, rows_of
 
 logger = get_logger(__name__)
 
@@ -133,16 +132,14 @@ def _record_census_check(key: str, check: dict, cache: dict) -> None:
     cache[key] = entry
 
 
-def write_address_review(
-    df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str], left_as_filed: tuple[dict, ...]
-) -> None:
+def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> None:
     """List the addresses no map found: no lookup found them, or the Census did not find them exactly.
 
     An address OpenStreetMap or Google placed at its house number exists, even when the Census writes it another
     way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it; it is not listed, nor is an address a
     person read and left as filed (the left_as_filed rows of address_rules.csv).
     """
-    keys = address_keys(df)[~foreign_address_mask(df, foreign_filings)]
+    keys = address_keys(df)[~is_abroad(df)]
     filings = keys.value_counts()
     read = addresses_left_as_filed(left_as_filed)
     # A filing of the address and its donors, so that a rule can name them (match_sub_id).
@@ -185,9 +182,9 @@ def write_address_review(
         logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", ADDRESS_REVIEW_CSV.name)
 
 
-def geocode_addresses(df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str]) -> None:
+def geocode_addresses(df: pd.DataFrame, cache: dict) -> None:
     """Check new addresses with the Census batch, then look up what it did not place, saving the cache."""
-    keys = address_keys(df)[~foreign_address_mask(df, foreign_filings)]
+    keys = address_keys(df)[~is_abroad(df)]
     keys = [key for key in keys.unique() if key != "|||"]
     check_with_census(keys, cache)
     todo = [key for key in keys if _needs_lookup(key, cache.get(key))]
@@ -209,9 +206,9 @@ def geocode_addresses(df: pd.DataFrame, cache: dict, foreign_filings: frozenset[
     logger.info("Lookups finished: %s | " + outcomes, len(todo), *counts.values())
 
 
-def count_uncached(df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str]) -> None:
+def count_uncached(df: pd.DataFrame, cache: dict) -> None:
     """Log how many addresses a lookup would ask about; nothing is looked up and the cache is not written."""
-    keys = address_keys(df)[~foreign_address_mask(df, foreign_filings)]
+    keys = address_keys(df)[~is_abroad(df)]
     keys = [key for key in keys.unique() if key != "|||"]
     uncached = [key for key in keys if _needs_lookup(key, cache.get(key))]
     logger.info(
@@ -222,8 +219,8 @@ def count_uncached(df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str
     )
 
 
-def apply_coordinates(df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str]) -> pd.DataFrame:
-    """Set latitude and longitude from the accepted cache entries; foreign filings stay empty."""
+def apply_coordinates(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
+    """Set latitude and longitude from the accepted cache entries; a filing abroad (state ZZ) stays empty."""
     keys = address_keys(df)
     latitudes, longitudes = {}, {}
     for key in keys.unique():
@@ -232,7 +229,7 @@ def apply_coordinates(df: pd.DataFrame, cache: dict, foreign_filings: frozenset[
             latitudes[key], longitudes[key] = point
     df["latitude"] = keys.map(latitudes).astype(float)
     df["longitude"] = keys.map(longitudes).astype(float)
-    df.loc[foreign_address_mask(df, foreign_filings), ["latitude", "longitude"]] = np.nan
+    df.loc[is_abroad(df), ["latitude", "longitude"]] = np.nan
     return df
 
 
@@ -264,15 +261,14 @@ def main() -> None:
     logger.info("[1/2] Finding contributor coordinates")
     cache = read_geocode_cache()
     address_rules = read_rule_rows("address_rules.csv")
-    foreign_filings = filings_abroad(address_rules)
     left_as_filed = tuple(rows_of(address_rules, "left_as_filed"))
     if arguments.cache_only:
-        count_uncached(df, cache, foreign_filings)
+        count_uncached(df, cache)
     else:
-        geocode_addresses(df, cache, foreign_filings)
-    df = apply_coordinates(df, cache, foreign_filings)
-    write_address_review(df, cache, foreign_filings, left_as_filed)
-    write_house_spellings(df, cache, foreign_filings, left_as_filed)
+        geocode_addresses(df, cache)
+    df = apply_coordinates(df, cache)
+    write_address_review(df, cache, left_as_filed)
+    write_house_spellings(df, cache, left_as_filed)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Checking data and saving")

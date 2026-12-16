@@ -259,6 +259,10 @@ official pages.
   in Florida too); a line that repeats the place or names who receives the mail (C/O, ATTN) and a placeholder
   (NONE, HOME) are emptied; anything else stays as filed, and only a reviewed row (`unit` `[CLEAR]`) empties it.
   "Is this city in this ZIP" is `city_is_in_zip` in `standard_form.py`, the one definition.
+- A filing is abroad when it was filed with the state ZZ or when a `foreign` row of `address_rules.csv` names it
+  (`match_sub_id`), and by nothing else (2026-12-16): `mark_foreign`, the first address step, gives it ZZ and no
+  ZIP, no later step reads it, and `geocode.py` gives it no map point. No city or country list guesses it: a new
+  filing abroad filed with a US state reads as a US address, shows in `address_review.csv`, and needs its row.
 - Two fills from the donor's own filings, agreed by the owner on 2026-12-15: a ZIP that USPS does not give the
   filed city takes the ZIP of the same house in that city when it is filed as often or more (`settle_zip_by_city`,
   before matching, by filed name), and a house number filed alone takes the donor's one street at that number in

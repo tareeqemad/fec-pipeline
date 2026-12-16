@@ -2172,3 +2172,47 @@ Left for the owner:
 - BANAFSHE, PAYUM filed PAYUM RYAN BANAFSHE in both boxes: the text has no row, so it shows as his employer and as
   his occupation, with no category (1 filing, listed in `new_occupations.csv`).
 - ABC is a placeholder by its reviewed row (4 filings go from active to missing).
+
+## Redesign, branch 6: a foreign address is marked once (2026-12-16)
+
+Before: `foreign_address_mask` guessed a filing abroad from its text (121 foreign city and country words of
+`words.csv`, and `ambiguous_cities.csv`, 34 cities that also name US places such as LONDON, OH), kept the
+filed address aside at the start of `clean.py`, let every step clean it, and put it back at the end. A step that
+undoes other steps is a patch, and the city lists were a table of patterns that decided by guess.
+
+Now a filing is abroad when it was filed with the FEC's state code ZZ, or when a `foreign` row of
+`data/rules/address_rules.csv` names it (`match_sub_id`). `mark_foreign`, the first address step, gives it ZZ and
+no ZIP; the address steps before matching read the US filings only, and the unit step after matching leaves a
+filing abroad alone (the house and number-only steps need a ZIP, which it has not). `geocode.py` reads the state
+ZZ alone: it no longer reads the foreign rows.
+
+Measured on the whole file, before the change: the lists found 14 filings, 2 filed with ZZ (ROLLE, NASSAU
+BAHAMAS) and 12 filed with a US state, one of them already a `foreign` row (Toronto, OH). The other 11 are now
+`foreign` rows, each read against its filing and marked as not yet read by the owner: PAPARA (Tahiti, BP box,
+98712), REHOVOT (TALPIOT COLLEGE), NETANYA (EHUD MANOR), KRAGUJEVAC (3 filings, postcode 34000), MADRID (2, CALLE,
+28012), EFRAT (BAR ILAN UNIVERSITY), SAVYON (HAGIVAA), JERUSALEM, ISRAEL. A new filing abroad filed with a US
+state is no longer found by code: it reads as a US address until a person writes its row.
+
+Effect: the cleaned file, the donor key cache and every report but one are byte-identical; `changes.py` finds no
+change. `identity_proposals.csv` loses one pair (338 rows, was 339): FINEGOLD, SHARON of Seattle beside her
+Netanya filing, which matching used to read as WA 98040 (the mask restored ZZ only after matching) and now reads as
+abroad, so the two are no longer one name in one state. They were not joined before and are not now.
+
+Code in `fec/`: 7,396 lines before, 7,350 after (46 removed; the plan counted 90: `mark_foreign` and `is_abroad`
+take 20 lines, and the code-word lists were data, not code).
+
+Review of the branch, same day: the old mask was run once more on the raw file and names the same 14 filings as
+the two ZZ filings and the 12 `foreign` rows, no more and no fewer; each of the 14 was read beside its raw filing
+and ends with the street and city as filed, ZZ, no ZIP and no map point. A fresh run of the commit before the
+branch and a run of the branch give the same bytes for the cleaned file, the key cache, `address_review.csv`,
+`house_spellings.csv`, `employer_spellings.csv`, `new_occupations.csv` and `quality_gates.json`; 233 tests pass,
+the two strict xfails of `test_invariance.py` still fail and keep their marks.
+
+Left for the owner:
+
+- The 11 new `foreign` rows are proposals: read them (`source` starts with "proposed 2026-12-16").
+- FINEGOLD, SHARON: the Netanya filing ($250, 2023-11-27) was filed with WA 98040, a ZIP beside Seattle, where the
+  other SHARON FINEGOLD files (1191 2ND AVE, 98101, $450). The pair has left `identity_proposals.csv`; if they are
+  one woman, only a `merge_keys` row joins them.
+- After a pull, a filing abroad filed with a US state is found by reading `address_review.csv` (no map finds its
+  address): it needs a `foreign` row.

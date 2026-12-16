@@ -23,10 +23,10 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
 from fec.common.words import ordered_words, word_map, words
 
+ADDRESS_FIELDS = tuple(f"contributor_{field}" for field in ("street_1", "street_2", "city", "state", "zip"))
 # The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
 ORDINAL_ENDINGS = word_map("address_ordinal_ending")
 # Any of these endings, in a regular expression: 78TH, 1ST.
@@ -369,18 +369,17 @@ def standard_address(street_1: str, street_2: str, city: str, state: str, zipcod
     return (*standard_street(street_1, street_2, town, state, five), town, state, zipcode)
 
 
-def standardize_addresses(df: pd.DataFrame, foreign_filings: frozenset[str]) -> None:
-    """Rewrite every US address in its standard form."""
-    us_rows = ~foreign_address_mask(df, foreign_filings)
-    if not us_rows.any():
+def standardize_addresses(df: pd.DataFrame) -> None:
+    """Rewrite every address in its standard form (clean_addresses passes the US filings only)."""
+    if df.empty:
         return
     columns = list(ADDRESS_FIELDS)
-    filed = df.loc[us_rows, columns].fillna("").astype(str).apply(upper_text)
+    filed = df[columns].fillna("").astype(str).apply(upper_text)
     distinct = filed.drop_duplicates()
     standard = {address: standard_address(*address) for address in distinct.itertuples(index=False, name=None)}
     after = pd.DataFrame([standard[address] for address in filed.itertuples(index=False, name=None)], index=filed.index)
     for position, column in enumerate(columns):
-        df.loc[us_rows, column] = after[position].replace("", np.nan).astype(object)
+        df.loc[:, column] = after[position].replace("", np.nan)
 
 
 def clear_non_street(df: pd.DataFrame) -> None:

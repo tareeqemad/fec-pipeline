@@ -11,7 +11,6 @@ from itertools import combinations
 import pandas as pd
 
 from fec.cleaning.addresses.donor_addresses import house_number
-from fec.cleaning.addresses.foreign_addresses import foreign_address_mask
 from fec.common.files import write_csv_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys, distance_km
@@ -107,7 +106,7 @@ def _pair_row(house: tuple, place_a: tuple, a: dict, place_b: tuple, b: dict) ->
 
 
 def find_house_spellings(
-    df: pd.DataFrame, cache: dict, plus4: pd.Series, foreign_filings: frozenset[str], left_as_filed: tuple[dict, ...]
+    df: pd.DataFrame, cache: dict, plus4: pd.Series, left_as_filed: tuple[dict, ...]
 ) -> pd.DataFrame:
     """Return one row per two places (street and ZIP) that one confirmed donor files at one house number.
 
@@ -120,7 +119,6 @@ def find_house_spellings(
         & df["identity_status"].eq("confirmed")
         & df["contributor_zip"].fillna("").ne("")
         & house.ne("")
-        & ~foreign_address_mask(df, foreign_filings)
     )
     filings = df[people].assign(house=house[people])
     group = ["donor_key", "contributor_state", "house"]
@@ -143,10 +141,8 @@ def find_house_spellings(
     return found.sort_values(["filings_b", "donor_key"], ascending=[False, True], kind="stable")
 
 
-def write_house_spellings(
-    df: pd.DataFrame, cache: dict, foreign_filings: frozenset[str], left_as_filed: tuple[dict, ...]
-) -> None:
+def write_house_spellings(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> None:
     """Write data/reports/house_spellings.csv, with what the Census read for each spelling (geocode cache)."""
-    found = find_house_spellings(df, cache, read_filed_plus4(), foreign_filings, left_as_filed)
+    found = find_house_spellings(df, cache, read_filed_plus4(), left_as_filed)
     write_csv_atomic(found, HOUSE_SPELLINGS_CSV)
     logger.info("Houses filed under two streets, for review: %s (%s)", f"{len(found):,}", HOUSE_SPELLINGS_CSV.name)

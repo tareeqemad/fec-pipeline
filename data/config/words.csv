@@ -16,53 +16,6 @@ type_tokens,WAY,,
 type_tokens,TRL,,
 type_tokens,PLZ,,
 type_tokens,LOOP,,
-foreign_cities,EFRAT,,
-foreign_cities,BEIT SHEMESH,,
-foreign_cities,BET SHEMESH,,
-foreign_cities,RAMAT BEIT SHEMESH,,
-foreign_cities,MAALE ADUMIM,,
-foreign_cities,MA'ALE ADUMIM,,
-foreign_cities,MEVASERET ZION,,
-foreign_cities,ALON SHVUT,,
-foreign_cities,NEVE DANIEL,,
-foreign_cities,GUSH ETZION,,
-foreign_cities,KARNEI SHOMRON,,
-foreign_cities,GINOT SHOMRON,,
-foreign_cities,ASHDOD,,
-foreign_cities,BNEI BRAK,,
-foreign_cities,HOLON,,
-foreign_cities,BAT YAM,,
-foreign_cities,HOD HASHARON,,
-foreign_cities,RAMAT HASHARON,,
-foreign_cities,GIVAT SHMUEL,,
-foreign_cities,ZICHRON YAAKOV,,
-foreign_cities,ZIKHRON YAAKOV,,
-foreign_cities,CAESAREA,,
-foreign_cities,KOCHAV YAIR,,
-foreign_cities,TZUR YIGAL,,
-foreign_cities,SHOHAM,,
-foreign_cities,NES ZIONA,,
-foreign_cities,YAVNE,,
-foreign_cities,KIRYAT ONO,,
-foreign_cities,ROSH HAAYIN,,
-foreign_cities,PETACH TIKVA,,
-foreign_cities,BEERSHEBA,,
-foreign_cities,BEER SHEBA,,
-foreign_cities,BE'ER SHEVA,,
-foreign_cities,TZFAT,,
-foreign_cities,SAFED,,
-foreign_cities,KARMIEL,,
-foreign_cities,NAHARIYA,,
-foreign_cities,EILAT,,
-foreign_cities,TIBERIAS,,
-foreign_cities,HERZLIYA PITUACH,,
-foreign_cities,HERTZLIYA,,
-foreign_cities,RA'ANANA,,
-foreign_cities,MODI'IN,,
-foreign_cities,KFAR SAVA,,
-foreign_cities,TEL AVIV-YAFO,,
-foreign_cities,TEL AVIV YAFO,,
-foreign_cities,TEL-AVIV,,
 needs_no_id,BSMT,,
 needs_no_id,FRNT,,
 needs_no_id,LBBY,,
@@ -210,32 +163,6 @@ status_words,UNEMPLOYED,,
 status_words,HOMEMAKER,,
 status_words,HOUSEWIFE,,
 status_words,STUDENT,,
-foreign_cities,REHOVOT,,Israel
-foreign_cities,NETANYA,,Israel
-foreign_cities,HERZLIYA,,Israel
-foreign_cities,HAIFA,,Israel
-foreign_cities,TEL AVIV,,Israel
-foreign_cities,RAANANA,,Israel
-foreign_cities,MODIIN,,Israel
-foreign_cities,ASHKELON,,Israel
-foreign_cities,BEER SHEVA,,Israel
-foreign_cities,PETAH TIKVA,,Israel
-foreign_cities,RISHON LEZION,,Israel
-foreign_cities,KFAR SABA,,Israel
-foreign_cities,GIVATAYIM,,Israel
-foreign_cities,RAMAT GAN,,Israel
-foreign_cities,SAVYON,,Israel
-foreign_cities,MONTREAL,,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
-foreign_cities,OTTAWA,,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
-foreign_cities,CALGARY,,Canada-only names; shared US names go in AMBIGUOUS_CITIES.
-foreign_cities,TOKYO,,"No US namesake, so flagged unconditionally."
-foreign_cities,MUMBAI,,"No US namesake, so flagged unconditionally."
-foreign_cities,DELHI,,"No US namesake, so flagged unconditionally."
-foreign_cities,BANGALORE,,"No US namesake, so flagged unconditionally."
-foreign_cities,SAO PAULO,,"No US namesake, so flagged unconditionally."
-foreign_cities,MEXICO CITY,,"No US namesake, so flagged unconditionally."
-foreign_cities,KRAGUJEVAC,,"No US namesake, so flagged unconditionally."
-foreign_cities,PAPARA,,"No US namesake, so flagged unconditionally."
 missing_values,INFORMATION REQUESTED,,
 missing_values,INFO REQUESTED,,
 missing_values,INFORMATION REQUESTED PER BEST EFFORTS,,
@@ -393,54 +320,6 @@ generic_occupation_categories,POLITICAL COMMITTEE,,a category that supports no d
 generic_occupation_categories,HOMEMAKER,,a category that supports no donor match
 generic_occupation_categories,STUDENT,,a category that supports no donor match
 generic_occupation_categories,NAN,,a category that supports no donor match
-foreign_country_names,ISRAEL,,a country as the last word(s) of a city or street line marks a foreign address
-foreign_country_names,ENGLAND,,
-foreign_country_names,UNITED KINGDOM,,
-foreign_country_names,UK,,
-foreign_country_names,SCOTLAND,,
-foreign_country_names,IRELAND,,
-foreign_country_names,CANADA,,
-foreign_country_names,FRANCE,,
-foreign_country_names,GERMANY,,
-foreign_country_names,SWITZERLAND,,
-foreign_country_names,AUSTRIA,,
-foreign_country_names,ITALY,,
-foreign_country_names,SPAIN,,
-foreign_country_names,PORTUGAL,,
-foreign_country_names,NETHERLANDS,,
-foreign_country_names,BELGIUM,,
-foreign_country_names,SWEDEN,,
-foreign_country_names,NORWAY,,
-foreign_country_names,DENMARK,,
-foreign_country_names,FINLAND,,
-foreign_country_names,POLAND,,
-foreign_country_names,SERBIA,,
-foreign_country_names,HUNGARY,,
-foreign_country_names,GREECE,,
-foreign_country_names,TURKEY,,
-foreign_country_names,RUSSIA,,
-foreign_country_names,UKRAINE,,
-foreign_country_names,JAPAN,,
-foreign_country_names,CHINA,,
-foreign_country_names,HONG KONG,,
-foreign_country_names,SINGAPORE,,
-foreign_country_names,INDIA,,
-foreign_country_names,AUSTRALIA,,
-foreign_country_names,NEW ZEALAND,,
-foreign_country_names,BRAZIL,,
-foreign_country_names,ARGENTINA,,
-foreign_country_names,MEXICO,,
-foreign_country_names,COLOMBIA,,
-foreign_country_names,CHILE,,
-foreign_country_names,PERU,,
-foreign_country_names,SOUTH AFRICA,,
-foreign_country_names,EGYPT,,
-foreign_country_names,MOROCCO,,
-foreign_country_names,UAE,,
-foreign_country_names,UNITED ARAB EMIRATES,,
-foreign_country_names,DUBAI,,
-foreign_country_names,TAHITI,,
-foreign_country_names,FRENCH POLYNESIA,,
 unit_designators,APARTMENT,,a word that names a unit (APT 4); a floor or a building is not a unit
 unit_designators,APT,,
 unit_designators,UNIT,,

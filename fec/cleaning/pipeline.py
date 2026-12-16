@@ -4,7 +4,7 @@ Run: python clean.py
 
 Steps, in the order main runs them:
     1. read_pipeline_csv            data/raw/contributions.csv; read_rules reads data/rules once
-    2. clean_and_match              the filed foreign addresses are kept aside, then put back at the end
+    2. clean_and_match
        a. clean_records             one record at a time:
           _prepare_records          drop duplicate IDs, read dates and the FEC's person flag
           apply_filing_corrections  the reviewed work boxes of single filings, on the filed cells
@@ -31,7 +31,6 @@ import time
 
 import pandas as pd
 
-from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, snapshot_foreign_addresses
 from fec.cleaning.addresses.pipeline import clean_addresses
 from fec.cleaning.contributor_names import apply_name_corrections, clean_names, preclean_name_punctuation
 from fec.cleaning.entity_types import classify_entities, normalize_business_names
@@ -59,15 +58,11 @@ _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix")
 
 
 def clean_and_match(df: pd.DataFrame, rules: Rules, earlier_keys: dict | None = None) -> pd.DataFrame:
-    """Clean records and match donors; foreign addresses end as filed."""
-    df = df.copy()
-    foreign = snapshot_foreign_addresses(df, rules.foreign_filings)
-    df_clean = clean_records(df, rules)
+    """Clean records and match donors."""
+    df_clean = clean_records(df.copy(), rules)
     logger.info("[4/5] Matching and standardizing donors")
     df_clean = identify_donors(df_clean, rules.identity, earlier_keys)
-    df_clean = standardize_donors(df_clean, rules)
-    restore_foreign_addresses(df_clean, foreign)
-    return df_clean
+    return standardize_donors(df_clean, rules)
 
 
 def clean_records(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
