@@ -277,3 +277,18 @@ def test_names_are_stored_in_normal_capitals(filed, stored):
 def test_an_empty_name_is_left_alone():
     assert cased_name(None) is None
     assert cased_name("") == ""
+
+
+def test_each_name_a_donor_filed_under_is_one_row_with_its_filings(db):
+    df = pd.DataFrame(
+        {
+            "donor_id": [1, 1, 1, 2],
+            "contributor_name_filed": ["TARR, HAL", "TARR, HAL", "TARR, HALLEY", "TARR, HAL"],
+        }
+    )
+    tables.load_name_forms(None, df)
+    assert db.tables["donor_name_forms"] == [
+        {"donor_id": 1, "name_form": "TARR, HAL", "filings": 2},
+        {"donor_id": 1, "name_form": "TARR, HALLEY", "filings": 1},
+        {"donor_id": 2, "name_form": "TARR, HAL", "filings": 1},
+    ]

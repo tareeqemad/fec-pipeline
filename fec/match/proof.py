@@ -22,9 +22,17 @@ from fec.match.keys import IdentityRules, filed_places
 
 GENERATION_SUFFIXES = words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | words("credential_suffixes")
-FULL_NAMES: dict[str, set] = {}
+_SPELLING_PAIRS = [(row["word"], row["means"]) for row in word_rows("first_name_spellings")]
+SHORT_FORMS: dict[str, set] = {}
 for _row in word_rows("nicknames"):
-    FULL_NAMES.setdefault(_row["word"], set()).add(_row["means"])
+    SHORT_FORMS.setdefault(_row["word"], set()).add(_row["means"])
+for _full_names in SHORT_FORMS.values():
+    for _spelling, _other_spelling in _SPELLING_PAIRS:
+        if _spelling in _full_names or _other_spelling in _full_names:
+            _full_names |= {_spelling, _other_spelling}
+FULL_NAMES: dict[str, set] = {word: set(full_names) for word, full_names in SHORT_FORMS.items()}
+for _spelling, _other_spelling in _SPELLING_PAIRS:
+    FULL_NAMES.setdefault(_spelling, set()).add(_other_spelling)
 _BLOCKED_FIRST_PAIRS = {frozenset((row["word"], row["means"])) for row in word_rows("different_first_names")}
 
 _LISTED = {
@@ -85,13 +93,18 @@ def extract_middle(name: str) -> str:
     return parts[1] if len(parts) > 1 else ""
 
 
+def first_names_share_a_name(first_a: str, first_b: str) -> bool:
+    """Say whether two first names share a full name."""
+    return bool(({first_a} | FULL_NAMES.get(first_a, set())) & ({first_b} | FULL_NAMES.get(first_b, set())))
+
+
 def first_names_may_match(norm_name_a: str, norm_name_b: str) -> bool:
     """Say whether two first names of one surname may match."""
     first_a = norm_name_a.split("|", 1)[1]
     first_b = norm_name_b.split("|", 1)[1]
     if not first_a or not first_b or frozenset((first_a, first_b)) in _BLOCKED_FIRST_PAIRS:
         return False
-    if ({first_a} | FULL_NAMES.get(first_a, set())) & ({first_b} | FULL_NAMES.get(first_b, set())):
+    if first_names_share_a_name(first_a, first_b):
         return True
     distance = Levenshtein.distance(first_a, first_b)
     if distance <= 1 and len(first_a) >= 3 and len(first_b) >= 3:

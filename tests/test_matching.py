@@ -152,58 +152,111 @@ def test_held_filing_takes_no_part_in_matching():
     }
 
 
-def test_a_donor_gets_one_surname_and_the_fullest_given_name():
-    from collections import Counter
-
+def _names(filed):
+    """Return the surname and given names donor_names shows."""
     from fec.match.names import donor_names
 
-    def names(filed, rare=frozenset()):
-        """Return the names donor_names gives these filings."""
-        firsts, lasts = [f for f, _ in filed], [last for _, last in filed]
-        everywhere = Counter(first.split()[0] for first in firsts)
-        surname, given = donor_names(lasts, firsts, rare, everywhere)
-        return surname, sorted({given_name or "" for given_name in given})
+    firsts, lasts = [first for first, _ in filed], [last for _, last in filed]
+    surname, given, _ = donor_names(lasts, firsts)
+    return surname, sorted({given_name or "" for given_name in given})
 
-    assert names([("MATT", "ENGEL")] * 3 + [("MATTHEW", "ENGEL")]) == ("ENGEL", ["MATTHEW"])
-    assert names([("ZIPORA", "ARISON")] * 5 + [("ZIPORAH", "ARISON")], frozenset({"ZIPORAH"})) == ("ARISON", ["ZIPORA"])
-    assert names([("STEVE", "FEIN")] * 3 + [("STEVEN", "FEIN")]) == ("FEIN", ["STEVEN"])
-    assert names([("ALAN", "SCHWARTZ")] * 5 + [("ALANAN", "SCHWARTZ")], frozenset({"ALANAN"})) == ("SCHWARTZ", ["ALAN"])
-    assert names([("ROD", "LOEWENTHAL")] * 5 + [("RODDY", "LOEWENTHAL")], frozenset({"RODDY"})) == (
-        "LOEWENTHAL",
-        ["ROD"],
-    )
-    assert names([("HAL", "TARR")] * 5 + [("HALLEY", "TARR")], frozenset({"HALLEY"})) == ("TARR", ["HALLEY"])
+
+def test_a_donor_gets_one_surname_and_the_first_name_filed_most():
+    assert _names([("HAL", "TARR")] * 5 + [("HALLEY", "TARR")]) == ("TARR", ["HAL"])
+    assert _names([("ZIPORA", "ARISON")] * 5 + [("ZIPORAH", "ARISON")]) == ("ARISON", ["ZIPORA"])
+    assert _names([("ELIE", "GORDIS")] * 2 + [("ELIHU", "GORDIS")]) == ("GORDIS", ["ELIE"])
     filed = [("ITZHAK", "EZRATTI")] * 8 + [("ITCHKO", "EZRATTI")] * 5 + [("ITITCHKO", "EZRATTI")]
-    assert "ITITCHKO" not in names(filed, frozenset({"ITITCHKO"}))[1]
-    assert names([("ELIE", "GORDIS")] * 2 + [("ELIHU", "GORDIS")]) == ("GORDIS", ["ELIHU"])
-    assert names([("BASHEVA", "GOLDBERG")] * 29 + [("BASAHEVA", "GOLDBERG")] * 3) == ("GOLDBERG", ["BASHEVA"])
-    assert names([("ITZHAK", "EZRATTI")] * 8 + [("ITCHKO", "EZRATTI")] * 5 + [("ITITCHKO", "EZRATTI")]) == (
-        "EZRATTI",
-        ["ITZHAK"],
+    assert _names(filed) == ("EZRATTI", ["ITZHAK"])
+    assert _names([("STEPHEN", "RITCHIE")] * 9 + [("STEVE", "RITCHIE")] * 2 + [("STEVEN", "RITCHIE")]) == (
+        "RITCHIE",
+        ["STEPHEN"],
     )
-    assert names([("ALIZA", "GUREN")] * 3 + [("ALIZA KARNEY", "GUREN"), ("ALIZA", "KARNEY GUREN")]) == (
+
+
+def test_a_short_form_counts_for_the_full_name_the_donor_files():
+    assert _names([("MATT", "ENGEL")] * 3 + [("MATTHEW", "ENGEL")]) == ("ENGEL", ["MATTHEW"])
+    assert _names([("BILL", "STONE")] * 9 + [("WILLIAM", "STONE")]) == ("STONE", ["WILLIAM"])
+    assert _names([("BRAD", "GREEN")] * 4 + [("BRADLEY", "GREEN")]) == ("GREEN", ["BRADLEY"])
+    assert _names([("JON", "LAVINE")] * 5 + [("JONATHAN", "LAVINE")] * 2 + [("JOHN", "LAVINE")]) == (
+        "LAVINE",
+        ["JONATHAN"],
+    )
+    assert _names([("MARTY", "GROSS")] * 3 + [("MARTIN", "GROSS")]) == ("GROSS", ["MARTY"])
+    assert _names([("STEVE", "ROSENBERG")] * 5 + [("STEPHEN", "ROSENBERG")] * 3) == ("ROSENBERG", ["STEPHEN"])
+    assert _names([("FRED", "TOBIS")] * 14 + [("FREDRIC", "TOBIS")] * 3) == ("TOBIS", ["FREDRIC"])
+
+
+def test_a_given_name_with_no_first_word_stays_as_filed():
+    assert _names([("(BOB)", "SMITH")]) == ("SMITH", ["(BOB)"])
+    assert _names([("(BOB)", "SMITH"), ("ROBERT", "SMITH")])[0] == "SMITH"
+
+
+def test_a_tie_shows_the_longer_name_then_the_first_in_alphabetical_order():
+    assert _names([("JORDON", "GLAZER"), ("JORDAN", "GLAZER")]) == ("GLAZER", ["JORDAN"])
+    assert _names([("CARLYN", "BELL"), ("CAROLYN", "BELL")]) == ("BELL", ["CAROLYN"])
+    assert _names([("A J", "ROBINSON"), ("AJ", "ROBINSON")]) == ("ROBINSON", ["A J"])
+
+
+def test_two_first_names_no_row_links_are_listed():
+    from fec.match.names import unlinked_first_names
+
+    assert unlinked_first_names(["HAL"] * 3 + ["HALLEY"]) == "HAL 3; HALLEY 1"
+    assert unlinked_first_names(["BILL", "WILLIAM", "W"]) == ""
+    assert unlinked_first_names(["STEPHEN", "STEVEN"]) == ""
+    assert unlinked_first_names(["STEPHEN", "STEVE", "STEVEN"]) == ""
+    assert unlinked_first_names(["DAN", "DANNY"]) == ""
+    assert unlinked_first_names(["ED", "EDDIE"]) == ""
+
+
+def test_the_middle_and_surname_rules_stay():
+    assert _names([("ALIZA", "GUREN")] * 3 + [("ALIZA KARNEY", "GUREN"), ("ALIZA", "KARNEY GUREN")]) == (
         "GUREN",
         ["ALIZA KARNEY"],
     )
-    assert names([("JILL", "HARMATZ SANDERS")] * 3 + [("JILL", "SANDERS")]) == ("HARMATZ SANDERS", ["JILL"])
-    assert names([("RICHARD", "A FREEDMAN")]) == ("FREEDMAN", ["RICHARD A"])
-    assert names([("JOSH KRAFT", "KRAFT"), ("JOSH", "KRAFT")]) == ("KRAFT", ["JOSH"])
-    assert names([("EPHRAIM", "WERNICK")] * 3 + [("EPHRAIM (FRY)", "WERNICK"), ("EPHRAIM FRY", "WERNICK")]) == (
+    assert _names([("JILL", "HARMATZ SANDERS")] * 3 + [("JILL", "SANDERS")]) == ("HARMATZ SANDERS", ["JILL"])
+    assert _names([("RICHARD", "A FREEDMAN")]) == ("FREEDMAN", ["RICHARD A"])
+    assert _names([("JOSH KRAFT", "KRAFT"), ("JOSH", "KRAFT")]) == ("KRAFT", ["JOSH"])
+    assert _names([("EPHRAIM", "WERNICK")] * 3 + [("EPHRAIM (FRY)", "WERNICK"), ("EPHRAIM FRY", "WERNICK")]) == (
         "WERNICK",
         ["EPHRAIM"],
     )
-    assert names([("P R", "ZITELMAN")] * 2 + [("P RICHARD", "ZITELMAN")]) == ("ZITELMAN", ["P RICHARD"])
-    assert names([("PAMELA", "WAGONER")] * 4 + [("PAMELA KAUFMAN", "WAGONER")] * 3) == ("WAGONER", ["PAMELA KAUFMAN"])
-    assert names([("CARLOS", "MICHAN")] * 19 + [("CARLOS DAVID", "MICHAN")] * 2) == (
+    assert _names([("HANNA-ESTHER", "BEGOUN"), ("HANNA ESTHER", "BEGOUN")]) == ("BEGOUN", ["HANNA-ESTHER"])
+    assert _names([("P R", "ZITELMAN")] * 2 + [("P RICHARD", "ZITELMAN")]) == ("ZITELMAN", ["P RICHARD"])
+    assert _names([("PAMELA", "WAGONER")] * 4 + [("PAMELA KAUFMAN", "WAGONER")] * 3) == ("WAGONER", ["PAMELA KAUFMAN"])
+    assert _names([("CARLOS", "MICHAN")] * 19 + [("CARLOS DAVID", "MICHAN")] * 2) == (
         "MICHAN",
         ["CARLOS", "CARLOS DAVID"],
     )
     filed = [("EILEEN", "WESLEY")] * 2 + [("EILEEN GLASSEE", "WESLEY")] * 3 + [("EILEEN GLASSER", "WESLEY")] * 3
-    assert names(filed) == ("WESLEY", ["EILEEN", "EILEEN GLASSEE", "EILEEN GLASSER"])
-    assert names([("JOHN M", "STONE")] * 4 + [("JOHN PAUL", "STONE")] * 3) == ("STONE", ["JOHN M", "JOHN PAUL"])
+    assert _names(filed) == ("WESLEY", ["EILEEN", "EILEEN GLASSEE", "EILEEN GLASSER"])
+    assert _names([("JOHN M", "STONE")] * 4 + [("JOHN PAUL", "STONE")] * 3) == ("STONE", ["JOHN M", "JOHN PAUL"])
     filed = [("MARGERY", "GOTTESMAN")] * 2 + [("MARGERY ARCHIE", "GOTTESMAN")] * 3 + [("ARCHIE", "GOTTESMAN")]
-    assert names(filed) == ("GOTTESMAN", ["ARCHIE", "MARGERY", "MARGERY ARCHIE"])
-    assert names([("MARGERY", "GOTTESMAN")] * 2 + [("ARCHIE", "GOTTESMAN")]) == ("GOTTESMAN", ["ARCHIE", "MARGERY"])
+    assert _names(filed) == ("GOTTESMAN", ["ARCHIE", "MARGERY", "MARGERY ARCHIE"])
+
+
+def test_a_strangers_filings_change_no_donors_name():
+    from fec.match import names as donor_names
+
+    def shown(rows):
+        """Return the names shown for these filings."""
+        df = pd.DataFrame(
+            {
+                "sub_id": [str(position) for position in range(len(rows))],
+                "entity_type": ["INDIVIDUAL"] * len(rows),
+                "donor_key": [key for key, _ in rows],
+                "contributor_first_name": [first for _, first in rows],
+                "contributor_last_name": ["TARR"] * len(rows),
+                "contributor_name": [f"TARR, {first}" for _, first in rows],
+            }
+        )
+        donor_names.name_donors(df, df["donor_key"], {})
+        return df
+
+    alone = shown([("a", "HAL")] * 2 + [("a", "HALLEY")])
+    among = shown([("a", "HAL")] * 2 + [("a", "HALLEY")] + [("b", "HALLEY")] * 50)
+    assert alone["contributor_name"].tolist() == among["contributor_name"].tolist()[:3] == ["TARR, HAL"] * 3
+    assert among["contributor_name_filed"].tolist()[:3] == ["TARR, HAL", "TARR, HAL", "TARR, HALLEY"]
+    assert alone["_first_name_forms"].tolist() == ["HAL 2; HALLEY 1"] * 3
 
 
 def test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only():

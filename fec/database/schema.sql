@@ -95,11 +95,20 @@ CREATE TABLE contributions (
     election_cycle      INTEGER         NOT NULL
 );
 
+-- Each name a donor's filings give, before the one shown name
+CREATE TABLE donor_name_forms (
+    donor_id    INTEGER NOT NULL REFERENCES donors (donor_id),
+    name_form   TEXT    NOT NULL,
+    filings     INTEGER NOT NULL CHECK (filings > 0),
+    PRIMARY KEY (donor_id, name_form)
+);
+
 -- Indexes
 CREATE INDEX idx_donors_type ON donors (entity_type);
 -- Names are stored as people read them (Haim Saban); searches compare them in capitals.
 CREATE INDEX idx_donors_name ON donors (upper(last_name), upper(first_name));
 CREATE INDEX idx_donors_name_search ON donors USING gin (last_name gin_trgm_ops);
+CREATE INDEX idx_name_forms_search ON donor_name_forms USING gin (name_form gin_trgm_ops);
 
 CREATE INDEX idx_addresses_state ON addresses (state_code);
 CREATE INDEX idx_addresses_zip ON addresses (zip_code);
@@ -330,6 +339,7 @@ COMMENT ON COLUMN donors.identity_status IS 'confirmed = no identity flag; held 
 COMMENT ON TABLE occupation_categories IS 'Occupation groups.';
 COMMENT ON TABLE committees            IS 'Committees and related organizations.';
 COMMENT ON TABLE donors                IS 'Donor identities.';
+COMMENT ON TABLE donor_name_forms      IS 'Each name a donor filed under (LAST, FIRST, as filed after reviewed corrections) and its filings, for search: also filed as.';
 COMMENT ON TABLE addresses             IS 'Shared donor and company addresses.';
 COMMENT ON TABLE employers             IS 'Companies and their default addresses.';
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';

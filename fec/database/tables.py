@@ -146,6 +146,12 @@ def load_donors(cur: Any, df: pd.DataFrame) -> dict[str, int]:
     return donor_ids
 
 
+def load_name_forms(cur: Any, df: pd.DataFrame) -> None:
+    """Load each name a donor filed under, with its filings."""
+    forms = df.groupby(["donor_id", "contributor_name_filed"]).size().rename("filings").reset_index()
+    insert_rows(cur, "donor_name_forms", forms.rename(columns={"contributor_name_filed": "name_form"}))
+
+
 def employer_names(df: pd.DataFrame) -> list[str]:
     """Return the companies the filings name."""
     return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))

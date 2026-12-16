@@ -28,6 +28,7 @@ from fec.common import (
     EMPLOYER_SPELLINGS_CSV,
     IDENTITY_PROPOSALS_CSV,
     MISSING_VALUES,
+    NAME_FORMS_CSV,
     NEW_OCCUPATIONS_CSV,
     PROJECT_ROOT,
     QUALITY_GATES_JSON,
@@ -252,6 +253,7 @@ def write_reports(output: pd.DataFrame, matched: pd.DataFrame, unproven: list, r
             "Donors that may be one person, not joined",
             identity_proposals(matched, unproven, read_geocode_cache(), rules.identity),
         ),
+        (NAME_FORMS_CSV, "Donors filing two first names no nickname links", name_forms(matched)),
     )
     for path, what, report in reports:
         write_csv_atomic(report, path)
@@ -271,6 +273,27 @@ def new_occupations(df: pd.DataFrame) -> pd.DataFrame:
         .agg(filings=("sub_id", "size"), amount=("amount", "sum"))
     )
     return report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
+
+
+def name_forms(matched: pd.DataFrame) -> pd.DataFrame:
+    """List donors filing unlinked first names, most money first."""
+    listed = matched[matched["_first_name_forms"].ne("")]
+    amount = pd.to_numeric(listed["contribution_receipt_amount"], errors="coerce").fillna(0)
+    report = (
+        listed.assign(amount=amount)
+        .groupby("donor_key")
+        .agg(
+            shown_name=("contributor_name", "first"),
+            forms=("_first_name_forms", "first"),
+            filings=("sub_id", "size"),
+            money=("amount", "sum"),
+            anchor_sub_id=("sub_id", "min"),
+        )
+        .reset_index()
+        .assign(kind="unlinked_first_names")
+    )
+    columns = ["kind", "donor_key", "shown_name", "forms", "filings", "money", "anchor_sub_id"]
+    return report[columns].sort_values(["money", "donor_key"], ascending=[False, True])
 
 
 def _describe_names(people: pd.DataFrame) -> pd.DataFrame:

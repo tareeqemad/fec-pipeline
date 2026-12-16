@@ -39,7 +39,7 @@ held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
+| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv`, the raw and the cleaned file, the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
@@ -277,6 +277,20 @@ official pages.
 - A person's name holds no period, in the name and in its two boxes (`read_name`, 2026-12-14): PHILIP H. and
   PHILIP H are one spelling. A reviewed name in `data/rules/` is written the same way, and a reviewed committee
   name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.
+- The shown first name comes from the donor's own filings only (2026-12-16, branch 23, the judge's ruling the owner
+  asked for): a reviewed `donor_name` row wins; else the first name the donor files most, a short form counted
+  for the full name it means when the donor files that too (a `nicknames` row of `words.csv`: BILL for WILLIAM,
+  BRAD for BRADLEY; JON filed beside JOHN and JONATHAN goes to the one filed more); a tie shows the longer, then
+  the first in alphabetical order; an initial counts only when nothing longer is filed. STEPHEN and STEVEN,
+  PHILLIP and PHILIP, FREDRIC and FREDERICK are two spellings (`first_name_spellings`, which matching reads like
+  `nicknames`): the one filed more shows, and a short form of one is a short form of the other (STEVE beside
+  STEPHEN shows STEPHEN). Nothing is counted over other donors, so no stranger changes a name; a given name with no
+  first word stays as filed. A donor filing two first names that no row links (one name, or one full name shared:
+  DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 201 donors on
+  2026-12-16, a third of them typing slips shown right), most money first, until a `donor_name` row or a
+  `nicknames` row decides; a `nicknames` row is a matching row too, measured before it is added. `contributor_name_filed` keeps each
+  filing's name as filed after the reviewed corrections; the loader puts it in `donor_name_forms`, which the
+  website can search ("also filed as").
 - One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
   or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
   `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row

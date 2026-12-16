@@ -4811,3 +4811,85 @@ counts go without any change to what is shown.
 Left for the owner: the 16 names above (a `donor_name` row each, or leave the counts); whether the three steps left
 as they were should be done on a branch of their own, each with its byte comparison; and the line count, which
 this branch did not bring down.
+
+## Branch 23: the shown first name from the donor's own filings (2026-12-16)
+
+The owner left the shown-name rule to the judge on 2026-12-16. The ruling: the first name a donor is shown under
+comes from that donor's own filings only; nothing is counted over other donors. The surname rule and the middle-name
+rule (three filings, no initial against it) stay as they were.
+
+The rule, in `fec/match/names.py`:
+
+1. A reviewed `donor_name` row wins.
+2. Count the donor's own filings per first word. An initial counts only when nothing longer is filed.
+3. A short form counts for the full name it means when the donor files that full name too (a `nicknames` row of
+   `words.csv`; with two full names filed, as JON beside JOHN and JONATHAN, the one filed more).
+4. Show the form filed most; a tie shows the longer, then the first in alphabetical order. The middle names are then
+   chosen as before, with every spelling read under that first name.
+5. A donor who files two first names that no row links is listed in `data/reports/name_forms.csv` (kind
+   `unlinked_first_names`, the forms with their counts, most money first). A `donor_name` row, or a `nicknames` row
+   when the two are a short form and its name, takes the donor off the list.
+
+Gone: the slip test (`_is_slip_of`, `_adds_stray_letters`), the count of each first name over the whole file
+(`rare`, `everywhere`) and the rank by length. A stranger's filings can no longer change a donor's name (tested).
+
+Rows added to `data/config/words.csv`: `nicknames` BURT/BURTON, PETE/PETER, LOU/LOUIS, LOU/LOUISE. Three rows that
+were `nicknames` are two spellings of one name, not a short form: STEPHEN/STEVEN, PHILLIP/PHILIP and
+FREDRIC/FREDERICK. Read as short forms they would show STEVEN for RITCHIE, STEPHEN (filed STEPHEN 93 times, STEVEN
+once), ROSEDALE (26 and 1) and MENDELL (28 and 2). They are now the list `first_name_spellings`, and
+`fec/match/proof.py` reads it once: a short form of one spelling is a short form of the other (STEVE means STEVEN
+and STEPHEN, FRED means FREDERICK and FREDRIC, PHIL means PHILIP and PHILLIP), and matching reads the two spellings
+as one name, as it did when they were `nicknames` rows. Two first names are linked when they are one name or share
+a full name (`first_names_share_a_name`, the one test matching and the report read): DAN and DANNY share DANIEL, ED
+and EDDIE share EDWARD, so a donor filing both is not listed. No HAL/HALLEY row: TARR, HAL is one donor by a
+verified merge row and is shown as HAL (266 filings to 1).
+
+A given name with no first word (an aside alone, `(BOB)`, or no letter at all) is shown as filed: the first-name
+count has nothing to count and changes no spelling. Before this branch `(BOB)` passed and `-` or `.` alone stopped
+the run with an IndexError; neither stops it now (tested). No filing of today's file has one.
+
+New column `contributor_name_filed` in the cleaned file: each filing's name as filed after the reviewed corrections,
+before the shown name is written. The loader fills a new table `donor_name_forms` (donor_id, name_form, filings,
+with a trigram index) from it, so the website can search a donor under every name filed ("also filed as").
+
+Measured on the whole file, with the key cache of 1154e2c (`clean.py`, `geocode.py --cache-only`): no donor key
+moved (the cache file is byte-identical, `changes.py` lists no join, split or rename), so the four new rows and the
+spelling list join nobody. Against 1154e2c, 50 donors (962 filings, $2,074,420) show another first name, in
+`contributor_name` and `contributor_first_name` and no other column, each the form they file most: HAL for HALLEY
+(TARR), MITCH, MARTY, STAN, FRANK, DON, DONNY, VIC, JUDY, JUDI and others for the longer form filed less, JAMES for
+JIMMY (HABER: JIMMY 23 and JAMES 19 count 42 for JAMES), BENJAMIN J for BENJAMIN (GENET: BENJAMIN 28, BEN 6 and BEN
+J once, read as one name, and the middle-name rule keeps the filed initial), JORDAN for JORDON (one each:
+alphabetical). A donor filing STEVE and STEPHEN shows STEPHEN, as before this branch (ROSENBERG STEVE 5, STEPHEN 3;
+KAPLAN 4 and 2; SIMCOX 6 and 2; WEINSTEIN 6 and 3), and FRED beside FREDRIC shows FREDRIC (TOBIS 14 and 3, ROLLMAN
+9 and 3). One changes through that: GOULD, FREDERIC is now GOULD, FREDRIC. He files FRED 2, FREDERIC 2, FREDRIC 1 and
+FREDRICH 1; FRED counts for FREDRIC, the spelling of FREDERICK a row names, and no row names FREDERIC, so FREDRIC has
+3. He is in `name_forms.csv` (FREDERIC, FREDRIC and FREDRICH are linked by no row): a `donor_name` row, or a
+`first_name_spellings` row FREDERIC/FREDERICK measured first, decides. Three take a name of the other form of a
+given name, as the donor files it most: GROSSMAN, GABRIEL (GABRIEL 19, GABRIELLE 1, GABRIELE 1), DUCKER, JESSE (6
+to 1) and KLEIN, JESSE (4 to 1); all three are in `name_forms.csv` for a person to read. Every donor who files both
+BILL and WILLIAM (12) shows WILLIAM, and both BRAD and BRADLEY (5) shows BRADLEY. Against main, on the filings both files hold, 57 donors
+(951 filings) show another first word: 49 of these 50 and 8 that earlier branches changed. 6,681 filings have a filed name that differs
+from the shown one. Geocode: no address changed, 145,917 of 228,031 rows with coordinates as before.
+
+What the owner should expect of `name_forms.csv` (201 donors): it lists every donor whose first names no row
+links, whatever the reason. 75 to 78 rows, by how a slip is counted, are a typing slip of one name beside it (two letters or fewer apart and neither
+starting with the other: JEFFREY 303 and JEFREY 17, DENNIS 70 and DWNNIS 5); the name shown is the right one and the
+donor stays listed until a `donor_name` row exists. 32 rows show a first word that a longer form filed less starts
+with: most are a short form with no `nicknames` row (MITCH, STAN, MARTY, DON, VIC, PAM, CLIFF, RUSS), shown as filed
+most, while BILL beside WILLIAM shows WILLIAM because a row links them; a few are another name (GABRIEL beside
+GABRIELLE). A `nicknames` row is a matching row too, so each must be measured on the whole file before it is added.
+
+The review (2026-12-16) ran everything again from 1154e2c's key cache and got the same bytes as the engineer: the
+cleaned file, `name_forms.csv` and the key cache. All 50 changed donors were read against
+`data/raw/contributions.csv`: each shows the first name it files most (the short form counted for its full name
+where a row links them), and no column but the two name columns differs. `contributor_name_filed` is never empty;
+1,075 donors file under two or more names (at most 6) and `donor_name_forms` would hold 21,797 rows for 20,620
+donors. The schema was applied to an empty PostgreSQL 16; the loader itself was not run here (it must run as
+`fec_owner`, whose password this machine does not give), so GitHub's `load` job is the proof of the load.
+
+Left for the owner: read `name_forms.csv` from the top (201 donors, most money first) and write a `donor_name` row
+where the shown name is wrong, GOULD, FREDRIC first; decide which short forms deserve a `nicknames` row (MITCH,
+MARTY, STAN, DON, VIC, PAM, CLIFF, RUSS, ZACH for ZACHARY), each measured on the whole file because it is a
+matching row too; and tell the website it can search `donor_name_forms`. Lines in `fec/`: 5,222 before, 5,284
+after (+62, where the plan hoped for 60 fewer): the slip code went, and the report, the filed-name column, the
+table and the spelling list cost more than it saved. No feature was cut.

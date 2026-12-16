@@ -1375,7 +1375,7 @@ nicknames,DANNY,DANIEL,
 nicknames,TOM,THOMAS,
 nicknames,TOMMY,THOMAS,
 nicknames,STEVE,STEVEN,
-nicknames,STEPHEN,STEVEN,
+first_name_spellings,STEPHEN,STEVEN,two spellings of one full name and not a short form: matching reads them as nicknames rows and the shown first name is the one the donor files more (2026-12-16 branch 23)
 nicknames,JOE,JOSEPH,
 nicknames,JOEY,JOSEPH,
 nicknames,JACK,JOHN,
@@ -1392,13 +1392,13 @@ nicknames,AL,ALAN,
 nicknames,MANNY,MANUEL,
 nicknames,MARV,MARVIN,
 nicknames,PHIL,PHILIP,
-nicknames,PHILLIP,PHILIP,
+first_name_spellings,PHILLIP,PHILIP,two spellings of one full name and not a short form: matching reads them as nicknames rows and the shown first name is the one the donor files more (2026-12-16 branch 23)
 nicknames,JEFF,JEFFREY,
 nicknames,GREG,GREGORY,
 nicknames,BEN,BENJAMIN,
 nicknames,SAM,SAMUEL,
 nicknames,FRED,FREDERICK,
-nicknames,FREDRIC,FREDERICK,
+first_name_spellings,FREDRIC,FREDERICK,two spellings of one full name and not a short form: matching reads them as nicknames rows and the shown first name is the one the donor files more (2026-12-16 branch 23)
 nicknames,BETH,ELIZABETH,
 nicknames,LIZ,ELIZABETH,
 nicknames,BETSY,ELIZABETH,
@@ -1447,6 +1447,10 @@ nicknames,ZACH,ZACHARIAH,a short form; the count of first names filed with a sur
 nicknames,MICH,MICHAEL,a short form; the count of first names filed with a surname went on 2026-12-16
 nicknames,JON,JONATHAN,a short form beside JON for JOHN: a word may name two full names
 nicknames,JON,JONATHON,a short form of the spelling JONATHON
+nicknames,BURT,BURTON,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
+nicknames,PETE,PETER,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
+nicknames,LOU,LOUIS,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
+nicknames,LOU,LOUISE,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
 different_first_names,DAN,DANA,
 different_first_names,DANIEL,DANA,
 different_first_names,BETH,SETH,

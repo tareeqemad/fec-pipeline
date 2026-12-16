@@ -133,6 +133,7 @@ DONOR_KEYS_CSV = CACHE_DIR / "donor_keys.csv"
 NEW_OCCUPATIONS_CSV = REPORTS_DIR / "new_occupations.csv"
 EMPLOYER_SPELLINGS_CSV = REPORTS_DIR / "employer_spellings.csv"
 IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
+NAME_FORMS_CSV = REPORTS_DIR / "name_forms.csv"
 QUALITY_GATES_JSON = REPORTS_DIR / "quality_gates.json"
 ADDRESS_REVIEW_CSV = REPORTS_DIR / "address_review.csv"
 CHANGES_CSV = REPORTS_DIR / "changes.csv"
@@ -329,6 +330,7 @@ CLEAN_COLUMNS = (
     "identity_status",
     "entity_type",
     "contributor_name",
+    "contributor_name_filed",
     "contributor_first_name",
     "contributor_last_name",
     "contributor_street_1",
