@@ -10,13 +10,9 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate
-from fec.matching.matcher import UnionFind
+from fec.matching.identity_rules import IdentityRules, filings_kept_apart
+from fec.matching.phases import UnionFind
 from fec.matching.proof import proof_of_filings, share_proof
-from fec.matching.scoring import Profile
-
-# The columns that tell a donor's filings apart in the evidence of a join or a split.
-EVIDENCE_COLUMNS = ("contributor_name", "contributor_city", "contributor_state", "contributor_zip")
 
 
 def money(df: pd.DataFrame) -> pd.Series:
@@ -76,23 +72,10 @@ def is_reviewed_join(earlier_keys: list[str], joined: UnionFind) -> bool:
     return len({joined.find(key) for key in earlier_keys}) == 1
 
 
-def _profiles(df: pd.DataFrame) -> list[Profile]:
-    places = df[list(EVIDENCE_COLUMNS)].drop_duplicates()
-    return [
-        Profile(name=name, city=city, state=state, zip5=zip_code[:5])
-        for name, city, state, zip_code in places.itertuples(index=False)
-    ]
-
-
 def is_reviewed_split(after: pd.DataFrame, keys_now: list[str], identity_rules: IdentityRules) -> bool:
     """Tell whether a separate row of identity_rules.csv keeps two of these keys apart."""
-    sides = [_profiles(after[after["donor_key"].eq(key)]) for key in keys_now]
-    for number, side in enumerate(sides):
-        for other_side in sides[number + 1 :]:
-            for person in side:
-                if any(identities_must_stay_separate(person, other, identity_rules) for other in other_side):
-                    return True
-    return False
+    sides = [after[after["donor_key"].eq(key)] for key in keys_now]
+    return any(filings_kept_apart(side_a, side_b, identity_rules) for side_a, side_b in combinations(sides, 2))
 
 
 def describe_donor(filings: pd.DataFrame) -> str:

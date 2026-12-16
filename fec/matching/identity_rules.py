@@ -14,6 +14,7 @@ stays the same filing from one run to the next (pull.py moves the anchor when th
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -35,44 +36,32 @@ def _build_identity(name: str, city: str, state: str, zip5: str = "") -> str:
     return "|".join(map(upper_single_spaced, parts))
 
 
-def _load_separations(rows: list[dict]) -> tuple[set[frozenset[str]], set[frozenset[str]], frozenset[str]]:
-    separations = [
-        (
-            upper_single_spaced(row["name_a"]),
-            upper_single_spaced(row["name_b"]),
-            (upper_single_spaced(row.get("city_a")), upper_single_spaced(row.get("state_a"))),
-            (upper_single_spaced(row.get("city_b")), upper_single_spaced(row.get("state_b"))),
-            (upper_single_spaced(row.get("zip_a"))[:5], upper_single_spaced(row.get("zip_b"))[:5]),
-        )
-        for row in rows
-    ]
-    # ZIPs matter only when the city cannot tell the names apart.
-    zip_names = {
-        name
-        for name_a, name_b, place_a, place_b, zips in separations
-        if all(place_a + place_b + zips) and place_a == place_b
-        for name in (name_a, name_b)
-    }
+def _load_separations(rows: list[dict]) -> tuple[set[frozenset[str]], set[frozenset[str]]]:
     name_pairs, identity_pairs = set(), set()
-    for name_a, name_b, place_a, place_b, zips in separations:
+    for row in rows:
+        name_a, name_b = upper_single_spaced(row["name_a"]), upper_single_spaced(row["name_b"])
+        place_a = (upper_single_spaced(row.get("city_a")), upper_single_spaced(row.get("state_a")))
+        place_b = (upper_single_spaced(row.get("city_b")), upper_single_spaced(row.get("state_b")))
         if not all(place_a + place_b):
             name_pairs.add(frozenset((name_a, name_b)))
             continue
-        zip_a, zip_b = zips if all(zips) and {name_a, name_b} <= zip_names else ("", "")
-        identity_a = _build_identity(name_a, *place_a, zip_a)
-        identity_b = _build_identity(name_b, *place_b, zip_b)
-        identity_pairs.add(frozenset((identity_a, identity_b)))
-    return name_pairs, identity_pairs, frozenset(zip_names)
+        # A row with two ZIPs names two profiles (one name in one ZIP5); a row without them, every ZIP of each city.
+        zip_a, zip_b = upper_single_spaced(row.get("zip_a"))[:5], upper_single_spaced(row.get("zip_b"))[:5]
+        if not (zip_a and zip_b):
+            zip_a, zip_b = "", ""
+        identity_pairs.add(
+            frozenset((_build_identity(name_a, *place_a, zip_a), _build_identity(name_b, *place_b, zip_b)))
+        )
+    return name_pairs, identity_pairs
 
 
 @dataclass(frozen=True)
 class IdentityRules:
     """The reviewed donor identity rules, as build_identity_rules reads them; a test may give its own."""
 
-    # Names, and names at a place, that are different people (separate rows), and the names also keyed by ZIP5.
+    # Names, and names at a place (at a ZIP5 when the row gives two), that are different people (separate rows).
     separate_names: frozenset[frozenset[str]] = frozenset()
     separate_identities: frozenset[frozenset[str]] = frozenset()
-    zip_split_names: frozenset[str] = frozenset()
     # Two filings whose donors are one person (merge_keys rows): matching joins them before keys are named.
     merges: tuple[tuple[str, str], ...] = ()
     # The merge_keys rows nobody has read (review_status proposed), each as the row: listed, never applied.
@@ -104,11 +93,10 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         logger.info(
             "%s merge_keys rows are proposals nobody has read: not applied (identity_proposals.csv)", len(proposed)
         )
-    separate_names, separate_identities, zip_split_names = _load_separations(by_action["separate"])
+    separate_names, separate_identities = _load_separations(by_action["separate"])
     return IdentityRules(
         separate_names=frozenset(separate_names),
         separate_identities=frozenset(separate_identities),
-        zip_split_names=zip_split_names,
         merges=tuple(
             (row["sub_id_a"], row["sub_id_b"]) for row in by_action["merge_keys"] if row["review_status"] != "proposed"
         ),
@@ -139,18 +127,43 @@ def held_groups(df: pd.DataFrame, rules: IdentityRules) -> pd.Series:
     return groups.where(groups != "", by_place)
 
 
-def split_zip(name: str, zip_code: str, zip_split_names: frozenset[str]) -> str:
-    """Return the ZIP5 also keying this name, for ZIP-split names only."""
-    return upper_single_spaced(zip_code)[:5] if upper_single_spaced(name) in zip_split_names else ""
+def _places_kept_apart(place_a: tuple[str, ...], place_b: tuple[str, ...], rules: IdentityRules) -> bool:
+    """Tell whether a separate row names these two (name, city, state, ZIP5) as different people."""
+    if frozenset((place_a[0], place_b[0])) in rules.separate_names:
+        return True
+    in_city = frozenset((_build_identity(*place_a[:3]), _build_identity(*place_b[:3])))
+    in_zip = frozenset((_build_identity(*place_a), _build_identity(*place_b)))
+    return in_city in rules.separate_identities or in_zip in rules.separate_identities
+
+
+def _any_places_kept_apart(places_a: set, places_b: set, rules: IdentityRules) -> bool:
+    return any(_places_kept_apart(place_a, place_b, rules) for place_a in places_a for place_b in places_b)
 
 
 def identities_must_stay_separate(person_a: Profile, person_b: Profile, rules: IdentityRules) -> bool:
-    """Tell whether curated rules require these two donors stay separate."""
-    if frozenset((upper_single_spaced(person_a.name), upper_single_spaced(person_b.name))) in rules.separate_names:
-        return True
-    place_a = (person_a.name, person_a.city, person_a.state)
-    place_b = (person_b.name, person_b.city, person_b.state)
-    pair = frozenset((_build_identity(*place_a), _build_identity(*place_b)))
-    zip_a = _build_identity(*place_a, person_a.zip5[:5])
-    zip_b = _build_identity(*place_b, person_b.zip5[:5])
-    return pair in rules.separate_identities or frozenset((zip_a, zip_b)) in rules.separate_identities
+    """Tell whether a separate row names a filed name and place of each profile: they are different people."""
+    return _any_places_kept_apart(person_a.places, person_b.places, rules)
+
+
+def filed_places(filings: pd.DataFrame) -> pd.Series:
+    """Return each filing's (name, city, state, ZIP5), the place a separate row is read against."""
+    columns = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
+    places = filings[columns].map(upper_single_spaced)
+    return pd.Series(
+        list(zip(places.iloc[:, 0], places.iloc[:, 1], places.iloc[:, 2], places.iloc[:, 3].str[:5], strict=True)),
+        index=filings.index,
+        dtype=object,
+    )
+
+
+def filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, rules: IdentityRules) -> bool:
+    """Tell whether a separate row names a name and place of each side: the two sides are different people."""
+    return _any_places_kept_apart(set(filed_places(filings_a)), set(filed_places(filings_b)), rules)
+
+
+def separated_places_in(filings: pd.DataFrame, rules: IdentityRules) -> tuple | None:
+    """Return two names and places of these filings that a separate row keeps apart, or None."""
+    for place_a, place_b in combinations(sorted(set(filed_places(filings))), 2):
+        if _places_kept_apart(place_a, place_b, rules):
+            return place_a, place_b
+    return None

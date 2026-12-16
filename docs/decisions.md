@@ -2216,3 +2216,206 @@ Left for the owner:
   one woman, only a `merge_keys` row joins them.
 - After a pull, a filing abroad filed with a US state is found by reading `address_review.csv` (no map finds its
   address): it needs a `foreign` row.
+
+## Redesign, branch 7: a profile is one name in one ZIP5 (2026-12-16)
+
+**The ruling.** Matching starts from profiles. Until now a profile was one name in one city and state, so every
+filing of one name in one city was one donor with no pair to score and no proof read: the same name in two ZIPs
+of Boston was joined although the rule of 2026-12-14 says no two profiles join without a shared street, ZIP5 or
+employer. A profile is now one name in one ZIP5, with its generation suffix (`build_profiles` in
+`fec/matching/matcher.py`): the shared ZIP is the proof that joins its filings. The 17 filings with no ZIP5 (14
+abroad, 3 filed in the US with none) are their name at their city, state and street, and join another profile
+only on proof. The ZIP-split names went with it (`split_zip`, `zip_split_names`): they were the hand-made form of
+the same rule for the names a `separate` row had already split.
+
+**A profile keeps every place its filings name.** One ZIP5 can hold filings under two city names: 89 profiles do
+(ATLANTA and SANDY SPRINGS in 30327, NEWTON and NEWTON CENTER in 02459, MIAMI and SURFSIDE in 33154). A profile
+therefore carries every (name, city, state, ZIP5) its filings name (`places`, read by `filed_places` in
+`fec/matching/identity_rules.py`), not the city of its first filing, and the state that scores is any state both
+profiles name. Read from the first filing, a `separate` row on the second city was missed in one row order and
+seen in the other, and the run then stopped in `validate_separations`. No donor was hit (the only `separate` row
+on one of the 89 names is COHEN, RICHARD of New York, and his two-city profile is in 55305), but the result
+depended on the row order. `test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order` checks
+both orders.
+
+**Separate rows.** A `separate` row with two ZIPs names two profiles (the name at each ZIP5); one without ZIPs
+names every ZIP of each city; one without places names the two names everywhere. Before, a row's ZIPs counted only
+when one of its names was a ZIP-split name; read this way, GOLDSTEIN, RICHARD of Boca Raton 33431 stays apart from
+the one of Chevy Chase 20815, and his Boca Raton 33432 filings are not swept into that separation.
+
+A separation now holds between whole groups, not only the pair being scored (`_kept_apart` in
+`fec/matching/phases.py`). Matching, the run's own check (`validate_separations`), `changes.py` and the proposals
+ask one question, `_places_kept_apart`, over every filed name and place of each side.
+
+**Which side, when proof links a profile to both sides of a separate row.** With one-ZIP profiles WEINBERG,
+BARBARA ANNE of 90024 (2 filings, 10940 WILSHIRE BLVD; with her 90210 filings at 409 DRURY LN and four BARBI
+filings at 10940 WILSHIRE BLVD, joined by reviewed `merge_keys` rows, 10 filings) shares the street 10940 WILSHIRE
+BLVD with WEINBERG, BARBARA (4 filings) and only the ZIP 90024 with WEINBERG, BARBARA ANN (1 filing at 1094
+WILSHIRE BLVD SUITE 1960; her other 4 at 1094 WILSHIRE BLVD, 90017). The reviewed `separate` row BARBARA / BARBARA
+ANN (2026-10-28) keeps the two apart, so she can join one side only. The first build of this branch joined
+whichever pair it scored first: in file order BARBARA, in reverse or shuffled order BARBARA ANN (the reviewer's
+measure on the whole file, 19 filings in 4 groups). Sorting the pairs would only have handed the choice to the
+alphabet (it gave BARBARA ANN).
+
+The rule now: the phases only score pairs, and `join_scored_pairs` joins them once all are scored, the strongest
+proof first: a shared street, then a shared ZIP5, then a shared employer. A pair is read against the groups the
+stronger proof made, so BARBARA ANNE joins BARBARA on the street, and the ZIP pair with BARBARA ANN is then refused
+by the separate row. A street is the stronger proof because it names one house; a ZIP5 names thousands. It is also
+the reading of the separate row's own source: the BARBARA it keeps apart is the founder of The Washington
+Institute at 409 Drury Ln, whose filings are those of BARBARA ANNE and BARBI. Pairs of one strength are not read
+against each other: if together they would make a group holding a separated pair or two generation suffixes, none
+of them in that group joins and each is listed in `identity_proposals.csv`. On the whole file that happens nowhere;
+the WEINBERG pair is the only one the strength order decides (four other refused pairs, GINDI, ISAAC and SMALL,
+ALBERT, are named by their own `separate` rows directly). No WEINBERG cell changes against the commit before the
+branch, which had the same groups in file order. `test_a_profile_linked_to_both_sides_of_a_separate_row_joins_the_side_of_the_stronger_proof`
+runs this chain in both row orders; it failed in one before the change.
+
+**A hyphenated surname.** The compound-surname phase (`score_compound_surnames`) proposed a longer name holding
+every word of a shorter one, on the same street, but read ER-KOHEN-HURWITZ as one word, so it never proposed
+ER-KOHEN or HURWITZ beside it. A hyphen in a surname now parts its words there. With the city profile this gap was
+hidden: ER-KOHEN, ARIELLA of 1029 24TH ST, 90403 sat in one Santa Monica profile with the 709 10TH ST, 90402
+filings, which the reviewed `merge_keys` row of 2026-10-29 joins to ER-KOHEN-HURWITZ, ARIELLA. With ZIP profiles
+the 90403 part stood alone, though it shares the street and the ZIP+4 with ER-KOHEN-HURWITZ. It is not a score
+question: no phase put the pair forward. Now the phase joins 16 earlier donors, each pair at one street and one
+ZIP+4, the project's proof (filings in parentheses, the shown name first):
+
+| Donor shown | Joined with | Street, ZIP |
+| --- | --- | --- |
+| JACOBS, ADELE (25) | JACOBS-LIEBOWITZ, ADELE (5) | 36 LONDON TER, 06825 (both at JACOBS AND WALLACE) |
+| HOCHMAN, NAOMI (21) | COOPER-HOCHMAN, NAOMI (6) | 224 BARBOUR ST, 90293 (both MINOA MARKETING) |
+| LAINER-FAGAN, LISA (17) | LAINER, LISA (4) | 17134 OTSEGO ST, 91316 (both SELECTIVE REAL ESTATE INVESTMENTS) |
+| BEN-TZUR, RAN (14) | BEN, RAN (1) | 3225 COOLIDGE AVE, 90066 (both FENWICK AND WEST) |
+| ABRAMS-ROSENBERG, LISA (11) | ROSENBERG, LISA (1) | 2536 SANCTUARY DR, 33327 |
+| GENN-PITTMAN, VIVIAN (8) | GENN, VIVIAN (1) | 211 FAIRMOUNT AVE, 07452 |
+| ER-KOHEN, ARIELLA (8) | HURWITZ, ARIELLA (4) | 1029 24TH ST, 90403, through ER-KOHEN-HURWITZ, ARIELLA at that house |
+| WALLACE, ANITA (3) | NEVYAS-WALLACE, ANITA (1) | 231 TOWER LN, 19072 |
+| BRAUNSTEIN, MERRI (2) | MATZ-BRAUNSTEIN, MERRI (1) | 4028 S OCEAN BLVD, 33487 |
+| SHAPIRO-TUCHIN, MERYL (2) | TUCHIN, MERYL (1) | 1801 CENTURY PARK E, 90067 (both UCLA) |
+| BEN-ARI, SIGAL (2) | BEN, SIGAL (1) | 1549 KINGSFORD DR, 95608 |
+| MERENFELD-MOSCU, JUDITH, BAER-POSNER, EILEEN, GROSS, ABIGAIL, JOFFE, DENISE, SKOLNICK, TAMAR (1 each) | MOSCU, POSNER, HEPNER-GROSS, JOFFE-MANNER, TUMARKIN-SKOLNICK (1 each) | one house each |
+
+The ER-KOHEN filings, split by the first build of this branch, are one donor again.
+
+**Effect, measured against the commit before the branch** (its key cache, then `clean.py`, `geocode.py
+--cache-only`, `changes.py --base`):
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Confirmed person donors | 19,907 | 20,078 |
+| Earlier donors split | | 183 (4 into three parts), 2,521 filings, $15.25M in all |
+| Earlier donors joined | | 16, 149 filings, $147,186 (the hyphenated surnames above) |
+| Filings that took a new key | | 567, $9,381,145 |
+| Held filings, identity status | | no change |
+| Map points lost | | none: no address changed (145,934 filings keep a point) |
+
+The 183 splits are 191 pairs of parts, every one listed in `identity_proposals.csv`: 134 `no_shared_proof`, 47
+`one_name_one_city`, 10 `proof_below_line`. `changes.py` exits 1 on each split and join until a `merge_keys` row
+(one person) or a `separate` row (two) is written.
+
+**Splits that look alike in the cleaned file.** 13 split donors show the same employer, or the same ZIP, on both
+sides of the cleaned file. For 11 of them the two profiles share no proof when matching reads them: their filed
+employer texts differ, and the two texts become one company only through a row of the donor's own
+(`anchor_sub_id` in `employer_rules.csv`), which `apply_donor_company_rows` applies after matching, once donors are
+known. Traced on the frame that enters matching (score, then the two employer texts):
+
+| Donor | Score | Employer texts at matching |
+| --- | --- | --- |
+| LAKONISHOK, GUY | 65 | LSV / LSV ASSET MANAGEMENT |
+| MILLHAUSER, HOWARD | 65 | BROWARD PAPER / BROWARD PAPER AND PACKAGING |
+| MAOZ, NIR | 65 | KTBS / KTBS LAW |
+| SWICKLE, MATTHEW | 65 | PALESTRA CAPITAL MANAGEMENT / PALESTRA CAPITAL |
+| VROBEL, ARIK | 65 | YS TECH / YS YECH |
+| HORNBLASS, JONATHAN | 50 | ROYAL MEDIA GROUP, ROYAL NEWS / ROYAL MEDIA |
+| COHEN, CARI | 50 | ADVANCE NUTRITION / none (AN, read as no company) |
+| ARONOV, JAKE | 50 | ARONOV, ARONOV REALTY / ARONOV REALTY MANAGEMENT |
+| GRAY, ALEXANDRA | 45 | JOELE FRANK WILKINSON BRIMMER KATCHER / JOELE FRANK |
+| KRUPP, RICHARD | 30 | PIERPOINT, PIERPOINT CAPITAL / PIERPOINT CAPITAL MANAGEMENT |
+| WOLF, MICHAEL | 30 | WOLF RIFKIN / WOLF RIFKIN SHAPIRO SCHULMAN AND, WRSSR |
+
+A reviewed company row of one donor is not read as proof by matching. So these 11 will not rejoin when the score
+goes (branch 9, matching on proof alone): each needs a `merge_keys` row. The report reads the cleaned file, so it
+lists the first eight as `proof_below_line` and GRAY, KRUPP and WOLF, which matching never put forward (score
+under the line and no proof), as `one_name_one_city`. Only two shared proof at matching and scored under the line:
+ROBERTS, BENJAMIN (45, BANK OF AMERICA in New York and in Chapel Hill) and FEDER, DON / FEDER, DONALD in 90212
+(30, the shared ZIP5; FEDER, DONALD of 90212 files TRIUMPH, the 90210 part TRIUMPH MANAGEMENT).
+
+No `merge_keys` or `separate` row was written here. The FEC's filings to other committees would prove these
+pairs, but the FEC API refuses requests from this machine without a key (403), the owner's key is not here, and
+the FEC's search pages (www.fec.gov answers) are built from that API. The public DEMO_KEY is no way round: it was
+refused by its rate limit (429) on 2026-12-16, and when it answered later that day its limit was 10 requests
+(`x-ratelimit-limit`), against two or more requests for each of 191 pairs. No pair could be proven from this
+machine. A row written from such a reading by a model would in any case be `proposed` and join nobody until the
+owner reads it.
+
+The largest splits: JACOBSON, JONATHON of Boston ($6.64M: 02116 and 02117 at HIGHSAGE VENTURES, 02108 at
+HIGHFIELDS CAPITAL; read on 2026-12-14 as one man changing firms, but with no shared street, ZIP or employer in
+the filings), GROSSMAN, SANFORD of Aspen (81611 and 81612, $1.47M), SHEAR, HERBERT ($1.04M), EPSTEIN, ROBERT of
+Austin ($0.51M). The reading of 2026-12-14 is not proof: a `merge_keys` row with its source joins each.
+
+Of the 183 splits, 153 have a map point on every side: 98 are within 5 km, 137 within 10 km, 152 within 25 km,
+the farthest 28.9 km (the distance between the nearest homes of two parts; of three parts, the farthest such
+pair). A short distance is a lead, not proof.
+
+**The other cells that changed**, each read against the raw file:
+- On the split donors, 30 filings of 5 donors show the name their part files (CEISLER, LARRY; COHEN, CHERYL;
+  AFARI, AZADEH; RADOW, LINDY; and RHODA, SCHNEIDER, whose 33432 part, 600 S OCEAN BLVD, files that reversed
+  form 7 times and SCHNEIDER, RHODA E once, so the shown name is the reversed form: a `donor_name` row fixes it). On the
+  joined donors, 31 filings show the donor's one surname (table above).
+- 17 filings of 7 split donors show the employer the filing names (A PRIORI INVESTMENTS, ARKHOUSE PARTNERS,
+  TRIUMPH, ...) in place of the spelling the other part filed more.
+- 177 filings of 18 split donors change their previous employer: most lose one that came from the other part's
+  filings (PINCUS, ROBERT: SKADDEN ARPS); KORENVAES, HARLAN takes the one his own part names. The ROSENBERG, LISA filing joined to
+  ABRAMS-ROSENBERG, LISA takes NORTH BROWARD RADIOLOGISTS PA, the reviewed correction of her donor's own filing.
+- `employer_spellings.csv` gains one pair, UNIVERISTY OF WASHINGTON / UNIVERSITY OF WASHINGTON, now one donor's
+  (JOFFE, DENISE).
+
+**`identity_proposals.csv`.** The old `one_name_one_city` kind (one profile whose filings fall in unlinked parts)
+cannot happen within one ZIP5 and went. The kind now lists two donors of one name (last and first) in one city
+that no other kind lists and no `separate` row keeps apart, so every split is listed. Before: 224
+`no_shared_proof` / 14 `proof_below_line` / 28 (old kind) / 72 proposed; after: 372 / 25 / 47 / 72.
+
+**Row order.** Measured on the whole file: `match_donors` on the 121,362 filings that enter matching, in file
+order, reversed and shuffled twice, gives the same donor groups, the same donor keys and the same pairs for a
+person to read (by donor key), zero differences in each. Three things make it so: a profile is named by its ZIP5
+and keeps every place its filings name; joins wait until every pair is scored and go strongest proof first
+(above); and the pairs are taken in the order of their profile ids, which come from the name, place and suffix,
+never from the rows, so the root that names a new group's key is the same in any order (the compound-surname phase
+also reads its candidate names sorted, not in the order of a set). Before, in file order the same output; reversed,
+HELLRING, LAWRENCE took another key, and shuffled, the WEINBERG family fell differently. The strict xfail of
+`test_the_order_of_the_rows_changes_nothing` (HELLRING) now passes and lost its mark. Against the first build of
+this branch the groups are the same; two new keys of split donors are named from another root (COHEN, CHERYL R, 3
+filings; LISKOV, RICHARD, 6 filings).
+
+Code in `fec/`: 7,350 lines before, 7,391 after (41 added; the plan counted 40 removed). The ZIP-split names and
+`split_zip` went; the separation check on whole groups, the profile's places, the new proposals kind and the join
+on proof after scoring, strongest first, with its check of pairs of one strength (about 60 lines, the price of an
+output that no row order changes), take more than that.
+
+### Review of branch 7 (2026-12-16)
+
+Run again by the reviewer from the key cache of the commit before the branch (cf46dcb): `clean.py`, then
+`geocode.py --cache-only`, reproduce the committed output, key cache and reports byte for byte, and a second
+`clean.py` from the new key cache changes no cell. `ruff` passes; `pytest`: 240 passed, 1 xfailed. `fec/` has
+7,391 lines (7,350 before): the plan's 40 fewer is not met, and nothing was cut to meet it.
+
+| Checked | Result |
+| --- | --- |
+| Cells changed against cf46dcb | 892 in 736 filings: `donor_key` 567, name 61, first name 30, last name 39, employer 17, previous employer 178; every one on a split or joined donor |
+| The 16 joins | each pair shares a street and a ZIP5 in the cleaned file; 5 share an employer too |
+| The 183 splits (179 in two parts, 4 in three) | 191 pairs, all in `identity_proposals.csv`; 13 share proof in the cleaned file (12 an employer, FEDER the ZIP 90212), the 11 and 2 explained above |
+| WEINBERG, BARB* | 22 filings, no cell changed |
+| Row order, `match_donors` on the 121,362 filings entering matching, captured in a fresh run | reversed, shuffled twice (seeds 3 and 99) and sorted by sub_id: 0 groups, 0 keys and 0 of the 504 pairs to read differ |
+| Held filings, map points | 86 and 145,934, as before |
+
+Left for the owner:
+- The 191 split pairs in `identity_proposals.csv`, most money first (JACOBSON, JONATHON of Boston, $6.64M):
+  a `merge_keys` row joins one person, a `separate` row records two. No row was written here: the FEC key is not
+  on this machine, and a model does not merge or separate donors. `changes.py --base cf46dcb` exits 1 until then.
+- The 11 donors split although a company row of their own gives both parts one employer: decide whether each
+  takes a `merge_keys` row.
+- The rule that a street outranks a ZIP5 when a `separate` row lets a profile join one side only: today it
+  decides WEINBERG, BARBARA ANNE alone, and puts her where she stood before.
+- The 16 joins by a hyphenated surname at one street: read the table above; a `separate` row parts any pair that
+  is two people (a mother and a daughter of one first name).
+- RHODA, SCHNEIDER (8 filings, 33432) shows the reversed name her part files most: a `donor_name` row fixes it.
+

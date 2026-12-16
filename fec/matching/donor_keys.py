@@ -1,14 +1,12 @@
 """Name the donor groups matching found: a key per group, the earlier key when the group had one."""
 
 import hashlib
-from itertools import combinations
 
 import pandas as pd
 
 from fec.common.log import get_logger
-from fec.matching.identity_rules import IdentityRules, identities_must_stay_separate
+from fec.matching.identity_rules import IdentityRules, separated_places_in
 from fec.matching.name_compare import normalize_committee_name
-from fec.matching.scoring import Profile
 
 logger = get_logger(__name__)
 
@@ -17,11 +15,9 @@ def _short_hash(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-def individual_record_id(name: str, city: str, state: str, suffix: str, zip5: str) -> str:
-    """Individual record ID for matching, from cleaned cells; ZIP5 only for split names."""
-    base = f"{name}|{city}|{state}"
-    if zip5:
-        base = f"{base}|@{zip5}"
+def individual_record_id(name: str, place: str, suffix: str) -> str:
+    """Individual record ID for matching: the cleaned name, its place (ZIP5) and its generation suffix."""
+    base = f"{name}|{place}"
     return f"{base}|{suffix}" if suffix else base
 
 
@@ -82,14 +78,8 @@ def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series, held_filings: dic
 
 def validate_separations(df: pd.DataFrame, rules: IdentityRules) -> None:
     """Reject a donor containing a verified separation pair."""
-    columns = ["donor_key", "contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
-    profiles = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
-    for donor_key, group in profiles.groupby("donor_key"):
-        people = [
-            Profile(name=name, city=city, state=state, zip5=str(zip_code or "")[:5])
-            for _, name, city, state, zip_code in group.itertuples(index=False)
-        ]
-        for person_a, person_b in combinations(people, 2):
-            if identities_must_stay_separate(person_a, person_b, rules):
-                pair = f"{person_a} / {person_b}"
-                raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
+    people = df[df["entity_type"].eq("INDIVIDUAL")]
+    for donor_key, filings in people.groupby("donor_key"):
+        pair = separated_places_in(filings, rules)
+        if pair:
+            raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")

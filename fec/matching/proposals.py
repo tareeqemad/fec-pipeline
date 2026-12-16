@@ -5,23 +5,31 @@ Four kinds of rows, most money first:
                         with its evidence and source. The owner's reading turns it into a reviewed row, or deletes it.
     no_shared_proof     two donors whose names scored as one person, with no shared street, ZIP5 or employer:
                         matching did not join them. A reviewed merge_keys row joins them.
-    proof_below_line    two donors who share a street, ZIP5 or employer but scored under the line (a common name
-                        at one employer, in two cities). A reviewed merge_keys row joins them.
-    one_name_one_city   one donor, one name in one city, whose filings fall in parts with no shared street,
-                        ZIP5 or employer, two of them naming an employer: one person who moved or changed jobs,
-                        or two people. A reviewed separate row (with the two ZIPs) separates them.
-A pair is listed once: a proposed row takes the place of its pair in the other kinds.
+    proof_below_line    two donors of such a pair, or of a pair that shared proof and scored under the line (or
+                        that pairs of one proof left apart, join_scored_pairs), who share a street, ZIP5 or
+                        employer in the cleaned file. A donor's own company row
+                        (anchor_sub_id) is applied once donors are known, so matching never read it as proof: it
+                        can make two employer texts one here (LSV, LSV ASSET MANAGEMENT). A reviewed merge_keys
+                        row joins them.
+    one_name_one_city   two donors of one name (last and first) in one city that no kind above lists: a profile
+                        is one name in one ZIP5 (2026-12-16), so one name in two ZIPs of a city that shares no
+                        proof, or scores under the line, stands as two donors. A reviewed merge_keys row joins
+                        them; a separate row records that they were read apart.
+A pair is listed once: a proposed row takes the place of its pair in the other kinds. A pair a separate row keeps
+apart is not listed.
 Each row shows both sides as filed: names, cities, ZIPs, streets, employers, first and last date, filings, money,
 and the distance between their nearest two homes when the geocode cache places both.
 """
 
+from itertools import combinations
+
 import pandas as pd
 
 from fec.common.places import address_keys, distance_km
-from fec.common.text import filled_text
 from fec.geocoding.coordinate_checks import accepted_coordinates
-from fec.matching.matcher import UnionFind
-from fec.matching.proof import employers_as_proof, proof_of_filings, share_proof
+from fec.matching.identity_rules import IdentityRules, filings_kept_apart
+from fec.matching.name_compare import normalize_name
+from fec.matching.proof import proof_of_filings, share_proof
 
 PROPOSAL_COLUMNS = [
     "kind",
@@ -52,23 +60,14 @@ PROPOSAL_COLUMNS = [
 ]
 
 
-def identity_proposals(
-    cleaned: pd.DataFrame, geocode_cache: dict, proposed_merges: tuple[dict, ...] = ()
-) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with and _profile_id).
-
-    proposed_merges are the merge_keys rows nobody has read (IdentityRules.proposed_merges).
-    """
+def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rules: IdentityRules) -> pd.DataFrame:
+    """Return the rows of identity_proposals.csv from the cleaned filings (with _unproven_with)."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
     people["_address_key"] = address_keys(people)
-    people["_employer_proof"] = employers_as_proof(people["contributor_employer"])
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
-    proposed_rows, proposed_pairs = _proposed_merge_rows(people, points, proposed_merges)
-    rows = [
-        *proposed_rows,
-        *_no_shared_proof_rows(people, points, proposed_pairs),
-        *_one_name_one_city_rows(people, points),
-    ]
+    proposed_rows, listed = _proposed_merge_rows(people, points, identity_rules.proposed_merges)
+    scored_rows = _no_shared_proof_rows(people, points, listed)
+    rows = [*proposed_rows, *scored_rows, *_one_name_one_city_rows(people, points, listed, identity_rules)]
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
@@ -90,7 +89,8 @@ def _proposed_merge_rows(people: pd.DataFrame, points: dict, proposed_merges: tu
     return rows, pairs
 
 
-def _no_shared_proof_rows(people: pd.DataFrame, points: dict, proposed_pairs: set) -> list[list]:
+def _no_shared_proof_rows(people: pd.DataFrame, points: dict, listed: set) -> list[list]:
+    """Rows for the pairs matching scored as one person and did not join; each pair goes into listed."""
     key_of_sub_id = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
     pairs = set()
     for sub_id, others in zip(people["sub_id"].astype(str), people["_unproven_with"].fillna(""), strict=True):
@@ -99,7 +99,8 @@ def _no_shared_proof_rows(people: pd.DataFrame, points: dict, proposed_pairs: se
             # A pair a reviewed row or another proven path already joined is no longer a question.
             if key_a and key_b and key_a != key_b:
                 pairs.add(tuple(sorted((key_a, key_b))))
-    pairs -= proposed_pairs
+    pairs -= listed
+    listed |= pairs
     by_key = dict(tuple(people.groupby("donor_key")))
     rows = []
     for key_a, key_b in sorted(pairs):
@@ -111,35 +112,19 @@ def _no_shared_proof_rows(people: pd.DataFrame, points: dict, proposed_pairs: se
     return rows
 
 
-def _one_name_one_city_rows(people: pd.DataFrame, points: dict) -> list[list]:
+def _one_name_one_city_rows(people: pd.DataFrame, points: dict, listed: set, identity_rules: IdentityRules) -> list:
+    """Rows for two donors of one name in one city that no other kind lists and no separate row keeps apart."""
+    by_key = dict(tuple(people.groupby("donor_key")))
+    pairs = set()
+    # One name as matching compares it: last and first name, a middle name left aside (COHEN, CHERYL R).
+    name = people["contributor_name"].map(normalize_name)
+    for _, filings in people.groupby([name, people["contributor_city"], people["contributor_state"]]):
+        pairs.update(combinations(sorted(set(filings["donor_key"])), 2))
     rows = []
-    # A profile (one name in one place) is one donor without a pair to score: its parts are read here.
-    for _, filings in people[people["_profile_id"].notna()].groupby("_profile_id"):
-        parts = _parts_without_shared_proof(filings)
-        with_employer = [part for part in parts if part["_employer_proof"].ne("").any()]
-        if len(with_employer) >= 2:
-            # Most money first; at equal money, the part filed first.
-            largest = sorted(with_employer, key=_money_then_first_date)
-            rows.append(_proposal_row("one_name_one_city", largest[0], largest[1], points))
+    for key_a, key_b in sorted(pairs - listed):
+        if not filings_kept_apart(by_key[key_a], by_key[key_b], identity_rules):
+            rows.append(_proposal_row("one_name_one_city", by_key[key_a], by_key[key_b], points))
     return rows
-
-
-def _money_then_first_date(part: pd.DataFrame) -> tuple[float, str]:
-    return -part["contribution_receipt_amount"].astype(float).sum(), part["contribution_receipt_date"].astype(str).min()
-
-
-def _parts_without_shared_proof(filings: pd.DataFrame) -> list[pd.DataFrame]:
-    """Split one donor's filings into parts that no shared street, ZIP5 or employer links."""
-    parts = UnionFind()
-    streets = filled_text(filings["contributor_street_1"])
-    zips = filled_text(filings["contributor_zip"]).str[:5]
-    for street, zip5, employer in zip(streets, zips, filings["_employer_proof"], strict=True):
-        if len(zip5) == 5:
-            parts.union(("street", street), ("zip", zip5))
-        if employer:
-            parts.union(("street", street), ("employer", employer))
-    part = streets.map(lambda street: parts.find(("street", street)))
-    return [group for _, group in filings.groupby(part)]
 
 
 def _proposal_row(

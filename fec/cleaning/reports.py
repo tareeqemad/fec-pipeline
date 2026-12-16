@@ -22,6 +22,7 @@ from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_SPELLINGS_CSV, IDENTITY_PROPOSALS_CSV, NEW_OCCUPATIONS_CSV
 from fec.common.text import filled_text
 from fec.geocoding.pipeline import read_geocode_cache
+from fec.matching.identity_rules import IdentityRules
 from fec.matching.proposals import identity_proposals
 
 logger = get_logger(__name__)
@@ -141,12 +142,12 @@ def write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_na
         )
 
 
-def write_identity_proposals(cleaned: pd.DataFrame, proposed_merges: tuple[dict, ...]) -> None:
+def write_identity_proposals(cleaned: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """List the donors that may be one person and are not joined (fec/matching/proposals.py).
 
-    proposed_merges are the merge_keys rows nobody has read: each is listed with its evidence.
+    identity_rules give the merge_keys rows nobody has read, each listed with its evidence, and the separate rows.
     """
-    report = identity_proposals(cleaned, read_geocode_cache(), proposed_merges)
+    report = identity_proposals(cleaned, read_geocode_cache(), identity_rules)
     write_csv_atomic(report, IDENTITY_PROPOSALS_CSV)
     if len(report):
         logger.info("Donors that may be one person, not joined: %s (data/reports/identity_proposals.csv)", len(report))

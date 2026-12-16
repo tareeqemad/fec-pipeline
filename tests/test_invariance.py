@@ -28,10 +28,6 @@ def _donors(output: pd.DataFrame) -> set[frozenset]:
     return {frozenset(sub_ids) for _, sub_ids in output.groupby("donor_key")["sub_id"]}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="HELLRING, LAWRENCE: 5 filings take another key and the name LARRY when the rows come in reverse order",
-)
 def test_the_order_of_the_rows_changes_nothing():
     raw, earlier_keys = read_sample()
     reversed_raw = raw.iloc[::-1].reset_index(drop=True)

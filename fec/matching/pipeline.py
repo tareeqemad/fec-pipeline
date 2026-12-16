@@ -3,12 +3,13 @@
 Steps, in the order the code runs them:
     identify_donors
         1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
-        2. match_donors                 score name pairs and join the same person on proof: a shared street,
-                                        ZIP5 or employer (matcher.py, phases.py); then the reviewed merges join
-                                        the donors of their two filings (data/rules/identity_rules.csv)
+        2. match_donors                 one name in one ZIP5 is a profile; score name pairs, then join the same
+                                        person on proof, strongest first: a shared street, ZIP5, employer
+                                        (matcher.py, phases.py); then the reviewed merges join the donors of
+                                        their two filings (data/rules/identity_rules.csv)
         3. apply_donor_key              write the key on every matched filing, committee and organisation;
-                                        each filing's profile goes in _profile_id and a pair with no proof in
-                                        _unproven_with, for data/reports/identity_proposals.csv (proposals.py)
+                                        a pair with no proof goes in _unproven_with, for
+                                        data/reports/identity_proposals.csv (proposals.py)
         4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv): it names groups only
         5. hold_unproven_filings        filings whose owner is not proven count toward nobody
         6. _validate_generational_suffixes, validate_separations
@@ -54,9 +55,8 @@ def identify_donors(
     hold_group = held_groups(df_clean, identity_rules)
     # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
     matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
-    matched_keys, profile_ids, unproven = match_donors(df_clean[matched], identity_rules)
+    matched_keys, unproven = match_donors(df_clean[matched], identity_rules)
     apply_donor_key(df_clean, matched_keys)
-    df_clean["_profile_id"] = profile_ids
     _note_unproven_pairs(df_clean, unproven)
     if earlier_keys:
         lost = keep_earlier_keys(df_clean, earlier_keys, skip=hold_group.ne(""))

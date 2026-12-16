@@ -28,12 +28,12 @@ SCORE_RARE_EMPLOYER_OK = 10  # no geography, but a shared employer and a rare na
 
 @dataclass(slots=True)
 class Profile:
-    """One name at one place: what its filings share, the evidence a pair of profiles is compared on."""
+    """One name in one ZIP5: what its filings share, the evidence a pair of profiles is compared on."""
 
     name: str
-    city: str
-    state: str
     zip5: str
+    # Every (name, city, state, ZIP5) its filings name, as filed_places reads them: a ZIP can hold two city names.
+    places: frozenset = frozenset()
     norm_name: str = ""
     middle: str = ""
     suffix: str = ""
@@ -66,7 +66,7 @@ def compare_profiles(profile_a: Profile, profile_b: Profile, people_with_name: f
     """
     street = bool(profile_a.proof.streets & profile_b.proof.streets)
     employer = bool(profile_a.proof.employers & profile_b.proof.employers)
-    state = bool(profile_a.state) and profile_a.state == profile_b.state
+    state = bool({place[2] for place in profile_a.places} & {place[2] for place in profile_b.places} - {""})
     zip_a, zip_b = profile_a.zip5, profile_b.zip5
     both_zips = len(zip_a) == 5 and len(zip_b) == 5
     zip5 = both_zips and zip_a == zip_b

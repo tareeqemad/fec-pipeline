@@ -324,7 +324,7 @@ def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence(
     df = _identify(_two_cities(), rules)
     assert df.loc[df["sub_id"].eq("601"), "donor_key"].item() != df.loc[df["sub_id"].eq("602"), "donor_key"].item()
     df["identity_status"] = "confirmed"
-    report = identity_proposals(df, {}, rules.proposed_merges)
+    report = identity_proposals(df, {}, rules)
     # The pair is listed once, as the proposal, with what the reader found.
     assert report["kind"].tolist() == ["proposed_merge"]
     assert report.iloc[0]["evidence"] == "one firm's page names both homes"
@@ -344,7 +344,7 @@ def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
         "1 ELM ST|ENCINO|CA|91316": {"lat": 34.16, "lng": -118.50, "source": "census"},
         "2 OAK ST|WOODLAND HILLS|CA|91436": {"lat": 34.16, "lng": -118.60, "source": "census"},
     }
-    report = identity_proposals(df, cache)
+    report = identity_proposals(df, cache, IdentityRules())
     assert len(report) == 1
     row = report.iloc[0]
     assert row["kind"] == "no_shared_proof"
@@ -353,19 +353,106 @@ def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
     assert 9 < row["distance_km"] < 10
 
 
-def test_one_name_in_one_city_with_two_unlinked_employers_is_listed_not_split():
+def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_listed():
     from fec.matching.proposals import identity_proposals
 
     rows = [
-        _row("701", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10017", "535 5TH AVE", employer="LM ZARNOW CO"),
-        _row("702", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10018", "1359 BROADWAY", employer="LMZ"),
+        _row("701", "SMITH, JOHN", "JOHN", "SMITH", "NEW YORK", "NY", "10017", "535 5TH AVE", employer="LM ZARNOW CO"),
+        _row("702", "SMITH, JOHN", "JOHN", "SMITH", "NEW YORK", "NY", "10018", "1359 BROADWAY", employer="LMZ"),
     ]
     df = _identify(rows)
     df["identity_status"] = "confirmed"
-    assert df["donor_key"].nunique() == 1
-    report = identity_proposals(df, {})
+    # A profile is one name in one ZIP5: the city alone proves nothing, and a common name scores under the line.
+    assert df["donor_key"].nunique() == 2
+    report = identity_proposals(df, {}, IdentityRules())
     assert report["kind"].tolist() == ["one_name_one_city"]
     assert pd.isna(report.iloc[0]["distance_km"])
+    # A separate row records that the two were read apart: the pair is no longer listed.
+    separate = identity_rules(
+        {
+            "action": "separate",
+            "name_a": "SMITH, JOHN",
+            "name_b": "SMITH, JOHN",
+            "city_a": "NEW YORK",
+            "state_a": "NY",
+            "zip_a": "10017",
+            "city_b": "NEW YORK",
+            "state_b": "NY",
+            "zip_b": "10018",
+        }
+    )
+    assert identity_proposals(df, {}, separate).empty
+
+
+def test_one_name_in_one_zip_is_one_donor_and_a_filing_with_no_zip_joins_only_on_proof():
+    rows = [
+        _row("711", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10017", "535 5TH AVE", employer="LM ZARNOW CO"),
+        _row("712", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10017", "1359 BROADWAY", employer="LMZ"),
+        _row("713", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "", "9 WALL ST", employer="OTHER CO"),
+    ]
+    keys = _keys(_identify(rows))
+    assert keys["711"] == keys["712"]
+    assert keys["713"] != keys["711"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order(reverse):
+    # One ZIP5 holds filings under two city names: the profile keeps both, so a separate row on either holds.
+    rows = [
+        _row("721", "ZARNOW, LEE", "LEE", "ZARNOW", "NEWTON", "MA", "02459", "1 ELM ST"),
+        _row("722", "ZARNOW, LEE", "LEE", "ZARNOW", "NEWTON CENTER", "MA", "02459", "1 ELM ST"),
+        _row("723", "ZARNOW, LEE", "LEE", "ZARNOW", "BOSTON", "MA", "02116", "9 PARK ST"),
+    ]
+    if reverse:
+        rows.reverse()
+    keys = _keys(_identify(rows))
+    assert keys["721"] == keys["722"] == keys["723"]  # the shared employer joins them without the row
+    separate = identity_rules(
+        {
+            "action": "separate",
+            "name_a": "ZARNOW, LEE",
+            "name_b": "ZARNOW, LEE",
+            "city_a": "NEWTON CENTER",
+            "state_a": "MA",
+            "city_b": "BOSTON",
+            "state_b": "MA",
+        }
+    )
+    keys = _keys(_identify(rows, separate))
+    assert keys["721"] == keys["722"] != keys["723"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_profile_linked_to_both_sides_of_a_separate_row_joins_the_side_of_the_stronger_proof(reverse):
+    # WEINBERG (2026-12-16): BARBARA ANNE shares a street with BARBARA and only a ZIP5 with BARBARA ANN, whom a
+    # separate row keeps apart from BARBARA. The street decides her side, in either row order.
+    rows = [
+        _row("741", "WEINBERG, BARBARA ANN", "BARBARA", "WEINBERG", "LOS ANGELES", "CA", "90024", "1094 WILSHIRE BLVD"),
+        _row(
+            "742", "WEINBERG, BARBARA ANNE", "BARBARA", "WEINBERG", "LOS ANGELES", "CA", "90024", "10940 WILSHIRE BLVD"
+        ),
+        _row("743", "WEINBERG, BARBARA", "BARBARA", "WEINBERG", "LOS ANGELES", "CA", "90024", "10940 WILSHIRE BLVD"),
+    ]
+    if reverse:
+        rows.reverse()
+    separate = identity_rules({"action": "separate", "name_a": "WEINBERG, BARBARA", "name_b": "WEINBERG, BARBARA ANN"})
+    keys = _keys(_identify(rows, separate))
+    assert keys["742"] == keys["743"] != keys["741"]
+
+
+def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street():
+    filings = [
+        ("731", "ER-KOHEN", "90403", "1029 24TH ST"),
+        ("732", "ER-KOHEN-HURWITZ", "90403", "1029 24TH ST"),
+        ("733", "ER-KOHEN-HURWITZ", "90402", "709 10TH ST"),
+    ]
+    rows = [
+        _row(sub_id, f"{last}, ARIELLA", "ARIELLA", last, "SANTA MONICA", "CA", zip5, street, employer=None)
+        for sub_id, last, zip5, street in filings
+    ]
+    keys = _keys(_identify(rows))
+    assert keys["731"] == keys["732"]
+    assert keys["733"] != keys["731"]  # another street in another ZIP, and no employer: nothing proves one person
 
 
 def test_how_rare_a_name_is_comes_from_the_census_not_from_this_data():

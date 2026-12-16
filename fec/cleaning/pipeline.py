@@ -129,7 +129,7 @@ def main() -> pd.DataFrame:
     roster_donors = new_donor_rows(read_rosters(filed_keys), filed_keys, rules.work)
     write_new_occupations(output, roster_donors)
     write_employer_spellings(output, df, rules.work.company_names)
-    write_identity_proposals(cleaned, rules.identity.proposed_merges)
+    write_identity_proposals(cleaned, rules.identity)
     _print_summary(output, time.perf_counter() - start)
     logger.info("Next: python geocode.py")
     return output
