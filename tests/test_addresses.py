@@ -7,7 +7,6 @@ import pytest
 
 from fec import geocode, paths, rules
 from fec.clean import addresses
-from fec.match import proof
 
 HOUSE_FILINGS = Path(__file__).parent / "fixtures" / "house_filings.csv"
 
@@ -37,44 +36,69 @@ def test_address_rule_can_clear_the_street(tmp_path):
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
 
-def test_standard_address_follows_usps_with_no_table_of_ours():
+SAINT_LOUIS = ("SAINT LOUIS", "MO", "63141")
 
-    def std(street_1, street_2="", city="SAINT LOUIS", zipcode="63141"):
-        """Return the standard form of one address."""
-        return addresses.standardize_address(street_1, street_2, city, "MO", zipcode)[:3]
 
-    assert std("50 EAST 79TH STREET, 16D") == ("50 E 79TH ST", "# 16D", "SAINT LOUIS")
-    assert std("123 Town Square Place #515".upper()) == (
-        "123 TOWN SQUARE PL",
-        "# 515",
-        "SAINT LOUIS",
-    )
-    assert std("750 SOUTH ST") == ("750 SOUTH ST", "", "SAINT LOUIS")
-    assert std("374 N COAST HIGHWAY 101 SUITE 2") == ("374 N COAST HWY 101", "STE 2", "SAINT LOUIS")
-    assert std("9 W 57 ST", "PMB #333") == ("9 W 57TH ST", "PMB 333", "SAINT LOUIS")
-    assert std("181 BEACH 137TH STREET")[0] == "181 BEACH 137TH ST"
-    assert std("4910 E MISSION HILL DR")[0] == "4910 E MISSION HILL DR"
-    assert std("122 LA PLATA")[0] == "122 LA PLATA"
-    assert std("1811 AVENUE V")[0] == std("1811 AVE V")[0] == "1811 AVE V"
-    assert std("123 MAIN ST", "5TH FLOOR") == ("123 MAIN ST", "FL 5", "SAINT LOUIS")
-    assert std("P.O. BOX 68033") == ("PO BOX 68033", "", "SAINT LOUIS")
-    assert std("C/O RED CURVE SOLUTIONS LLC", "138 CONANT ST STE 401") == (
-        "138 CONANT ST",
-        "STE 401",
-        "SAINT LOUIS",
-    )
-    assert std("SOMEONE@GMAIL.COM")[0] == ""
-    assert std("1 MAIN ST", "# 539")[1] == "# 539"
-    assert std("1 MAIN ST", "SAIN MO")[1] == ""
-    assert std("22649 SHAKER BLVD SAINT LOUIS MO 631")[0] == "22649 SHAKER BLVD"
-    assert std("UNIT 8606 7485 VICTORY LANE")[:2] == ("7485 VICTORY LN", "UNIT 8606")
-    assert std("13764RIVOLI DRIVE")[0] == "13764 RIVOLI DR"
-    assert std("BOX 137")[0] == "PO BOX 137"
-    assert std("1 MAIN ST", city="ST LOUIS")[2] == "SAINT LOUIS"
-    assert std("1 MAIN ST", city="ST LOUS")[2] == "SAINT LOUIS"
-    assert std("1 MAIN ST", city="CREVE COEUR")[2] == "CREVE COEUR"
-    assert std("1 MAIN ST", city="SPRINGFIELD")[2] == "SPRINGFIELD"
+@pytest.mark.parametrize(
+    ("filed", "standard"),
+    [
+        (("50 EAST 79TH STREET, 16D", "", *SAINT_LOUIS), ("50 E 79TH ST", "# 16D")),
+        (("123 TOWN SQUARE PLACE #515", "", *SAINT_LOUIS), ("123 TOWN SQUARE PL", "# 515")),
+        (("750 SOUTH ST", "", *SAINT_LOUIS), ("750 SOUTH ST", "")),
+        (("374 N COAST HIGHWAY 101 SUITE 2", "", *SAINT_LOUIS), ("374 N COAST HWY 101", "STE 2")),
+        (("9 W 57 ST", "PMB #333", *SAINT_LOUIS), ("9 W 57TH ST", "PMB 333")),
+        (("181 BEACH 137TH STREET", "", *SAINT_LOUIS), ("181 BEACH 137TH ST", "")),
+        (("4910 E MISSION HILL DR", "", *SAINT_LOUIS), ("4910 E MISSION HILL DR", "")),
+        (("122 LA PLATA", "", *SAINT_LOUIS), ("122 LA PLATA", "")),
+        (("1811 AVENUE V", "", *SAINT_LOUIS), ("1811 AVE V", "")),
+        (("1811 AVE V", "", *SAINT_LOUIS), ("1811 AVE V", "")),
+        (("123 MAIN ST", "5TH FLOOR", *SAINT_LOUIS), ("123 MAIN ST", "FL 5")),
+        (("P.O. BOX 68033", "", *SAINT_LOUIS), ("PO BOX 68033", "")),
+        (("C/O RED CURVE SOLUTIONS LLC", "138 CONANT ST STE 401", *SAINT_LOUIS), ("138 CONANT ST", "STE 401")),
+        (("SOMEONE@GMAIL.COM", "", *SAINT_LOUIS), ("", "")),
+        (("1 MAIN ST", "# 539", *SAINT_LOUIS), ("1 MAIN ST", "# 539")),
+        (("1 MAIN ST", "SAIN MO", *SAINT_LOUIS), ("1 MAIN ST", "")),
+        (("22649 SHAKER BLVD SAINT LOUIS MO 631", "", *SAINT_LOUIS), ("22649 SHAKER BLVD", "")),
+        (("UNIT 8606 7485 VICTORY LANE", "", *SAINT_LOUIS), ("7485 VICTORY LN", "UNIT 8606")),
+        (("13764RIVOLI DRIVE", "", *SAINT_LOUIS), ("13764 RIVOLI DR", "")),
+        (("BOX 137", "", *SAINT_LOUIS), ("PO BOX 137", "")),
+        (("12283 OLIVE BLVD", "LOUI MO", *SAINT_LOUIS), ("12283 OLIVE BLVD", "")),
+        (("2655", "", "MINNEAPOLIS", "MN", "55408"), ("2655", "")),
+        (("5200 TOWN CENTER CIR", "FL 4", "BOCA RATON", "FL", "33486"), ("5200 TOWN CENTER CIR", "FL 4")),
+        (("1 MAIN ST", "FL 334", "BOCA RATON", "FL", "33486"), ("1 MAIN ST", "")),
+        (("8 8 MILE RD", "", "DETROIT", "MI", "48203"), ("8 8 MILE RD", "")),
+        (("13900 BORA BORA WAY", "", "MARINA DEL REY", "CA", "90292"), ("13900 BORA BORA WAY", "")),
+        (("320 W 31 ST STREET", "", "LOS ANGELES", "CA", "90007"), ("320 W 31 ST", "")),
+        (("55 CENTRAL PARK WEST", "", "WEST NEW YORK", "NJ", "07093"), ("55 CENTRAL PARK W", "")),
+        (("3208 BLOOMFIELD SHORE DRIVE, WEST", "", "WEST BLOOMFIELD", "MI", "48323"), ("3208 BLOOMFIELD SHORE DR", "")),
+        (("490 HOLIDAY DRIVE, HALLANDALE BEAC", "", "HALLANDALE BEACH", "FL", "33009"), ("490 HOLIDAY DR", "")),
+        (("10693 WEIL RD", "CINC OH", "MONTGOMERY", "OH", "45249"), ("10693 WEIL RD", "")),
+        (("5125 SUFFOLK DR", "FL BOCARA", "BOCA RATON", "FL", "33496"), ("5125 SUFFOLK DR", "")),
+        (
+            ("1111 SUMMER ST, STE 301", "C/O CACACE TUSCH & SANTAGATA", "STAMFORD", "CT", "06905"),
+            ("1111 SUMMER ST", "STE 301"),
+        ),
+        (("3100 S OCEAN BLVD", "PH 603S", "PALM BEACH", "FL", "33480"), ("3100 S OCEAN BLVD", "PH 603S")),
+    ],
+)
+def test_a_street_takes_the_usps_standard_form_and_keeps_every_filed_part(filed, standard):
+    assert addresses.standardize_street(*filed) == standard
 
+
+@pytest.mark.parametrize(
+    ("filed", "standard"),
+    [
+        ("ST LOUIS", "SAINT LOUIS"),
+        ("ST LOUS", "SAINT LOUIS"),
+        ("CREVE COEUR", "CREVE COEUR"),
+        ("SPRINGFIELD", "SPRINGFIELD"),
+    ],
+)
+def test_a_city_takes_the_usps_name_of_its_zip(filed, standard):
+    assert addresses.standardize_address("1 MAIN ST", "", filed, "MO", "63141")[2] == standard
+
+
+def test_standardizing_the_filings_twice_changes_nothing():
     df = pd.DataFrame(
         {
             "sub_id": ["1"],
@@ -86,10 +110,7 @@ def test_standard_address_follows_usps_with_no_table_of_ours():
         }
     )
     addresses.standardize_addresses(df)
-    assert df.loc[0, ["contributor_street_1", "contributor_street_2"]].tolist() == [
-        "123 E 13TH ST",
-        "APT 4",
-    ]
+    assert df.loc[0, ["contributor_street_1", "contributor_street_2"]].tolist() == ["123 E 13TH ST", "APT 4"]
     once = df.copy()
     addresses.standardize_addresses(df)
     pd.testing.assert_frame_equal(df, once)
@@ -263,28 +284,10 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeyp
     assert list(found[["state", "sub_id", "other_sub_id"]].iloc[0]) == ["IL", "4", "3"]
 
 
-def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
+def test_a_house_number_filed_alone_stays_the_house_and_has_no_map_point():
 
-    assert addresses.standardize_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
     assert addresses.get_house_number("2655") == "2655"
     assert not geocode.can_have_point("2655|MINNEAPOLIS|MN|55408")
-    filing = {"contributor_street_1": ["2655"], "contributor_zip": [""], "contributor_employer": [""]}
-    filings = pd.DataFrame(filing | {"contributor_state": ["MN"], "contributor_name": ["DOE, JANE"]})
-    assert proof.collect_proof(filings).streets == frozenset()
-
-
-def test_a_street_filed_without_its_type_proves_the_same_street_and_two_types_prove_nothing():
-
-    def proof_at(street):
-        """Return the proof of one filing at this street."""
-        filing = {"contributor_street_1": [street], "contributor_zip": [""], "contributor_employer": [""]}
-        return proof.collect_proof(
-            pd.DataFrame(filing | {"contributor_state": ["CA"], "contributor_name": ["DOE, JANE"]})
-        )
-
-    assert proof.share_street(proof_at("19539 TULSA"), proof_at("19539 TULSA ST"))
-    assert proof.share_street(proof_at("8631 W THIRD"), proof_at("8631 W 3RD ST"))
-    assert not proof.share_street(proof_at("595 WICKLOW RD"), proof_at("595 WICKLOW CT"))
 
 
 def _left_as_filed(anchor_sub_id, street, zip_code, other_street, other_zip):
@@ -355,43 +358,6 @@ def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number(
         "2655 E LAKE OF THE ISLES PKWY",
         "70",
     ]
-
-
-def test_the_parser_keeps_every_part_of_a_filed_street():
-
-    floor = addresses.standardize_street("5200 TOWN CENTER CIR", "FL 4", "BOCA RATON", "FL", "33486")
-    assert floor == ("5200 TOWN CENTER CIR", "FL 4")
-    assert addresses.standardize_street("1 MAIN ST", "FL 334", "BOCA RATON", "FL", "33486")[1] == ""
-    assert addresses.standardize_street("8 8 MILE RD", "", "DETROIT", "MI", "48203")[0] == "8 8 MILE RD"
-    assert (
-        addresses.standardize_street("13900 BORA BORA WAY", "", "MARINA DEL REY", "CA", "90292")[0]
-        == "13900 BORA BORA WAY"
-    )
-    assert addresses.standardize_street("320 W 31 ST STREET", "", "LOS ANGELES", "CA", "90007")[0] == "320 W 31 ST"
-    assert (
-        addresses.standardize_street("55 CENTRAL PARK WEST", "", "WEST NEW YORK", "NJ", "07093")[0]
-        == "55 CENTRAL PARK W"
-    )
-    assert addresses.standardize_street("3208 BLOOMFIELD SHORE DRIVE, WEST", "", "WEST BLOOMFIELD", "MI", "48323")[
-        0
-    ] == ("3208 BLOOMFIELD SHORE DR")
-    assert addresses.standardize_street("490 HOLIDAY DRIVE, HALLANDALE BEAC", "", "HALLANDALE BEACH", "FL", "33009")[
-        0
-    ] == ("490 HOLIDAY DR")
-
-
-def test_a_second_line_that_repeats_the_place_or_names_the_recipient_is_no_unit():
-
-    assert addresses.standardize_street("12283 OLIVE BLVD", "LOUI MO", "SAINT LOUIS", "MO", "63141")[1] == ""
-    assert addresses.standardize_street("10693 WEIL RD", "CINC OH", "MONTGOMERY", "OH", "45249")[1] == ""
-    assert addresses.standardize_street("5125 SUFFOLK DR", "FL BOCARA", "BOCA RATON", "FL", "33496")[1] == ""
-    assert addresses.standardize_street(
-        "1111 SUMMER ST, STE 301", "C/O CACACE TUSCH & SANTAGATA", "STAMFORD", "CT", "06905"
-    ) == (
-        "1111 SUMMER ST",
-        "STE 301",
-    )
-    assert addresses.standardize_street("3100 S OCEAN BLVD", "PH 603S", "PALM BEACH", "FL", "33480")[1] == "PH 603S"
 
 
 def test_a_placeholder_is_cleared_from_both_street_lines():

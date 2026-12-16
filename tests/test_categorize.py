@@ -59,24 +59,15 @@ def test_rows_are_appended_in_the_file_line_endings(tmp_path, monkeypatch):
     assert table.read_bytes().endswith(b'PIANO TEACHER,,,EDUCATION,"categorize.py 2026-12-13: x, y"\r\n')
 
 
-def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
-    table = tmp_path / "occupations.csv"
-    table.write_text(
-        "text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nTUTOR,,,EDUCATION,categorize.py x\n"
-        "ATTY,ATTORNEY,,,reviewed\n"
-    )
-    monkeypatch.setattr(paths, "OCCUPATIONS", table)
-    assert categorize.read_reviewed_examples(categorize.read_table(), {"INSURANCE", "EDUCATION"}) == [
-        ("ACTUARY", "INSURANCE")
-    ]
-
-
-def test_no_status_is_offered_and_no_example_shows_one(tmp_path, monkeypatch):
+def test_no_status_is_offered_and_no_example_is_a_status_or_a_row_it_wrote(tmp_path, monkeypatch):
     offered = {name for name, _ in categorize.read_person_categories()}
     assert "OTHER" in offered
     assert not offered & common.STATUS_WORDS
     table = tmp_path / "occupations.csv"
-    table.write_text("text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nRETIREE,,,RETIRED,read\n")
+    table.write_text(
+        "text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nRETIREE,,,RETIRED,read\n"
+        "TUTOR,,,EDUCATION,categorize.py x\nATTY,ATTORNEY,,,reviewed\n"
+    )
     monkeypatch.setattr(paths, "OCCUPATIONS", table)
     assert categorize.read_reviewed_examples(categorize.read_table(), offered) == [("ACTUARY", "INSURANCE")]
 

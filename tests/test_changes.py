@@ -60,14 +60,18 @@ def _after():
     return _frame(rows)
 
 
+def _report():
+    """Return the report of the later file, with no rows."""
+    return changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules())
+
+
 def _kind(report, kind):
     """Return the report rows of one kind."""
     return report[report["kind"].eq(kind)]
 
 
 def test_a_join_of_earlier_keys_lists_both_sides():
-    report = changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules())
-    joined = _kind(report, "joined")
+    joined = _kind(_report(), "joined")
     assert list(joined["before"]) == ["keyA + keyB"]
     assert "WELLESLEY MA 02482" in joined["evidence"].iloc[0]
     assert "BROOKLINE MA 02445" in joined["evidence"].iloc[0]
@@ -75,41 +79,41 @@ def test_a_join_of_earlier_keys_lists_both_sides():
 
 
 def test_a_split_of_an_earlier_key_lists_both_keys_now():
-    split = _kind(changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules()), "split")
+    split = _kind(_report(), "split")
     assert list(split["donor_key"]) == ["keyC"]
     assert list(split["after"]) == ["keyC + keyF"]
     assert list(split["reviewed"]) == ["no"]
 
 
 def test_a_removed_filing_is_listed_by_its_donor():
-    removed = _kind(changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules()), "removed")
+    removed = _kind(_report(), "removed")
     assert list(removed["donor_key"]) == ["keyD"]
     assert list(removed["evidence"]) == ["5"]
 
 
 def test_a_renamed_donor_is_one_row_per_column_and_change():
-    changed = _kind(changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules()), "old filing")
+    changed = _kind(_report(), "old filing")
     renamed = changed[changed["column"].eq("contributor_name")]
     assert list(zip(renamed["before"], renamed["after"])) == [("ROATH, BOB", "ROATH, ROBERT")]
 
 
 def test_a_new_filing_of_an_earlier_donor_with_no_shared_street_zip_or_employer_is_listed():
     unanchored = _kind(
-        changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules()),
+        _report(),
         "new filing, no shared street, ZIP or employer",
     )
     assert list(unanchored["after"]) == ["7"]
 
 
 def test_new_filings_and_new_donors_are_summed_per_committee():
-    report = changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules())
+    report = _report()
     assert list(_kind(report, "new filings of earlier donors")["filings"]) == [2]
     assert list(_kind(report, "new donors")["filings"]) == [1]
 
 
 def test_an_unreviewed_identity_change_stops():
     with pytest.raises(SystemExit):
-        changes.stop_on_unreviewed(changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules()))
+        changes.stop_on_unreviewed(_report())
 
 
 def test_reviewed_rows_let_the_identity_changes_pass():
@@ -138,11 +142,6 @@ def _one_kind(before_rows, after_rows, kind, reviewed_rules=None):
     """Build the report and return it and one kind."""
     report = changes.build_report(_frame(before_rows), _frame(after_rows), reviewed_rules or keys.IdentityRules())
     return report, _kind(report, kind)
-
-
-def test_a_split_that_shares_proof_stops():
-    report = changes.build_report(_frame(BEFORE), _after(), keys.IdentityRules())
-    assert list(_kind(report, "split")["reviewed"]) == ["no"]
 
 
 def test_a_split_kept_apart_for_want_of_proof_waits_for_the_owner():

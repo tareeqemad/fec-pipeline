@@ -32,18 +32,19 @@ GOOD_FILING = {
     "employer_status": "active",
 }
 
-BREAKING = {
-    "sub_id is a unique number": {"sub_id": "10O2"},
-    "transaction_id is unique": {"transaction_id": "T1001"},
-    "every contribution has a readable amount": {"contribution_receipt_amount": "ONE HUNDRED"},
-    "every contribution has a readable date": {"contribution_receipt_date": "JANUARY"},
-    "no contribution is dated more than 60 days ahead": {"contribution_receipt_date": "2099-01-05"},
-    "every two-year period is a number": {"two_year_transaction_period": "TWENTY"},
-    "the recipient is a committee of data/reference/committees.csv": {"recipient_committee": "NO SUCH PAC"},
-    "no name holds ` ; [ ] or @": {"contributor_first_name": "JA[NE"},
-    "an employer or previous employer is not a work status or no answer": {"contributor_employer": "N/A"},
-    "every filing has an entity type, the FEC's code or a reviewed row's": {"entity_type": None},
-}
+BREAKING = [
+    ("sub_id is a unique number", {"sub_id": "10O2"}),
+    ("sub_id is a unique number", {"sub_id": "1001"}),
+    ("transaction_id is unique", {"transaction_id": "T1001"}),
+    ("every contribution has a readable amount", {"contribution_receipt_amount": "ONE HUNDRED"}),
+    ("every contribution has a readable date", {"contribution_receipt_date": "JANUARY"}),
+    ("no contribution is dated more than 60 days ahead", {"contribution_receipt_date": "2099-01-05"}),
+    ("every two-year period is a number", {"two_year_transaction_period": "TWENTY"}),
+    ("the recipient is a committee of data/reference/committees.csv", {"recipient_committee": "NO SUCH PAC"}),
+    ("no name holds ` ; [ ] or @", {"contributor_first_name": "JA[NE"}),
+    ("an employer or previous employer is not a work status or no answer", {"contributor_employer": "N/A"}),
+    ("every filing has an entity type, the FEC's code or a reviewed row's", {"entity_type": None}),
+]
 
 
 def _filings(*changes: dict) -> pd.DataFrame:
@@ -58,25 +59,20 @@ def _filings(*changes: dict) -> pd.DataFrame:
 def test_a_filing_that_breaks_nothing_passes_every_check():
     result = pipeline.run_quality_gates(_filings({}), ())
     assert result["issues"] == []
-    assert set(result["checks"]) == set(BREAKING) | {"every sub_id a rule names is a filing"}
+    assert set(result["checks"]) == {check for check, _ in BREAKING} | {"every sub_id a rule names is a filing"}
 
 
-@pytest.mark.parametrize("must_hold", list(BREAKING))
-def test_each_check_fails_on_the_filing_that_breaks_it(must_hold):
-    result = pipeline.run_quality_gates(_filings(BREAKING[must_hold]), ())
+@pytest.mark.parametrize(("must_hold", "change"), BREAKING)
+def test_each_check_fails_on_the_filing_that_breaks_it(must_hold, change):
+    result = pipeline.run_quality_gates(_filings(change), ())
     assert result["checks"][must_hold] == 1
-    assert not result["passed"] and result["issues"][0].endswith(BREAKING[must_hold].get("sub_id", "2001"))
+    assert not result["passed"] and result["issues"][0].endswith(change.get("sub_id", "2001"))
 
 
 def test_a_missing_column_fails_the_check_that_needs_it():
     result = pipeline.run_quality_gates(_filings({}).drop(columns="contributor_employer"), ())
     assert result["checks"]["an employer or previous employer is not a work status or no answer"].startswith("failed")
     assert not result["passed"]
-
-
-def test_a_repeated_sub_id_breaks_the_unique_number_check():
-    result = pipeline.run_quality_gates(_filings({"sub_id": "1001"}), ())
-    assert result["checks"]["sub_id is a unique number"] == 1
 
 
 def test_a_rule_naming_a_sub_id_that_is_not_a_filing_stops_with_its_file_and_line():

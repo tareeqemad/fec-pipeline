@@ -5325,3 +5325,52 @@ What waits for the owner:
 | `is_individual` of the raw file | 1 column | No code reads it now; `pull.py` still asks the FEC for it and saves it |
 
 Lines of `fec/`: 5,218 before, 5,215 after; the plan expected 60 fewer and the backfill command took 47 of them.
+
+## Branch 31: each test once (2026-12-16)
+
+Only `tests/` changed; no line of `fec/` and no data file.
+
+| What | Before | After |
+| --- | --- | --- |
+| Lines of `tests/` | 3,867 | 3,667 |
+| Tests counted by pytest (a parametrized case counts as one) | 245 | 310 |
+| Lines of `fec/` run by the whole suite | 2,912 of 3,196 | 2,912 of 3,196, the same lines in every file |
+| Lines of `fec/` | 5,215 | 5,215 |
+
+Five tests went because another test checks the same behaviour:
+
+| Removed | Checked by |
+| --- | --- |
+| `test_same_donor_gets_one_key` | the ZARNOW tests (one name in one ZIP, under two cities too) |
+| `test_same_name_retirees_need_real_shared_evidence` | `test_a_name_in_one_state_without_proof_stays_two_donors_listed_with_the_distance` |
+| `test_a_reviewed_merge_keys_row_joins_a_pair_without_proof` | `test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only` (FAIN) |
+| `test_a_split_that_shares_proof_stops` | `test_a_split_of_an_earlier_key_lists_both_keys_now` |
+| `test_raw_row_keeps_the_fec_source_fields` | `test_fill_source_fields_fills_only_the_three_empty_columns` (now files `org `) and `test_pull_committee_appends_only_new_sub_ids` |
+
+Tests that differed only in their cases became tables: the street and city standard forms (34 and 4 cases), proof
+(`share_proof`, 9 cases, the street cases of `test_addresses.py` included), the three ways two cities join, the
+employer names, the work boxes, `read_name`, one donor's two company names (15 cases), the quality gates. Three
+cases of the work table went (43209876, A@B.COM, NM): `test_a_box_without_a_row_is_a_company_or_a_job_unless_it_names_nothing`
+reads the same three texts. One test was made to test what its name says: two middle initials at one employer in
+two states never reached the middle-name guard (an employer in two states is no proof), so it is now one state,
+and DAVID beside DAVID A joins.
+
+**Review (2026-12-16).** The whole diff was read. Ruff clean, 310 tests pass. Coverage measured again before and
+after: the same 2,912 lines. Coverage does not say a test still checks a line, so twelve small faults were put in
+`fec/` one at a time (a street without its type no longer proof, an employer proof without the shared state, the
+ZIP5 guard off, the FEC code not stripped or not in capitals, an accepted point looked up again, a reviewed company
+name not applied, the unproven pairs not returned, a `merge_keys` row not applied, the middle-name guard off): the
+changed unit tests catch eleven; the twelfth (an employer with no row not tidied) is caught by the golden test
+alone, as it was before this branch. The reviewer put one case back as the audit of 2026-11-29 wrote it (REAL ESTATE
+MANAGEMENT in the employer box, SKY MANAGEMENT CORPORATION in the occupation box), which the branch had turned
+round. `clean.py` and `geocode.py --cache-only` with the key cache of the commit before (fd6d1bc): `data/output`
+and `data/reports` byte for byte the same, `changes.py --base fd6d1bc` says "No change." and exits 0. No address
+changed, so no map point was lost.
+
+What waits for the owner:
+
+| What | Numbers | The choice |
+| --- | --- | --- |
+| The plan asked for 800 lines fewer | 200 removed | Every test left checks a case no other test checks. Going further means dropping named cases (GARTNER, the JR/SR and middle-name guards, the address parser) and trusting the golden sample for them |
+| `_python_files`, written in `test_imports.py` and in `test_short_comments.py` | about 6 lines | Left: a name starting with `_` stays inside its file |
+| GitHub's checks | not seen from here | `full-run` was already red before this branch (SUNPAC, branch 30) |

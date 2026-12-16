@@ -46,37 +46,33 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
     assert (tmp_path / "quality_gates.json").exists()
 
 
-def test_reviewed_company_names_rewrite_short_and_misspelt_employers():
-
-    reviewed = rule_rows.work_rules(
+@pytest.mark.parametrize(
+    ("filed", "reviewed"),
+    [
+        ("SPGI", "S&P GLOBAL"),
+        ("NMRK", "NMRK"),
+        ("C21 STORES", "CENTURY 21 STORES"),
+        ("ABINITIO SOFTWARE", "AB INITIO SOFTWARE"),
+        ("SOFTERWARE", "SOFTERWARE"),
+        ("ZORVAL & TARQUIN", "ZORVAL AND TARQUIN"),
+        ("Latham & Watkins", "LATHAM AND WATKINS"),
+        ("AT&T", "AT AND T"),
+        ("GREENBERG TRAURIG, P.A.", "GREENBERG TRAURIG"),
+        ("GOLDMAN, SACHS & CO", "GOLDMAN SACHS"),
+        ("Compass, Inc.", "COMPASS INC"),
+        ("COMPASS", "COMPASS"),
+    ],
+)
+def test_a_filed_employer_takes_its_reviewed_name_else_is_tidied(filed, reviewed):
+    company_names = rule_rows.company_names(
         ("SPGI", "S&P GLOBAL"),
         ("C21 STORES", "CENTURY 21 STORES"),
         ("ABINITIO SOFTWARE", "AB INITIO SOFTWARE"),
-    )
-    filed = ["SPGI", "NMRK", "JPMC", "C21 STORES", "ABINITIO SOFTWARE", "SOFTERWARE"]
-    assert [work.read_box(text, True, reviewed).company for text in filed] == [
-        "S&P GLOBAL",
-        "NMRK",
-        "JPMC",
-        "CENTURY 21 STORES",
-        "AB INITIO SOFTWARE",
-        "SOFTERWARE",
-    ]
-
-
-def test_employer_names_write_and_for_ampersand():
-
-    reviewed = rule_rows.company_names(
-        ("SPGI", "S&P GLOBAL"),
         ("GREENBERG TRAURIG PA", "GREENBERG TRAURIG", "spelling"),
         ("GOLDMAN SACHS & CO", "GOLDMAN SACHS", "spelling"),
+        ("COMPASS", "COMPASS INC", "apart"),
     )
-    assert work.get_reviewed_employer_name("ZORVAL & TARQUIN", reviewed) == "ZORVAL AND TARQUIN"
-    assert work.get_reviewed_employer_name("Latham & Watkins", reviewed) == "LATHAM AND WATKINS"
-    assert work.get_reviewed_employer_name("AT&T", reviewed) == "AT AND T"
-    assert work.get_reviewed_employer_name("SPGI", reviewed) == "S&P GLOBAL"
-    assert work.get_reviewed_employer_name("GREENBERG TRAURIG, P.A.", reviewed) == "GREENBERG TRAURIG"
-    assert work.get_reviewed_employer_name("GOLDMAN, SACHS & CO", reviewed) == "GOLDMAN SACHS"
+    assert work.get_reviewed_employer_name(filed, company_names) == reviewed
 
 
 def test_word_lists_are_well_formed():
@@ -122,33 +118,19 @@ def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
     assert work.make_company_spelling_key("CITY AND COUNTY OF SAN FRANCISCO") == "CITY AND COUNTY OF SAN FRANCISCO"
 
 
-def test_the_entity_type_is_the_fec_code_of_each_filing():
-    df = pd.DataFrame(
-        {
-            "sub_id": ["1", "2", "3", "4", "5"],
-            "contributor_name": ["SMITH, JOHN", "SMITH, JOHN", "SUNPAC, SUNPAC", "KRAFT GROUP LLC", "BANK, ELLYN"],
-            "contributor_first_name": ["JOHN", "JOHN", "", "", "ELLYN"],
-            "contributor_last_name": ["SMITH", "SMITH", "", "", "BANK"],
-            "contributor_employer": ["ACME LLC", "ACME LLC", "", "", ""],
-            "contributor_occupation": ["ANALYST", "ANALYST", "", "", ""],
-            "fec_entity_type": ["IND", "CAN", "PAC", "ORG", None],
-        }
-    )
-    names.read_names(df, rule_rows.name_rules(), rule_rows.company_names())
-    assert df["entity_type"].tolist()[:4] == ["INDIVIDUAL", "INDIVIDUAL", "COMMITTEE/PAC", "ORGANIZATION"]
-    assert pd.isna(df.at[4, "entity_type"])
-
-
-def test_an_occupation_with_no_row_has_no_category():
-
-    reviewed_rules = rule_rows.work_rules(categories={"ATTORNEY": "LEGAL", "RETIRED": "RETIRED"})
-    assert work.read_filing_work("", "ATTORNEY", ("", ""), reviewed_rules)[1:3] == ("ATTORNEY", "LEGAL")
-    assert work.read_filing_work("", "PEDIATRIC CARDIAC SURGEON", ("", ""), reviewed_rules)[1:3] == (
-        "PEDIATRIC CARDIAC SURGEON",
-        "",
-    )
-    assert work.read_filing_work("", "", ("", ""), reviewed_rules)[1:3] == ("", "NO OCCUPATION")
-    assert work.read_filing_work("RETIRED", "", ("", ""), reviewed_rules)[1:] == ("", "RETIRED", "RETIRED")
+@pytest.mark.parametrize(
+    ("employer", "occupation", "read"),
+    [
+        ("", "ATTORNEY", ("ATTORNEY", "LEGAL", "")),
+        ("", "LAW", ("LAW", "LEGAL", "")),
+        ("", "MED", ("MED", "", "")),
+        ("", "PEDIATRIC CARDIAC SURGEON", ("PEDIATRIC CARDIAC SURGEON", "", "")),
+        ("", "", ("", "NO OCCUPATION", "")),
+        ("RETIRED", "", ("", "RETIRED", "RETIRED")),
+    ],
+)
+def test_an_occupation_has_the_category_of_its_row_else_none(employer, occupation, read):
+    assert work.read_filing_work(employer, occupation, ("", ""), _work())[1:] == read
 
 
 def test_occupations_csv_reads_a_text_once_and_gives_one_job_one_category():
@@ -167,29 +149,13 @@ def test_occupations_csv_reads_a_text_once_and_gives_one_job_one_category():
 
 
 def test_status_word_reads_a_slip_and_leaves_other_words():
-
-    assert work.read_status_word("RETIERD") == "RETIRED"
-    assert work.read_status_word("RETRIED") == "RETIRED"
-    assert work.read_status_word("SE;F EMPLOYED") == "SELF-EMPLOYED"
-    assert work.read_status_word("SELF-EMPLO") == "SELF-EMPLOYED"
-    assert work.read_status_word("NOT EMOLOYED") == "NOT EMPLOYED"
-    assert work.read_status_word("HOUSE WIFE") == "HOUSEWIFE"
-    assert work.read_status_word("RETIRED") == "RETIRED"
-    for word in (
-        "PRESIDENT",
-        "RESIDENT",
-        "RETAILER",
-        "HOMEOWNER",
-        "STUDIO",
-        "RET",
-        "SELF",
-        "RETIREMENT PLANNER",
-    ):
+    slips = {"RETIERD": "RETIRED", "RETRIED": "RETIRED", "SE;F EMPLOYED": "SELF-EMPLOYED"}
+    slips |= {"SELF-EMPLO": "SELF-EMPLOYED", "NOT EMOLOYED": "NOT EMPLOYED", "HOUSE WIFE": "HOUSEWIFE"}
+    assert {word: work.read_status_word(word) for word in [*slips, "RETIRED"]} == slips | {"RETIRED": "RETIRED"}
+    for word in ("PRESIDENT", "RESIDENT", "RETAILER", "HOMEOWNER", "STUDIO", "RET", "SELF", "RETIREMENT PLANNER"):
         assert work.read_status_word(word) is None, word
-    reviewed_rules = _work()
-    assert work.read_box(work.tidy_box_text("Self Employeed", True), True, reviewed_rules).status == "SELF-EMPLOYED"
-    assert work.read_box("ACME LLC", True, reviewed_rules).company == "ACME LLC"
-    assert work.read_box("UN EMPLOYED", False, reviewed_rules).status == "NOT EMPLOYED"
+    assert work.read_box(work.tidy_box_text("Self Employeed", True), True, _work()).status == "SELF-EMPLOYED"
+    assert work.read_box("UN EMPLOYED", False, _work()).status == "NOT EMPLOYED"
 
 
 WORK_CATEGORIES = {
@@ -246,39 +212,6 @@ def _read(rows):
     return list(zip(df["contributor_employer"].fillna(""), df["_work_status"], df["contributor_occupation"].fillna("")))
 
 
-def test_wrong_results_the_audit_of_2026_11_29_found():
-    cases = {
-        ("A, B", "REAL ESTATE MANAGEMENT", "SKY MANAGEMENT CORPORATION"): (
-            "SKY MANAGEMENT",
-            "",
-            "REAL ESTATE MANAGEMENT",
-        ),
-        ("A, B", "MEDICAL", "MEDICAL"): ("", "", "MEDICAL"),
-        ("A, B", "REAL ESTATE", "REAL ESTATE"): ("", "", "REAL ESTATE"),
-        ("A, B", "NOT PROVIDING", "NOT PROVIDING"): ("", "", ""),
-        ("A, B", "NOT PROVIDING", "ENGINEER"): ("", "", "ENGINEER"),
-        ("A, B", "ACME LLC", "PRIVATE"): ("ACME LLC", "", ""),
-    }
-    assert dict(zip(cases, _read(list(cases)), strict=True)) == cases
-
-
-def test_a_company_one_letter_from_a_job_noun_is_still_an_employer():
-    assert _read([("A, B", "GARTNER", "ANALYST"), ("A, B", "PARTNER", "")]) == [
-        ("GARTNER", "", "ANALYST"),
-        ("", "", "PARTNER"),
-    ]
-
-
-def test_a_field_is_kept_as_filed_not_written_out_as_a_job():
-
-    assert _read([("A, B", "ACME LLC", "LAW"), ("A, B", "SELF", "MED")]) == [
-        ("ACME LLC", "", "LAW"),
-        ("", "SELF-EMPLOYED", "MED"),
-    ]
-    assert work.read_box("LAW", False, _work()).category == "LEGAL"
-    assert work.read_box("MED", False, _work()).category == ""
-
-
 def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
     reviewed = rule_rows.company_names(("TH", "TEAMHEALTH", "spelling", "4072420241978925735"))
     df = pd.DataFrame(
@@ -296,15 +229,16 @@ def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
     assert _read([("A, B", "TH", "DR")]) == [("", "", "DOCTOR")]
 
 
+def _donor_employers(filings):
+    """Return filings given as (donor key, employer) pairs."""
+    df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
+    numbers = [str(number) for number in range(len(df))]
+    return df.assign(sub_id=numbers, entity_type="INDIVIDUAL", identity_status="confirmed", _employer_text="")
+
+
 def _employers_after_names(filings, reviewed=None):
     """Return employers after the donor company rows apply."""
-    df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
-    df = df.assign(
-        sub_id=[str(number) for number in range(len(df))],
-        entity_type="INDIVIDUAL",
-        identity_status="confirmed",
-        _employer_text="",
-    )
+    df = _donor_employers(filings)
     work.apply_donor_company_rows(df, reviewed or rule_rows.company_names())
     return df["contributor_employer"].tolist()
 
@@ -318,12 +252,7 @@ def test_donor_matching_compares_employers_by_whole_words():
 
 def _pairs_to_read(filings, reviewed=None):
     """Return one donor's employer name pairs left to read."""
-
-    df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
-    df = df.assign(
-        sub_id=[str(number) for number in range(len(df))], entity_type="INDIVIDUAL", identity_status="confirmed"
-    )
-    found = work.find_own_spelling_pairs(df, reviewed or rule_rows.company_names())
+    found = work.find_own_spelling_pairs(_donor_employers(filings), reviewed or rule_rows.company_names())
     return [(name, other, apart) for _donor, name, other, apart in found]
 
 
@@ -333,28 +262,64 @@ def test_code_never_chooses_between_two_names_of_one_donor():
     assert _employers_after_names(filings) == [name for _donor, name in filings]
 
 
-def test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewed_row():
-    filings = [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("b", "ACUITY CAPITOL")]
-    assert _pairs_to_read(filings) == [("ACUITY CAPITAL LLC", "ACUTIY CAPITAL LLC", "slip")]
-    filings = [("a", "JASPER RIVER LLC")] * 2 + [("a", "JASPER RIVER"), ("b", "JASPER RIVER")]
-    assert _pairs_to_read(filings) == [("JASPER RIVER", "JASPER RIVER LLC", "legal form")]
-    filings = [("a", "THE ARDEA LLC")] * 2 + [("a", "ARDEA PARTNERS LP"), ("a", "ARDEAN")]
-    assert _pairs_to_read(filings) == [("ARDEA PARTNERS LP", "THE ARDEA LLC", "shorter name")]
-    filings = [("a", "STORE 12 OUTLET")] * 2 + [("a", "STORE 13 OUTLET")] + [("a", "TKB CO")] * 2 + [("a", "TK CO")]
-    filings += [("b", "DELTA"), ("c", "DELTA GALIL")]
-    assert _pairs_to_read(filings) == []
-
-
-def test_a_pair_a_person_kept_apart_leaves_the_list():
-    filings = [("a", "DELTA"), ("a", "DELTA GALIL")]
-    assert _pairs_to_read(filings) == [("DELTA", "DELTA GALIL", "shorter name")]
-    assert _pairs_to_read(filings, rule_rows.company_names(("DELTA", "DELTA GALIL", "apart"))) == []
-
-
-def test_a_pair_kept_apart_for_one_donor_leaves_the_list_for_that_donor_only():
-    filings = [("a", "WELLS FARGO"), ("a", "WELLS FARGO ADVISORS"), ("b", "WELLS FARGO"), ("b", "WELLS FARGO ADVISORS")]
-    reviewed = rule_rows.company_names(("WELLS FARGO", "WELLS FARGO ADVISORS", "apart", "0"))
-    assert _pairs_to_read(filings, reviewed) == [("WELLS FARGO", "WELLS FARGO ADVISORS", "shorter name")]
+@pytest.mark.parametrize(
+    ("filings", "company_rows", "listed"),
+    [
+        (
+            [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("b", "ACUITY CAPITOL")],
+            (),
+            [("ACUITY CAPITAL LLC", "ACUTIY CAPITAL LLC", "slip")],
+        ),
+        (
+            [("a", "JASPER RIVER LLC")] * 2 + [("a", "JASPER RIVER"), ("b", "JASPER RIVER")],
+            (),
+            [("JASPER RIVER", "JASPER RIVER LLC", "legal form")],
+        ),
+        (
+            [("a", "THE ARDEA LLC")] * 2 + [("a", "ARDEA PARTNERS LP"), ("a", "ARDEAN")],
+            (),
+            [("ARDEA PARTNERS LP", "THE ARDEA LLC", "shorter name")],
+        ),
+        (
+            [("a", "STORE 12 OUTLET")] * 2 + [("a", "STORE 13 OUTLET")] + [("a", "TKB CO")] * 2 + [("a", "TK CO")],
+            (),
+            [],
+        ),
+        ([("b", "DELTA"), ("c", "DELTA GALIL")], (), []),
+        ([("a", "DELTA"), ("a", "DELTA GALIL")], (), [("DELTA", "DELTA GALIL", "shorter name")]),
+        ([("a", "DELTA"), ("a", "DELTA GALIL")], (("DELTA", "DELTA GALIL", "apart"),), []),
+        (
+            [("a", "WELLS FARGO"), ("a", "WELLS FARGO ADVISORS"), ("b", "WELLS FARGO"), ("b", "WELLS FARGO ADVISORS")],
+            (("WELLS FARGO", "WELLS FARGO ADVISORS", "apart", "0"),),
+            [("WELLS FARGO", "WELLS FARGO ADVISORS", "shorter name")],
+        ),
+        (
+            [("a", "BMA")] * 2 + [("a", "BRAMAN MANAGEMENT ASSOCIATION")] * 3,
+            (),
+            [("BMA", "BRAMAN MANAGEMENT ASSOCIATION", "initials")],
+        ),
+        (
+            [("a", "SUMMIT HEALTH")] * 2 + [("a", "SUMMIT HEALTH / VILLAGEMD")],
+            (),
+            [("SUMMIT HEALTH", "SUMMIT HEALTH / VILLAGEMD", "second name after a separator")],
+        ),
+        (
+            [("a", "EDDIES")] * 2 + [("a", "EDDIE'S OF ROLAND PARK")],
+            (),
+            [("EDDIE'S OF ROLAND PARK", "EDDIES", "shorter name")],
+        ),
+        ([("a", "ROBICO MGMT"), ("a", "ROBICO MANAGEMENT")], (), [("ROBICO MANAGEMENT", "ROBICO MGMT", "short word")]),
+        ([("a", "BERMAN ENT"), ("a", "BERMAN ENTERPRISES")], (), [("BERMAN ENT", "BERMAN ENTERPRISES", "short word")]),
+        (
+            [("a", "ABRAMS ENT"), ("a", "ABRAMS ENTERTAINMENT")],
+            (),
+            [("ABRAMS ENT", "ABRAMS ENTERTAINMENT", "short word")],
+        ),
+        ([("a", "ATLANTIC ENT"), ("a", "ATLANTIC ENERGY")], (), []),
+    ],
+)
+def test_two_names_of_one_donor_that_may_be_one_company_are_listed_by_kind(filings, company_rows, listed):
+    assert _pairs_to_read(filings, rule_rows.company_names(*company_rows)) == listed
 
 
 def test_rules_that_contradict_each_other_stop_the_run():
@@ -368,14 +333,6 @@ def test_rules_that_contradict_each_other_stop_the_run():
     )
     with pytest.raises(ValueError, match="leads to another row"):
         _employers_after_names([("a", "YS YECH"), ("a", "YS TECH")], reviewed)
-
-
-def test_an_apart_row_joins_nothing():
-
-    reviewed = rule_rows.company_names(("COMPASS", "COMPASS INC", "apart"))
-    assert frozenset(("COMPASS", "COMPASS INC")) in reviewed.apart_for_everyone
-    assert work.get_reviewed_employer_name("Compass, Inc.", reviewed) == "COMPASS INC"
-    assert work.get_reviewed_employer_name("COMPASS", reviewed) == "COMPASS"
 
 
 def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
@@ -409,6 +366,9 @@ def test_work_fields_are_read_from_the_filed_pair():
         ("A, B", "SELF", "ATTORNEY"): ("", "SELF-EMPLOYED", "ATTORNEY"),
         ("A, B", "ACME LLC", "ATTY"): ("ACME LLC", "", "ATTORNEY"),
         ("A, B", "ACME LLC", "XXX"): ("ACME LLC", "", "XXX"),
+        ("A, B", "ACME LLC", "PRIVATE"): ("ACME LLC", "", ""),
+        ("A, B", "ACME LLC", "LAW"): ("ACME LLC", "", "LAW"),
+        ("A, B", "SELF", "MED"): ("", "SELF-EMPLOYED", "MED"),
         ("A, B", "", "RETIRED TEACHER"): ("", "RETIRED", "TEACHER"),
         ("A, B", "UCLA RETIRED", "PROFESSOR"): ("UCLA", "RETIRED", "PROFESSOR"),
         ("A, B", "HOUSEWIFE", ""): ("", "NOT EMPLOYED", ""),
@@ -418,9 +378,17 @@ def test_work_fields_are_read_from_the_filed_pair():
         ("A, B", "SELF", "RETIRED"): ("", "RETIRED", "RETIRED"),
         ("A, B", "HOUSEWIFE", "RETIRED"): ("", "RETIRED", "RETIRED"),
         ("A, B", "VOLUNTEER", "VOLUNTEER"): ("", "", "VOLUNTEER"),
-        ("A, B", "43209876", "LIBRARIAN"): ("", "", "LIBRARIAN"),
-        ("A, B", "A@B.COM", "ENGINEER"): ("", "", "ENGINEER"),
-        ("A, B", "NM", "ENGINEER"): ("", "", "ENGINEER"),
+        ("A, B", "MEDICAL", "MEDICAL"): ("", "", "MEDICAL"),
+        ("A, B", "REAL ESTATE", "REAL ESTATE"): ("", "", "REAL ESTATE"),
+        ("A, B", "REAL ESTATE MANAGEMENT", "SKY MANAGEMENT CORPORATION"): (
+            "SKY MANAGEMENT",
+            "",
+            "REAL ESTATE MANAGEMENT",
+        ),
+        ("A, B", "NOT PROVIDING", "NOT PROVIDING"): ("", "", ""),
+        ("A, B", "NOT PROVIDING", "ENGINEER"): ("", "", "ENGINEER"),
+        ("A, B", "GARTNER", "ANALYST"): ("GARTNER", "", "ANALYST"),
+        ("A, B", "PARTNER", ""): ("", "", "PARTNER"),
         ("A, B", "ATTORNEY", "WOLF, RIFKIN"): ("WOLF RIFKIN", "", "ATTORNEY"),
         ("A, B", "ATTORNEY", ""): ("", "", "ATTORNEY"),
         ("A, B", "ATTORNEY", "RETIRED"): ("", "RETIRED", "ATTORNEY"),
@@ -443,54 +411,28 @@ def test_a_box_without_a_row_is_a_company_or_a_job_unless_it_names_nothing():
     assert [work.read_box(value, False, reviewed_rules).job for value in values] == ["", "", "", "", "ACME LLC"]
 
 
-def test_a_name_is_read_once_from_its_three_boxes():
-
-    assert names.read_name("GALICI, SR., DR. VINCENT", "DR. VINCENT", "GALICI, SR.") == (
-        "GALICI, VINCENT",
-        "VINCENT",
-        "GALICI",
-    )
-    assert names.read_name("POLLOCK MD, TODD", "TODD", "POLLOCK MD") == (
-        "POLLOCK, TODD",
-        "TODD",
-        "POLLOCK",
-    )
-    assert names.read_name("GERENRAICH, DPM, KENNY", "KENNY", "GERENRAICH, DPM") == (
-        "GERENRAICH, KENNY",
-        "KENNY",
-        "GERENRAICH",
-    )
-    assert names.read_name("YOUNGMAN, CARL M.", "CARL M.", "YOUNGMAN") == (
-        "YOUNGMAN, CARL M",
-        "CARL M",
-        "YOUNGMAN",
-    )
-    assert names.read_name("BERGER, J.R.", "J.R.", "BERGER") == ("BERGER, J R", "J R", "BERGER")
-    assert names.read_name("OSHER, LOREN MARK", "LOREN", "OSHER") == (
-        "OSHER, LOREN MARK",
-        "LOREN MARK",
-        "OSHER",
-    )
-    assert names.read_name("ELLIOTT FELSON, ELLIOTT FELSON", "ELLIOTT FELSON", "ELLIOTT FELSON") == (
-        "FELSON, ELLIOTT",
-        "ELLIOTT",
-        "FELSON",
-    )
-    assert names.read_name("MOND, MRS", "MRS", "MOND") == (
-        "MOND, MRS",
-        "",
-        "MOND",
-    )
-    assert names.read_name("DE TOLEDO, PHILIP", "PHILIP", "DE TOLEDO") == (
-        "DE TOLEDO, PHILIP",
-        "PHILIP",
-        "DE TOLEDO",
-    )
-    assert names.read_name("CHALME'', RAYMOND", "RAYMOND", "CHALME''") == (
-        "CHALME', RAYMOND",
-        "RAYMOND",
-        "CHALME'",
-    )
+@pytest.mark.parametrize(
+    ("filed", "read"),
+    [
+        (("GALICI, SR., DR. VINCENT", "DR. VINCENT", "GALICI, SR."), ("GALICI, VINCENT", "VINCENT", "GALICI")),
+        (("POLLOCK MD, TODD", "TODD", "POLLOCK MD"), ("POLLOCK, TODD", "TODD", "POLLOCK")),
+        (("GERENRAICH, DPM, KENNY", "KENNY", "GERENRAICH, DPM"), ("GERENRAICH, KENNY", "KENNY", "GERENRAICH")),
+        (("YOUNGMAN, CARL M.", "CARL M.", "YOUNGMAN"), ("YOUNGMAN, CARL M", "CARL M", "YOUNGMAN")),
+        (("BERGER, J.R.", "J.R.", "BERGER"), ("BERGER, J R", "J R", "BERGER")),
+        (("OSHER, LOREN MARK", "LOREN", "OSHER"), ("OSHER, LOREN MARK", "LOREN MARK", "OSHER")),
+        (
+            ("ELLIOTT FELSON, ELLIOTT FELSON", "ELLIOTT FELSON", "ELLIOTT FELSON"),
+            ("FELSON, ELLIOTT", "ELLIOTT", "FELSON"),
+        ),
+        (("MOND, MRS", "MRS", "MOND"), ("MOND, MRS", "", "MOND")),
+        (("DE TOLEDO, PHILIP", "PHILIP", "DE TOLEDO"), ("DE TOLEDO, PHILIP", "PHILIP", "DE TOLEDO")),
+        (("CHALME'', RAYMOND", "RAYMOND", "CHALME''"), ("CHALME', RAYMOND", "RAYMOND", "CHALME'")),
+        (("SMITH, JOHN", "JOHN", "SMITH, IV"), ("SMITH, JOHN", "JOHN", "SMITH")),
+        (("SMITH IV, JOHN", "JOHN", "SMITH IV"), ("SMITH IV, JOHN", "JOHN", "SMITH IV")),
+    ],
+)
+def test_a_name_is_read_once_from_its_three_boxes(filed, read):
+    assert names.read_name(*filed) == read
 
 
 def test_reviewed_filing_cells_replace_or_clear():
@@ -522,7 +464,7 @@ def test_a_corrected_occupation_takes_its_own_category_unless_the_row_gives_one(
     assert df["occupation_category"].tolist() == ["LEGAL", "OTHER", ""]
 
 
-def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
+def _previous_employers_of(filings, reviewed_rows="", row_order=None):
     """Run previous_employers on these filings."""
 
     written = csv.DictReader(io.StringIO("sub_id,name,previous_employer,source,note\n" + reviewed_rows))
@@ -546,7 +488,7 @@ def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
     return work.find_previous_employers(df, status, reviewed, rule_rows.work_rules())
 
 
-def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one(tmp_path):
+def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one():
     filings = [
         ("epstein", "2024-02-10", "active", "MAGIC", "", "confirmed"),
         ("epstein", "2024-05-21", "retired", "RETIRED", "", "confirmed"),
@@ -556,7 +498,7 @@ def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one(tmp_pa
         ("adler", "2023-06-01", "active", "ACME", "", "confirmed"),
         ("adler", "2025-01-10", "retired", "RETIRED", "", "confirmed"),
     ]
-    found = _previous_employers_of(filings, tmp_path)
+    found = _previous_employers_of(filings)
     assert found[1] == "MAGIC"
     assert found[3] == "MAGIC"
     assert found[4] == ""
@@ -564,19 +506,19 @@ def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one(tmp_pa
     assert (found[[0, 2, 5]] == "").all()
 
 
-def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later(tmp_path):
+def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later():
     filings = [
         ("shamah", "2023-05-22", "active", "OLD FIRM", "", "confirmed"),
         ("shamah", "2024-02-13", "retired", "RETIRED", "FIT FOR LIFE", "confirmed"),
         ("shamah", "2024-03-08", "retired", "RETIRED", "", "confirmed"),
         ("shamah", "2024-10-22", "active", "NEW FIRM", "", "confirmed"),
     ]
-    found = _previous_employers_of(filings, tmp_path)
+    found = _previous_employers_of(filings)
     assert found[1] == "FIT FOR LIFE"
     assert found[2] == "FIT FOR LIFE"
 
 
-def test_a_reviewed_previous_employer_wins_on_every_retired_filing(tmp_path):
+def test_a_reviewed_previous_employer_wins_on_every_retired_filing():
     filings = [
         ("storch", "2022-06-23", "retired", "RETIRED", "", "confirmed"),
         ("storch", "2022-09-16", "active", "ARISE", "", "confirmed"),
@@ -585,31 +527,31 @@ def test_a_reviewed_previous_employer_wins_on_every_retired_filing(tmp_path):
         ("cleared", "2023-01-01", "retired", "RETIRED", "", "confirmed"),
     ]
     rows = "1002,STORCH,ARISE CAPITAL PARTNERS,test,\n1004,CLEARED,[CLEAR],test,\n"
-    found = _previous_employers_of(filings, tmp_path, rows)
+    found = _previous_employers_of(filings, rows)
     assert found[0] == "ARISE CAPITAL PARTNERS"
     assert found[2] == "ARISE CAPITAL PARTNERS"
     assert found[4] == ""
 
 
-def test_a_held_donor_keeps_only_what_its_own_filing_names(tmp_path):
+def test_a_held_donor_keeps_only_what_its_own_filing_names():
     filings = [
         ("meyers", "2022-01-01", "active", "ACME", "", "held"),
         ("meyers", "2023-01-01", "retired", "RETIRED", "", "held"),
         ("meyers", "2024-01-01", "retired", "RETIRED", "OWN FIRM", "held"),
     ]
-    found = _previous_employers_of(filings, tmp_path)
+    found = _previous_employers_of(filings)
     assert found[1] == ""
     assert found[2] == "OWN FIRM"
 
 
-def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order(tmp_path):
+def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order():
     filings = [
         ("calmas", "2026-08-08", "active", "NPS RENT ASSURANCE", "", "confirmed"),
         ("calmas", "2026-09-08", "active", "OTHER FIRM", "", "confirmed"),
         ("calmas", "2026-09-08", "retired", "RETIRED", "", "confirmed"),
     ]
-    found = _previous_employers_of(filings, tmp_path)
-    reordered = _previous_employers_of(filings, tmp_path, row_order=[2, 1, 0])
+    found = _previous_employers_of(filings)
+    reordered = _previous_employers_of(filings, row_order=[2, 1, 0])
     assert found[2] == "OTHER FIRM"
     assert reordered[2] == "OTHER FIRM"
 
@@ -626,24 +568,6 @@ def test_reading_a_cleaned_name_again_changes_nothing():
         assert "." not in "".join(once), name
 
 
-def test_initials_and_a_second_name_after_a_separator_are_listed_as_their_own_kind():
-    filings = [("a", "BMA")] * 2 + [("a", "BRAMAN MANAGEMENT ASSOCIATION")] * 3
-    assert _pairs_to_read(filings) == [("BMA", "BRAMAN MANAGEMENT ASSOCIATION", "initials")]
-    filings = [("a", "SUMMIT HEALTH")] * 2 + [("a", "SUMMIT HEALTH / VILLAGEMD")]
-    assert _pairs_to_read(filings) == [("SUMMIT HEALTH", "SUMMIT HEALTH / VILLAGEMD", "second name after a separator")]
-    filings = [("a", "EDDIES")] * 2 + [("a", "EDDIE'S OF ROLAND PARK")]
-    assert _pairs_to_read(filings) == [("EDDIE'S OF ROLAND PARK", "EDDIES", "shorter name")]
-
-
-def test_a_company_word_written_short_is_its_own_kind_and_a_word_may_mean_two():
-    assert _pairs_to_read([("a", "ROBICO MGMT"), ("a", "ROBICO MANAGEMENT")]) == [
-        ("ROBICO MANAGEMENT", "ROBICO MGMT", "short word")
-    ]
-    assert _pairs_to_read([("a", "BERMAN ENT"), ("a", "BERMAN ENTERPRISES")])[0][2] == "short word"
-    assert _pairs_to_read([("a", "ABRAMS ENT"), ("a", "ABRAMS ENTERTAINMENT")])[0][2] == "short word"
-    assert _pairs_to_read([("a", "ATLANTIC ENT"), ("a", "ATLANTIC ENERGY")]) == []
-
-
 def test_a_missing_value_is_written_in_no_other_list():
 
     rows = common.read_rows(paths.WORDS)
@@ -652,13 +576,7 @@ def test_a_missing_value_is_written_in_no_other_list():
     assert not {(name, word) for name, word in elsewhere if word in missing}
 
 
-def test_iv_ends_a_surname_only_after_a_comma():
-
-    assert names.read_name("SMITH, JOHN", "JOHN", "SMITH, IV") == ("SMITH, JOHN", "JOHN", "SMITH")
-    assert names.read_name("SMITH IV, JOHN", "JOHN", "SMITH IV") == ("SMITH IV, JOHN", "JOHN", "SMITH IV")
-
-
-def test_a_reviewed_name_row_gives_the_name_and_the_type():
+def test_a_reviewed_name_row_gives_the_name_and_the_type_else_the_fec_code():
 
     reviewed_rules = rule_rows.name_rules(
         {
@@ -673,23 +591,33 @@ def test_a_reviewed_name_row_gives_the_name_and_the_type():
     )
     df = pd.DataFrame(
         {
-            "sub_id": ["1", "2", "3", "4"],
-            "contributor_name": ["BANK, FIRST CENTRAL", "SCHIFF FOR CONGRESS", "GAFFEN, YEHDUI", "HDS HERCULES"],
-            "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI", None],
-            "contributor_last_name": ["BANK", None, "GAFFEN", None],
-            "contributor_employer": ["SELF", None, "ACME", None],
-            "contributor_occupation": ["BANKER", None, "CEO", None],
-            "fec_entity_type": ["IND", "PAC", "IND", "PAC"],
+            "sub_id": ["1", "2", "3", "4", "5", "6", "7"],
+            "contributor_name": [
+                "BANK, FIRST CENTRAL",
+                "SCHIFF FOR CONGRESS",
+                "GAFFEN, YEHDUI",
+                "HDS HERCULES",
+                "SMITH, JOHN",
+                "KRAFT GROUP LLC",
+                "BANK, ELLYN",
+            ],
+            "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI", None, "JOHN", None, "ELLYN"],
+            "contributor_last_name": ["BANK", None, "GAFFEN", None, "SMITH", None, "BANK"],
+            "contributor_employer": ["SELF", None, "ACME", None, None, None, None],
+            "contributor_occupation": ["BANKER", None, "CEO", None, None, None, None],
+            "fec_entity_type": ["IND", "PAC", "IND", "PAC", "CAN", "ORG", None],
         }
     )
     names.read_names(df, reviewed_rules, rule_rows.company_names())
-    assert df["contributor_name"].tolist() == [
+    assert df["contributor_name"].tolist()[:4] == [
         "FIRST CENTRAL SAVINGS BANK",
         "SCHIFF FOR SENATE",
         "GAFFEN, YEHUDI",
         "HDS HERCULES",
     ]
-    assert df["entity_type"].tolist() == ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL", "ORGANIZATION"]
+    types = ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL", "ORGANIZATION", "INDIVIDUAL", "ORGANIZATION"]
+    assert df["entity_type"].tolist()[:6] == types
+    assert pd.isna(df.at[6, "entity_type"])
     assert pd.isna(df.at[0, "contributor_employer"]) and df.at[2, "contributor_employer"] == "ACME"
     assert df.at[2, "contributor_first_name"] == "YEHUDI"
 
