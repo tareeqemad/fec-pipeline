@@ -2753,3 +2753,49 @@ Left for the owner:
 - `geocode.py` still checks that it changed no column `clean.py` wrote: a guard against a code bug, left for the
   geocode branch.
 - The line count: 6,619 in `fec/`, against about 3,600 wanted at the end of the plan.
+
+## Branch 13: changes.py from one table of key moves (2026-12-16)
+
+**What changed.** `fec/changes/compare.py` went (344 lines); the stage is its `pipeline.py` alone (314 lines).
+No behaviour changed: the options, the columns of `changes.csv`, the kinds, the four stop messages and the exit
+code are as before.
+
+| Part | Before | Now |
+| --- | --- | --- |
+| Joins, splits, renames, status changes | four finders and four row builders, each with its own loop over the keys | `key_move_rows`: one frame of the old filings (key before, key after, status before and after); a join is a key now holding more than one earlier key, a split an earlier key now under more than one, a rename one key for one key, a status change a group of that frame |
+| Is a join reviewed | `keys_joined_by_rules`, `is_reviewed_join` | one `UnionFind` of the earlier keys the `merge_keys` rows join, read for a join and for a held filing confirmed under an earlier donor |
+| Is a split reviewed | `is_reviewed_split`, `keys_share_proof`, `_split_review` | `split_review`: a `separate` row (`filings_kept_apart`), else `share_proof` |
+| Changed cells | one loop per column, one group per column | `changed_cell_rows`: every changed cell in one long frame, one groupby (column, donor, name, before, after) |
+| A row of the report | ten dictionaries spelled by hand | `report_row` (kind, name, filings, money, and the cells given) |
+
+**Measured.** The old command (a copy of 64ab8f7) and the new one were run on the same pairs of cleaned files, by
+the engineer and again by the reviewer; `changes.csv` and `changes_summary.csv` are the same bytes, the log lines
+and the exit codes the same, on every pair:
+
+| Pair | Rows of `changes.csv` | Exit |
+| --- | --- | --- |
+| Branch 3 (ddbb1ff against its parent) | 92 (73 splits, 19 changed cells) | 1 |
+| Branch 7 (003bf7f against its parent) | 269 (16 joins, 183 splits) | 1 |
+| Branch 9 (3038dad against its parent) | 29 (22 joins) | 1 |
+| `main` against 64ab8f7, and the reverse | 891 each (29 joins and 242 splits, then 242 and 29; 16 columns of changed cells) | 1 |
+| 003bf7f against the parent of ddbb1ff (reverse over two branches) | 663 | 1 |
+| A made pair: 4,000 filings dropped from each side, 30 filings forced held, 40 held forced confirmed under an earlier donor, rows shuffled | 2,936: every kind (joined, split, renamed, both status changes, removed, new place, changed cells, new filings, new donors) | 1 |
+
+`clean.py` and `geocode.py --cache-only` on this branch write the same bytes as 64ab8f7 (the branch touches no
+code they run); `changes.py --base 64ab8f7`: no change, exit 0. No address lost a map point. The key cache used is
+the one of 64ab8f7: with the cache of `main`, `clean.py` stops on a roster key (Jan Koum), since the earlier
+branches changed keys on purpose. Tests: 228 pass, the 15 of `test_changes.py` unchanged. The golden file was not
+rebuilt and no xfail changed.
+
+Lines in `fec/`: 6,619 before, 6,430 after (189 removed against 350 planned). The stage is 315 lines against a
+budget of 170. What is left is the reading from git, the summary file, the evidence text and the stop messages:
+each is something the owner reads, so none was cut to reach the number.
+
+Left for the owner:
+
+- The stage stays `fec/changes/pipeline.py`, as every root command calls its stage's `pipeline.py`; one file
+  `fec/changes.py` belongs to the reshuffle of modules, if he wants it.
+- In `key_move_rows` some cells of a row are passed to `report_row` by name and the rest joined as a dictionary,
+  to keep each row on three lines. It reads less evenly than one call; spelling every cell by name costs about 20
+  lines.
+- The line count: 6,430 in `fec/`, against about 3,600 wanted at the end of the plan.
