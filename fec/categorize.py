@@ -10,16 +10,18 @@ from datetime import date
 import anthropic
 import pandas as pd
 
-from fec.clean.work import STATUS_WORDS, tidy_box_text
+from fec.clean.work import tidy_box_text
 from fec.common import (
     CLEANED_CSV,
     NEW_OCCUPATIONS_CSV,
     OCCUPATIONS_CSV,
     RAW_CSV,
+    STATUS_WORDS,
     get_logger,
     load_env,
     read_pipeline_csv,
     read_rows,
+    upper_single_spaced,
     word_rows,
     words,
 )
@@ -44,17 +46,18 @@ Categories (a note follows some):
 {categories}"""
 
 
-def _table_rows() -> list[dict]:
+def read_table() -> list[dict]:
     """Read the rows of occupations.csv."""
     return read_rule_rows(OCCUPATIONS_CSV.name, OCCUPATIONS_CSV.parent)
 
 
-def read_new_occupations() -> list[str]:
+def read_new_occupations(table: list[dict]) -> list[str]:
     """Return listed occupations the table still lacks."""
     if not NEW_OCCUPATIONS_CSV.exists():
-        raise SystemExit(f"{NEW_OCCUPATIONS_CSV} is missing: run python clean.py first.")
+        logger.error("%s is missing: run python clean.py first.", NEW_OCCUPATIONS_CSV)
+        raise SystemExit(1)
     listed = {row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)}
-    in_table = {row["text"] for row in _table_rows()}
+    in_table = {row["text"] for row in table}
     read_otherwise = read_texts_read_otherwise()
     for text in sorted((listed - in_table) & read_otherwise):
         logger.info("  %-40s no row: a row would read it otherwise; a person reads it", text[:40])
@@ -85,11 +88,11 @@ def read_person_categories() -> list[tuple[str, str]]:
     return [(row["word"], row["note"]) for row in word_rows("category_names") if row["word"] not in left_out]
 
 
-def read_reviewed_examples(categories: set[str]) -> list[tuple[str, str]]:
+def read_reviewed_examples(table: list[dict], categories: set[str]) -> list[tuple[str, str]]:
     """Return reviewed rows shown to the model as examples."""
     return sorted(
         (row["text"], row["category"])
-        for row in _table_rows()
+        for row in table
         if row["category"] in categories and not row["source"].startswith(SOURCE_MARK)
     )
 
@@ -160,14 +163,15 @@ def main() -> None:
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
     load_env()
-    texts = sorted({" ".join(text.upper().split()) for text in trial}) if trial else read_new_occupations()
+    table = read_table()
+    texts = sorted({upper_single_spaced(text) for text in trial}) if trial else read_new_occupations(table)
     if not texts:
         logger.info("No new occupations: nothing to ask.")
         return
     logger.info("Asking Claude about %s occupations", len(texts))
     categories = read_person_categories()
     offered = {name for name, _ in categories}
-    request = build_request(categories, read_reviewed_examples(offered))
+    request = build_request(categories, read_reviewed_examples(table, offered))
     answers = ask_claude(anthropic.Anthropic(), texts, request, offered)
     for text in texts:
         logger.info("  %-40s %s", text[:40], answers.get(text, "no row: unsure or no answer"))

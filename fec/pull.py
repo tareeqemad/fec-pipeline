@@ -3,7 +3,6 @@
 import argparse
 import csv
 import math
-import os
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -20,6 +19,7 @@ from fec.common import (
     RULE_SUB_ID_COLUMNS,
     RULES_DIR,
     committee_id_to_name,
+    get_env,
     get_logger,
     load_env,
     read_rows,
@@ -216,9 +216,42 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
 
+def _write_page(results: list[dict], writer: csv.DictWriter, known: set[str], counts: dict) -> None:
+    """Write one page's new filings; count the others."""
+    for result in results:
+        sub_id = str(result.get("sub_id") or "").strip()
+        counts["current_ids"].add(sub_id)
+        if not sub_id:
+            counts["no_sub_id"] += 1
+        elif sub_id in known:
+            counts["skipped"] += 1
+        else:
+            known.add(sub_id)
+            writer.writerow(raw_row(sub_id, result))
+            counts["new"] += 1
+
+
+def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> dict:
+    """Append each new filing to the raw file; count them."""
+    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0, "current_ids": set(), "filings_in_period": None}
+    with open(RAW_CSV, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
+        writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
+        if handle.tell() == 0:
+            writer.writeheader()
+        for page in pages:
+            counts["filings_in_period"] = (page.get("pagination") or {}).get("count") or counts["filings_in_period"]
+            if counts["filings_in_period"]:
+                progress.total = math.ceil(counts["filings_in_period"] / PER_PAGE)
+            progress.update(1)
+            counts["pages"] += 1
+            _write_page(page.get("results", []), writer, known, counts)
+            handle.flush()
+    return counts
+
+
 def pull_committee(committee_id: str, period: int) -> None:
     """Append new filings, then drop those the FEC dropped."""
-    api_key = os.getenv("FEC_API_KEY")
+    api_key = get_env("FEC_API_KEY")
     if not api_key:
         raise PullError("missing env FEC_API_KEY - check .env file")
     RAW_CSV.parent.mkdir(parents=True, exist_ok=True)
@@ -235,34 +268,11 @@ def pull_committee(committee_id: str, period: int) -> None:
     }
     session = requests.Session()
     session.headers.update({"User-Agent": "fec-pull/1.0", "Accept-Encoding": "gzip, deflate"})
-    seconds_between_requests = 60.0 / max(1, int(os.getenv("FEC_RPM", "15")))
-    current_ids, filings_in_period = set(), None
-    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
-
+    seconds_between_requests = 60.0 / max(1, int(get_env("FEC_RPM", "15")))
     logger.info("[START] %s / %s -> %s", committee_id, period, RAW_CSV)
-    progress = tqdm(desc=f"{committee_id}/{period}", unit="pg")
-    with open(RAW_CSV, "a", newline="", encoding="utf-8") as handle, progress:
-        writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
-        if handle.tell() == 0:
-            writer.writeheader()
-        for page in iter_pages(session, params, seconds_between_requests):
-            filings_in_period = (page.get("pagination") or {}).get("count") or filings_in_period
-            if filings_in_period:
-                progress.total = math.ceil(filings_in_period / PER_PAGE)
-            progress.update(1)
-            counts["pages"] += 1
-            for result in page.get("results", []):
-                sub_id = str(result.get("sub_id") or "").strip()
-                current_ids.add(sub_id)
-                if not sub_id:
-                    counts["no_sub_id"] += 1
-                elif sub_id in known:
-                    counts["skipped"] += 1
-                else:
-                    known.add(sub_id)
-                    writer.writerow(raw_row(sub_id, result))
-                    counts["new"] += 1
-            handle.flush()
+    pages = iter_pages(session, params, seconds_between_requests)
+    counts = _append_new_filings(pages, known, f"{committee_id}/{period}")
+    current_ids, filings_in_period = counts.pop("current_ids"), counts.pop("filings_in_period")
     current_ids.discard("")
 
     if filings_in_period and len(current_ids) == filings_in_period:
@@ -273,7 +283,7 @@ def pull_committee(committee_id: str, period: int) -> None:
     logger.info("[DONE] %s / %s: %s pages=%s file=%s", committee_id, period, summary, counts["pages"], RAW_CSV)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> None:
     """Check the committee and period, then pull new records."""
     parser = argparse.ArgumentParser(description="Check a committee's full FEC period and save new records.")
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
@@ -292,9 +302,5 @@ def main(argv: list[str] | None = None) -> int:
         pull_committee(committee_id, period)
     except PullError as error:
         logger.error("  %s", error)
-        return 2
-    except Exception as error:
-        logger.exception("  %s failed: %s: %s", committee_id, type(error).__name__, error)
-        return 1
+        raise SystemExit(1) from error
     logger.info("Done. Run clean.py next to process the new data.")
-    return 0

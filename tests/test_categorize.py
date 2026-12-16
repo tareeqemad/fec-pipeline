@@ -68,7 +68,9 @@ def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
         "ATTY,ATTORNEY,,,reviewed\n"
     )
     monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
-    assert categorize.read_reviewed_examples({"INSURANCE", "EDUCATION"}) == [("ACTUARY", "INSURANCE")]
+    assert categorize.read_reviewed_examples(categorize.read_table(), {"INSURANCE", "EDUCATION"}) == [
+        ("ACTUARY", "INSURANCE")
+    ]
 
 
 def test_no_status_is_offered_and_no_example_shows_one(tmp_path, monkeypatch):
@@ -78,7 +80,7 @@ def test_no_status_is_offered_and_no_example_shows_one(tmp_path, monkeypatch):
     table = tmp_path / "occupations.csv"
     table.write_text("text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nRETIREE,,,RETIRED,read\n")
     monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
-    assert categorize.read_reviewed_examples(offered) == [("ACTUARY", "INSURANCE")]
+    assert categorize.read_reviewed_examples(categorize.read_table(), offered) == [("ACTUARY", "INSURANCE")]
 
 
 class _FakeClient:

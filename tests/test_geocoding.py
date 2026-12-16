@@ -122,7 +122,7 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
     }
     assert list(cache[found]) == ["lat", "lng", "source", "country", "lookup_status"]
 
-    df = geocoding_pipeline.apply_coordinates(df, cache)
+    geocoding_pipeline.apply_coordinates(df, cache)
     assert df["latitude"].iloc[0] == 30.2672 and df["longitude"].iloc[0] == -97.7431
     assert df["latitude"].notna().tolist() == [True, False, False, False, True, True, False, False]
 
@@ -374,11 +374,13 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     written = []
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda _frame, path: written.append(path))
     add_points = geocoding_pipeline.apply_coordinates
-    monkeypatch.setattr(
-        geocoding_pipeline,
-        "apply_coordinates",
-        lambda frame, *rest: add_points(frame, *rest).assign(contributor_city="DALLAS"),
-    )
+
+    def add_points_and_change_a_city(frame, *rest):
+        """Add the points, then change a column clean.py wrote."""
+        add_points(frame, *rest)
+        frame["contributor_city"] = "DALLAS"
+
+    monkeypatch.setattr(geocoding_pipeline, "apply_coordinates", add_points_and_change_a_city)
     with pytest.raises(ContractError):
         geocoding_pipeline.main()
     assert cleaned not in written

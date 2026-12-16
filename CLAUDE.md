@@ -62,6 +62,13 @@ employers itself (`resolve_employers` in `fec/clean/work.py`) and runs the check
 Names: `read_` reads a file, `load_` writes to the database, `apply_` applies reviewed rules, `clean_` is a
 cleaning step. A name starting with `_` stays inside its file.
 
+One style (2026-12-16, branch 22): a step that changes the frame in place returns nothing; a step that builds a new
+frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
+None. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
+is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
+one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
+is text from `_read_filings` on. `rows_of` (`fec/common.py`) picks the rows of one action.
+
 ## Checking a change
 
 - `ruff check . && ruff format --check .` and `python -m pytest -q tests` must pass. GitHub runs the same three
@@ -175,9 +182,13 @@ category went out of matching; the score had only kept proven pairs apart. 22 gr
 filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A first name is read alone: a short
 form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN), or
 when it is at most two letters shorter (CHRIS, CHRISTA), never by counting the other first names of the surname in
-the file. A pair joined on an employer alone whose filings share no state is listed as `employer_only_join`, every run,
-until a reviewed `merge_keys` row confirms it (a `separate` row parts it). `docs/decisions.md`,
-"Redesign, branch 9: proof alone".
+the file. `docs/decisions.md`, "Redesign, branch 9: proof alone".
+
+Since 2026-12-16 (branch 19) proof proves one person (`share_proof` in `fec/match/proof.py`): a street is proof;
+a ZIP5 is proof unless the two sides file two different first-name forms and each files a street in that ZIP5 the
+other does not; an employer is proof only when the two sides also share a state. A pair refused on that is listed
+in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not proof, until a reviewed
+`merge_keys` row joins it. `docs/decisions.md`, "Branch 19: proof that proves".
 
 A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
 it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The 73 rows proposed on

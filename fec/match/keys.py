@@ -6,7 +6,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec.common import get_logger, upper_single_spaced
+from fec.common import get_logger, rows_of, upper_single_spaced
 
 logger = get_logger(__name__)
 
@@ -26,16 +26,31 @@ class IdentityRules:
 
 def build_identity_rules(rows: list[dict]) -> IdentityRules:
     """Read the donor identity rows of identity_rules.csv."""
-    of = {action: [row for row in rows if row["action"] == action] for action in ("merge_keys", "separate")}
-    if any(row["canonical_name"] for row in of["merge_keys"]):
-        raise ValueError("A merge_keys row names no canonical_name: a committee's name is a name_fix row")
-    proposed = [row for row in of["merge_keys"] if row["review_status"] == "proposed"]
+    merges = rows_of(rows, "merge_keys")
+    named = [row["where"] for row in merges if row["canonical_name"]]
+    if named:
+        raise ValueError(f"{named[0]}: a merge_keys row names no canonical_name; a committee's name is a name_fix row")
+    proposed = [row for row in merges if row["review_status"] == "proposed"]
     if proposed:
         logger.info(
             "%s merge_keys rows are proposals nobody has read: not applied (identity_proposals.csv)", len(proposed)
         )
+    separate_names, separate_places = _separations(rows_of(rows, "separate"))
+    return IdentityRules(
+        separate_names=separate_names,
+        separate_places=separate_places,
+        merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
+        proposed_merges=tuple(proposed),
+        donor_names=_donor_names(rows_of(rows, "donor_name")),
+        held_filings={row["sub_id"]: row["group"] for row in rows_of(rows, "hold")},
+        held_addresses={_held_address(row): row["group"] for row in rows_of(rows, "hold_address")},
+    )
+
+
+def _separations(rows: list[dict]) -> tuple[frozenset, frozenset]:
+    """Return the names, and the places, separate rows keep apart."""
     separate_names, separate_places = set(), set()
-    for row in of["separate"]:
+    for row in rows:
         side_a, side_b = (_separate_place(row, side) for side in ("a", "b"))
         if all(side_a[1:3] + side_b[1:3]):
             if not (side_a[3] and side_b[3]):
@@ -43,31 +58,28 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
             separate_places.add(frozenset((side_a, side_b)))
         else:
             separate_names.add(frozenset((side_a[0], side_b[0])))
+    return frozenset(separate_names), frozenset(separate_places)
+
+
+def _donor_names(rows: list[dict]) -> dict[str, str]:
+    """Return the reviewed name of each donor_name row's filing."""
     donor_names = {}
     for row in rows:
-        if row["action"] == "donor_name":
-            name = upper_single_spaced(row["canonical_name"])
-            if name.count(",") != 1 or not all(part.strip() for part in name.split(",")):
-                raise ValueError(f"The donor_name row of filing {row['anchor_sub_id']} names no LAST, FIRST")
-            donor_names[row["anchor_sub_id"]] = name
-    return IdentityRules(
-        separate_names=frozenset(separate_names),
-        separate_places=frozenset(separate_places),
-        merges=tuple(
-            (row["sub_id_a"], row["sub_id_b"]) for row in of["merge_keys"] if row["review_status"] != "proposed"
-        ),
-        proposed_merges=tuple(proposed),
-        donor_names=donor_names,
-        held_filings={row["sub_id"]: row["group"] for row in rows if row["action"] == "hold"},
-        held_addresses={
-            (
-                upper_single_spaced(row["name_a"]),
-                upper_single_spaced(row["street_a"]),
-                upper_single_spaced(row["zip_a"])[:5],
-            ): row["group"]
-            for row in rows
-            if row["action"] == "hold_address"
-        },
+        name = upper_single_spaced(row["canonical_name"])
+        if name.count(",") != 1 or not all(part.strip() for part in name.split(",")):
+            raise ValueError(
+                f"{row['where']}: the donor_name row of filing {row['anchor_sub_id']} names no LAST, FIRST"
+            )
+        donor_names[row["anchor_sub_id"]] = name
+    return donor_names
+
+
+def _held_address(row: dict) -> tuple[str, str, str]:
+    """Return the name, street and ZIP5 a hold_address row names."""
+    return (
+        upper_single_spaced(row["name_a"]),
+        upper_single_spaced(row["street_a"]),
+        upper_single_spaced(row["zip_a"])[:5],
     )
 
 
@@ -120,7 +132,7 @@ def group_key(text: str) -> str:
 
 def held_groups(df: pd.DataFrame, rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
-    groups = df["sub_id"].astype(str).str.strip().map(rules.held_filings).fillna("")
+    groups = df["sub_id"].str.strip().map(rules.held_filings).fillna("")
     places = zip(
         df["contributor_name"].map(upper_single_spaced),
         df["contributor_street_1"].map(upper_single_spaced),
@@ -145,7 +157,7 @@ def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[
     """Give each group its earlier key; return unused keys."""
     people = df["entity_type"].eq("INDIVIDUAL") & ~skip
     new_keys = df.loc[people, "donor_key"]
-    old_keys = df.loc[people, "sub_id"].astype(str).map(earlier)
+    old_keys = df.loc[people, "sub_id"].map(earlier)
     pairs = pd.DataFrame({"new": new_keys, "old": old_keys}).dropna()
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
     counts = counts.sort_values(["rows", "old", "new"], ascending=[False, True, True])
@@ -164,7 +176,7 @@ def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[
 def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series, held_filings: dict[str, str]) -> None:
     """Give each held group its own key and status held."""
     held = groups != ""
-    missing = len(set(held_filings) - set(df.loc[held, "sub_id"].astype(str)))
+    missing = len(set(held_filings) - set(df.loc[held, "sub_id"]))
     if missing:
         logger.warning("  %s held filings not in the data", missing)
     df.loc[held, "donor_key"] = ("HOLD|" + groups[held]).map(group_key)

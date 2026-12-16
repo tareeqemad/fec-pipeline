@@ -7,11 +7,31 @@ from psycopg2.extras import execute_values
 
 from fec.clean.addresses import standard_address
 from fec.clean.work import CompanyNames, reviewed_employer_name
-from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, read_committees
+from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, read_committees, read_text_csv
 
 ADDRESS_TRUST_VALUES = frozenset({"verified", "grounded", "corroborated", "uncorroborated"})
 
 PUBLISHABLE_ADDRESS_TRUST = frozenset({"verified", "grounded"})
+
+ROWS_PER_STATEMENT = 5000
+
+ADDRESS_TABLE_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
+
+EMPLOYMENT_COLUMNS = {
+    "donor_id": "donor_id",
+    "employer_id": "employer_id",
+    "contributor_occupation": "occupation",
+    "employer_status": "employer_status",
+    "previous_employer_id": "previous_employer_id",
+    "occupation_category_id": "occupation_category_id",
+}
+
+# Each table is loaded from <table>.csv with these columns.
+REFERENCE_TABLES = {
+    "us_states": ["state_fips", "code", "name"],
+    "zip_centroids": ["zip", "lat", "lng", "source"],
+    "zcta_county_rel": ["zcta5", "county_fips", "county_name"],
+}
 
 
 def _text_or_none(text: str) -> str | None:
@@ -69,27 +89,6 @@ def publishable_offices(locations: pd.DataFrame) -> list[dict]:
             }
         )
     return offices
-
-
-ROWS_PER_STATEMENT = 5000
-
-ADDRESS_FIELDS = ["street_1", "street_2", "city", "state_code", "zip_code"]
-
-EMPLOYMENT_COLUMNS = {
-    "donor_id": "donor_id",
-    "employer_id": "employer_id",
-    "contributor_occupation": "occupation",
-    "employer_status": "employer_status",
-    "previous_employer_id": "previous_employer_id",
-    "occupation_category_id": "occupation_category_id",
-}
-
-# Each table is loaded from <table>.csv with these columns.
-REFERENCE_TABLES = {
-    "us_states": ["state_fips", "code", "name"],
-    "zip_centroids": ["zip", "lat", "lng", "source"],
-    "zcta_county_rel": ["zcta5", "county_fips", "county_name"],
-}
 
 
 def missing_as_none(frame: pd.DataFrame) -> pd.DataFrame:
@@ -160,9 +159,9 @@ def load_addresses(cur: Any, df: pd.DataFrame, offices: list[dict]) -> dict[tupl
     in_order = pd.concat([filed, office_rows.set_axis(columns, axis=1) if offices else None])
     with_coordinates_first = in_order.sort_values("latitude", key=lambda latitude: latitude.isna(), kind="stable")
     addresses = with_coordinates_first.drop_duplicates(ADDRESS_COLUMNS).set_axis(
-        [*ADDRESS_FIELDS, "latitude", "longitude"], axis=1
+        [*ADDRESS_TABLE_COLUMNS, "latitude", "longitude"], axis=1
     )
-    address_ids = insert_rows(cur, "addresses", addresses, "address_id", ADDRESS_FIELDS)
+    address_ids = insert_rows(cur, "addresses", addresses, "address_id", ADDRESS_TABLE_COLUMNS)
     df["address_id"] = [address_ids[address] for address in row_keys(df[ADDRESS_COLUMNS])]
     return address_ids
 
@@ -214,7 +213,7 @@ def load_reference_tables(cur: Any) -> None:
 
 def load_leadership(cur: Any, donor_ids: dict, committee_ids: dict) -> None:
     """Load leadership.csv, one row per person and committee."""
-    people = pd.read_csv(REFERENCE_DIR / "leadership.csv", dtype=str, keep_default_na=False)
+    people = read_text_csv(REFERENCE_DIR / "leadership.csv")
     names = people["first_name"] + " " + people["last_name"]
     for flag in ["is_leader", "is_key_accomplice"]:
         people[flag] = people[flag].str.lower()

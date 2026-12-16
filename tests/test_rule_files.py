@@ -18,7 +18,7 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
         assert read_rule_rows(name)
     rules = read_rules()
     assert rules.identity.merges and rules.work.company_names.aliases and len(rules.filing_corrections)
-    assert rules.contributor_names["exact_name"] and rules.foreign_filings and rules.previous_employers
+    assert rules.contributor_names.by_name and rules.foreign_filings and rules.previous_employers
 
 
 def test_every_link_to_the_fec_individual_contributions_names_its_period():

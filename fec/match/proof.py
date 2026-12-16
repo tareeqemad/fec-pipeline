@@ -7,7 +7,16 @@ from rapidfuzz.distance import Levenshtein
 
 from fec.clean.addresses import house_number, street_reading
 from fec.clean.work import company_spelling_key
-from fec.common import WORD_TOKEN_RE, address_keys, distance_km, stripped_text, upper_text, word_rows, words
+from fec.common import (
+    WORD_TOKEN_RE,
+    address_keys,
+    confirmed_people,
+    distance_km,
+    stripped_text,
+    upper_text,
+    word_rows,
+    words,
+)
 from fec.geocode import accepted_coordinates
 from fec.match.keys import IdentityRules, filed_places
 
@@ -17,6 +26,23 @@ FULL_NAMES: dict[str, set] = {}
 for _row in word_rows("nicknames"):
     FULL_NAMES.setdefault(_row["word"], set()).add(_row["means"])
 _BLOCKED_FIRST_PAIRS = {frozenset((row["word"], row["means"])) for row in word_rows("different_first_names")}
+
+_LISTED = {
+    "name": "contributor_name",
+    "cities": "contributor_city",
+    "zips": "contributor_zip",
+    "streets": "contributor_street_1",
+    "employers": "contributor_employer",
+}
+_SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
+PROPOSAL_COLUMNS = [
+    "kind",
+    "money",
+    "distance_km",
+    *(f"{column}_{side}" for column in _SIDE_COLUMNS for side in "ab"),
+    "evidence",
+    "source",
+]
 
 
 def extract_generational_suffix(name: str) -> str:
@@ -77,9 +103,6 @@ def first_names_may_match(norm_name_a: str, norm_name_b: str) -> bool:
 def is_surname_variant(last_a: str, last_b: str) -> bool:
     """Say whether two surnames are at most two edits apart."""
     return min(len(last_a), len(last_b)) >= 4 and Levenshtein.distance(last_a, last_b) <= 2
-
-
-_PROOF_FIELDS = ("streets", "zip5s", "employers", "typed_streets_bare", "states", "first_names", "zip5s_with_street")
 
 
 @dataclass(frozen=True)
@@ -145,7 +168,7 @@ def _proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
 def proof_of_filings(filings: pd.DataFrame) -> Proof:
     """Return the streets, ZIP5s and employers of some filings."""
     columns = _proof_columns(filings)
-    return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in _PROOF_FIELDS})
+    return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in columns})
 
 
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
@@ -215,36 +238,20 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
             norm_name=normalize_name(filing.filed_name),
             middle=extract_middle(filing.filed_name),
             suffix=filing.suffix,
-            proof=Proof(**{column: sets[column].get(filing.profile_id, frozenset()) for column in _PROOF_FIELDS}),
+            proof=Proof(**{column: sets[column].get(filing.profile_id, frozenset()) for column in sets}),
         )
     return profiles, profile_ids.astype(object)
 
 
-_LISTED = {
-    "name": "contributor_name",
-    "cities": "contributor_city",
-    "zips": "contributor_zip",
-    "streets": "contributor_street_1",
-    "employers": "contributor_employer",
-}
-_SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
-PROPOSAL_COLUMNS = [
-    "kind",
-    "money",
-    "distance_km",
-    *(f"{column}_{side}" for column in _SIDE_COLUMNS for side in "ab"),
-    "evidence",
-    "source",
-]
-
-
-def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rules: IdentityRules) -> pd.DataFrame:
+def identity_proposals(
+    cleaned: pd.DataFrame, unproven: list[tuple[str, str]], geocode_cache: dict, identity_rules: IdentityRules
+) -> pd.DataFrame:
     """Return the rows of identity_proposals.csv."""
-    people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
+    people = cleaned[confirmed_people(cleaned)].copy()
     people["_address_key"] = address_keys(people)
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
     by_key = dict(tuple(people.groupby("donor_key")))
-    key_of = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
+    key_of = dict(zip(people["sub_id"], people["donor_key"], strict=True))
     rows, listed = [], set()
     for proposal in identity_rules.proposed_merges:
         key_a, key_b = key_of.get(proposal["sub_id_a"]), key_of.get(proposal["sub_id_b"])
@@ -252,7 +259,11 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rule
             listed.add(tuple(sorted((key_a, key_b))))
             sides = (by_key[key_a], by_key[key_b])
             rows.append(_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
-    unjoined = {tuple(sorted(keys)) for keys in _noted_pairs(people, "_unproven_with", key_of) if keys[0] != keys[1]}
+    unjoined = {
+        tuple(sorted((key_of[sub_id_a], key_of[sub_id_b])))
+        for sub_id_a, sub_id_b in unproven
+        if key_of.get(sub_id_a) and key_of.get(sub_id_b) and key_of[sub_id_a] != key_of[sub_id_b]
+    }
     for key_a, key_b in sorted(unjoined - listed):
         side_a, side_b = by_key[key_a], by_key[key_b]
         proof_a, proof_b = proof_of_filings(side_a), proof_of_filings(side_b)
@@ -263,13 +274,6 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rule
         rows.append(_proposal_row(kind, side_a, side_b, points, refused))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
-
-
-def _noted_pairs(people: pd.DataFrame, column: str, side_of: dict) -> list[tuple]:
-    """Return the pairs matching noted in a column."""
-    noted = zip(people["sub_id"].astype(str), people[column].fillna(""), strict=True)
-    pairs = [(sub_id, other) for sub_id, others in noted for other in others.split()]
-    return [(side_of[a], side_of[b]) for a, b in pairs if side_of.get(a) and side_of.get(b)]
 
 
 def _proposal_row(
@@ -286,7 +290,7 @@ def _proposal_row(
         row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
         row[f"filings_{side}"] = len(filings)
         row[f"money_{side}"] = round(filings["contribution_receipt_amount"].astype(float).sum(), 2)
-        row[f"anchor_sub_id_{side}"] = str(filings["sub_id"].astype(str).min())
+        row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
     row["money"] = round(row["money_a"] + row["money_b"], 2)
     homes_a = [points[key] for key in set(side_a["_address_key"]) if points.get(key)]
     homes_b = [points[key] for key in set(side_b["_address_key"]) if points.get(key)]

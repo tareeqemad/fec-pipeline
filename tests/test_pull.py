@@ -225,18 +225,20 @@ def test_main_checks_the_committee_and_rounds_the_period(monkeypatch):
     monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
     monkeypatch.setattr(pull, "pull_committee", lambda committee_id, period: pulled.append((committee_id, period)))
 
-    assert pull.main(["c00000001", "--period", "2025"]) == 0
-    assert pull.main(["C00000001", "--period", "2026"]) == 0
+    pull.main(["c00000001", "--period", "2025"])
+    pull.main(["C00000001", "--period", "2026"])
     assert pulled == [("C00000001", 2026), ("C00000001", 2026)]
     with pytest.raises(SystemExit):
         pull.main(["C00000002"])
 
 
-def test_main_returns_2_when_the_pull_cannot_continue(monkeypatch):
+def test_main_exits_1_when_the_pull_cannot_continue(monkeypatch):
     monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
     monkeypatch.delenv("FEC_API_KEY", raising=False)
     monkeypatch.setattr(pull, "load_env", lambda: None)
-    assert pull.main(["C00000001"]) == 2
+    with pytest.raises(SystemExit) as stopped:
+        pull.main(["C00000001"])
+    assert stopped.value.code == 1
 
 
 def test_fetch_page_reports_an_answer_that_is_not_json():
@@ -251,7 +253,7 @@ def test_fetch_page_reports_an_answer_that_is_not_json():
         pull.fetch_page(Session(NotJson()), {"api_key": "secret"}, 0)
 
 
-def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch, caplog):
+def test_main_lets_another_error_stop_the_command(monkeypatch):
     def fail(committee_id, period):
         """Raise an unexpected error."""
         raise OSError("disk full")
@@ -259,8 +261,8 @@ def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch, capl
     monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
     monkeypatch.setattr(pull, "load_env", lambda: None)
     monkeypatch.setattr(pull, "pull_committee", fail)
-    assert pull.main(["C00000001"]) == 1
-    assert caplog.records[-1].exc_info is not None
+    with pytest.raises(OSError, match="disk full"):
+        pull.main(["C00000001"])
 
 
 def test_saved_ids_are_read_from_a_file_excel_saved_and_from_an_empty_one(tmp_path):

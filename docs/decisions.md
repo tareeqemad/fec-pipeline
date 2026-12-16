@@ -4714,3 +4714,100 @@ filed name); and a donor key that changes after a new pull stops the load until 
 For the website and the chatbot: they must read `leadership` (filter `is_leader` or `is_key_accomplice`) in place
 of `leaders`, `leader_committees`, `key_accomplices` and `donor_images`, and must not expect a donor profile for
 the 62 people with no filing.
+
+## Branch 22: one style (2026-12-16)
+
+The owner asked on 2026-12-16 whether any code is needlessly complex or written in another style. A read-only
+review of b57882a found 25 findings; this branch makes the code read as one hand wrote it and changes no output.
+
+What changed in the code:
+
+- Held filings are aligned alone through a grouping column (`donors` in `_align_donors`): the donor key is no longer
+  rewritten to `key|sub_id` and back. `name_donors` and `align_donor_addresses` take that column.
+- `identify_donors` returns the unproven pairs of filings beside the frame, and `identity_proposals` reads that list:
+  the `_unproven_with` text column went.
+- `changes.py` lists key moves in four functions like the other `*_rows`: joined, split, renamed, status.
+- `pull_committee` writes pages through `_append_new_filings` and `_write_page`: at most three levels of nesting.
+- Every rule row carries `where` (`<file> line N`), and every rule error names it; the address rule line numbers were
+  counted among the `fix` rows only and were wrong whenever another action came first. The quality gate reads the
+  rows `read_rules` read (`Rules.named_filings`), not the files again. `categorize.py` reads `occupations.csv` once.
+  `rows_of` is in `fec/common.py`; the name rows are a `NameRules` dataclass; `build_identity_rules` is split in
+  three; the employer rules are read in one pass.
+- One definition each: `ADDRESS_COLUMNS` (the database's own is `ADDRESS_TABLE_COLUMNS`), `MISSING_VALUES`,
+  `STATUS_WORDS`, `confirmed_people`, `initials`, `only_letters`, `only_letters_and_digits`, `allowed_slips`,
+  `cities_in_zips`, `read_text_csv`. `read_work` writes its columns once.
+- Commands stop one way (`logger.error`, then `SystemExit(1)`); `pull.py` exits 1 where it returned 2, and an
+  unexpected error stops it with its traceback. Warnings carry their level from the log, not a typed prefix.
+  Settings are read with `get_env`. `sub_id` is text from `_read_filings` on.
+- Words moved from code to `words.csv`, with the same values: `vowels`, `city_word_vowels`, `surname_prefix_vowels`,
+  `committee_word_endings` (PAC), `cased_name_prefixes` (MC), `apostrophe_name_prefixes` (O, D, L),
+  `legal_forms_kept_in_committee_names` (CO), `glued_letter_patterns`; the ordinal endings of the display names are
+  read from `address_ordinal_ending`, and SELFEMPLOYED from `status_words`. `organisation_words` is spelt
+  `organization_words`.
+
+Measured, by the engineer and again by the reviewer: `clean.py` and `geocode.py --cache-only` with the key cache of
+b57882a give the same bytes for the cleaned file and the key cache (`git status` shows neither). The reports are
+not committed (`data/reports/` is ignored by git), so they were compared with a run of b57882a in a second
+checkout: `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `address_review.csv`,
+`quality_gates.json`, and the `changes.csv` and `changes_summary.csv` of `changes.py --base main` are the same
+bytes. `changes.py --base b57882a` says no change; `--base main` exits 0. The log is the same line for line, but
+the note that `.env` is missing now starts with `WARNING:`. Geocode: 0 new lookups, 145,917 of 228,031 rows with
+coordinates, as before; no map point lost. 229 tests pass; the golden file is unchanged; no xfail of
+`test_invariance` changed. The display casing (`cased_name`) gives the same text, before and after, for each of the
+68,660 distinct names, places and work texts of the cleaned file. `fec/` went from 5,122 to 5,222 lines (100 more,
+where the plan expected about 150 fewer): the four `changes.py` functions, the split of the identity rows,
+`NameRules`, the level formatter and the review rows written as named columns cost more lines than the duplicates
+saved. No feature was cut.
+
+Not measured: the database. `loader.py --reset` was not run (the local PostgreSQL role has no password set here);
+the loader reads the same cleaned bytes, and its own changes are the gate's argument, `read_text_csv`, the way it
+stops, one constant's name and the casing constants. GitHub's job `load` runs it on the push.
+
+Read by the reviewer and kept: `initials` in `fec/common.py` skips a word that starts with no letter, which the
+copy in `addresses.py` did not; it changes a reading only for a city with a word starting with a digit beside a
+second line that spells that city's initials, and no filing does. The reviewer put back the committee and period
+on the progress bar of `pull.py`, lost in the split.
+
+Left as they were, with the reason:
+
+- `read_filed_name` (one reader of last, first, middle and suffix for `proof.py`): `normalize_name` gives a name
+  with no comma whole, without `|`, and the compound-surname phase skips it for that reason; a four-part reader
+  would have to keep that case apart, or the phase would pair such names. Not done.
+- The PO BOX pattern of `can_have_point` in `geocode.py`: it reads any spelling of PO BOX in a cache key, while
+  `po_box_patterns` reads a filed street with its box number; one is not the other with the same values.
+- `pull.py`'s own CSV writer: `write_csv_atomic` writes through pandas with the system's line ending, which on
+  Windows would rewrite the raw file and the rule files with CRLF.
+- The two street-name distance functions and the 12-letter slip threshold (they change joins).
+
+Measured for the owner, not changed: `fec/match/names.py` reads two counts of first names over the whole file
+(`everywhere`, `rare`) to choose the name a donor is shown under. Counting only the donor's own filings instead
+changes the shown name of 163 filings of 16 donors, and nothing else: every one takes the shorter form.
+
+| Donor | Shown now | Without the whole-file counts | Filings | Amount |
+| --- | --- | --- | --- | --- |
+| 7fad72d08aff | KIMMELMAN, STEVEN | KIMMELMAN, STEVE | 50 | $449,200 |
+| ec8e7fb665bf | SELATI, ROBIN | SELATI, ROB | 5 | $158,000 |
+| 30057ba8afaf | ROSMAN, JOSHUA | ROSMAN, JOSH | 4 | $17,500 |
+| 10ca0d0d7fd1 | MARTINI, STEVEN | MARTINI, STEVE | 25 | $16,500 |
+| 843ff9ef94c8 | FEIN, STEVEN | FEIN, STEVE | 10 | $16,500 |
+| 474e51a33b1c | GROSSMAN, GABRIELLE | GROSSMAN, GABRIEL | 21 | $10,500 |
+| b08522a82b82 | KLEIN, JESSIE | KLEIN, JESSE | 5 | $9,800 |
+| ce87a954f36a | BELLINSON, CAROLYN | BELLINSON, CARLYN | 3 | $9,300 |
+| 2165f73dc672 | KLEIN, PHILIP | KLEIN, PHIL | 11 | $8,000 |
+| 704a7ab60977 | DUCKER, JESSIE | DUCKER, JESSE | 7 | $5,000 |
+| c2bac19bffd8 | WEIL, STEVEN | WEIL, STEVE | 3 | $4,000 |
+| 7f8cc22273dc | KUNIK, BURTON | KUNIK, BURT | 5 | $2,700 |
+| 0f9514339bdd | HAYM, JOSEPH | HAYM, JOSE | 4 | $850 |
+| 36a734397b2b | WEBB, PETER | WEBB, PETE | 3 | $600 |
+| 107d53ed955d | ROSS, JOSHUA | ROSS, JOSH | 4 | $144 |
+| 80ba4abd82ed | KATZERMAN, LOUIS | KATZERMAN, LOU | 3 | $130 |
+
+Without the counts a full first name the donor filed once or twice reads as a slip of the short form the donor
+files more. Some of the 16 are a nickname beside the full name (STEVE, STEVEN), and the full name is the better
+one to show; some are two names that are not one (JESSIE and JESSE, GABRIELLE and GABRIEL, CAROLYN and CARLYN,
+JOSEPH and JOSE), where neither rule should choose. A reviewed `donor_name` row for each of the 16 would let the
+counts go without any change to what is shown.
+
+Left for the owner: the 16 names above (a `donor_name` row each, or leave the counts); whether the three steps left
+as they were should be done on a branch of their own, each with its byte comparison; and the line count, which
+this branch did not bring down.

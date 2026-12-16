@@ -21,6 +21,7 @@ from fec.common import (
     get_logger,
     load_env,
     read_pipeline_csv,
+    read_text_csv,
 )
 from fec.database.display_names import case_stored_text
 from fec.database.tables import (
@@ -143,12 +144,12 @@ def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
         raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
     df = read_pipeline_csv(CLEANED_CSV)
     check_input("loader.py", df.columns, LOADED_COLUMNS)
-    quality = run_quality_gates(df)
+    quality = run_quality_gates(df, rules.named_filings)
     if not quality["passed"]:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
     df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"])
 
-    locations = pd.read_csv(EMPLOYER_LOCATIONS_CSV, dtype=str, keep_default_na=False)
+    locations = read_text_csv(EMPLOYER_LOCATIONS_CSV)
     locations = offices_under_reviewed_names(locations, rules.work.company_names)
     check_employer_locations(locations[locations["employer_name"].isin(employer_names(df))])
     return df, publishable_offices(locations)
@@ -192,7 +193,8 @@ def main() -> None:
         rules = read_rules()
         df, offices = read_load_input(rules)
     except (FileNotFoundError, ValueError) as error:
-        raise SystemExit(f"ERROR: {error}") from error
+        logger.error("%s", error)
+        raise SystemExit(1) from error
 
     load_env()
     conn = psycopg2.connect(**get_db_config())

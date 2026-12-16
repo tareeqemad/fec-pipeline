@@ -4,7 +4,6 @@ import argparse
 import csv
 import io
 import json
-import os
 import re
 import sys
 import time
@@ -30,15 +29,17 @@ from fec.common import (
     check_input,
     distance_km,
     filled_text,
+    get_env,
     get_logger,
     is_abroad,
     load_env,
     read_pipeline_csv,
+    rows_of,
     words,
     write_csv_atomic,
     write_json_atomic,
 )
-from fec.rules import read_rule_rows, rows_of
+from fec.rules import read_rule_rows
 
 logger = get_logger(__name__)
 
@@ -56,8 +57,16 @@ _AREA_CATEGORIES = words("nominatim_area_categories")
 _PLACE_CATEGORIES = words("nominatim_place_categories")
 _HOUSE_TYPES = words("nominatim_house_types")
 _HOUSE_ADDRESS_TYPES = words("nominatim_house_address_types")
-_HOUSE_NUMBER = re.compile(r"^\s*(\d+[A-Z]?(?:[-/]\d+[A-Z]?)?(?:\s+\d/\d)?)\b", re.IGNORECASE)
+_HOUSE_NUMBER_RE = re.compile(r"^\s*(\d+[A-Z]?(?:[-/]\d+[A-Z]?)?(?:\s+\d/\d)?)\b", re.IGNORECASE)
 _last_nominatim_request = float("-inf")
+
+STREET_LEVEL_SOURCES = words("street_level_geocode_sources")
+
+SAVE_CACHE_EVERY = 50
+CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
+REVIEW_PLACE = ["reason", "street", "city", "state", "zip", "lookup_status", "census_check", "census_address"]
+REVIEW_FILINGS = ["filings", "donor_keys", "sub_id", "other_street", "other_zip", "other_filings", "other_sub_id"]
+REVIEW_COLUMNS = [*REVIEW_PLACE, *REVIEW_FILINGS, "km_apart"]
 
 
 class GeocoderUnavailableError(RuntimeError):
@@ -67,7 +76,7 @@ class GeocoderUnavailableError(RuntimeError):
 def _seconds_between_nominatim_requests(url: str) -> float:
     """Return the wait between two Nominatim requests."""
     minimum = NOMINATIM_SECONDS_BETWEEN_REQUESTS if "nominatim.openstreetmap.org" in url else 1.0
-    return max(minimum, float(os.environ.get("NOMINATIM_DELAY_SECONDS", minimum)))
+    return max(minimum, float(get_env("NOMINATIM_DELAY_SECONDS", minimum)))
 
 
 def _request(service: str, method: str, url: str, timeout: float, **request: object) -> requests.Response:
@@ -97,7 +106,7 @@ def _request(service: str, method: str, url: str, timeout: float, **request: obj
 def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, object, object]) -> bool:
     """Say whether an answer names the house asked."""
     number, found_state, found_zip = (str(part or "").strip().upper() for part in found)
-    expected = _HOUSE_NUMBER.match(street)
+    expected = _HOUSE_NUMBER_RE.match(street)
     if expected is not None:
         same_number = expected.group(1).upper() == number
     else:
@@ -139,8 +148,8 @@ def nominatim(street: str, city: str, state: str, zipcode: str) -> dict | None:
         "addressdetails": 1,
         "countrycodes": f"us,{state_code.lower()}" if state_code in US_TERRITORIES else "us",
     }
-    url = os.environ.get("NOMINATIM_URL", NOMINATIM_URL)
-    headers = {"User-Agent": os.environ.get("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT)}
+    url = get_env("NOMINATIM_URL", NOMINATIM_URL)
+    headers = {"User-Agent": get_env("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT)}
     response = _request("Nominatim", "GET", url, TIMEOUT, params=params, headers=headers)
     try:
         return _read_nominatim_answer(response.json(), street, state, zipcode)
@@ -177,15 +186,6 @@ def census_batch(keys: list[str]) -> dict[str, dict]:
         if len(row) >= 3 and row[0].isdigit():
             results[keys[int(row[0])]] = _read_census_batch_row(row, keys[int(row[0])])
     return results
-
-
-STREET_LEVEL_SOURCES = words("street_level_geocode_sources")
-
-SAVE_CACHE_EVERY = 50
-CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
-REVIEW_PLACE = ["reason", "street", "city", "state", "zip", "lookup_status", "census_check", "census_address"]
-REVIEW_COLUMNS = [*REVIEW_PLACE, "filings", "donor_keys", "sub_id", "other_street", "other_zip", "other_filings"]
-REVIEW_COLUMNS += ["other_sub_id", "km_apart"]
 
 
 def read_geocode_cache() -> dict:
@@ -250,7 +250,7 @@ def check_with_census(keys: list[str], cache: dict) -> None:
         try:
             checks = census_batch(batch)
         except GeocoderUnavailableError as error:
-            logger.warning("WARNING: Census batch check unavailable (%s); the rest are looked up one by one", error)
+            logger.warning("Census batch check unavailable (%s); the rest are looked up one by one", error)
             return
         for key, check in checks.items():
             _record_census_check(key, check, cache)
@@ -301,7 +301,7 @@ def geocode_addresses(df: pd.DataFrame, cache: dict, cache_only: bool = False) -
     logger.info("Lookups finished: %s | " + outcomes, len(todo), *counts.values())
 
 
-def apply_coordinates(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
+def apply_coordinates(df: pd.DataFrame, cache: dict) -> None:
     """Set latitude and longitude from accepted cache entries."""
     keys = address_keys(df)
     latitudes, longitudes = {}, {}
@@ -312,23 +312,23 @@ def apply_coordinates(df: pd.DataFrame, cache: dict) -> pd.DataFrame:
     df["latitude"] = keys.map(latitudes).astype(float)
     df["longitude"] = keys.map(longitudes).astype(float)
     df.loc[is_abroad(df), ["latitude", "longitude"]] = np.nan
-    return df
 
 
 def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> None:
     """Write the addresses a person must read."""
     rows = [*_addresses_no_map_found(df, cache, left_as_filed), *_houses_under_two_places(df, cache, left_as_filed)]
-    write_csv_atomic(pd.DataFrame(rows, columns=REVIEW_COLUMNS), ADDRESS_REVIEW_CSV)
+    blank = dict.fromkeys(REVIEW_COLUMNS, "")
+    write_csv_atomic(pd.DataFrame([blank | row for row in rows], columns=REVIEW_COLUMNS), ADDRESS_REVIEW_CSV)
     if rows:
         logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", ADDRESS_REVIEW_CSV.name)
 
 
-def _what_the_census_read(entry: dict) -> list:
+def _what_the_census_read(entry: dict) -> dict:
     """Return the lookup status and Census check of an entry."""
-    return [entry.get("lookup_status", ""), entry.get("census_check", ""), entry.get("census_address", "")]
+    return {column: entry.get(column, "") for column in ("lookup_status", "census_check", "census_address")}
 
 
-def _addresses_no_map_found(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[list]:
+def _addresses_no_map_found(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[dict]:
     """List the addresses no map service placed."""
     keys = address_keys(df)[~is_abroad(df)]
     filings = keys.value_counts()
@@ -340,8 +340,9 @@ def _addresses_no_map_found(df: pd.DataFrame, cache: dict, left_as_filed: tuple[
         entry = cache.get(key, {})
         missed = entry.get("lookup_status") == "not_found" or entry.get("census_check") in CENSUS_MISSES
         if missed and can_have_point(key) and key not in read and accepted_coordinates(key, entry) is None:
-            found_by = [filings[key], donors[key], first_sub_id[key]]
-            rows.append(["no_map", *key.split("|"), *_what_the_census_read(entry), *found_by, "", "", "", "", ""])
+            place = dict(zip(("street", "city", "state", "zip"), key.split("|"), strict=True))
+            found_by = {"filings": filings[key], "donor_keys": donors[key], "sub_id": first_sub_id[key]}
+            rows.append({"reason": "no_map", **place, **_what_the_census_read(entry), **found_by})
     return rows
 
 
@@ -361,9 +362,9 @@ def _km_apart(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> float | str:
     return round(distance_km(tuple(point_a.iloc[0]), tuple(point_b.iloc[0])), 3)
 
 
-def _houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[list]:
+def _houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[dict]:
     """List one donor's house filed under two places."""
-    donor_of_filing = dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True))
+    donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
     read = set()
     for row in left_as_filed:
         if row["other_street"]:
@@ -382,12 +383,25 @@ def _houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: tuple
             if not _one_house_number(place_a[0], place_b[0]) or (donor, *place_a, *place_b) in read:
                 continue
             first = filed_a.iloc[0]
-            city = filed_a["contributor_city"].mode().iloc[0]
-            census_read = _what_the_census_read(cache.get(first["key"], {}))
-            place = [first["contributor_street_1"], city, state, first["contributor_zip"], *census_read]
-            other = [*place_b, len(filed_b), filed_b["sub_id"].iloc[0], _km_apart(filed_a, filed_b)]
-            rows.append(["two_streets", *place, len(filed_a), donor, first["sub_id"], *other])
-    return sorted(rows, key=lambda row: (-row[13], row[9]))
+            rows.append(
+                {
+                    "reason": "two_streets",
+                    "street": first["contributor_street_1"],
+                    "city": filed_a["contributor_city"].mode().iloc[0],
+                    "state": state,
+                    "zip": first["contributor_zip"],
+                    **_what_the_census_read(cache.get(first["key"], {})),
+                    "filings": len(filed_a),
+                    "donor_keys": donor,
+                    "sub_id": first["sub_id"],
+                    "other_street": place_b[0],
+                    "other_zip": place_b[1],
+                    "other_filings": len(filed_b),
+                    "other_sub_id": filed_b["sub_id"].iloc[0],
+                    "km_apart": _km_apart(filed_a, filed_b),
+                }
+            )
+    return sorted(rows, key=lambda row: (-row["other_filings"], row["donor_keys"]))
 
 
 def _clean_columns_as_text(df: pd.DataFrame) -> str:
@@ -404,7 +418,7 @@ def main() -> None:
     load_env()
     if not CLEANED_CSV.exists():
         logger.error("No cleaned CSV found. Run python clean.py first.")
-        sys.exit(1)
+        raise SystemExit(1)
     csv_name = CLEANED_CSV.relative_to(PROJECT_ROOT)
     df = read_pipeline_csv(CLEANED_CSV)
     check_input("geocode.py", df.columns)
@@ -416,7 +430,7 @@ def main() -> None:
     address_rules = read_rule_rows("address_rules.csv")
     left_as_filed = tuple(rows_of(address_rules, "left_as_filed"))
     geocode_addresses(df, cache, arguments.cache_only)
-    df = apply_coordinates(df, cache)
+    apply_coordinates(df, cache)
     write_address_review(df, cache, left_as_filed)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 

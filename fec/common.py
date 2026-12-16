@@ -13,13 +13,22 @@ import re
 import sys
 import time
 from collections.abc import Iterable
-from functools import cache, lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 _CONFIGURED = False
+
+
+class _LevelFormatter(logging.Formatter):
+    """Write the level before a warning or an error."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Return the message, after its level when it warns."""
+        message = super().format(record)
+        return message if record.levelno < logging.WARNING else f"{record.levelname}: {message}"
 
 
 def setup_logging() -> None:
@@ -33,7 +42,7 @@ def setup_logging() -> None:
     else:
         console_stream = sys.stdout
     console = logging.StreamHandler(console_stream)
-    console.setFormatter(logging.Formatter("%(message)s"))
+    console.setFormatter(_LevelFormatter("%(message)s"))
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(console)
@@ -153,6 +162,11 @@ def read_rows(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+def read_text_csv(path: str | Path | io.BytesIO) -> pd.DataFrame:
+    """Read a CSV, keeping every cell as text."""
+    return pd.read_csv(path, dtype=str, keep_default_na=False)
+
+
 def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
     """Read a pipeline CSV, keeping every cell as text."""
     return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)
@@ -207,6 +221,26 @@ WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
 def upper_single_spaced(value: Any) -> str:
     """Uppercase text with single spaces; '' for a missing value."""
     return " ".join(str(value or "").upper().split())
+
+
+def only_letters(text: str) -> str:
+    """Return only the capital letters of a text."""
+    return re.sub(r"[^A-Z]", "", text)
+
+
+def only_letters_and_digits(text: str) -> str:
+    """Return only the capital letters and digits of a text."""
+    return re.sub(r"[^A-Z0-9]", "", text)
+
+
+def initials(text: str) -> str:
+    """Return the first letter of each word starting with one."""
+    return "".join(word[0] for word in text.split() if word[0].isalpha())
+
+
+def allowed_slips(length: int) -> int:
+    """Return how many slips a word this long may hold."""
+    return 2 if length >= 10 else 1
 
 
 def name_words_without_initials(*parts: Any) -> frozenset[str]:
@@ -267,13 +301,22 @@ def word_map(name: str) -> dict:
     return found
 
 
+MISSING_VALUES = words("missing_values")
+STATUS_WORDS = words("status_words")
 LEGAL_FORMS = tuple(sorted(ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
 LEGAL_FORMS_NEVER_WORDS = frozenset(LEGAL_FORMS) - words("legal_forms_also_words")
-_WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form != "CO"]
+_KEPT_FORMS = words("legal_forms_kept_in_committee_names")
+_WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form not in _KEPT_FORMS]
 LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)
 
 
 RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
+
+
+def rows_of(rows: list[dict], action: str) -> list[dict]:
+    """Return the rule rows of one action, in file order."""
+    return [row for row in rows if row["action"] == action]
+
 
 # The cleaned columns, in this order: what clean.py writes.
 CLEAN_COLUMNS = (
@@ -310,6 +353,12 @@ ADDRESS_COLUMNS = [
     "contributor_zip",
 ]
 
+
+def confirmed_people(df: pd.DataFrame) -> pd.Series:
+    """Mark the filings of people whose identity is confirmed."""
+    return df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
+
+
 DONOR_COORDINATES = ("latitude", "longitude")
 
 LOADED_COLUMNS = (*CLEAN_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
@@ -327,11 +376,9 @@ def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = 
         raise ContractError(f"{command} needs columns {', '.join(missing)}; run the steps before it again")
 
 
-@lru_cache(maxsize=1)
+@cache
 def read_committees() -> list[dict]:
     """Cache committee rows; empty CSV values become None."""
-    if not COMMITTEES_CSV.exists():
-        return []
     rows = read_rows(COMMITTEES_CSV)
     return [{column: (value if value != "" else None) for column, value in row.items()} for row in rows]
 

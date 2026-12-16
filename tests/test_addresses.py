@@ -142,7 +142,7 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 
     df = _house_filings()
     filed = df["contributor_street_1"].copy()
-    align_donor_addresses(df)
+    align_donor_addresses(df, df["donor_key"])
     street = df["contributor_street_1"]
 
     assert street[["1", "2", "3"]].eq("6620 24TH ST N").all()
@@ -190,7 +190,7 @@ def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
             "contributor_zip": "91302",
         }
     )
-    align_donor_addresses(df)
+    align_donor_addresses(df, df["donor_key"])
     assert df["contributor_city"].tolist() == ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"]
 
 
@@ -209,7 +209,7 @@ def test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_
     )
     stanton = df.iloc[[3, 3]].assign(contributor_street_1=["103 STANTON AVE", "103 STANTON AVE"])
     df = pd.concat([df, stanton], ignore_index=True)
-    align_donor_addresses(df)
+    align_donor_addresses(df, df["donor_key"])
     assert df["contributor_city"].tolist()[:3] == ["OLYMPIA"] * 3
     assert df["contributor_street_1"].tolist()[3:] == ["103 STANTON AVE"] * 3
 
@@ -335,7 +335,7 @@ def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
             "contributor_zip": ["90210", "90210", "90310", None],
         }
     )
-    align_donor_addresses(df)
+    align_donor_addresses(df, df["donor_key"])
     assert df["contributor_zip"].tolist() == ["90210", "90210", "90210", "90210"]
 
 
@@ -352,7 +352,7 @@ def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number(
             "contributor_zip": "55408",
         }
     )
-    align_donor_addresses(df)
+    align_donor_addresses(df, df["donor_key"])
     assert df["contributor_street_1"].tolist()[:3] == [
         "2655 E LAKE OF THE ISLES PKWY",
         "2655 E LAKE OF THE ISLES PKWY",
@@ -456,5 +456,5 @@ def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):
     apply_address_rules(filings, _address_rules(tmp_path, ["OTHER ST,UT,84036,12230 BONE HOLLOW RD,,,,,c,,2"]))
     assert filings["contributor_street_1"].tolist() == ["12230 HOLLOW RD", "12230 BONE HOLLOW RD"]
     both = ["12230 HOLLOW RD,UT,84036,12230 BONE RD,,,,,a,,", "12230 HOLLOW RD,UT,84036,12230 X RD,,,,,b,,1"]
-    with pytest.raises(ValueError, match="row 3"):
+    with pytest.raises(ValueError, match=r"address_rules\.csv line 3 writes"):
         apply_address_rules(df.copy(), _address_rules(tmp_path, both))

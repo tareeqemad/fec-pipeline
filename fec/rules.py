@@ -8,9 +8,9 @@ from pathlib import Path
 import pandas as pd
 
 from fec.clean.addresses import build_address_fixes
-from fec.clean.names import NameRule, build_name_rules
-from fec.clean.work import STATUS_WORDS, WorkRules, build_company_names, build_occupations
-from fec.common import CLEAR, RULES_DIR, words
+from fec.clean.names import NameRules, build_name_rules
+from fec.clean.work import WorkRules, build_company_names, build_occupations
+from fec.common import CLEAR, RULE_SUB_ID_COLUMNS, RULES_DIR, STATUS_WORDS, rows_of, words
 from fec.match.keys import IdentityRules, build_identity_rules
 
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
@@ -29,7 +29,7 @@ def reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
 
 def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
     """Write the reviewed work boxes of each named filing."""
-    sub_ids = df["sub_id"].astype(str).str.strip()
+    sub_ids = df["sub_id"].str.strip()
     for column in _FILED_BOXES:
         cells = corrections.loc[corrections[column].ne(""), column]
         found = sub_ids[sub_ids.isin(cells.index)].map(cells)
@@ -115,7 +115,7 @@ def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
             where = f"{name} line {reader.line_num}"
             if None in filed or None in filed.values():
                 raise ValueError(f"{where} does not have one cell per column")
-            row = {column: value.strip() for column, value in filed.items()}
+            row = {column: value.strip() for column, value in filed.items()} | {"where": where}
             _check_row(name, where, row, actions)
             case = tuple((column, row[column].upper()) for column in actions[row.get("action", "")].case.split())
             if case in decided:
@@ -144,31 +144,38 @@ def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> 
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
 
 
-def rows_of(rows: list[dict], action: str) -> list[dict]:
-    """Return the rows of one action, in file order."""
-    return [row for row in rows if row["action"] == action]
-
-
 @dataclass(frozen=True)
 class Rules:
     """Every file of data/rules, as clean.py reads it."""
 
     identity: IdentityRules  # identity_rules.csv: who a filer is
-    contributor_names: dict[str, dict[str, NameRule]]  # identity_rules.csv: name_fix and entity_type rows
+    contributor_names: NameRules  # identity_rules.csv: name_fix and entity_type rows
     address_rules: pd.DataFrame  # address_rules.csv: fix rows
     foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
     work: WorkRules  # employer_rules.csv and occupations.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
     previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
+    named_filings: tuple[tuple[str, str], ...] = ()  # every file: each row naming a sub_id
+
+
+def named_filings(rows: list[dict]) -> tuple[tuple[str, str], ...]:
+    """Return where each row names a sub_id, and that sub_id."""
+    return tuple(
+        (f"{row['where']}: {column} {row[column]}", row[column])
+        for row in rows
+        for column in RULE_SUB_ID_COLUMNS
+        if row.get(column)
+    )
 
 
 def read_rules(folder: Path = RULES_DIR) -> Rules:
     """Read every rule file clean.py reads."""
     identity = read_rule_rows("identity_rules.csv", folder)
     addresses = read_rule_rows("address_rules.csv", folder)
+    employers = read_rule_rows("employer_rules.csv", folder)
     corrections = read_rule_rows("filing_corrections.csv", folder)
-    occupations = build_occupations(read_rule_rows("occupations.csv", folder))
-    work = WorkRules(build_company_names(read_rule_rows("employer_rules.csv", folder)), occupations)
+    occupations = read_rule_rows("occupations.csv", folder)
+    work = WorkRules(build_company_names(employers), build_occupations(occupations))
     return Rules(
         identity=build_identity_rules(identity),
         contributor_names=build_name_rules(identity),
@@ -177,4 +184,5 @@ def read_rules(folder: Path = RULES_DIR) -> Rules:
         work=work,
         filing_corrections=build_filing_corrections(corrections),
         previous_employers=tuple(row for row in corrections if row["previous_employer"]),
+        named_filings=named_filings([*identity, *addresses, *employers, *corrections, *occupations]),
     )

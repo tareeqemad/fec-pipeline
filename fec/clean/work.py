@@ -3,7 +3,7 @@
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cache
 from itertools import combinations
 
 import numpy as np
@@ -14,10 +14,17 @@ from fec.common import (
     CLEAR,
     LEGAL_FORMS,
     LEGAL_SUFFIX_RE,
+    MISSING_VALUES,
+    STATUS_WORDS,
+    allowed_slips,
+    confirmed_people,
     filled_text,
     get_logger,
+    initials,
     name_words_without_initials,
+    only_letters,
     ordered_words,
+    rows_of,
     stripped_text,
     word_map,
     word_rows,
@@ -26,30 +33,39 @@ from fec.common import (
 
 logger = get_logger(__name__)
 
-_LETTERS_RE = re.compile(r"[^A-Z]")
-_STATUS_LETTERS = {status: _LETTERS_RE.sub("", status) for status in ordered_words("status_words")}
+_LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
+_PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(ordered_words("web_endings")) + r")\b)")
+_SEPARATORS = words("company_name_separators")
+_SHORT_WORDS = {(row["word"], row["means"]) for row in word_rows("company_short_words")}
+_EMPLOYER_STATUS_OF = {"RETIRED": "retired", "NOT EMPLOYED": "not_employed", "SELF-EMPLOYED": "self_employed"}
+WORKING = ("active", "self_employed")
+# Replaced in file order, before any other entity is dropped.
+_HTML_ENTITIES = word_map("html_entities")
+# A web form's unchosen menu left before the text.
+_FORM_MENU_PREFIXES = ordered_words("form_menu_prefixes")
+_STATUS_LETTERS = {status: only_letters(status) for status in ordered_words("status_words")}
 _MIN_PREFIX = 7  # SELFEMP: a truncated SELF-EMPLOYED
 
 
-@lru_cache(maxsize=65536)
+@cache
 def status_word(text: object) -> str | None:
     """Return the status a text means, slips included."""
     if not isinstance(text, str):
         return None
-    letters = _LETTERS_RE.sub("", text.upper())
+    letters = only_letters(text.upper())
     if len(letters) < 6:
         return None
     best, best_distance = None, 99
     for status, target in _STATUS_LETTERS.items():
         if letters == target:
             return status
-        allowed = 2 if len(target) >= 10 else 1
+        allowed = allowed_slips(len(target))
         distance = OSA.distance(letters, target, score_cutoff=allowed)
         if distance <= allowed and distance < best_distance:
             best, best_distance = status, distance
     if best is not None:
         return best
-    if len(letters) >= _MIN_PREFIX and "SELFEMPLOYED".startswith(letters):
+    if len(letters) >= _MIN_PREFIX and _STATUS_LETTERS["SELF-EMPLOYED"].startswith(letters):
         return "SELF-EMPLOYED"
     return None
 
@@ -89,7 +105,7 @@ def build_occupations(rows: list[dict]) -> Occupations:
 
 
 def employer_rule_key(name: object) -> str:
-    """Normalise formatting only: keep words, their order, and legal forms."""
+    """Normalize formatting only: keep words, order, legal forms."""
     if not isinstance(name, str):
         return ""
     name = name.upper().replace("&", " AND ")
@@ -106,10 +122,6 @@ def company_spelling_key(name: object) -> str:
     return " ".join(parts)
 
 
-_LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
-_PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(ordered_words("web_endings")) + r")\b)")
-
-
 def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
     """Tidy an employer name's punctuation only."""
     text = name.upper()
@@ -123,32 +135,32 @@ def _read_company_rule(row: dict[str, str]) -> tuple[str, str, str, str]:
     return row["variant"].upper(), row["canonical"].upper(), row["anchor_sub_id"], row["action"]
 
 
-def _read_name_rules(rows: list[dict], with_spellings: bool) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
+def _read_name_rules(rows: list[dict]) -> tuple[dict[str, str], dict[str, str], list[tuple[str, str, str]]]:
     """Read the rename and spelling rows of employer_rules.csv."""
-    aliases, scoped = {}, []
-    for number, row in enumerate(rows, start=2):
+    synonyms, renames, scoped = {}, {}, []
+    for row in rows:
         variant, canonical, anchor, action = _read_company_rule(row)
-        if action == "apart" or (action == "spelling" and not with_spellings):
+        if action == "apart":
             continue
         if anchor:
             scoped.append((anchor, employer_rule_key(variant), canonical))
             continue
-        if variant in aliases and aliases[variant] != canonical:
-            raise ValueError(f"Conflicting employer rule on row {number}")
-        aliases[variant] = canonical
-    return aliases, scoped
+        if variant in synonyms and synonyms[variant] != canonical:
+            raise ValueError(f"{row['where']} gives {variant} another name than an earlier row")
+        synonyms[variant] = canonical
+        if action == "rename":
+            renames[variant] = canonical
+    return synonyms, renames, scoped
 
 
 def _read_names_kept_apart(rows: list[dict]) -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
     """Read the apart rows of employer_rules.csv."""
     for_everyone, for_one_donor = set(), []
-    for number, row in enumerate(rows, start=2):
-        variant, canonical, anchor, action = _read_company_rule(row)
-        if action != "apart":
-            continue
+    for row in rows_of(rows, "apart"):
+        variant, canonical, anchor, _action = _read_company_rule(row)
         pair = frozenset((employer_rule_key(variant), employer_rule_key(canonical)))
         if len(pair) != 2:
-            raise ValueError(f"An apart rule needs two different names on row {number}")
+            raise ValueError(f"{row['where']}: an apart row needs two different names")
         if anchor:
             for_one_donor.append((anchor, pair))
         else:
@@ -204,12 +216,11 @@ class CompanyNames:
 
 def build_company_names(rows: list[dict]) -> CompanyNames:
     """Read employer_rules.csv; stop on contradicting rows."""
-    synonyms, scoped = _read_name_rules(rows, with_spellings=True)
+    synonyms, renames, scoped = _read_name_rules(rows)
     _resolve_chains(synonyms)
     aliases = _build_aliases(synonyms)
     apart_for_everyone, apart_for_one_donor = _read_names_kept_apart(rows)
     _check_names_kept_apart(aliases, apart_for_everyone)
-    renames, _scoped_renames = _read_name_rules(rows, with_spellings=False)
     companies = {employer_rule_key(name) for name in (*renames, *renames.values())}
     employer_names = set(aliases) | {key for _anchor, key, _name in scoped}
     employer_names |= {employer_rule_key(name) for _anchor, _key, name in scoped}
@@ -230,8 +241,8 @@ def documented_employer_name(name: object, company_names: CompanyNames) -> str |
 
 def _anchor_donors(df: pd.DataFrame) -> dict[str, str]:
     """Map each anchor sub_id to its donor key."""
-    confirmed = df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
-    return dict(zip(df.loc[confirmed, "sub_id"].astype(str), df.loc[confirmed, "donor_key"].astype(str), strict=True))
+    confirmed = confirmed_people(df)
+    return dict(zip(df.loc[confirmed, "sub_id"], df.loc[confirmed, "donor_key"], strict=True))
 
 
 def names_kept_apart_for_donors(df: pd.DataFrame, company_names: CompanyNames) -> set[tuple[str, frozenset[str]]]:
@@ -266,7 +277,7 @@ def _scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) -> dic
         rules[key] = name
     _check_donor_rules(rules, names_kept_apart_for_donors(df, company_names), company_names)
     if missing:
-        logger.warning("WARNING: %s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
+        logger.warning("%s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
     return rules
 
 
@@ -292,20 +303,16 @@ def reviewed_employer_name(name: object, company_names: CompanyNames) -> str:
 def apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> None:
     """Apply each donor's own company rows."""
     scoped = _scoped_employer_rules(df, company_names)
-    rows = df.index[df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")]
+    rows = df.index[confirmed_people(df)]
     texts = filled_text(df.loc[rows, "contributor_employer"])
     texts = texts.where(texts.ne(""), df.loc[rows, "_employer_text"])
-    donors = df.loc[rows, "donor_key"].astype(str)
+    donors = df.loc[rows, "donor_key"]
     found = [
         _find_scoped_name(employer_rule_key(text), donor, scoped, company_names.aliases) if text else None
         for text, donor in zip(texts, donors, strict=True)
     ]
     names = pd.Series(found, index=rows, dtype=object).dropna()
     df.loc[names.index, "contributor_employer"] = names
-
-
-_SEPARATORS = words("company_name_separators")
-_SHORT_WORDS = {(row["word"], row["means"]) for row in word_rows("company_short_words")}
 
 
 def _differ_by_short_words(key: str, other: str) -> bool:
@@ -329,13 +336,9 @@ def _is_slip(one: str, two: str) -> bool:
 
 def _employers_of_confirmed_donors(df: pd.DataFrame) -> pd.DataFrame:
     """Return the employers of confirmed person donors."""
-    known = df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
-    return df.loc[known & df["contributor_employer"].notna(), ["donor_key", "contributor_employer"]].astype(str)
-
-
-def _initials(name: str) -> str:
-    """Return the initials of a name."""
-    return "".join(word[0] for word in name.split() if word[0].isalpha())
+    return df.loc[
+        confirmed_people(df) & df["contributor_employer"].notna(), ["donor_key", "contributor_employer"]
+    ].astype(str)
 
 
 def _what_parts(key: str, other: str) -> str:
@@ -351,7 +354,7 @@ def _what_parts(key: str, other: str) -> str:
     if longer.startswith(shorter + " "):
         rest = longer[len(shorter) :].split()
         return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
-    if " " not in shorter and len(shorter) >= 2 and len(longer.split()) >= 2 and _initials(longer) == shorter:
+    if " " not in shorter and len(shorter) >= 2 and len(longer.split()) >= 2 and initials(longer) == shorter:
         return "initials"
     return ""
 
@@ -372,10 +375,6 @@ def own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> list[tu
     return pairs
 
 
-_EMPLOYER_STATUS_OF = {"RETIRED": "retired", "NOT EMPLOYED": "not_employed", "SELF-EMPLOYED": "self_employed"}
-WORKING = ("active", "self_employed")
-
-
 def employer_status(work_status: str, company: str) -> str:
     """Return the employer status the boxes state."""
     return _EMPLOYER_STATUS_OF.get(work_status) or ("active" if company else "missing")
@@ -388,14 +387,6 @@ def employer_statuses(df: pd.DataFrame) -> pd.Series:
     status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
     status[df["entity_type"].eq("ORGANIZATION")] = "organization"
     return status
-
-
-MISSING_VALUES = words("missing_values")
-STATUS_WORDS = words("status_words")
-# Replaced in file order, before any other entity is dropped.
-_HTML_ENTITIES = word_map("html_entities")
-# A web form's unchosen menu left before the text.
-_FORM_MENU_PREFIXES = ordered_words("form_menu_prefixes")
 
 
 @dataclass(frozen=True)
@@ -508,14 +499,13 @@ def read_work(df: pd.DataFrame, work: WorkRules, reviewed_categories: pd.Series)
     read = {key: read_filing_work(*key, work) for key in set(keys)}
     columns = ["contributor_employer", "contributor_occupation", "occupation_category", "_work_status"]
     readings = pd.DataFrame([read[key] for key in keys], index=rows, columns=columns)
-    reviewed = df.loc[rows, "sub_id"].astype(str).map(reviewed_categories).dropna()
+    reviewed = df.loc[rows, "sub_id"].map(reviewed_categories).dropna()
     readings.loc[reviewed.index, "occupation_category"] = reviewed
-    df["_work_status"] = ""
-    df["_employer_text"] = ""
-    df.loc[rows, columns] = readings
-    for column in ("contributor_employer", "contributor_occupation"):
-        df.loc[rows, column] = readings[column].replace("", np.nan)
-    df.loc[rows, "_employer_text"] = employers
+    filed_boxes = ["contributor_employer", "contributor_occupation"]
+    readings[filed_boxes] = readings[filed_boxes].replace("", np.nan)
+    readings["_employer_text"] = employers
+    df[["_work_status", "_employer_text"]] = ""
+    df.loc[rows, readings.columns] = readings
 
 
 def _reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, work: WorkRules) -> dict:
@@ -529,7 +519,7 @@ def _reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, 
         else:
             found[donor] = "" if value.upper() == CLEAR else read_box(tidy_box_text(value, True), True, work).company
     if missing:
-        logger.warning("WARNING: %s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))
+        logger.warning("%s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))
     return found
 
 
@@ -539,7 +529,7 @@ def _company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
         {
             "donor_key": df["donor_key"],
             "date": df["contribution_receipt_date"],
-            "sub_id": df["sub_id"].astype(str),
+            "sub_id": df["sub_id"],
             "company": named.replace("", pd.NA),
         }
     ).sort_values(["date", "sub_id"])
@@ -556,7 +546,7 @@ def previous_employers(
     retired = people & status.eq("retired")
     own = stripped_text(df["contributor_employer"]).where(people & status.isin([*WORKING, "retired"]), "")
     earlier = _company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
-    donor_of_filing = dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True))
+    donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
     reviewed = _reviewed_previous_employers(reviewed_rows, donor_of_filing, work)
 
     result = pd.Series("", index=df.index, dtype=object)
@@ -568,10 +558,9 @@ def previous_employers(
     return result
 
 
-def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work: WorkRules) -> pd.DataFrame:
+def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work: WorkRules) -> None:
     """Set employer status, previous and current employer."""
     status = employer_statuses(df)
     df["employer_status"] = status
     df["previous_employer"] = previous_employers(df, status, reviewed_rows, work)
     df["contributor_employer"] = df["contributor_employer"].where(status.isin(WORKING), np.nan)
-    return df

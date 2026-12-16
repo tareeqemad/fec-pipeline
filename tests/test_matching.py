@@ -5,6 +5,7 @@ import pytest
 
 from fec.match.keys import IdentityRules
 from fec.match.phases import identify_donors
+from fec.match.proof import identity_proposals
 from tests.rule_rows import identity_rules
 
 
@@ -49,7 +50,15 @@ NEW_ROWS = [
 
 def _identify(rows, rules=None):
     """Run identify_donors on these rows."""
-    return identify_donors(pd.DataFrame(rows), rules or IdentityRules())
+    return identify_donors(pd.DataFrame(rows), rules or IdentityRules(), {})[0]
+
+
+def _proposals(rows, rules=None, cache=None):
+    """Return the identity proposals of these rows, all confirmed."""
+    rules = rules or IdentityRules()
+    df, unproven = identify_donors(pd.DataFrame(rows), rules, {})
+    df["identity_status"] = "confirmed"
+    return identity_proposals(df, unproven, cache or {}, rules)
 
 
 def _keys(df):
@@ -200,9 +209,9 @@ def test_a_donor_gets_one_surname_and_the_fullest_given_name():
 def test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only():
     reviewed = identity_rules({"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"})
     rows = [
-        _row(1, "FAIN, RICHARD", "RICHARD", "FAIN", "MIAMI", "FL", "33156", "1 BAY RD", employer="RCL"),
-        _row(2, "FAIN, RICHARD", "RICHARD", "FAIN", "BOONE", "NC", "28607", "2 HILL RD", employer="RCL CRUISES"),
-        _row(3, "FAIN, RICHARD", "RICHARD", "FAIN", "AUSTIN", "TX", "73301", "3 OAK ST", employer="DELL"),
+        _row("1", "FAIN, RICHARD", "RICHARD", "FAIN", "MIAMI", "FL", "33156", "1 BAY RD", employer="RCL"),
+        _row("2", "FAIN, RICHARD", "RICHARD", "FAIN", "BOONE", "NC", "28607", "2 HILL RD", employer="RCL CRUISES"),
+        _row("3", "FAIN, RICHARD", "RICHARD", "FAIN", "AUSTIN", "TX", "73301", "3 OAK ST", employer="DELL"),
     ]
     keys = _identify(rows, reviewed)["donor_key"].tolist()
     assert keys[0] == keys[1]
@@ -223,7 +232,7 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
             "contributor_last_name": ["WEINGARTEN"] * 3,
         }
     )
-    donor_names.name_donors(df, {"2": "WEINGARTEN, JOEL"})
+    donor_names.name_donors(df, df["donor_key"], {"2": "WEINGARTEN, JOEL"})
     assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
     assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]
 
@@ -261,10 +270,10 @@ def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b=None):
 
 
 def test_a_rare_name_in_one_state_without_proof_stays_two_donors_and_is_proposed():
-    df = _identify(_two_cities())
+    df, unproven = identify_donors(pd.DataFrame(_two_cities()), IdentityRules(), {})
     keys = _keys(df)
     assert keys["601"] != keys["602"]
-    assert set(df["_unproven_with"]) == {"602", ""}
+    assert unproven == [("601", "602")]
 
 
 def test_a_shared_street_joins_two_cities():
@@ -295,8 +304,6 @@ def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
 
 
 def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence():
-    from fec.match.proof import identity_proposals
-
     proposal = {
         "action": "merge_keys",
         "sub_id_a": "601",
@@ -309,8 +316,7 @@ def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence(
     assert rules.merges == ()
     df = _identify(_two_cities(), rules)
     assert df.loc[df["sub_id"].eq("601"), "donor_key"].item() != df.loc[df["sub_id"].eq("602"), "donor_key"].item()
-    df["identity_status"] = "confirmed"
-    report = identity_proposals(df, {}, rules)
+    report = _proposals(_two_cities(), rules)
     assert report["kind"].tolist() == ["proposed_merge"]
     assert report.iloc[0]["evidence"] == "one firm's page names both homes"
 
@@ -321,15 +327,11 @@ def test_only_a_merge_keys_row_can_be_proposed():
 
 
 def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
-    from fec.match.proof import identity_proposals
-
-    df = _identify(_two_cities())
-    df["identity_status"] = "confirmed"
     cache = {
         "1 ELM ST|ENCINO|CA|91316": {"lat": 34.16, "lng": -118.50, "source": "census"},
         "2 OAK ST|WOODLAND HILLS|CA|91436": {"lat": 34.16, "lng": -118.60, "source": "census"},
     }
-    report = identity_proposals(df, cache, IdentityRules())
+    report = _proposals(_two_cities(), cache=cache)
     assert len(report) == 1
     row = report.iloc[0]
     assert row["kind"] == "no_shared_proof"
@@ -339,16 +341,12 @@ def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
 
 
 def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_listed():
-    from fec.match.proof import identity_proposals
-
     rows = [
         _row("701", "SMITH, JOHN", "JOHN", "SMITH", "NEW YORK", "NY", "10017", "535 5TH AVE", employer="LM ZARNOW CO"),
         _row("702", "SMITH, JOHN", "JOHN", "SMITH", "NEW YORK", "NY", "10018", "1359 BROADWAY", employer="LMZ"),
     ]
-    df = _identify(rows)
-    df["identity_status"] = "confirmed"
-    assert df["donor_key"].nunique() == 2
-    report = identity_proposals(df, {}, IdentityRules())
+    assert _identify(rows)["donor_key"].nunique() == 2
+    report = _proposals(rows)
     assert report["kind"].tolist() == ["no_shared_proof"]
     assert pd.isna(report.iloc[0]["distance_km"])
     separate_rules = identity_rules(
@@ -364,22 +362,16 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
             "zip_b": "10018",
         }
     )
-    df = _identify(rows, separate_rules)
-    df["identity_status"] = "confirmed"
-    assert identity_proposals(df, {}, separate_rules).empty
+    assert _proposals(rows, separate_rules).empty
 
 
 def test_an_employer_in_two_states_with_no_state_in_common_is_no_proof_and_is_listed():
-    from fec.match.proof import identity_proposals
-
     rows = [
         _row("711", "ROSEN, DAVID", "DAVID", "ROSEN", "CARMEL", "IN", "46032", "1 ELM ST", employer="AMI"),
         _row("712", "ROSEN, DAVID", "DAVID", "ROSEN", "GLENCOE", "IL", "60022", "2 OAK ST", employer="AMI"),
     ]
-    df = _identify(rows)
-    df["identity_status"] = "confirmed"
-    assert df["donor_key"].nunique() == 2
-    report = identity_proposals(df, {}, IdentityRules())
+    assert _identify(rows)["donor_key"].nunique() == 2
+    report = _proposals(rows)
     assert report[["kind", "evidence"]].values.tolist() == [["proof_refused", "one employer, no state in common"]]
     merge = identity_rules({"action": "merge_keys", "sub_id_a": "711", "sub_id_b": "712"})
     assert _identify(rows, merge)["donor_key"].nunique() == 1

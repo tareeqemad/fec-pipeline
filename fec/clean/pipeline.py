@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import csv
 import os
 import time
 from itertools import combinations
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -14,8 +12,6 @@ import pandas as pd
 from fec.clean.addresses import align_donor_addresses, clean_addresses
 from fec.clean.names import read_names
 from fec.clean.work import (
-    MISSING_VALUES,
-    STATUS_WORDS,
     CompanyNames,
     apply_donor_company_rows,
     company_spelling_key,
@@ -31,19 +27,20 @@ from fec.common import (
     DONOR_KEYS_CSV,
     EMPLOYER_SPELLINGS_CSV,
     IDENTITY_PROPOSALS_CSV,
+    MISSING_VALUES,
     NEW_OCCUPATIONS_CSV,
     PROJECT_ROOT,
     QUALITY_GATES_JSON,
     RAW_CSV,
     REPORTS_DIR,
-    RULE_SUB_ID_COLUMNS,
-    RULES_DIR,
+    STATUS_WORDS,
     committee_id_to_name,
     filled_text,
     get_logger,
     load_env,
     read_committees,
     read_pipeline_csv,
+    read_text_csv,
     stripped_text,
     write_csv_atomic,
     write_json_atomic,
@@ -52,16 +49,36 @@ from fec.geocode import read_geocode_cache
 from fec.match.names import name_donors
 from fec.match.phases import identify_donors
 from fec.match.proof import extract_generational_suffix, identity_proposals
-from fec.rules import Rules, apply_filing_corrections, read_rules, reviewed_categories, rule_paths
+from fec.rules import Rules, apply_filing_corrections, read_rules, reviewed_categories
 
 logger = get_logger(__name__)
 
 _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix")
 _PERSON_COLUMNS = ["contributor_first_name", "contributor_last_name", "contributor_employer", "contributor_occupation"]
 
+REPORT_COLUMNS = [
+    "kind",
+    "name_a",
+    "name_b",
+    "filings_a",
+    "filings_b",
+    "first_a",
+    "last_a",
+    "first_b",
+    "last_b",
+    "donors_a",
+    "donors_b",
+    "reviewed_a",
+    "reviewed_b",
+    "cut_at_38",
+    "donor_key",
+    "anchor_sub_id",
+]
+FEC_EMPLOYER_LENGTH = 38
 
-def clean(raw: pd.DataFrame, rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return the matched filings and the cleaned output."""
+
+def clean(raw: pd.DataFrame, rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, pd.DataFrame, list]:
+    """Return the matched filings, cleaned output and unproven pairs."""
     logger.info("[1/5] Reading names")
     df = _read_filings(raw.copy())
     apply_filing_corrections(df, rules.filing_corrections)
@@ -73,17 +90,20 @@ def clean(raw: pd.DataFrame, rules: Rules, earlier_keys: dict) -> tuple[pd.DataF
     logger.info("[3/5] Reading the work fields")
     read_work(df, rules.work, reviewed_categories(rules.filing_corrections))
     logger.info("[4/5] Matching and aligning donors")
-    matched = _align_donors(identify_donors(df, rules.identity, earlier_keys), rules)
-    output = resolve_employers(matched.copy(), rules.previous_employers, rules.work)[list(CLEAN_COLUMNS)]
-    return matched, output
+    matched, unproven = identify_donors(df, rules.identity, earlier_keys)
+    _align_donors(matched, rules)
+    output = matched.copy()
+    resolve_employers(output, rules.previous_employers, rules.work)
+    return matched, output[list(CLEAN_COLUMNS)], unproven
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    """Read each filing alone: corrections, name, address, work."""
+    """Read the sub_id as text, the suffix, state, date, flag."""
+    df["sub_id"] = df["sub_id"].astype(str)
     df["_generational_suffix"] = df["contributor_name"].map(extract_generational_suffix)
     repeated = int(df["sub_id"].duplicated().sum())
     if repeated:
-        logger.warning("WARNING: Dropping %s duplicate sub_ids", f"{repeated:,}")
+        logger.warning("Dropping %s duplicate sub_ids", f"{repeated:,}")
         df = df.drop_duplicates(subset="sub_id", keep="first").copy()
     state = df["contributor_state"].astype("string").str.strip().str.upper()
     df["contributor_state"] = state.where(state.fillna("") != "", pd.NA).astype(object)
@@ -92,30 +112,26 @@ def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _align_donors(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
+def _align_donors(df: pd.DataFrame, rules: Rules) -> None:
     """Give each donor one name, company rows, one house spelling."""
-    df = df.reset_index(drop=True)
     held = df["identity_status"].ne("confirmed")
-    matched_keys = df.loc[held, "donor_key"].copy()
-    df.loc[held, "donor_key"] = matched_keys + "|" + df.loc[held, "sub_id"].astype(str)
-    name_donors(df, rules.identity.donor_names)
+    donors = df["donor_key"].where(~held, df["donor_key"] + "|" + df["sub_id"])
+    name_donors(df, donors, rules.identity.donor_names)
     apply_donor_company_rows(df, rules.work.company_names)
-    align_donor_addresses(df)
+    align_donor_addresses(df, donors)
     df.loc[df["entity_type"].ne("INDIVIDUAL"), _PERSON_COLUMNS] = np.nan
-    df.loc[matched_keys.index, "donor_key"] = matched_keys
-    return df
 
 
-def main() -> pd.DataFrame:
+def main() -> None:
     """Clean the raw filings, check them and save."""
     start = time.perf_counter()
     load_env()
     raw = read_pipeline_csv(RAW_CSV)
     logger.info("Reading: %s (%s rows)", os.path.relpath(RAW_CSV, PROJECT_ROOT), f"{len(raw):,}")
     rules = read_rules()
-    matched, output = clean(raw, rules, _read_earlier_donor_keys())
+    matched, output, unproven = clean(raw, rules, _read_earlier_donor_keys())
     logger.info("[5/5] Checking data and saving")
-    quality = run_quality_gates(output)
+    quality = run_quality_gates(output, rules.named_filings)
     write_json_atomic(QUALITY_GATES_JSON, {**quality, "stage": "clean"}, indent=2)
     if not quality["passed"]:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", CLEANED_CSV)
@@ -124,21 +140,20 @@ def main() -> pd.DataFrame:
         raise SystemExit(1)
     write_csv_atomic(output, str(CLEANED_CSV))
     _save_donor_keys(matched)
-    write_reports(output, matched, raw, rules)
+    write_reports(output, matched, unproven, raw, rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(CLEANED_CSV, PROJECT_ROOT))
     logger.info("Reports: %s", os.path.relpath(REPORTS_DIR, PROJECT_ROOT))
     logger.info("Completed in %dm %02ds. Next: python geocode.py", minutes, seconds)
-    return output
 
 
 def _read_earlier_donor_keys() -> dict:
     """Read the donor key cache, or empty."""
     if not DONOR_KEYS_CSV.exists():
         return {}
-    keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
+    keys = read_text_csv(DONOR_KEYS_CSV)
     return dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
 
 
@@ -207,21 +222,7 @@ CHECKS = (
 )
 
 
-def rule_rows_naming_no_filing(sub_ids: pd.Series, rules_dir: Path = RULES_DIR) -> list[str]:
-    """Return rule rows whose sub_id names no filing."""
-    filed = set(stripped_text(sub_ids))
-    places = []
-    for path in rule_paths(rules_dir):
-        with open(path, encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            for row in reader:
-                for column, value in row.items():
-                    if column in RULE_SUB_ID_COLUMNS and value.strip() and value.strip() not in filed:
-                        places.append(f"{path.name} line {reader.line_num}: {column} {value.strip()}")
-    return places
-
-
-def run_quality_gates(df: pd.DataFrame, rules_dir: Path = RULES_DIR) -> dict:
+def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> dict:
     """Run every quality check and return what broke."""
     checks, issues = {}, []
     for must_hold, breaking in CHECKS:
@@ -234,13 +235,14 @@ def run_quality_gates(df: pd.DataFrame, rules_dir: Path = RULES_DIR) -> dict:
         checks[must_hold] = count
         if count:
             issues.append(f"{must_hold}: {count:,} filing(s) do not")
-    gone = rule_rows_naming_no_filing(df["sub_id"], rules_dir)
+    filed = set(stripped_text(df["sub_id"]))
+    gone = [place for place, sub_id in named_filings if sub_id not in filed]
     checks["every sub_id a rule names is a filing"] = len(gone)
     issues += [f"a rule names a sub_id that is not a filing, {place}" for place in gone]
     return {"passed": not issues, "rows": len(df), "checks": checks, "issues": issues}
 
 
-def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> None:
+def write_reports(output: pd.DataFrame, matched: pd.DataFrame, unproven: list, raw: pd.DataFrame, rules: Rules) -> None:
     """Write each report and log its row count."""
     reports = (
         (NEW_OCCUPATIONS_CSV, "New occupations", new_occupations(output)),
@@ -248,7 +250,7 @@ def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame
         (
             IDENTITY_PROPOSALS_CSV,
             "Donors that may be one person, not joined",
-            identity_proposals(matched, read_geocode_cache(), rules.identity),
+            identity_proposals(matched, unproven, read_geocode_cache(), rules.identity),
         ),
     )
     for path, what, report in reports:
@@ -271,29 +273,8 @@ def new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     return report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
 
 
-REPORT_COLUMNS = [
-    "kind",
-    "name_a",
-    "name_b",
-    "filings_a",
-    "filings_b",
-    "first_a",
-    "last_a",
-    "first_b",
-    "last_b",
-    "donors_a",
-    "donors_b",
-    "reviewed_a",
-    "reviewed_b",
-    "cut_at_38",
-    "donor_key",
-    "anchor_sub_id",
-]
-FEC_EMPLOYER_LENGTH = 38
-
-
 def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
-    """Describe the names, dates and committees of some filings."""
+    """Count each employer's filings, dates and donors."""
     dates = people["contribution_receipt_date"].astype(str).str[:10]
     named = people.assign(date=dates)
     return named.groupby("contributor_employer").agg(
@@ -318,9 +299,9 @@ def _pair_row(
 
 def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
     """Return the employers filed at the FEC's length limit."""
-    filed = raw.set_index(raw["sub_id"].astype(str))["contributor_employer"].pipe(filled_text)
+    filed = raw.set_index(raw["sub_id"])["contributor_employer"].pipe(filled_text)
     long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
-    return set(output.loc[output["sub_id"].astype(str).isin(long_enough.index), "contributor_employer"].dropna())
+    return set(output.loc[output["sub_id"].isin(long_enough.index), "contributor_employer"].dropna())
 
 
 def employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> pd.DataFrame:
@@ -337,8 +318,8 @@ def employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, rules: Rules) ->
                 pair = _pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
-    a_filing = confirmed.groupby(confirmed["donor_key"].astype(str))["sub_id"].min().astype(str)
-    donors = dict(tuple(confirmed.groupby(confirmed["donor_key"].astype(str))))
+    a_filing = confirmed.groupby("donor_key")["sub_id"].min().astype(str)
+    donors = dict(tuple(confirmed.groupby("donor_key")))
     for donor, name, other, kind in own_spelling_pairs(output, company_names):
         if kind == "legal form":
             continue

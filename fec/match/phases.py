@@ -21,6 +21,7 @@ from fec.match.keys import (
 from fec.match.proof import (
     GENERATION_SUFFIXES,
     Profile,
+    Proof,
     build_profiles,
     filed_name_words,
     first_names_may_match,
@@ -69,14 +70,14 @@ class UnionFind:
         return True
 
 
-def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd.DataFrame:
-    """Match profiles on proof, then join the reviewed merges."""
+def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> tuple[pd.DataFrame, list]:
+    """Return each filing's key and the unproven pairs of filings."""
     profiles, profile_ids = build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
     candidates = sorted(candidate_pairs(profiles))
     matcher.join_on_proof(candidates)
     left_apart = matcher.pairs_to_read(candidates)
-    profile_of_filing = dict(zip(individuals["sub_id"].astype(str), profile_ids, strict=True))
+    profile_of_filing = dict(zip(individuals["sub_id"], profile_ids, strict=True))
     unmatched = 0
     for sub_id_a, sub_id_b in identity_rules.merges:
         if sub_id_a in profile_of_filing and sub_id_b in profile_of_filing:
@@ -84,19 +85,13 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd
         else:
             unmatched += 1
     if unmatched:
-        logger.warning("WARNING: %s donor merge rules name a filing that is not matched", unmatched)
+        logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
 
     keys = {profile_id: group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
-    matched = pd.DataFrame({"donor_key": profile_ids.map(keys), "_profile_id": profile_ids})
     first_filing = ~profile_ids.duplicated()
-    first_sub_id = dict(
-        zip(profile_ids[first_filing], individuals.loc[first_filing, "sub_id"].astype(str), strict=True)
-    )
-    others = defaultdict(list)
-    for profile_id_a, profile_id_b in left_apart:
-        others[profile_id_a].append(first_sub_id[profile_id_b])
-    matched["_unproven_with"] = [" ".join(others[profile_id]) for profile_id in profile_ids.where(first_filing, "")]
-    return matched
+    first_sub_id = dict(zip(profile_ids[first_filing], individuals["sub_id"][first_filing], strict=True))
+    unproven = [(first_sub_id[id_a], first_sub_id[id_b]) for id_a, id_b in left_apart]
+    return pd.DataFrame({"donor_key": profile_ids.map(keys)}), unproven
 
 
 def candidate_pairs(profiles: dict[str, Profile]) -> set[tuple[str, str]]:
@@ -111,19 +106,15 @@ def candidate_pairs(profiles: dict[str, Profile]) -> set[tuple[str, str]]:
     for name_a, name_b, profiles_match in name_pairs:
         for id_a in ids_of_name[name_a]:
             for id_b in ids_of_name[name_b]:
-                if id_a != id_b and (profiles_match is None or profiles_match(profiles[id_a], profiles[id_b])):
+                if id_a != id_b and (
+                    profiles_match is None or profiles_match(profiles[id_a].proof, profiles[id_b].proof)
+                ):
                     pairs.add(tuple(sorted((id_a, id_b))))
     return pairs | _name_format_pairs(profiles)
 
 
-def _share_street(profile_a: Profile, profile_b: Profile) -> bool:
-    """Say whether two profiles share a street."""
-    return share_street(profile_a.proof, profile_b.proof)
-
-
-def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) -> bool:
-    """Say whether profiles share a street, or ZIP and employer."""
-    proof_a, proof_b = profile_a.proof, profile_b.proof
+def _share_street_or_zip_and_employer(proof_a: Proof, proof_b: Proof) -> bool:
+    """Say if they share a street, or ZIP and employer."""
     return share_street(proof_a, proof_b) or bool(
         proof_a.zip5s & proof_b.zip5s and proof_a.employers & proof_b.employers
     )
@@ -175,7 +166,7 @@ def _compound_surname_pairs(names: dict) -> list[tuple]:
                 and not extra <= GENERATION_SUFFIXES
                 and first_tokens_of[short_name] & tokens_of[long_name]
             ):
-                pairs.append((short_name, long_name, _share_street))
+                pairs.append((short_name, long_name, share_street))
     return pairs
 
 
@@ -237,7 +228,7 @@ class _Matcher:
         if len(suffixes_a | suffixes_b) > 1:
             return False
         one_side_only = bool(suffixes_a) != bool(suffixes_b)
-        if one_side_only and not _share_street(self.profiles[profile_id_a], self.profiles[profile_id_b]):
+        if one_side_only and not share_street(self.profiles[profile_id_a].proof, self.profiles[profile_id_b].proof):
             return False
         return not self._kept_apart(root_a, root_b)
 
@@ -282,24 +273,18 @@ class _Matcher:
         return pairs
 
 
-def identify_donors(
-    df_clean: pd.DataFrame, identity_rules: IdentityRules, earlier_keys: dict | None = None
-) -> pd.DataFrame:
-    """Assign one donor_key to each identity; earlier_keys keeps keys stable."""
-    df_clean = df_clean.reset_index(drop=True)
-    df_clean["identity_status"] = "confirmed"
-    hold_group = held_groups(df_clean, identity_rules)
-    matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
-    match = match_donors(df_clean[matched], identity_rules)
-    apply_donor_key(df_clean, match["donor_key"])
-    df_clean = df_clean.join(match.drop(columns="donor_key"))
-    if earlier_keys:
-        lost = keep_earlier_keys(df_clean, earlier_keys, skip=hold_group.ne(""))
-        if lost:
-            logger.warning(
-                "WARNING: %s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5])
-            )
-    df_clean["_matched_key"] = df_clean["donor_key"].where(matched)
-    hold_unproven_filings(df_clean, hold_group, identity_rules.held_filings)
-    validate_donors(df_clean, identity_rules)
-    return df_clean
+def identify_donors(df: pd.DataFrame, identity_rules: IdentityRules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
+    """Give each person one key; return the unproven pairs."""
+    df = df.reset_index(drop=True)
+    df["identity_status"] = "confirmed"
+    hold_group = held_groups(df, identity_rules)
+    matched = df["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
+    match, unproven = match_donors(df[matched], identity_rules)
+    apply_donor_key(df, match["donor_key"])
+    lost = keep_earlier_keys(df, earlier_keys, skip=hold_group.ne(""))
+    if lost:
+        logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
+    df["_matched_key"] = df["donor_key"].where(matched)
+    hold_unproven_filings(df, hold_group, identity_rules.held_filings)
+    validate_donors(df, identity_rules)
+    return df, unproven

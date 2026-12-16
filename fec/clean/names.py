@@ -3,26 +3,37 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
 from fec.clean.work import CompanyNames, documented_employer_name, employer_rule_key, reviewed_employer_name
-from fec.common import LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, US_STATES, filled_text, upper_text, word_map, words
+from fec.common import (
+    LEGAL_FORMS_NEVER_WORDS,
+    LEGAL_SUFFIX_RE,
+    US_STATES,
+    filled_text,
+    ordered_words,
+    rows_of,
+    upper_text,
+    word_map,
+    words,
+)
 
 # The category of a contributor that is not a person.
 CATEGORY_OF_TYPE = {"ORGANIZATION": "ORGANIZATION", "COMMITTEE/PAC": "POLITICAL COMMITTEE"}
 # FEC entity codes; a candidate (CAN) giving is a person.
 _FEC_ENTITY_TYPES = word_map("fec_entity_types")
 _COMMITTEE_WORDS = words("committee_words")
-_ORGANISATION_WORDS = words("organisation_words")
+_ORGANIZATION_WORDS = words("organization_words")
+_COMMITTEE_WORD_ENDINGS = tuple(ordered_words("committee_word_endings"))
 _CAMPAIGN_RE = re.compile(r" FOR [^,]+,|,.* (?:" + "|".join(sorted(words("office_words_after_name"))) + r")\.?(?: |$)")
 # Keep campaign phrases such as ROB FOR PA intact.
 _FOR_STATE_RE = re.compile(r"\bFOR (?:" + "|".join(sorted(US_STATES)) + r")$")
 # Individual names in FEC "LASTNAME, F..." form.
-_INDIV_NAME_RE = re.compile(r"^[A-Z][\w\s.'\-()`;]*,\s*[A-Z]")
-_COMM_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
+_PERSON_NAME_RE = re.compile(r"^[A-Z][\w\s.'\-()`;]*,\s*[A-Z]")
+_COMMITTEE_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
 _TITLES = words("name_titles")
 _ENDINGS = words("name_endings")
 _ENDINGS_AFTER_A_COMMA = words("endings_after_a_comma")
@@ -39,22 +50,28 @@ class NameRule:
     entity_type: str
 
 
-def build_name_rules(rows: list[dict]) -> dict[str, dict[str, NameRule]]:
+@dataclass(frozen=True)
+class NameRules:
+    """The name_fix and entity_type rows, by filing and by name."""
+
+    by_sub_id: dict[str, NameRule] = field(default_factory=dict)
+    by_name: dict[str, NameRule] = field(default_factory=dict)
+
+
+def build_name_rules(rows: list[dict]) -> NameRules:
     """Read the name_fix and entity_type rows."""
-    rules = {"sub_id": {}, "exact_name": {}}
-    for row in rows:
-        if row["action"] not in ("name_fix", "entity_type"):
-            continue
+    rules = NameRules()
+    for row in rows_of(rows, "name_fix") + rows_of(rows, "entity_type"):
         if bool(row["sub_id"]) == bool(row["name_a"]):
-            raise ValueError(f"A {row['action']} row names one filing (sub_id) or one name (name_a): {row}")
-        kind, key = ("sub_id", row["sub_id"]) if row["sub_id"] else ("exact_name", row["name_a"])
-        if key in rules[kind]:
-            raise ValueError(f"Two name rows of identity_rules.csv name {key}")
-        rules[kind][key] = NameRule(row["canonical_name"] or row["name_a"], row["entity_type"])
+            raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
+        found, key = (rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (rules.by_name, row["name_a"])
+        if key in found:
+            raise ValueError(f"{row['where']} names {key} again: one name has one row")
+        found[key] = NameRule(row["canonical_name"] or row["name_a"], row["entity_type"])
     return rules
 
 
-def read_names(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]], company_names: CompanyNames) -> None:
+def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: CompanyNames) -> None:
     """Write each filing's name, name boxes and entity type."""
     _tidy_filed_names(df)
     filed_type = _filed_types(df, company_names)
@@ -67,8 +84,8 @@ def read_names(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]], com
     committees = filed_type.eq("COMMITTEE/PAC")
     df.loc[committees, "contributor_name"] = df.loc[committees, "contributor_name"].astype(str).map(_committee_name)
 
-    by_name = df["contributor_name"].map(name_rules["exact_name"])
-    reviewed = df["sub_id"].astype(str).map(name_rules["sub_id"]).combine_first(by_name).dropna()
+    by_name = df["contributor_name"].map(name_rules.by_name)
+    reviewed = df["sub_id"].map(name_rules.by_sub_id).combine_first(by_name).dropna()
     corrected = reviewed.map(lambda rule: rule.name).astype(object)
     new_names = corrected[corrected.ne(df.loc[reviewed.index, "contributor_name"])]
     df.loc[new_names.index, "contributor_name"] = new_names
@@ -105,7 +122,7 @@ def is_committee_name(name: str) -> bool:
     """Say whether a name is a committee's."""
     name = name.upper()
     return bool(_CAMPAIGN_RE.search(name)) or any(
-        word in _COMMITTEE_WORDS or word.endswith("PAC") for word in re.findall(r"[A-Z]+", name)
+        word in _COMMITTEE_WORDS or word.endswith(_COMMITTEE_WORD_ENDINGS) for word in re.findall(r"[A-Z]+", name)
     )
 
 
@@ -117,11 +134,11 @@ def _company_evidence(
     legal_form = keys.map(lambda key: any(word in LEGAL_FORMS_NEVER_WORDS for word in key.split()))
     employers = set(df.loc[flagged, "contributor_employer"].dropna().map(employer_rule_key))
     filed_as_employer = keys.isin(employers) & keys.str.count("[A-Z]").ge(3)
-    organisation_word = keys.str.split().map(lambda each: bool(_ORGANISATION_WORDS & set(each)))
+    organization_word = keys.str.split().map(lambda each: bool(_ORGANIZATION_WORDS & set(each)))
     head = names.str.split(",").str[0].map(employer_rule_key).str.split()
-    trust_head = head.map(lambda each: len(each) >= 2 and each[-1] in _ORGANISATION_WORDS)
-    certain = legal_form | keys.isin(company_names.companies) | filed_as_employer | (organisation_word & trust_head)
-    return certain, certain | organisation_word
+    trust_head = head.map(lambda each: len(each) >= 2 and each[-1] in _ORGANIZATION_WORDS)
+    certain = legal_form | keys.isin(company_names.companies) | filed_as_employer | (organization_word & trust_head)
+    return certain, certain | organization_word
 
 
 def _filed_types(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
@@ -132,7 +149,7 @@ def _filed_types(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
     committee = names.map(is_committee_name)
     name_boxes = df[["contributor_first_name", "contributor_last_name"]].fillna("")
     trusted = flagged & name_boxes.ne("").all(axis=1)
-    written_as_person = names.str.match(_INDIV_NAME_RE)
+    written_as_person = names.str.match(_PERSON_NAME_RE)
     person = ~committee & np.where(written_as_person, trusted | ~certain, trusted & ~company)
     kind = pd.Series(
         np.select([person, ~committee & company], ["INDIVIDUAL", "ORGANIZATION"], "COMMITTEE/PAC"), index=df.index
@@ -220,19 +237,19 @@ def _without_periods(text: str) -> str:
 
 def _committee_name(name: str) -> str:
     """Write a committee name without its ending words."""
-    name = _COMM_TAIL_RE.sub("", name).strip().rstrip(",").strip()
+    name = _COMMITTEE_TAIL_RE.sub("", name).strip().rstrip(",").strip()
     name = _TITLE_PERIOD_RE.sub(r"\1 ", name.replace("''", "'"))
     return re.sub(r"\s+", " ", name).strip()
 
 
 def _business_names(df: pd.DataFrame, company_names: CompanyNames) -> None:
-    """Give organisations and committees their reviewed names."""
+    """Give organizations and committees their reviewed names."""
     names = df.loc[df["entity_type"].ne("INDIVIDUAL"), "contributor_name"].fillna("")
     kinds = df.loc[names.index, "entity_type"]
     keys = names.map(employer_rule_key)
-    organisation = keys.isin(set(keys[kinds.eq("ORGANIZATION")]))
-    cleaned = names.where(~organisation, names.map(lambda name: reviewed_employer_name(name, company_names)))
-    committee = kinds.eq("COMMITTEE/PAC") & ~organisation & ~names.str.contains(_FOR_STATE_RE)
+    organization = keys.isin(set(keys[kinds.eq("ORGANIZATION")]))
+    cleaned = names.where(~organization, names.map(lambda name: reviewed_employer_name(name, company_names)))
+    committee = kinds.eq("COMMITTEE/PAC") & ~organization & ~names.str.contains(_FOR_STATE_RE)
     cleaned = cleaned.where(~committee, names.str.replace(LEGAL_SUFFIX_RE, "", regex=True).str.strip())
     cleaned = names.map(lambda name: documented_employer_name(name, company_names)).fillna(cleaned)
     changed = cleaned.ne(names) & cleaned.ne("")

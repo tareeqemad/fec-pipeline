@@ -1,14 +1,19 @@
 """Store names in normal capitals, as people read them."""
 
 import re
-from functools import cache
 from typing import Any
 
 from psycopg2.extras import execute_values
 
-from fec.common import word_map, words
+from fec.common import ordered_words, word_map, words
 
-DOTTED_INITIALS = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
+DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
+ORDINAL_RE = re.compile(r"^(\d+)(" + "|".join(sorted(set(word_map("address_ordinal_ending").values()))) + r")$")
+CASED_PREFIX_RE = re.compile("(" + "|".join(ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
+APOSTROPHE_PREFIX_RE = re.compile(r"^(" + "|".join(ordered_words("apostrophe_name_prefixes")) + r")'([a-z])")
+SPELLINGS = word_map("display_names")
+SMALL_WORDS = words("name_small_words")
+ACRONYMS = words("name_acronyms")
 # Each table, its key and the text columns people read.
 CASED_COLUMNS = {
     "donors": ("donor_id", ("first_name", "last_name")),
@@ -17,12 +22,6 @@ CASED_COLUMNS = {
     "donor_employments": ("donor_employment_id", ("occupation",)),
     "occupation_categories": ("occupation_category_id", ("name",)),
 }
-
-
-@cache
-def _spellings() -> dict:
-    """Reviewed spellings, like ActBlue and MacArthur, read once."""
-    return word_map("display_names")
 
 
 def case_stored_text(cur: Any) -> None:
@@ -44,10 +43,9 @@ def cased_name(name: object) -> object:
     """Write a stored name in normal capitals."""
     if not isinstance(name, str) or not name.strip():
         return name
-    small_words = words("name_small_words")
     cased = []
     for index, word in enumerate(name.split()):
-        if index and word.lower() in small_words:
+        if index and word.lower() in SMALL_WORDS:
             cased.append(word.lower())
         else:
             cased.append("".join(_name_word(part) for part in re.split(r"([-/])", word)))
@@ -63,14 +61,15 @@ def _name_word(word: str) -> str:
 def _cased_word(word: str) -> str:
     """Write one word of a name in normal capitals."""
     if word[:1].isdigit():
-        return re.sub(r"^(\d+)(ST|ND|RD|TH)$", lambda match: match[1] + match[2].lower(), word)
-    spelling = _spellings().get(word.upper())
+        return ORDINAL_RE.sub(lambda match: match[1] + match[2].lower(), word)
+    spelling = SPELLINGS.get(word.upper())
     if spelling:
         return spelling
-    if not word or word in words("name_acronyms") or DOTTED_INITIALS.fullmatch(word):
+    if not word or word in ACRONYMS or DOTTED_INITIALS_RE.fullmatch(word):
         return word
     lower = word.lower()
-    if re.match(r"mc[a-z]", lower):
-        return "Mc" + lower[2].upper() + lower[3:]
+    prefix = CASED_PREFIX_RE.match(lower)
+    if prefix:
+        return prefix[1].capitalize() + prefix[2].upper() + lower[prefix.end() :]
     cased = lower[:1].upper() + lower[1:]
-    return re.sub(r"^([ODL])'([a-z])", lambda match: f"{match[1]}'{match[2].upper()}", cased)
+    return APOSTROPHE_PREFIX_RE.sub(lambda match: f"{match[1]}'{match[2].upper()}", cased)

@@ -109,7 +109,7 @@ def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
     from fec.clean.pipeline import clean
     from fec.rules import read_rules
 
-    _, resolved = clean(raw, read_rules(), earlier_keys)
+    _, resolved, _ = clean(raw, read_rules(), earlier_keys)
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 

@@ -10,10 +10,11 @@ from fec.common import WORD_TOKEN_RE, get_logger, upper_text, words
 from fec.match.proof import FULL_NAMES
 
 logger = get_logger(__name__)
-_ASIDE = re.compile(r"\([^()]*\)?")
+_ASIDE_RE = re.compile(r"\([^()]*\)?")
 _FILED_ONCE_OR_TWICE = 2
 _PREFIX_INITIALS = words("surname_prefix_initials")
 _PREFIX_INITIALS_BEFORE_A_VOWEL = words("surname_prefix_initials_before_a_vowel")
+_SURNAME_PREFIX_VOWELS = words("surname_prefix_vowels")
 
 
 def _split_tokens(text: str) -> list:
@@ -23,7 +24,7 @@ def _split_tokens(text: str) -> list:
 
 def _strip_asides(first: str) -> str:
     """Drop the bracketed asides of a given name."""
-    text = " ".join(_ASIDE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
+    text = " ".join(_ASIDE_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
     return re.sub(r"(?<=[A-Z]{3})\.+$", "", text)
 
 
@@ -53,7 +54,8 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
         rest
         and len(initial) == 1
         and not (
-            initial[0] in _PREFIX_INITIALS or (initial[0] in _PREFIX_INITIALS_BEFORE_A_VOWEL and rest[0] in "AEIOUH")
+            initial[0] in _PREFIX_INITIALS
+            or (initial[0] in _PREFIX_INITIALS_BEFORE_A_VOWEL and rest[0] in _SURNAME_PREFIX_VOWELS)
         )
     ):
         return rest.strip(), initial
@@ -183,13 +185,13 @@ def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere
     return surname, shown
 
 
-def name_donors(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
+def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
     """Give each donor one name, or its reviewed name."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    donor_of_filing = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
+    donor_of_filing = dict(zip(people["sub_id"], donors[people.index], strict=True))
     unused = sorted(set(reviewed_names) - set(donor_of_filing))
     if unused:
-        logger.warning("WARNING: %s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
+        logger.warning("%s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
     reviewed = {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
     first_names = upper_text(people["contributor_first_name"])
     everywhere = Counter(name_words[0] for name_words in first_names.str.split() if name_words)
@@ -198,7 +200,7 @@ def name_donors(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
     filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
     columns = ["contributor_last_name", "contributor_first_name", "contributor_name"]
     new = {column: people[column].to_numpy(dtype=object, copy=True) for column in columns}
-    for donor_key, positions in people.groupby("donor_key").indices.items():
+    for donor_key, positions in people.groupby(donors[people.index]).indices.items():
         lasts = [filed_lasts[position] for position in positions]
         if donor_key in reviewed:
             surname, _, given = reviewed[donor_key].partition(",")
