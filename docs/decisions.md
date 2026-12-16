@@ -2583,3 +2583,67 @@ Left for the owner:
 - `employer_only_join` lists all 206 such pairs ($14.52M), not only new ones: `clean.py` reads files only and
   cannot know which join is new. Most were joined before this branch. A `merge_keys` row takes a pair off the list.
 - This reverses the choice of 2026-12-15 to read how rare a name is from the Census tables.
+
+## Branch 10: categorize.py asks once (2026-12-16)
+
+What was decided. The plan's ruling: once the category leaves matching (branch 9), a row `categorize.py` writes
+cannot move a donor key, so it may apply without a person, marked as not read. The second ordering of the
+examples, the Opus reading of doubtful texts, the held texts and `data/reports/categorized_occupations.csv` went.
+
+What it does now. One Sonnet 5.5 call per batch of 120 texts. The answer must be one of the categories offered;
+UNSURE, an answer that is no category, a refusal, a cut answer or an answer from a fallback model writes no row,
+and the text stays in `new_occupations.csv` for the next run or a person. Only texts the table lacks are asked,
+so a second run before `clean.py` writes no row twice and a person's row is never touched. A row names the text
+and a category: occupation and status stay empty. Its source is
+`categorize.py <day>: claude-sonnet-5-5; not read by the owner`. The log lists every text with its answer or
+"no row"; `--try` stays.
+
+A row may change the category and nothing else. The review of the first build found that it did not:
+`clean.py` reads a text with a row of `occupations.csv` as a job in either box (the rule of 2026-12-16 for the
+employer box) and reads a category that is a status as the filing's status. Measured with rows for the 31 texts
+of the report: BANAFSHE, PAYUM (2 filings, $10,000) files PAYUM RYAN BANAFSHE as his employer on both filings and
+as his occupation on one; the row made it a job, emptied his employer and the shared employer that joins his two
+filings, and split him. The answer RETIRED for ACMIO made the three ZEITOUNI, JOSEPH filings retired and moved
+JACKSON to previous employer. Fixed in the command, where the row is written, not after:
+- `read_person_categories` leaves out the status words (`status_words` of `words.csv`) as well as the
+  categories that are no job, so the model cannot answer one; the instructions ask for UNSURE on a text that
+  states a status. The 97 reviewed rows with a status category (44 of them with an empty status column) are not
+  shown as examples any more, since they show an answer the model may not give: 3,847 examples instead of 3,944.
+- `texts_read_otherwise` names the texts a row would read otherwise than `clean.py` did, and they are not asked:
+  a text filed in an employer box (a filing's, after `filing_corrections.csv`, or a roster's), or in an
+  occupation box that the cleaned file does not show as that job (a status filed with a slip, the filer's own
+  name, a company, a text that names nothing). It reads `clean.py`'s input and output; a filing the output lacks
+  (a pull since the last `clean.py`) counts as read otherwise, so the text waits.
+- Left as it is: a roster person's occupation box is not compared, only the rosters' employer boxes are read.
+  A roster text read as no job and listed from another filing is the one case not covered; none exists today.
+
+Measured after the fix, with the command run against a stub that answers OTHER for every text (RETIRED for
+ACMIO in a first pass, which wrote no row for it): 30 of the 31 texts got a row, PAYUM RYAN BANAFSHE none.
+`clean.py`, then the cleaned file against the one before: one column changed, `occupation_category`, on 7
+filings of 3 donors, each the text of its occupation box (ZEITOUNI, JOSEPH, ACMIO, 3; PARTRICH, SPENCER, REMD, 3;
+AUSPITZ, REUBEN, MANAGING MEMBER/CO-FOUNDER as corrected, 1), empty before. The other 27 texts are the rosters'.
+`tests/test_categorize.py` runs the same check on the golden sample with these four donors: every text of
+either box the table lacks, answered OTHER; only `occupation_category` may change, and only on filings whose
+occupation is one of the written texts. With the employer box let through, the test fails on `donor_key`,
+`contributor_employer` and `previous_employer`.
+
+Not measured: how often the one call gives the reviewed category. The 94% of 2026-12-13 was for the 2,605 texts
+on which the two orderings agreed; the other 395 went to Opus. One call that may answer UNSURE is another
+acceptance, and there is no key in this checkout. The owner's first real run measures it.
+
+Committed output: `clean.py` and `geocode.py --cache-only` give the same bytes as 3038dad (`changes.py`: no
+change). Lines in `fec/`: 7,150 before, 7,116 after, 34 removed against the 150 planned: the two orderings, Opus
+and the holds went (about 80 lines), and the check of what a row would change and the status words came (about 50).
+Nothing was cut to reach a number.
+
+Read again by the reviewer on 2026-12-16, with a stub that answers OTHER (RETIRED for REMD): 30 texts asked,
+PAYUM RYAN BANAFSHE not asked, REMD no row, 29 rows written, none on a second run. After `clean.py`, every column
+but the map point compared on all 228,031 filings: 4 cells changed, all `occupation_category` from empty to OTHER
+(ZEITOUNI, JOSEPH, ACMIO, 3; AUSPITZ, REUBEN, 1), no donor key, employer or status. Rows and output then restored.
+
+Left for the owner:
+- The first real run, with his key: read the rows it writes (their source says not read) and how many texts
+  came back unsure.
+- PAYUM RYAN BANAFSHE (1 filing, $5,000) waits in `new_occupations.csv`: his own name with a middle name, filed
+  as his occupation. A person's row decides.
+- A filer's name typed in the occupation box can reach the model as an occupation text, as before this branch.

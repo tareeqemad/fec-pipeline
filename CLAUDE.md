@@ -33,7 +33,7 @@ order, in its docstring: start reading there.
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
 | 2 | `python clean.py` | `fec/cleaning`, `fec/matching` | the raw file, `data/rules`, `data/config`, the rosters of `data/reference` (for the new-occupations report) | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
-| 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the Claude API | rows of `data/rules/occupation_categories.csv`, `data/reports/categorized_occupations.csv` |
+| 2b | `python categorize.py`, then `clean.py` again | `fec/categorize` | `data/reports/new_occupations.csv`, the raw and the cleaned file, the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocoding` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
@@ -208,12 +208,15 @@ official pages.
 - Occupation categories: `data/rules/occupation_categories.csv` (3,021 texts; 2,976 read by hand on 2026-11-11, the
   rest in the September 2026 pull). A text not in it takes the category of its last word listed in
   `data/config/occupation_category_words.csv`, else OTHER, and is listed in the new-occupations report.
-- New occupations get their category from `categorize.py` (2026-12-13). Measured first on the 3,021 reviewed rows,
-  half the table as examples for the other half: Sonnet alone accepted 2,605 (94% the reviewed category), Opus
-  settled 395 doubtful texts (78%), 21 were held; $1.68 in all. Of 25 disagreements read, about 7 were the model
-  more exact (PACKAGE HANDLER is TRANSPORTATION), 3 the table, and 15 either (a rank or a field). Rows it writes
-  start their source with `categorize.py` and are never shown to the model as examples; a row a person writes
-  over one of them wins, as any reviewed row.
+- New occupations get their category from `categorize.py`: one Sonnet call per batch, the reviewed rows as
+  examples (2026-12-16). A row it writes gives a category and nothing else, and its source starts with
+  `categorize.py` and says the owner has not read it; it applies at the next `clean.py`, is never shown to the
+  model as an example, and a row a person writes over it wins. The model is offered no category that is a work
+  status, and a text filed in an employer box, or in an occupation box `clean.py` did not show as that job, is
+  not asked: a row would read it otherwise there (it split BANAFSHE, PAYUM in the first build). Unsure, or not
+  asked, means no row: the text stays in `new_occupations.csv` for a person. The 94% of 2026-12-13 was for the
+  2,605 texts on which two orderings agreed (Opus read the other 395); how often the one call gives the reviewed
+  category is not measured yet. `docs/decisions.md`, "Branch 10: categorize.py asks once (2026-12-16)".
 - Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: needed, and kept, the
   name corrections before matching (30 donor keys change; a name row also gives the reviewed entity type, in its
   `entity_type` column). The units ran by name and by donor key until 2026-12-16; they now run once, by donor key.
