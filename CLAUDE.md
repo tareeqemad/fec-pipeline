@@ -39,7 +39,7 @@ Each command at the root only calls `main` in its stage's module. One module per
 files, text, words, columns, places) and `fec/rules.py` (the five rule files) are shared. Each stage's main function
 calls its steps in order: start reading there. `docs/code_map.md` lists every file and public function in the order
 of the run, and where a usual change goes (2026-12-16, branch 29). The step lists the docstrings
-held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
+held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-12-16)".
 
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
 keys, inserts, checks the totals and commits. A value the database needs in another form is written so by
 `clean.py`; a loader step that changes a value means the cleaning is not finished. The one exception left is the
-display capitals (`case_name`, at insert), with its reason in `docs/decisions.md`, "Branch 26".
+display capitals (`case_name`, at insert), with its reason in `docs/decisions.md`, "Loader".
 
 `fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEANED_COLUMNS`
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
@@ -141,19 +141,25 @@ module-level states: the log set up once, the time of the last map request, the 
 
 ## Where the reasons are
 
-`docs/decisions.md` keeps every dated review: what was measured, what was found, what was decided and why. Read
-the section on the part you are about to change before changing it, and add a dated section there for a new
-review. This file keeps only what holds today.
+`docs/decisions.md` says, for each part, what holds today, why, and the dated figures, with a link to every
+dated section it rests on. Those sections, every review until 2026-12-16 (what was measured, found and decided),
+are in `docs/decisions_archive.md`, word for word (2026-12-16, branch 32). Read the part you are about to change
+before changing it. A new review is a dated section at the end of `docs/decisions.md`, and the part it changes is
+updated. This file keeps only what holds today.
 
-| Part | Section of `docs/decisions.md` |
-| --- | --- |
-| Word lists | How the word lists are kept (2026-11-29) |
-| Employer, occupation, names | The audit of the cleaned file (2026-11-29) and its second pass |
-| Addresses | Simplification and the address review of 2026-12-12; One house, one spelling (2026-12-14) |
-| Donor identity, matching | No join without proof (2026-12-14); pull and identity check of 2026-12-06; the second pass of 2026-11-29 |
-| Company names | Employer names, from the root (2026-12-14) |
-| Rule sources, previous employers | The rule gaps closed on 2026-12-07 |
-| What was measured and not done | Simplification and the address review of 2026-12-12 (end) |
+| Part | Part of `docs/decisions.md` | Main sections of `docs/decisions_archive.md` |
+| --- | --- | --- |
+| Rules every part follows | The rules every part follows | The clean-up plan from the start (2026-12-15) |
+| Pull | Pull | Branch 1: the pull cannot break the raw file; Branch 16: pull.py, compact |
+| Names | Names | One form for a name (2026-12-14); Branch 23: the shown first name; Branch 30: the entity type is the FEC's code |
+| Employer, occupation | Work and occupations | The audit of the cleaned file (2026-11-29); Redesign, branch 4; Redesign, branch 5 |
+| Addresses | Addresses | Simplification and the address review of 2026-12-12; One house, one spelling (2026-12-14); Redesign, branch 8 |
+| Donor identity, matching | Matching and identity | No join without proof (2026-12-14); Redesign, branch 7; Branch 19: proof that proves |
+| Company names | Companies | Employer names, from the root (2026-12-14) |
+| Loader | Loader | Branch 26: the loader does not clean; Schema v1.3 |
+| Word lists, rule files, style, checks | Style and checks | How the word lists are kept (2026-11-29); Redesign, branch 2 |
+| Rule sources, previous employers | Work and occupations | The rule gaps closed on 2026-12-07 |
+| What was measured and not done | Measured and not done | Simplification and the address review of 2026-12-12 (end) |
 
 ## Word lists, in short
 
@@ -161,7 +167,7 @@ Every word list is a list of `data/config/words.csv` (columns list, word, means,
 the file lacks stops the run. A word of `missing_values` is written in no other list (a test checks it; a reader
 that needs those words reads `MISSING_VALUES` beside its own list). Lists that look alike are
 kept apart for a measured reason (GARTNER once became no employer when two were merged): read the word-list
-section of `docs/decisions.md` before merging or moving words between lists.
+part of `docs/decisions.md` ("Style and checks") before merging or moving words between lists.
 
 ## Donor matching, what is measured
 
@@ -169,7 +175,7 @@ A row about one donor names a filing of theirs (`sub_id_a` and `sub_id_b` of a `
 of a `donor_name` row, or of a house pair in a `left_as_filed` row of `address_rules.csv`), never a donor key or a name prefix
 (2026-12-15): a key is a name the run gives, a filing stays itself (`pull.py` moves the anchor when the FEC
 re-issues it). Matching joins the two filings of a `merge_keys` row before keys are named, so the key cache only
-names groups. `docs/decisions.md`, "Branch 9: per-donor rows name filings".
+names groups. `docs/decisions_archive.md`, "Branch 9: per-donor rows name filings".
 
 The review of 2026-12-12 read, against the FEC's filings to every committee, the 135 pairs of different keys
 with one name in one state and 214 joined groups. 15 of the 135 were one person (merged by `merge_keys` rows) and
@@ -187,7 +193,7 @@ Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or em
 `fec/match/proof.py`, the one definition matching, the proposals and `changes.py` read); the same name in one state, however rare, never joins. That split 262 donors (666
 filings, $7.29M took a new key). The candidate pairs filed in one state without proof are in
 `data/reports/identity_proposals.csv` (`no_shared_proof`), most money first, with the distance between the homes;
-a `merge_keys` row joins a pair. `docs/decisions.md`, "No join without proof (2026-12-14)".
+a `merge_keys` row joins a pair. `docs/decisions_archive.md`, "No join without proof (2026-12-14)".
 
 Since 2026-12-16 a profile is one name in one ZIP5 with its generation suffix (`build_profiles`): the ZIP is the
 proof that joins its filings, so the same name in two ZIPs of one city is two donors until a street, a ZIP5 or an
@@ -200,7 +206,7 @@ names the name at each ZIP5, without them every ZIP of each city. A donor's own 
 applied after matching and is no proof for it: 11 split donors show one employer on both sides of the cleaned file
 (LAKONISHOK, GUY: LSV, LSV ASSET MANAGEMENT) and wait for a `merge_keys` row. The compound-surname phase reads a
 hyphen as a space (ER-KOHEN-HURWITZ holds ER-KOHEN): 16 donors joined, each pair at one street.
-`docs/decisions.md`, "Redesign, branch 7".
+`docs/decisions_archive.md`, "Redesign, branch 7".
 
 Since 2026-12-16 a candidate pair joins on proof and the guards alone, with no score (`fec/match/phases.py`):
 a shared street, ZIP5 or employer joins it unless two different middle names (two different initials too, but not
@@ -209,19 +215,19 @@ category went out of matching; the score had only kept proven pairs apart. 22 gr
 filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A first name is read alone: a short
 form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN), or
 when it is at most two letters shorter (CHRIS, CHRISTA), never by counting the other first names of the surname in
-the file. `docs/decisions.md`, "Redesign, branch 9: proof alone".
+the file. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
 
 Since 2026-12-16 (branch 19) proof proves one person (`share_proof` in `fec/match/proof.py`): a street is proof;
 a ZIP5 is proof unless the two sides file two different first-name forms and each files a street in that ZIP5 the
 other does not; an employer is proof only when the two sides also share a state. A pair refused on that is listed
 in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not proof, until a reviewed
-`merge_keys` row joins it. `docs/decisions.md`, "Branch 19: proof that proves".
+`merge_keys` row joins it. `docs/decisions_archive.md`, "Branch 19: proof that proves".
 
 A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
 it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The 73 rows proposed on
 2026-12-14 and 2026-12-15 by two readings of public pages wait there (73 donors, 1,021 filings, $7.81M, split until
 the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
-`merge_keys` row may be proposed. `docs/decisions.md`, "Proposed identity rows join nobody (2026-12-15)".
+`merge_keys` row may be proposed. `docs/decisions_archive.md`, "Proposed identity rows join nobody (2026-12-15)".
 
 ## First real run on the owner's machine: what to watch
 
@@ -278,7 +284,7 @@ official pages.
   not asked: a row would read it otherwise there (it split BANAFSHE, PAYUM in the first build). Unsure, or not
   asked, means no row: the text stays in `new_occupations.csv` for a person. The 94% of 2026-12-13 was for the
   2,605 texts on which two orderings agreed (Opus read the other 395); how often the one call gives the reviewed
-  category is not measured yet. `docs/decisions.md`, "Branch 10: categorize.py asks once (2026-12-16)".
+  category is not measured yet. `docs/decisions_archive.md`, "Branch 10: categorize.py asks once (2026-12-16)".
 - Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: needed, and kept, the
   name corrections before matching (30 donor keys change; a name row also gives the reviewed entity type, in its
   `entity_type` column). The units ran by name and by donor key until 2026-12-16; they now run once, by donor key.
@@ -325,8 +331,8 @@ official pages.
   or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
   `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
   per donor, named by one of their filings (`anchor_sub_id`), later filings included. A fuller form filed once or twice can be a slip (GLASSEE) or name a
-  second person (CARLOS DAVID), so 12 donors keep two forms until someone reads them (`docs/decisions.md`,
-  2026-12-14). Held filings keep what they say.
+  second person (CARLOS DAVID), so 12 donors keep two forms until someone reads them (`docs/decisions_archive.md`,
+  "One form for a name (2026-12-14)"). Held filings keep what they say.
 - The committee that receives an earmarked gift reports it too, under the name it holds for the donor, with the
   same day and amount and an earmark memo. That record settled DENNIS and ISHOFSKY on 2026-12-14: read it
   before holding a filing as a joint name.
@@ -394,7 +400,7 @@ official pages.
 - The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database: the cleaned file keeps `identity_status`, and the held filings are
   loaded as their own donors (22 keys on 2026-12-16, none shared with a confirmed donor), so they count toward no
-  one else. `zip_centroids.fetched_at` is the load time. `docs/decisions.md`, "Schema v1.3 (2026-12-16)".
+  one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 
@@ -440,7 +446,8 @@ official pages.
   a county or for New York City's five. The `giving` view names it in its `county` column. A ZIP area in several
   counties takes the one holding most of its land, so a filing near a county line can be named for its
   neighbour. ZIPs of one building or a post office are in no ZIP area: their county comes from the GeoNames postal
-  codes, the source of their centre (`source` column). See the sections of 2026-12-15 in `docs/decisions.md`.
+  codes, the source of their centre (`source` column). See "The county of each ZIP, 2026-12-15" and "The county of a ZIP outside the ZIP areas (2026-12-15)" in
+  `docs/decisions_archive.md`.
 - Effect on the output, measured against `main`: 6,261 employer and 374 previous-employer values take the joined
   spelling (11,004 distinct employers become 10,201). (`fill_occupation_from_donor`, which then changed 35
   occupations, went on 2026-12-16: an occupation is what the filing says.) Three organisations whose own name was joined
