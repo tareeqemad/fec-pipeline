@@ -1,11 +1,11 @@
 """Clean the golden sample and compare every cell."""
 
-from tests.fixtures.build_golden import as_text, read_expected, run_sample
+from tests.fixtures import build_golden
 
 
 def test_sample_output_is_the_accepted_one():
-    actual = as_text(run_sample())
-    expected = read_expected()
+    actual = build_golden.as_text(build_golden.run_sample())
+    expected = build_golden.read_expected()
     assert list(actual.columns) == list(expected.columns)
     assert list(actual["sub_id"]) == list(expected["sub_id"])
     changed = actual.ne(expected)

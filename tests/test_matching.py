@@ -3,10 +3,8 @@
 import pandas as pd
 import pytest
 
-from fec.match.keys import IdentityRules
-from fec.match.phases import identify_donors
-from fec.match.proof import identity_proposals
-from tests.rule_rows import identity_rules
+from fec.match import donor_names, keys, phases, proof
+from tests import rule_rows
 
 
 def _row(sub_id, name, first, last, city, state, zip5, street, employer="ACME LLP", occupation="ATTORNEY"):
@@ -48,17 +46,17 @@ NEW_ROWS = [
 ]
 
 
-def _identify(rows, rules=None):
+def _identify(rows, reviewed_rules=None):
     """Run identify_donors on these rows."""
-    return identify_donors(pd.DataFrame(rows), rules or IdentityRules(), {})[0]
+    return phases.identify_donors(pd.DataFrame(rows), reviewed_rules or keys.IdentityRules(), {})[0]
 
 
-def _proposals(rows, rules=None, cache=None):
+def _proposals(rows, reviewed_rules=None, cache=None):
     """Return the identity proposals of these rows, all confirmed."""
-    rules = rules or IdentityRules()
-    df, unproven = identify_donors(pd.DataFrame(rows), rules, {})
+    reviewed_rules = reviewed_rules or keys.IdentityRules()
+    df, unproven = phases.identify_donors(pd.DataFrame(rows), reviewed_rules, {})
     df["identity_status"] = "confirmed"
-    return identity_proposals(df, unproven, cache or {}, rules)
+    return proof.list_identity_proposals(df, unproven, cache or {}, reviewed_rules.proposed_merges)
 
 
 def _keys(df):
@@ -67,8 +65,8 @@ def _keys(df):
 
 
 def test_same_donor_gets_one_key():
-    keys = _keys(_identify(OLD_ROWS + NEW_ROWS))
-    assert keys["101"] == keys["102"] == keys["201"]
+    donor_keys = _keys(_identify(OLD_ROWS + NEW_ROWS))
+    assert donor_keys["101"] == donor_keys["102"] == donor_keys["201"]
 
 
 def test_same_name_retirees_need_real_shared_evidence():
@@ -81,12 +79,11 @@ def test_same_name_retirees_need_real_shared_evidence():
     ]
     for row in rows:
         row["occupation_category"] = "RETIRED"
-    keys = _keys(_identify(rows))
-    assert keys["501"] != keys["502"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["501"] != donor_keys["502"]
 
 
 def test_keys_stay_with_their_filings_across_runs():
-    from fec.match.keys import keep_earlier_keys
 
     df = pd.DataFrame(
         {
@@ -96,7 +93,7 @@ def test_keys_stay_with_their_filings_across_runs():
         }
     )
     earlier = {"1": "old-a", "2": "old-a", "3": "old-x", "4": "old-b", "5": "old-a"}
-    lost = keep_earlier_keys(df, earlier, skip=pd.Series(False, index=df.index))
+    lost = keys.keep_earlier_keys(df, earlier, skip=pd.Series(False, index=df.index))
     assert df["donor_key"].tolist() == ["old-a", "old-a", "old-a", "old-b", "old-b", "new-c"]
     assert lost == ["old-x"]
 
@@ -107,8 +104,8 @@ def test_a_nickname_row_matches_a_short_first_name_on_proof():
         _row("602", "WULIGER, TIM", "TIM", "WULIGER", "SOLON", "OH", "44139", "7 OAK LN"),
         _row("603", "WULIGER, TIM", "TIM", "WULIGER", "AUSTIN", "TX", "78701", "90 ELM ST", employer="DELL"),
     ]
-    keys = _keys(_identify(rows))
-    assert keys["601"] == keys["602"] != keys["603"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["601"] == donor_keys["602"] != donor_keys["603"]
 
 
 def test_a_short_form_with_no_nickname_row_matches_neither_long_name():
@@ -117,8 +114,8 @@ def test_a_short_form_with_no_nickname_row_matches_neither_long_name():
         _row("612", "HALE, MARISOL", "MARISOL", "HALE", "SOLON", "OH", "44139", "7 OAK LN"),
         _row("613", "HALE, MARI", "MARI", "HALE", "SOLON", "OH", "44139", "7 OAK LN"),
     ]
-    keys = _keys(_identify(rows))
-    assert len({keys["611"], keys["612"], keys["613"]}) == 3
+    donor_keys = _keys(_identify(rows))
+    assert len({donor_keys["611"], donor_keys["612"], donor_keys["613"]}) == 3
 
 
 def test_same_words_in_another_order_are_one_name():
@@ -130,13 +127,13 @@ def test_same_words_in_another_order_are_one_name():
         _row("624", "FARAHI, DAVID-JACQUES", "DAVID-JACQUES", "FARAHI", "DENVER", "CO", "80206", "373 GARFIELD ST"),
         _row("625", "FARAHI, DAVID JACQUES", "DAVID JACQUES", "FARAHI", "DENVER", "CO", "80206", "373 GARFIELD ST"),
     ]
-    keys = _keys(_identify(rows))
-    assert keys["621"] == keys["622"] == keys["623"]
-    assert keys["624"] == keys["625"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["621"] == donor_keys["622"] == donor_keys["623"]
+    assert donor_keys["624"] == donor_keys["625"]
 
 
 def test_held_filing_takes_no_part_in_matching():
-    held = identity_rules({"action": "hold", "sub_id": "633", "group": "GOLDSTEIN, RICHARD | unproven"})
+    held = rule_rows.identity_rules({"action": "hold", "sub_id": "633", "group": "GOLDSTEIN, RICHARD | unproven"})
     rows = [
         _row("631", "GOLDSTEIN, RICHARD", "RICHARD", "GOLDSTEIN", "BOCA RATON", "FL", "33432", "9 OTHER ST"),
         _row("632", "GOLDSTEIN, RICHARD", "RICHARD", "GOLDSTEIN", "BOCA RATON", "FL", "33432", "9 OTHER ST"),
@@ -153,11 +150,10 @@ def test_held_filing_takes_no_part_in_matching():
 
 
 def _names(filed):
-    """Return the surname and given names donor_names shows."""
-    from fec.match.names import donor_names
+    """Return the surname and given names choose_donor_name shows."""
 
     firsts, lasts = [first for first, _ in filed], [last for _, last in filed]
-    surname, given, _ = donor_names(lasts, firsts)
+    surname, given, _ = donor_names.choose_donor_name(lasts, firsts)
     return surname, sorted({given_name or "" for given_name in given})
 
 
@@ -198,14 +194,13 @@ def test_a_tie_shows_the_longer_name_then_the_first_in_alphabetical_order():
 
 
 def test_two_first_names_no_row_links_are_listed():
-    from fec.match.names import unlinked_first_names
 
-    assert unlinked_first_names(["HAL"] * 3 + ["HALLEY"]) == "HAL 3; HALLEY 1"
-    assert unlinked_first_names(["BILL", "WILLIAM", "W"]) == ""
-    assert unlinked_first_names(["STEPHEN", "STEVEN"]) == ""
-    assert unlinked_first_names(["STEPHEN", "STEVE", "STEVEN"]) == ""
-    assert unlinked_first_names(["DAN", "DANNY"]) == ""
-    assert unlinked_first_names(["ED", "EDDIE"]) == ""
+    assert donor_names.list_unlinked_first_names(["HAL"] * 3 + ["HALLEY"]) == "HAL 3; HALLEY 1"
+    assert donor_names.list_unlinked_first_names(["BILL", "WILLIAM", "W"]) == ""
+    assert donor_names.list_unlinked_first_names(["STEPHEN", "STEVEN"]) == ""
+    assert donor_names.list_unlinked_first_names(["STEPHEN", "STEVE", "STEVEN"]) == ""
+    assert donor_names.list_unlinked_first_names(["DAN", "DANNY"]) == ""
+    assert donor_names.list_unlinked_first_names(["ED", "EDDIE"]) == ""
 
 
 def test_the_middle_and_surname_rules_stay():
@@ -235,7 +230,6 @@ def test_the_middle_and_surname_rules_stay():
 
 
 def test_a_strangers_filings_change_no_donors_name():
-    from fec.match import names as donor_names
 
     def shown(rows):
         """Return the names shown for these filings."""
@@ -260,20 +254,19 @@ def test_a_strangers_filings_change_no_donors_name():
 
 
 def test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only():
-    reviewed = identity_rules({"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"})
+    reviewed = rule_rows.identity_rules({"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"})
     rows = [
         _row("1", "FAIN, RICHARD", "RICHARD", "FAIN", "MIAMI", "FL", "33156", "1 BAY RD", employer="RCL"),
         _row("2", "FAIN, RICHARD", "RICHARD", "FAIN", "BOONE", "NC", "28607", "2 HILL RD", employer="RCL CRUISES"),
         _row("3", "FAIN, RICHARD", "RICHARD", "FAIN", "AUSTIN", "TX", "73301", "3 OAK ST", employer="DELL"),
     ]
-    keys = _identify(rows, reviewed)["donor_key"].tolist()
-    assert keys[0] == keys[1]
-    assert keys[2] != keys[0]
+    donor_keys = _identify(rows, reviewed)["donor_key"].tolist()
+    assert donor_keys[0] == donor_keys[1]
+    assert donor_keys[2] != donor_keys[0]
     assert len(set(_identify(rows)["donor_key"])) == 3
 
 
 def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
-    from fec.match import names as donor_names
 
     df = pd.DataFrame(
         {
@@ -292,11 +285,11 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
 
 def test_a_donor_name_rule_needs_one_row_per_filing_and_a_name_with_one_comma():
     joel = {"action": "donor_name", "anchor_sub_id": "1", "canonical_name": "WEINGARTEN, JOEL"}
-    assert identity_rules(joel).donor_names == {"1": "WEINGARTEN, JOEL"}
+    assert rule_rows.identity_rules(joel).donor_names == {"1": "WEINGARTEN, JOEL"}
     with pytest.raises(ValueError, match="line 3 decides the case of line 2 again"):
-        identity_rules(joel, joel | {"canonical_name": "WEINGARTEN, YOEL"})
+        rule_rows.identity_rules(joel, joel | {"canonical_name": "WEINGARTEN, YOEL"})
     with pytest.raises(ValueError, match="names no LAST, FIRST"):
-        identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
+        rule_rows.identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
 
 
 def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b=None):
@@ -323,20 +316,20 @@ def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b=None):
 
 
 def test_a_rare_name_in_one_state_without_proof_stays_two_donors_and_is_proposed():
-    df, unproven = identify_donors(pd.DataFrame(_two_cities()), IdentityRules(), {})
-    keys = _keys(df)
-    assert keys["601"] != keys["602"]
+    df, unproven = phases.identify_donors(pd.DataFrame(_two_cities()), keys.IdentityRules(), {})
+    donor_keys = _keys(df)
+    assert donor_keys["601"] != donor_keys["602"]
     assert unproven == [("601", "602")]
 
 
 def test_a_shared_street_joins_two_cities():
-    keys = _keys(_identify(_two_cities(street_b="1 ELM ST")))
-    assert keys["601"] == keys["602"]
+    donor_keys = _keys(_identify(_two_cities(street_b="1 ELM ST")))
+    assert donor_keys["601"] == donor_keys["602"]
 
 
 def test_a_shared_zip5_joins_two_cities():
-    keys = _keys(_identify(_two_cities(zip_b="91316")))
-    assert keys["601"] == keys["602"]
+    donor_keys = _keys(_identify(_two_cities(zip_b="91316")))
+    assert donor_keys["601"] == donor_keys["602"]
 
 
 def test_a_shared_employer_joins_two_cities():
@@ -344,16 +337,16 @@ def test_a_shared_employer_joins_two_cities():
     rows[0].update(contributor_employer="ACME LLP", contributor_occupation="ATTORNEY")
     for row in rows:
         row["occupation_category"] = "LEGAL"
-    keys = _keys(_identify(rows))
-    assert keys["601"] == keys["602"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["601"] == donor_keys["602"]
 
 
 def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
     apart = _keys(_identify(_two_cities()))
     assert apart["601"] != apart["602"]
-    merge = identity_rules({"action": "merge_keys", "sub_id_a": "601", "sub_id_b": "602"})
-    keys = _keys(_identify(_two_cities(), merge))
-    assert keys["601"] == keys["602"]
+    merge = rule_rows.identity_rules({"action": "merge_keys", "sub_id_a": "601", "sub_id_b": "602"})
+    donor_keys = _keys(_identify(_two_cities(), merge))
+    assert donor_keys["601"] == donor_keys["602"]
 
 
 def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence():
@@ -365,18 +358,18 @@ def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence(
         "evidence": "one firm's page names both homes",
         "source": "proposed by a reader, not yet read by the owner",
     }
-    rules = identity_rules(proposal)
-    assert rules.merges == ()
-    df = _identify(_two_cities(), rules)
+    reviewed_rules = rule_rows.identity_rules(proposal)
+    assert reviewed_rules.merges == ()
+    df = _identify(_two_cities(), reviewed_rules)
     assert df.loc[df["sub_id"].eq("601"), "donor_key"].item() != df.loc[df["sub_id"].eq("602"), "donor_key"].item()
-    report = _proposals(_two_cities(), rules)
+    report = _proposals(_two_cities(), reviewed_rules)
     assert report["kind"].tolist() == ["proposed_merge"]
     assert report.iloc[0]["evidence"] == "one firm's page names both homes"
 
 
 def test_only_a_merge_keys_row_can_be_proposed():
     with pytest.raises(ValueError, match="only a merge_keys row"):
-        identity_rules({"action": "hold", "sub_id": "601", "group": "G", "review_status": "proposed"})
+        rule_rows.identity_rules({"action": "hold", "sub_id": "601", "group": "G", "review_status": "proposed"})
 
 
 def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
@@ -402,7 +395,7 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
     report = _proposals(rows)
     assert report["kind"].tolist() == ["no_shared_proof"]
     assert pd.isna(report.iloc[0]["distance_km"])
-    separate_rules = identity_rules(
+    separate_rules = rule_rows.identity_rules(
         {
             "action": "separate",
             "name_a": "SMITH, JOHN",
@@ -426,7 +419,7 @@ def test_an_employer_in_two_states_with_no_state_in_common_is_no_proof_and_is_li
     assert _identify(rows)["donor_key"].nunique() == 2
     report = _proposals(rows)
     assert report[["kind", "evidence"]].to_numpy().tolist() == [["proof_refused", "one employer, no state in common"]]
-    merge = identity_rules({"action": "merge_keys", "sub_id_a": "711", "sub_id_b": "712"})
+    merge = rule_rows.identity_rules({"action": "merge_keys", "sub_id_a": "711", "sub_id_b": "712"})
     assert len(set(_identify(rows, merge)["donor_key"])) == 1
 
 
@@ -435,11 +428,11 @@ def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
         _row("751", "GREGORY, RON", "RON", "GREGORY", "PALM DESERT", "CA", "92260", "1 PINYON ST", employer=None),
         _row("752", "GREGORY, RONALD", "RONALD", "GREGORY", "PALM DESERT", "CA", "92260", "2 ALESSANDRO DR"),
     ]
-    keys = _keys(_identify(rows))
-    assert keys["751"] != keys["752"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["751"] != donor_keys["752"]
     rows[0].update(contributor_name="GREGORY, RONALD A", contributor_first_name="RONALD A")
-    keys = _keys(_identify(rows))
-    assert keys["751"] == keys["752"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["751"] == donor_keys["752"]
 
 
 def test_two_different_middle_initials_at_one_employer_in_two_states_stay_two_donors():
@@ -447,8 +440,8 @@ def test_two_different_middle_initials_at_one_employer_in_two_states_stay_two_do
         _row("721", "COHEN, DAVID A", "DAVID A", "COHEN", "CARMEL", "IN", "46032", "1 ELM ST", employer="AMI"),
         _row("722", "COHEN, DAVID S", "DAVID S", "COHEN", "GLENCOE", "IL", "60022", "2 OAK ST", employer="AMI"),
     ]
-    keys = _keys(_identify(rows))
-    assert keys["721"] != keys["722"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["721"] != donor_keys["722"]
 
 
 def test_one_name_in_one_zip_is_one_donor_and_a_filing_with_no_zip_joins_only_on_proof():
@@ -457,9 +450,9 @@ def test_one_name_in_one_zip_is_one_donor_and_a_filing_with_no_zip_joins_only_on
         _row("712", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "10017", "1359 BROADWAY", employer="LMZ"),
         _row("713", "ZARNOW, LEE", "LEE", "ZARNOW", "NEW YORK", "NY", "", "9 WALL ST", employer="OTHER CO"),
     ]
-    keys = _keys(_identify(rows))
-    assert keys["711"] == keys["712"]
-    assert keys["713"] != keys["711"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["711"] == donor_keys["712"]
+    assert donor_keys["713"] != donor_keys["711"]
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -471,9 +464,9 @@ def test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order(
     ]
     if reverse:
         rows.reverse()
-    keys = _keys(_identify(rows))
-    assert keys["721"] == keys["722"] == keys["723"]
-    separate = identity_rules(
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["721"] == donor_keys["722"] == donor_keys["723"]
+    separate = rule_rows.identity_rules(
         {
             "action": "separate",
             "name_a": "ZARNOW, LEE",
@@ -484,8 +477,8 @@ def test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order(
             "state_b": "MA",
         }
     )
-    keys = _keys(_identify(rows, separate))
-    assert keys["721"] == keys["722"] != keys["723"]
+    donor_keys = _keys(_identify(rows, separate))
+    assert donor_keys["721"] == donor_keys["722"] != donor_keys["723"]
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -499,9 +492,11 @@ def test_a_profile_linked_to_both_sides_of_a_separate_row_joins_the_side_of_the_
     ]
     if reverse:
         rows.reverse()
-    separate = identity_rules({"action": "separate", "name_a": "WEINBERG, BARBARA", "name_b": "WEINBERG, BARBARA ANN"})
-    keys = _keys(_identify(rows, separate))
-    assert keys["742"] == keys["743"] != keys["741"]
+    separate = rule_rows.identity_rules(
+        {"action": "separate", "name_a": "WEINBERG, BARBARA", "name_b": "WEINBERG, BARBARA ANN"}
+    )
+    donor_keys = _keys(_identify(rows, separate))
+    assert donor_keys["742"] == donor_keys["743"] != donor_keys["741"]
 
 
 def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street():
@@ -514,13 +509,12 @@ def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street()
         _row(sub_id, f"{last}, ARIELLA", "ARIELLA", last, "SANTA MONICA", "CA", zip5, street, employer=None)
         for sub_id, last, zip5, street in filings
     ]
-    keys = _keys(_identify(rows))
-    assert keys["731"] == keys["732"]
-    assert keys["733"] != keys["731"]
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["731"] == donor_keys["732"]
+    assert donor_keys["733"] != donor_keys["731"]
 
 
 def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():
-    from fec.match.proof import proof_of_filings, share_proof
 
     def filings(street, zip_code, employer, state="NY"):
         """Return two filings at these places."""
@@ -528,24 +522,25 @@ def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_com
         return pd.DataFrame(filing | {"contributor_state": [state], "contributor_name": ["DOE, JANE"]})
 
     home = filings("1 MAIN ST", "10001", "")
-    assert share_proof(proof_of_filings(home), proof_of_filings(filings("1 MAIN ST", "90210", "")))
-    assert share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "10001", "")))
-    assert not share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "90210", "")))
+    assert proof.share_proof(proof.collect_proof(home), proof.collect_proof(filings("1 MAIN ST", "90210", "")))
+    assert proof.share_proof(proof.collect_proof(home), proof.collect_proof(filings("2 OAK AVE", "10001", "")))
+    assert not proof.share_proof(proof.collect_proof(home), proof.collect_proof(filings("2 OAK AVE", "90210", "")))
     acme = filings("2 OAK AVE", "90210", "ACME LLC")
-    assert share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME")))
-    assert not share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME", "IL")))
+    assert proof.share_proof(proof.collect_proof(acme), proof.collect_proof(filings("3 ELM RD", "60601", "ACME")))
+    assert not proof.share_proof(
+        proof.collect_proof(acme), proof.collect_proof(filings("3 ELM RD", "60601", "ACME", "IL"))
+    )
 
 
 def test_l_before_a_vowel_is_part_of_the_surname():
-    from fec.match.names import _choose_surname
 
-    assert _choose_surname(["L ESPERANCE"], ["JOHN"]) == ("L ESPERANCE", "")
-    assert _choose_surname(["L SMITH"], ["JOHN"]) == ("SMITH", "L")
-    assert _choose_surname(["O NEIL"], ["JOHN"]) == ("O NEIL", "")
+    assert donor_names._choose_surname(["L ESPERANCE"], ["JOHN"]) == ("L ESPERANCE", "")
+    assert donor_names._choose_surname(["L SMITH"], ["JOHN"]) == ("SMITH", "L")
+    assert donor_names._choose_surname(["O NEIL"], ["JOHN"]) == ("O NEIL", "")
 
 
 def test_a_merge_keys_row_gives_no_committee_name():
     with pytest.raises(ValueError, match="canonical_name"):
-        identity_rules(
+        rule_rows.identity_rules(
             {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2", "canonical_name": "SCHIFF FOR SENATE"}
         )

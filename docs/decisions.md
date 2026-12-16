@@ -5197,3 +5197,62 @@ Left for the owner: the spec expected about 100 lines and 31 went; nothing else 
 feature. A filing coded `IND` with no name at all is still written as a confirmed donor with an empty name and no
 gate stops it (0 of 228,031 filings today; it was so before this branch): a gate for it is a choice, not a clean-up.
 `data/reports/house_spellings.csv` on a machine that ran an older version is a leftover no command writes.
+
+## Branch 29: clear names and structure (2026-12-16)
+
+The owner asked that anyone who opens the code to change something can find the place, and that a usual change
+touch one place. Output byte-identical; nothing was decided differently.
+
+What changed, by kind:
+
+| Kind | Change |
+| --- | --- |
+| Paths | Every path constant moved from `common.py` to `fec/paths.py`, named for what the file holds: `RAW_CSV` is `RAW_FILINGS`, `CLEANED_CSV` `CLEANED_FILINGS`, `EMPLOYER_OFFICES_CSV` `CLEANED_OFFICES`, `DONOR_KEYS_CSV` `DONOR_KEYS_CACHE`, `GEOCODE_CACHE_JSON` `GEOCODE_CACHE`, `SCHEMA_SQL` `DATABASE_SCHEMA`, each report `<NAME>_REPORT`; new `ENV_FILE`, `LEADERSHIP` (read by `read_load_input`), `STATES`, `OUTPUT_DIR`. `CLEAN_COLUMNS` is `CLEANED_COLUMNS`. The loader's reference tables are still read as `REFERENCE_DIR / <table>.csv`: the table name is the file name, one loop |
+| Imports | The project's own code is imported as modules (`from fec.clean import work`, then `work.read_work`), at the top of the file, absolute; no file imported a name through another module that re-imports it, so no import had to move for that. Ruff `TID252` with `ban-relative-imports = "all"` (https://docs.astral.sh/ruff/rules/relative-imports/); `tests/test_imports.py` checks the module form and that no import sits in a function (the tests held 60 such imports; none was needed to break a cycle). `banned-module-level-imports` was not set: it names modules to keep out of the top of a file, and none has to be |
+| File names | `fec/match/names.py` is `fec/match/donor_names.py` and `fec/database/pipeline.py` is `fec/database/load.py`: with modules imported by name, `clean/pipeline.py` would have had two `names` and the loader would have read `pipeline` for two files |
+| Order | In every file but `common.py` and `paths.py`: constants, then `main`, then the functions in the order the run first calls them, each private helper below its first caller (measured from the six commands, so a function used by an earlier stage sits where that stage reaches it) |
+| Function names | One rule, written in CLAUDE.md: every function name starts with a verb (`read_`, `load_`, `apply_`, `clean_`, `list_` for a report's rows, `find_` for matching rows or values, `get_` for one value computed from the arguments, `build_` for a new frame or object), and a yes-or-no function is the question (`is_`, `are_`, `has_`, `can_`, `may_`, `needs_`, `share_`, or a verb of the subject: `differ_`, `repeats_`). Only `main`, `__init__` and `logging.Formatter.format` keep the name Python gives them. 136 function names of the base renamed (106 of them after the first review), among them: `numbered` `number_rows`, `ids_of` `find_ids`, `status_word` `read_status_word`, `held_groups` `find_held_groups`, `proof_strength` `rank_proof`, the report builders `list_new_occupations`, `list_employer_spellings`, `list_identity_proposals` (was `identity_proposals`), `list_name_forms`; `words`, `ordered_words`, `word_map`, `word_rows` are `get_words`, `get_ordered_words`, `get_word_map`, `get_word_rows`; `rows_of` `select_action_rows`; `street_reading` `get_street_reading`; `city_is_in_zip` `is_city_in_zip`; `standard_street`, `standard_city`, `standard_address` `standardize_*`; `nominatim` `ask_nominatim`, `census_batch` `ask_census_batch`; `raw_row` `build_raw_row`; `proof_of_filings` `collect_proof`; `middle_names_conflict` `has_middle_name_conflict`; `filings_kept_apart` `are_filings_kept_apart`; `UnionFind.union` `UnionFind.join`; `cased_name` `case_name`; `filled_text`, `stripped_text`, `upper_text`, `upper_single_spaced` `fill_text`, `strip_text`, `uppercase_series`, `uppercase_text` |
+| Variable names | `cur` and `conn` are `cursor` and `connection`; a `Rules` object is `reviewed_rules`, an `IdentityRules` one `identity_rules`, so neither hides the module `rules` or `keys`; `norm_name` is `name_key` |
+| Values in function bodies | Moved to a named constant at the top of their file: the slip lengths of matching (`proof.SHORTEST_FIRST_NAME_COMPARED`, `SHORT_FORM_LETTERS_LESS`, `SHORTEST_SURNAME_COMPARED`, `SURNAME_EDITS_ALLOWED`, `phases.SHORTEST_NAME_WORD`, `MOST_EXTRA_SURNAME_WORDS`), of company names and work boxes (`work._SHORTEST_NAME_WITH_A_SLIP`, `_SHORTEST_NAME_WITH_TWO_SLIPS`, `_SHORTEST_STATUS_TEXT`, `_LONGEST_TEXT_NAMING_NOTHING`, `names._FEWEST_LETTERS_OF_A_FILED_EMPLOYER`), of words (`common.SHORTEST_WORD_WITH_TWO_SLIPS`, `SHORTEST_INITIALS`, read by `addresses` and `work`), of addresses (`addresses.LONGEST_SHORT_FORM_DROPPING_CONSONANTS`, `SHORTEST_CITY_WITH_A_SLIP`, `FEWEST_LETTERS_OF_A_PLACE`, `SHORTEST_PLACE_TEXT` for the three tests of a place text, `STREET_WORDS_BEFORE_THE_PLACE`, `SHORTEST_ZIP_START`, `SHORTEST_NAME_IN_A_STREET_BOX`), the gate's 60 days (`pipeline.MOST_DAYS_DATED_AHEAD`, also in the gate's text), the key length (`keys.KEY_LENGTH`), the pull's timeout, user agent, requests per minute and replaced-file columns, the model's answer length and beta, the contributions columns of the loader, and the ten sub_ids a `changes.csv` row shows (`show_sub_ids`, once, where four places sliced them). Slices of a list by position became named lists: `addresses.MATCH_TEXT` (was `MATCH[:4]`), `common.OFFICE_ADDRESS_COLUMNS` and `OFFICE_POINT_COLUMNS` (were `OFFICE_COLUMNS[1:6]` and `[6:]`). The sentinel 99 of `read_status_word` is `math.inf` |
+| Arguments | A function takes the field it reads: `read_load_input` the named filings, `list_employer_spellings` the company names, `changes.list_joins`, `list_status_changes`, `list_new_places` and `_group_reviewed_joins` the reviewed merges (`identity_rules.merges`), `proof.list_identity_proposals` the proposed merges. `list_splits` keeps the whole `IdentityRules`: `are_filings_kept_apart` reads its separations |
+
+Values left inside a body, and why: a fact of a format, not a choice (a ZIP5 is five digits, a ZIP+4 nine, a date
+ten characters, an HTTP status 403, 404, 429 or 500, a name pair two words, `[0]` and `[-1]`), and the number of
+examples a log line shows (`[:5]`, `[:3]`), which changes no output.
+
+Step 1, a fresh read for what branch 28 missed. Measured with a scan of the syntax tree of every file of `fec/`:
+0 calls pass an argument equal to its default; 8 functions are one call (`fill_text`, `strip_text`,
+`uppercase_series`, `is_abroad`, `_strip_punctuation`, the three `_find_unreadable_*` gates), each doing its own
+work, kept. Every `.copy()`, `astype` and `fillna("")` was read: `raw.copy()` and `matched.copy()` keep a frame a
+later step reads unchanged, `sub_id` turns the `string` dtype into text as the One style rule says, the rest fill a
+column that can be empty. Nothing was found to remove. The 99 lines the first build removed (5,257 to 5,158) came
+from the import blocks: 358 import lines became 148 (module imports), less the 44 lines of `fec/paths.py` and about
+67 lines that ruff wraps where a name now carries its module. The second build adds 60: the 33 lines of the new
+constants and their comments, and lines ruff wraps under the longer verb names.
+
+The map of the code and where each usual change goes is `docs/code_map.md`. Adding a column to the cleaned file
+and the database still touches four places (the column list, the step that fills it, the table in `schema.sql`,
+its load in `tables.py`): each is a different fact, so none was merged. `keys.are_filings_kept_apart` is defined
+in matching and read only by `changes.py`: it reads the `separate` rows as matching does, so it stays beside them.
+
+Left for the owner and the orchestrator:
+
+- The newcomer test (a fresh agent with only the code and the map, asked twelve questions) is not done: it needs a
+  second agent this session could not start. The map answers the twelve in its last two tables, checked by hand.
+  Run it once the branch is committed.
+- CI's `load` job runs on the push; a red check means the branch is not ready to merge.
+
+The review (2026-12-16) read the change function by function: each of the 330 functions of `fec/` was paired with
+its form at 8a3ee68 and compared after undoing the renames. What is left is the list above and nothing else: 137
+function names, the variable names, the module prefixes, the new constants holding the values the bodies held, and
+the narrower arguments. Three bodies are worded anew with the same result (`may_first_names_match`,
+`is_surname_variant`, `_is_slip`), and `read_status_word` starts from `math.inf` in place of 99. The base commit
+was run beside the branch: the two cleaned files, the key cache, the map cache and the six reports of
+`data/reports` are byte-identical. The load was compared in a throwaway PostgreSQL 16 set up as CI does: the 13
+tables, 5 views and the materialized view hold the same rows under both commits, IDs included (228,031
+contributions, 20,544 donors, 9,900 employers); only `zip_centroids.fetched_at`, the time of the load, differs.
+
+Measured: `fec/` 5,257 lines before, 5,218 after (39 fewer); 243 tests pass; ruff check and format pass. With the
+key cache of `main`, `clean.py` and `geocode.py --cache-only` write byte-identical `contributions_cleaned.csv`,
+`employer_offices_cleaned.csv`, `donor_keys.csv`, `geocode_cache.json` and reports; `changes.py --base 8a3ee68`
+says "No change.": 0 cells changed.

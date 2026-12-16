@@ -190,7 +190,7 @@ donor's other filings never give a filing a job or a category: the job a donor f
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors take new keys (the same people, joined the same way) |
 | `fec/` | The code, one module per stage: `pull.py`, `clean/` (with `match/`), `categorize.py`, `geocode.py`, `changes.py`, `database/`; `common.py` and `rules.py` are shared |
 
-Each stage's main module (`pull.py`, `clean/pipeline.py`, `categorize.py`, `geocode.py`, `changes.py`, `database/pipeline.py`) lists its steps in order at the top; start reading there.
+Each stage's main module (`pull.py`, `clean/pipeline.py`, `categorize.py`, `geocode.py`, `changes.py`, `database/load.py`) starts with `main`, which calls its steps in order; start reading there. [`docs/code_map.md`](docs/code_map.md) lists every file and public function in the order of the run, and where each usual change goes.
 
 ## 8. Optional settings
 

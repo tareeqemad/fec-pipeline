@@ -34,9 +34,11 @@ The owner writes in Arabic. Read this file before changing anything.
 
 Each command at the root only calls `main` in its stage's module. One module per stage (2026-12-16, branch 18):
 `fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`), `fec/match/` (`proof.py`,
-`phases.py`, `keys.py`, `names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`;
-`fec/common.py` (settings, log, files, text, words, columns, places) and `fec/rules.py` (the five rule files) are
-shared. Each stage's main function calls its steps in order: start reading there. The step lists the docstrings
+`phases.py`, `keys.py`, `donor_names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`
+(`load.py`, `tables.py`, `display_names.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
+files, text, words, columns, places) and `fec/rules.py` (the five rule files) are shared. Each stage's main function
+calls its steps in order: start reading there. `docs/code_map.md` lists every file and public function in the order
+of the run, and where a usual change goes (2026-12-16, branch 29). The step lists the docstrings
 held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 
 | Order | Command | Stage | Reads | Writes |
@@ -52,9 +54,9 @@ held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
 keys, inserts, checks the totals and commits. A value the database needs in another form is written so by
 `clean.py`; a loader step that changes a value means the cleaning is not finished. The one exception left is the
-display capitals (`cased_name`, at insert), with its reason in `docs/decisions.md`, "Branch 26".
+display capitals (`case_name`, at insert), with its reason in `docs/decisions.md`, "Branch 26".
 
-`fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEAN_COLUMNS`
+`fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEANED_COLUMNS`
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15).
 
@@ -68,15 +70,26 @@ checked again.
 `resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
 employers itself (`resolve_employers` in `fec/clean/work.py`) and runs the checks once.
 
-Names: `read_` reads a file, `load_` writes to the database, `apply_` applies reviewed rules, `clean_` is a
-cleaning step. A name starting with `_` stays inside its file.
+Names: every function name starts with a verb that says what it does (2026-12-16, branch 29): `read_` reads a
+file or a filed box, `load_` writes to the database, `apply_` applies reviewed rules, `clean_` is a cleaning step,
+`list_` builds a report's rows, `find_` returns the rows or values that match, `get_` returns one value computed
+from its arguments, `build_` makes a new frame or object. A function that answers yes or no is the question:
+`is_`, `are_`, `has_`, `can_`, `may_`, `needs_`, `share_`, or a verb of the subject (`differ_`, `repeats_`).
+Only `main`, `__init__` and `format` (a `logging.Formatter` method) keep a name Python gives them. A name starting
+with `_` stays inside its file.
 
 One style (2026-12-16, branch 22): a step that changes the frame in place returns nothing; a step that builds a new
 frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
 None. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
-is text from `_read_filings` on. `rows_of` (`fec/common.py`) picks the rows of one action.
+is text from `_read_filings` on. `select_action_rows` (`fec/common.py`) picks the rows of one action.
+
+Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/paths.py`, named for what the
+file holds (`paths.RAW_FILINGS`, `paths.CLEANED_FILINGS`, `paths.NAME_FORMS_REPORT`). The project's own code is
+imported as modules, absolute and at the top (`from fec.clean import work`, then `work.read_work(...)`), never a
+name from a module (`tests/test_imports.py` checks it; ruff `TID252` bans relative imports). In a file: constants
+first, then `main` and the functions in the order the run calls them, each private helper below its first caller.
 
 ## Checking a change
 
@@ -140,7 +153,7 @@ review. This file keeps only what holds today.
 
 ## Word lists, in short
 
-Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `words()`, `ordered_words()`, `word_map()` or `word_rows()` of `fec/common.py`. A list name
+Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `get_words()`, `get_ordered_words()`, `get_word_map()` or `get_word_rows()` of `fec/common.py`. A list name
 the file lacks stops the run. A word of `missing_values` is written in no other list (a test checks it; a reader
 that needs those words reads `MISSING_VALUES` beside its own list). Lists that look alike are
 kept apart for a measured reason (GARTNER once became no employer when two were merged): read the word-list
@@ -163,7 +176,7 @@ hand would give that figure.
 The matcher is four files of `fec/match` (2026-12-16): `proof.py` reads names, builds the profiles, says what
 proof is and lists the identity proposals, `phases.py` finds the candidate pairs and joins them (`match_donors`,
 `identify_donors`), `keys.py` reads the identity rows, names the groups, holds filings and runs the JR/SR and
-separation checks (`validate_donors`), `names.py` shows one name per donor
+separation checks (`validate_donors`), `donor_names.py` shows one name per donor
 (`name_donors`, the reviewed `donor_name` rows included).
 
 Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`share_proof` in
@@ -275,7 +288,7 @@ official pages.
   box any joining row, a donor's own too; in the occupation box a `rename` row); a text with no row is a company
   in the employer box and a job, as filed, in the occupation box; one or two characters, no letter or an email
   name nothing; the filer's own name says self-employed; a status filed with a slip (RETIERD) is read by
-  `status_word`. The status is the first the boxes state of retired, not employed, self-employed (a row's status,
+  `read_status_word`. The status is the first the boxes state of retired, not employed, self-employed (a row's status,
   or a wording or category that is one); else active with a company, else missing. The occupation is the
   occupation box's job, else the employer box's. A text with no row has no category and is listed in
   `new_occupations.csv`. A new spelling that should read otherwise (RETIRED FROM ACME, SELF - ACME LLC, a company
@@ -326,7 +339,7 @@ official pages.
   filings, so an address spelling never decides who a donor is. The pass by donor, in order: the ZIP by city, the
   street spelling, the street type, a house number filed alone, the unit, the city. Every key starts with the
   donor key, so the pass cannot change one; it runs on every donor with a key, never on a filing abroad.
-  One donor's house, in one ZIP, under spellings that read alike (`street_reading`: a direction moved, a number
+  One donor's house, in one ZIP, under spellings that read alike (`get_street_reading`: a direction moved, a number
   written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, SAW MILL for SAWMILL, 35-11 for 3511, 25A for
   25 A) takes the spelling the donor files most, the longer at a tie, then the first in alphabetical order.
   The house number is read apart from the street: 200 E 83RD ST and 2008 E 3RD ST are two houses, and a number
@@ -336,7 +349,7 @@ official pages.
   `two_streets`) with the distance of their map points, and a reviewed address rule decides. A pair or an address
   read and left as filed is a `left_as_filed` row of `data/rules/address_rules.csv`, so the report holds only
   what is still to be read.
-- Proof reads a street by the same `street_reading` (2026-12-16), and a street filed without its type is the
+- Proof reads a street by the same `get_street_reading` (2026-12-16), and a street filed without its type is the
   same street filed with it (`share_street`: 19539 TULSA and 19539 TULSA ST); two types (RD and CT) are two
   streets, and a house number filed alone proves nothing.
 - An address rule reads the filings as they stand in standard form before any rule (2026-12-15), so the order
@@ -345,7 +358,7 @@ official pages.
   or changes no cell is logged. A second street line is a unit when it starts with a unit word (FL 4 is a floor,
   in Florida too); a line that repeats the place or names who receives the mail (C/O, ATTN) and a placeholder
   (NONE, HOME) are emptied; anything else stays as filed, and only a reviewed row (`unit` `[CLEAR]`) empties it.
-  "Is this city in this ZIP" is `city_is_in_zip` in `fec/clean/addresses.py`, the one definition.
+  "Is this city in this ZIP" is `is_city_in_zip` in `fec/clean/addresses.py`, the one definition.
 - A filing is abroad when it was filed with the state ZZ or when a `foreign` row of `address_rules.csv` names it
   (`match_sub_id`), and by nothing else (2026-12-16): `mark_foreign`, the first address step, gives it ZZ and no
   ZIP, no later step reads it, and `geocode.py` gives it no map point. No city or country list guesses it: a new
@@ -370,7 +383,7 @@ official pages.
 - The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
   A company is inserted with its office, after the addresses. Each table's ID is its row number after sorting by
-  its natural key (`numbered`), set in pandas before the insert; foreign keys are matched in pandas (`ids_of`);
+  its natural key (`number_rows`), set in pandas before the insert; foreign keys are matched in pandas (`find_ids`);
   names, places and work are written in normal capitals as they are inserted. Before COMMIT the count and sum of
   the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).

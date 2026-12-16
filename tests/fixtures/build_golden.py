@@ -10,7 +10,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from fec.common import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, RULE_SUB_ID_COLUMNS, RULES_DIR, read_pipeline_csv
+from fec import common, paths, rules
+from fec.clean import pipeline
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -37,11 +38,11 @@ def _donors_with_ambiguous_work_pairs(cleaned: pd.DataFrame, raw: pd.DataFrame) 
 def _sub_ids_named_in_rules() -> set:
     """Return the sub_ids the rule files name."""
     named = set()
-    for path in RULES_DIR.glob("*.csv"):
-        rules = pd.read_csv(path, dtype=str, keep_default_na=False)
-        for column in RULE_SUB_ID_COLUMNS:
-            if column in rules.columns:
-                named |= set(rules[column]) - {""}
+    for path in paths.RULES_DIR.glob("*.csv"):
+        reviewed_rules = pd.read_csv(path, dtype=str, keep_default_na=False)
+        for column in common.RULE_SUB_ID_COLUMNS:
+            if column in reviewed_rules.columns:
+                named |= set(reviewed_rules[column]) - {""}
     return named
 
 
@@ -75,9 +76,9 @@ def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) 
 
 def pick_sample() -> None:
     """Write the raw rows and cached keys of chosen donors."""
-    raw = read_pipeline_csv(RAW_CSV)
-    cleaned = read_pipeline_csv(CLEANED_CSV)
-    keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
+    raw = common.read_pipeline_csv(paths.RAW_FILINGS)
+    cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
+    keys = pd.read_csv(paths.DONOR_KEYS_CACHE, dtype=str, keep_default_na=False)
     filings_per_donor = cleaned["donor_key"].value_counts()
     small = set(filings_per_donor[filings_per_donor <= MAX_FILINGS_PER_DONOR].index)
     donors = _donors_with_ambiguous_work_pairs(cleaned, raw)
@@ -92,24 +93,22 @@ def pick_sample() -> None:
     donors |= set(others.drop_duplicates().sample(RANDOM_DONORS, random_state=RANDOM_SEED))
     sub_ids = set(cleaned.loc[cleaned["donor_key"].isin(donors), "sub_id"])
     _stop_unless_whole(sub_ids, cleaned, keys)
-    filings = _copy_rows(RAW_CSV, SAMPLE_RAW, sub_ids)
-    _copy_rows(DONOR_KEYS_CSV, SAMPLE_KEYS, sub_ids)
+    filings = _copy_rows(paths.RAW_FILINGS, SAMPLE_RAW, sub_ids)
+    _copy_rows(paths.DONOR_KEYS_CACHE, SAMPLE_KEYS, sub_ids)
     print(f"Sample: {filings:,} filings of {len(donors):,} donors")
 
 
 def read_sample() -> tuple[pd.DataFrame, dict]:
     """Return the sampled raw filings and their earlier keys."""
-    raw = read_pipeline_csv(SAMPLE_RAW)
+    raw = common.read_pipeline_csv(SAMPLE_RAW)
     keys = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
     return raw, dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
 
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
     """Run clean on these filings in memory."""
-    from fec.clean.pipeline import clean
-    from fec.rules import read_rules
 
-    _, resolved, _ = clean(raw, read_rules(), earlier_keys)
+    _, resolved, _ = pipeline.clean(raw, rules.read_rules(), earlier_keys)
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 

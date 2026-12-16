@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Give each new occupation a category with Claude."""
 
-from fec.categorize import main
+from fec import categorize
 
 if __name__ == "__main__":
-    main()
+    categorize.main()

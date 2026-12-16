@@ -8,18 +8,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fec.clean.work import clean_employer_offices
-from fec.common import OFFICE_COLUMNS, SCHEMA_SQL
-from fec.database import tables
-from fec.database.display_names import cased_name
-from fec.database.pipeline import check_leadership, check_loaded_totals
-from fec.database.tables import load_addresses, load_donor_links, load_employers
-from tests.rule_rows import company_names
+from fec import common, paths
+from fec.clean import work
+from fec.database import display_names, load, tables
+from tests import rule_rows
 
 
 def _schema_unique_columns() -> tuple[str, ...]:
     """Return the UNIQUE columns of donor_employments in the schema."""
-    text = SCHEMA_SQL.read_text(encoding="utf-8")
+    text = paths.DATABASE_SCHEMA.read_text(encoding="utf-8")
     table = re.search(r"CREATE TABLE donor_employments \((.*?)\n\);", text, re.DOTALL).group(1)
     columns = re.search(r"UNIQUE NULLS NOT DISTINCT \(([^)]*)\)", table).group(1)
     return tuple(column.strip() for column in columns.split(","))
@@ -76,7 +73,7 @@ def _filing(sub_id, date, employer, occupation, status, previous=None):
 def test_donor_path_values_are_unchanged(db):
     filings = pd.DataFrame([_filing("1", "2022-03-03", np.nan, "ATTORNEY", "self_employed")])
 
-    load_addresses(db, filings, NO_OFFICES)
+    tables.load_addresses(db, filings, NO_OFFICES)
 
     assert [tuple(row.values()) for row in db.tables["addresses"]] == [
         (1, "1 Home St", None, "Somewhere", "CA", "94104", 37.1, -122.1)
@@ -84,14 +81,14 @@ def test_donor_path_values_are_unchanged(db):
     assert filings["address_id"].tolist() == [1]
 
 
-NO_OFFICES = pd.DataFrame(columns=OFFICE_COLUMNS)
+NO_OFFICES = pd.DataFrame(columns=common.OFFICE_COLUMNS)
 
 
 def _load(db, filings):
     """Run the employer and employment loads; return employment rows."""
     frame = pd.DataFrame(filings).assign(donor_id=1, address_id=1, occupation_category_id=1)
-    load_employers(db, frame, NO_OFFICES, load_addresses(db, frame, NO_OFFICES))
-    load_donor_links(db, frame)
+    tables.load_employers(db, frame, NO_OFFICES, tables.load_addresses(db, frame, NO_OFFICES))
+    tables.load_donor_links(db, frame)
     rows = db.tables["donor_employments"]
     return {sub_id: rows[serial - 1] for sub_id, serial in zip(frame["sub_id"], frame["donor_employment_id"])}
 
@@ -153,7 +150,9 @@ GOOGLE_SPELLINGS = (("GOOGLE LLC", "GOOGLE", "spelling"), ("GOOGLE INC", "GOOGLE
 
 def _offices(locations, employers):
     """Return the cleaned offices of the named companies."""
-    offices = clean_employer_offices(pd.DataFrame(locations), company_names(*GOOGLE_SPELLINGS), employers)
+    offices = work.clean_employer_offices(
+        pd.DataFrame(locations), rule_rows.company_names(*GOOGLE_SPELLINGS), employers
+    )
     return list(zip(offices["employer_name"], offices["street_1"], strict=True))
 
 
@@ -221,9 +220,9 @@ def test_leadership_rows_load_per_committee_without_a_donor_link(db):
     ],
 )
 def test_a_leadership_row_that_breaks_a_check_stops_the_load(rows, message):
-    check_leadership(_people(LEADERSHIP_ROWS))
+    load.check_leadership(_people(LEADERSHIP_ROWS))
     with pytest.raises(ValueError, match=message):
-        check_leadership(_people(rows))
+        load.check_leadership(_people(rows))
 
 
 def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():
@@ -232,7 +231,7 @@ def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():
         _office("ACME", "1 OTHER ST", "False"),
         _office("HIDDEN", "2 SECRET ST", "True", trust="uncorroborated"),
     ]
-    offices = clean_employer_offices(pd.DataFrame(locations), company_names(), ["ACME", "HIDDEN"])
+    offices = work.clean_employer_offices(pd.DataFrame(locations), rule_rows.company_names(), ["ACME", "HIDDEN"])
     [acme] = offices.to_dict("records")
     assert acme["employer_name"] == "ACME"
     assert (acme["street_1"], acme["street_2"], acme["city"], acme["zip_code"]) == (
@@ -284,12 +283,12 @@ def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():
     ],
 )
 def test_names_are_stored_in_normal_capitals(filed, stored):
-    assert cased_name(filed) == stored
+    assert display_names.case_name(filed) == stored
 
 
 def test_an_empty_name_is_left_alone():
-    assert cased_name(None) is None
-    assert cased_name("") == ""
+    assert display_names.case_name(None) is None
+    assert display_names.case_name("") == ""
 
 
 class TotalsCursor:
@@ -315,6 +314,6 @@ def test_the_load_stops_when_the_totals_differ_from_the_cleaned_file():
             "contribution_receipt_amount": [10.5, 4.5, 100.0],
         }
     )
-    check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]), df)
+    load.check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]), df)
     with pytest.raises(RuntimeError, match="differ from the cleaned file"):
-        check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00"))]), df)
+        load.check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00"))]), df)

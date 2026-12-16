@@ -3,10 +3,9 @@
 import pandas as pd
 import pytest
 
-from fec.clean import pipeline as cleaning_pipeline
-from fec.clean.work import read_work
-from fec.rules import read_rules, reviewed_categories
-from tests.fixtures.build_golden import as_text, clean_sample, read_expected, read_sample
+from fec import rules
+from fec.clean import pipeline, work
+from tests.fixtures import build_golden
 
 STRANGERS = 300
 
@@ -24,15 +23,20 @@ def _donors(output: pd.DataFrame) -> set[frozenset]:
 
 
 def test_the_order_of_the_rows_changes_nothing():
-    raw, earlier_keys = read_sample()
+    raw, earlier_keys = build_golden.read_sample()
     reversed_raw = raw.iloc[::-1].reset_index(drop=True)
-    assert _changed_rows(read_expected(), as_text(clean_sample(reversed_raw, earlier_keys))) == []
+    assert (
+        _changed_rows(
+            build_golden.read_expected(), build_golden.as_text(build_golden.clean_sample(reversed_raw, earlier_keys))
+        )
+        == []
+    )
 
 
 def test_without_the_key_cache_the_donors_and_their_names_are_the_same():
-    raw, _ = read_sample()
-    expected = read_expected()
-    actual = as_text(clean_sample(raw, {}))
+    raw, _ = build_golden.read_sample()
+    expected = build_golden.read_expected()
+    actual = build_golden.as_text(build_golden.clean_sample(raw, {}))
     assert _donors(actual) == _donors(expected)
     renamed = expected["contributor_name"].ne(actual["contributor_name"])
     assert list(expected.loc[renamed, "sub_id"]) == []
@@ -61,10 +65,12 @@ def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
 
 
 def test_a_stranger_with_a_shared_surname_and_city_changes_no_other_donor():
-    raw, earlier_keys = read_sample()
-    expected = read_expected()
+    raw, earlier_keys = build_golden.read_sample()
+    expected = build_golden.read_expected()
     strangers = _strangers(raw, expected)
-    output = as_text(clean_sample(pd.concat([raw, strangers], ignore_index=True), earlier_keys))
+    output = build_golden.as_text(
+        build_golden.clean_sample(pd.concat([raw, strangers], ignore_index=True), earlier_keys)
+    )
     others = output[~output["sub_id"].isin(strangers["sub_id"])].reset_index(drop=True)
     assert _changed_rows(expected, others) == []
 
@@ -73,7 +79,7 @@ class StoppedBeforeReadWorkError(Exception):
     """Raised in place of read_work, once its frame is kept."""
 
 
-def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataFrame:
+def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, reviewed_rules) -> pd.DataFrame:
     """Return the frame clean passes to read_work."""
     received = []
 
@@ -82,18 +88,18 @@ def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataF
         received.append(df.copy())
         raise StoppedBeforeReadWorkError
 
-    monkeypatch.setattr(cleaning_pipeline, "read_work", keep_and_stop)
-    with pytest.raises(StoppedBeforeReadWorkError):
-        cleaning_pipeline.clean(raw, rules, {})
+    with monkeypatch.context() as patch, pytest.raises(StoppedBeforeReadWorkError):
+        patch.setattr(work, "read_work", keep_and_stop)
+        pipeline.clean(raw, reviewed_rules, {})
     return received[0]
 
 
 def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
-    rules = read_rules()
-    categories = reviewed_categories(rules.filing_corrections)
-    raw, _ = read_sample()
-    expected = read_expected()
-    before = _frame_read_work_receives(monkeypatch, raw, rules)
+    reviewed_rules = rules.read_rules()
+    categories = rules.get_reviewed_categories(reviewed_rules.filing_corrections)
+    raw, _ = build_golden.read_sample()
+    expected = build_golden.read_expected()
+    before = _frame_read_work_receives(monkeypatch, raw, reviewed_rules)
     donor = before["sub_id"].map(dict(zip(expected["sub_id"], expected["donor_key"], strict=True)))
     employer = before["contributor_employer"].fillna("").str.upper().str.strip()
     donors_per_text = donor[employer.ne("")].groupby(employer[employer.ne("")]).nunique()
@@ -101,11 +107,11 @@ def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
     assert shared
 
     whole = before.copy()
-    read_work(whole, rules.work, categories)
+    work.read_work(whole, reviewed_rules.work, categories)
     differs = []
     for key in sorted(set(donor[employer.isin(shared)])):
         alone = before[donor.eq(key)].copy()
-        read_work(alone, rules.work, categories)
+        work.read_work(alone, reviewed_rules.work, categories)
         among = whole.loc[alone.index, alone.columns]
         if not alone.fillna("").astype(str).equals(among.fillna("").astype(str)):
             differs.append(key)
