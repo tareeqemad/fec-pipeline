@@ -31,7 +31,6 @@ from fec.common import (
     only_letters,
     only_letters_and_digits,
     ordered_words,
-    stripped_text,
     upper_text,
     word_map,
     words,
@@ -392,7 +391,7 @@ def standardize_addresses(df: pd.DataFrame) -> None:
     """Rewrite every address in its standard form."""
     if df.empty:
         return
-    filed = df[ADDRESS_COLUMNS].fillna("").astype(str).apply(upper_text)
+    filed = df[ADDRESS_COLUMNS].apply(upper_text)
     distinct = filed.drop_duplicates()
     standard = {address: standard_address(*address) for address in distinct.itertuples(index=False, name=None)}
     after = pd.DataFrame([standard[address] for address in filed.itertuples(index=False, name=None)], index=filed.index)
@@ -402,7 +401,7 @@ def standardize_addresses(df: pd.DataFrame) -> None:
 
 def clear_non_street(df: pd.DataFrame) -> None:
     """Clear street lines holding only a name or placeholder."""
-    street = upper_text(df["contributor_street_1"])
+    street = filled_text(df["contributor_street_1"])
     first, last = upper_text(df["contributor_first_name"]), upper_text(df["contributor_last_name"])
     is_name = (
         ((street == first) & (first.str.len() >= 3))
@@ -412,7 +411,7 @@ def clear_non_street(df: pd.DataFrame) -> None:
     )
     df.loc[is_name, "contributor_street_1"] = np.nan
     for line in ("contributor_street_1", "contributor_street_2"):
-        placeholder = upper_text(df[line]).str.strip().isin(_NOT_A_STREET)
+        placeholder = filled_text(df[line]).isin(_NOT_A_STREET)
         df.loc[placeholder, line] = np.nan
 
 
@@ -449,8 +448,8 @@ def _describe(rule: tuple) -> str:
 def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
     """Apply each address rule to the filings it names."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
-    sub_ids = stripped_text(df["sub_id"])
-    before = df[list(FIXED.values())].fillna("").astype(str)
+    sub_ids = df["sub_id"]
+    before = df[list(FIXED.values())].fillna("")
     written = pd.DataFrame(False, index=df.index, columns=list(FIXED.values()))
     unused, moved, idle = [], [], []
     for rule in rules.itertuples(index=False):
@@ -485,7 +484,7 @@ def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
 def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
     """Mark filings abroad, then clean every US address."""
     abroad = mark_foreign(df, foreign_filings)
-    home = df.loc[~abroad].copy()
+    home = df.loc[~abroad]
     standardize_addresses(home)
     clear_non_street(home)
     _clean_zips(home)
@@ -504,7 +503,7 @@ def mark_foreign(df: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.Series
 
 def _clean_zips(df: pd.DataFrame) -> None:
     """Keep the five-digit ZIP; clear unassigned ones."""
-    five = df["contributor_zip"].astype(str).map(five_digit_zip, na_action="ignore")
+    five = df["contributor_zip"].map(five_digit_zip, na_action="ignore")
     five[five < "00501"] = np.nan
     df["contributor_zip"] = five
 
@@ -547,7 +546,7 @@ def street_reading(street: str, *, with_type: bool = True) -> str:
 
 def unit_core(unit: str) -> str:
     """Return the bare id of a unit."""
-    text = _UNIT_DESIGNATOR_RE.sub("|", str(unit).upper())
+    text = _UNIT_DESIGNATOR_RE.sub("|", unit.upper())
     text = _FLOOR_RE.sub("|FLOOR|", _BUILDING_RE.sub("|BUILDING|", text))
     parts = (only_letters_and_digits(piece) for piece in text.split("|"))
     return " ".join(part for part in parts if part)
@@ -593,7 +592,8 @@ def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> 
     filed_right = _count_of(counts, house, right_place.fillna(""))
     filed_here = _count_of(counts, house, place)
     settle = filed & ~in_city & right_place.notna() & (zips.eq("") | (filed_right >= filed_here))
-    right_zip, right_state = right_place.str.split("|").str[0], right_place.str.split("|").str[1]
+    parts = right_place.str.split("|")
+    right_zip, right_state = parts.str[0], parts.str[1]
     df.loc[settle, "contributor_zip"] = right_zip[settle]
     df.loc[settle, "contributor_state"] = right_state[settle]
 
@@ -607,8 +607,9 @@ def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     _take_most_filed(df, "contributor_street_1", house, home & house.ne(""))
     street = filled_text(df["contributor_street_1"])
     named = home & _house_key(at_zip, street).ne("") & street.map(house_number).ne("")
-    readings = {text: street_reading(text) for text in street[named].unique()}
-    typeless_readings = {text: street_reading(text, with_type=False) for text in street[named].unique()}
+    named_streets = street[named].unique()
+    readings = {text: street_reading(text) for text in named_streets}
+    typeless_readings = {text: street_reading(text, with_type=False) for text in named_streets}
     typeless = at_zip + street.map(typeless_readings).fillna("")
     typed = named & street.map(readings).ne(street.map(typeless_readings))
     typed_street = _the_one_value(typeless, street, typed)

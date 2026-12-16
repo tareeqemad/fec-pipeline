@@ -103,15 +103,13 @@ def clean(raw: pd.DataFrame, rules: Rules, earlier_keys: dict) -> tuple[pd.DataF
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    """Read the sub_id as text, the suffix, state, date, flag."""
+    """Read the sub_id as text, the suffix, date and flag."""
     df["sub_id"] = df["sub_id"].astype(str)
     df["_generational_suffix"] = df["contributor_name"].map(extract_generational_suffix)
     repeated = int(df["sub_id"].duplicated().sum())
     if repeated:
         logger.warning("Dropping %s duplicate sub_ids", f"{repeated:,}")
-        df = df.drop_duplicates(subset="sub_id", keep="first").copy()
-    state = df["contributor_state"].astype("string").str.strip().str.upper()
-    df["contributor_state"] = state.where(state.fillna("") != "", pd.NA).astype(object)
+        df = df.drop_duplicates(subset="sub_id")
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     df["is_individual"] = stripped_text(df["is_individual"]).eq("True")
     return df
@@ -148,7 +146,7 @@ def main() -> None:
     offices = clean_employer_offices(
         read_text_csv(EMPLOYER_LOCATIONS_CSV), rules.work.company_names, employer_names(output)
     )
-    write_csv_atomic(output, str(CLEANED_CSV))
+    write_csv_atomic(output, CLEANED_CSV)
     write_csv_atomic(offices, EMPLOYER_OFFICES_CSV)
     _save_donor_keys(matched)
     write_reports(output, matched, unproven, raw, rules)
@@ -171,7 +169,7 @@ def _read_earlier_donor_keys() -> dict:
 def _save_donor_keys(matched: pd.DataFrame) -> None:
     """Save each matched filing's donor key."""
     keys = matched.loc[matched["_matched_key"].notna(), ["sub_id", "_matched_key"]]
-    write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), str(DONOR_KEYS_CSV))
+    write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), DONOR_KEYS_CSV)
 
 
 def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
@@ -276,11 +274,8 @@ def new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     occupation = filled_text(people["contributor_occupation"])
     new = people[occupation.ne("") & filled_text(people["occupation_category"]).eq("")]
-    amount = pd.to_numeric(new["contribution_receipt_amount"], errors="coerce").fillna(0)
-    report = (
-        new.assign(amount=amount)
-        .groupby("contributor_occupation")
-        .agg(filings=("sub_id", "size"), amount=("amount", "sum"))
+    report = new.groupby("contributor_occupation").agg(
+        filings=("sub_id", "size"), amount=("contribution_receipt_amount", "sum")
     )
     return report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
 
@@ -288,15 +283,13 @@ def new_occupations(df: pd.DataFrame) -> pd.DataFrame:
 def name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     """List donors filing unlinked first names, most money first."""
     listed = matched[matched["_first_name_forms"].ne("")]
-    amount = pd.to_numeric(listed["contribution_receipt_amount"], errors="coerce").fillna(0)
     report = (
-        listed.assign(amount=amount)
-        .groupby("donor_key")
+        listed.groupby("donor_key")
         .agg(
             shown_name=("contributor_name", "first"),
             forms=("_first_name_forms", "first"),
             filings=("sub_id", "size"),
-            money=("amount", "sum"),
+            money=("contribution_receipt_amount", "sum"),
             anchor_sub_id=("sub_id", "min"),
         )
         .reset_index()
@@ -332,7 +325,7 @@ def _pair_row(
 
 def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
     """Return the employers filed at the FEC's length limit."""
-    filed = raw.set_index(raw["sub_id"])["contributor_employer"].pipe(filled_text)
+    filed = filled_text(raw.set_index("sub_id")["contributor_employer"])
     long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
     return set(output.loc[output["sub_id"].isin(long_enough.index), "contributor_employer"].dropna())
 
@@ -351,7 +344,7 @@ def employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, rules: Rules) ->
                 pair = _pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
-    a_filing = confirmed.groupby("donor_key")["sub_id"].min().astype(str)
+    a_filing = confirmed.groupby("donor_key")["sub_id"].min()
     donors = dict(tuple(confirmed.groupby("donor_key")))
     for donor, name, other, kind in own_spelling_pairs(output, company_names):
         if kind == "legal form":

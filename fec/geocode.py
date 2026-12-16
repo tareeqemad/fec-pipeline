@@ -5,7 +5,6 @@ import csv
 import io
 import json
 import re
-import sys
 import time
 from itertools import combinations
 
@@ -413,7 +412,7 @@ def main() -> None:
     """Geocode the addresses not in the cache and save."""
     parser = argparse.ArgumentParser(description="Find map points for the cleaned addresses")
     parser.add_argument("--cache-only", action="store_true", help="ask no map service; use the cache alone")
-    arguments = parser.parse_args(sys.argv[1:])
+    arguments = parser.parse_args()
     start = time.perf_counter()
     load_env()
     if not CLEANED_CSV.exists():

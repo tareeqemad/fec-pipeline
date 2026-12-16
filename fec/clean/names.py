@@ -82,7 +82,7 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: CompanyNa
     for position, column in enumerate(_NAME_COLUMNS):
         df.loc[people, column] = pd.Series([read[key][position] or np.nan for key in filed], index=people, dtype=object)
     committees = filed_type.eq("COMMITTEE/PAC")
-    df.loc[committees, "contributor_name"] = df.loc[committees, "contributor_name"].astype(str).map(_committee_name)
+    df.loc[committees, "contributor_name"] = df.loc[committees, "contributor_name"].map(_committee_name)
 
     by_name = df["contributor_name"].map(name_rules.by_name)
     reviewed = df["sub_id"].map(name_rules.by_sub_id).combine_first(by_name).dropna()
@@ -144,7 +144,7 @@ def _company_evidence(
 def _filed_types(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
     """Return each filing's entity type from code and evidence."""
     names = filled_text(df["contributor_name"])
-    flagged = df["is_individual"].astype(bool)
+    flagged = df["is_individual"]
     certain, company = _company_evidence(df, names, flagged, company_names)
     committee = names.map(is_committee_name)
     name_boxes = df[["contributor_first_name", "contributor_last_name"]].fillna("")
@@ -155,20 +155,13 @@ def _filed_types(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
         np.select([person, ~committee & company], ["INDIVIDUAL", "ORGANIZATION"], "COMMITTEE/PAC"), index=df.index
     )
     coded = df["fec_entity_type"].map(_FEC_ENTITY_TYPES).dropna()
-    if not len(coded):
-        return kind
-    by_name = coded.groupby(names[coded.index]).agg(lambda kinds: kinds.mode().iat[0])
+    by_name = coded.groupby(names[coded.index]).agg(lambda kinds: kinds.mode().iloc[0])
     return names.map(by_name).fillna(kind)
 
 
 def _tidy(text: str) -> str:
     """Drop backticks and semicolons, and collapse spaces."""
     return re.sub(r"\s+", " ", re.sub(r"[`;]", "", text)).strip().replace("''", "'")
-
-
-def _strip_periods(word: str) -> str:
-    """Drop the periods of a word."""
-    return word.replace(".", "")
 
 
 def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
@@ -195,7 +188,7 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
 
 def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tuple[str, str]:
     """Split a filed name into surname and given name."""
-    if len(parts) == 3 and _strip_periods(parts[1]).replace(" ", "") in _ENDINGS:
+    if len(parts) == 3 and parts[1].replace(".", "").replace(" ", "") in _ENDINGS:
         return parts[0], parts[2].rstrip(".")
     if not last and len(parts) == 2:
         return parts[0], first
@@ -204,7 +197,7 @@ def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tup
 
 def _drop_titles(given: list[str]) -> list[str]:
     """Drop a title before the given name."""
-    while len(given) > 1 and _strip_periods(given[0]) in _TITLES:
+    while len(given) > 1 and given[0].replace(".", "") in _TITLES:
         given.pop(0)
     return given
 
@@ -213,7 +206,7 @@ def _drop_endings(last: str) -> str:
     """Drop a generation or credential ending from the surname."""
     family = last.replace(",", " ").split()
     while len(family) > 1 and (
-        _strip_periods(family[-1]) in _ENDINGS or ("," in last and family[-1] in _ENDINGS_AFTER_A_COMMA)
+        family[-1].replace(".", "") in _ENDINGS or ("," in last and family[-1] in _ENDINGS_AFTER_A_COMMA)
     ):
         family.pop()
     return " ".join(family)
@@ -244,7 +237,7 @@ def _committee_name(name: str) -> str:
 
 def _business_names(df: pd.DataFrame, company_names: CompanyNames) -> None:
     """Give organizations and committees their reviewed names."""
-    names = df.loc[df["entity_type"].ne("INDIVIDUAL"), "contributor_name"].fillna("")
+    names = df.loc[df["entity_type"].ne("INDIVIDUAL"), "contributor_name"]
     kinds = df.loc[names.index, "entity_type"]
     keys = names.map(employer_rule_key)
     organization = keys.isin(set(keys[kinds.eq("ORGANIZATION")]))

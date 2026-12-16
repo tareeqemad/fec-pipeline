@@ -12,8 +12,7 @@ from fec.common import (
     address_keys,
     confirmed_people,
     distance_km,
-    stripped_text,
-    upper_text,
+    filled_text,
     word_rows,
     words,
 )
@@ -66,13 +65,13 @@ def extract_generational_suffix(name: str) -> str:
 
 def filed_name_words(name: str) -> frozenset:
     """Return every word of a filed name, initials included."""
-    tokens = WORD_TOKEN_RE.findall(str(name or "").upper())
+    tokens = WORD_TOKEN_RE.findall(name.upper())
     return frozenset(token for token in tokens if token not in NAME_SUFFIXES)
 
 
 def normalize_name(name: str) -> str:
     """Return a name as LAST|FIRST."""
-    name = str(name or "").strip().upper()
+    name = name.strip().upper()
     if "," not in name:
         return name
     last, first_raw = name.split(",", 1)
@@ -85,7 +84,7 @@ def normalize_name(name: str) -> str:
 
 def extract_middle(name: str) -> str:
     """Extract middle name/initial from full name."""
-    name = str(name or "").strip().upper()
+    name = name.strip().upper()
     if "," not in name:
         return ""
     parts = name.split(",", 1)[1].split()
@@ -145,7 +144,7 @@ class Profile:
 
 def normalize_employer(employer: str) -> str:
     """Return the employer as matching compares it."""
-    return company_spelling_key(str(employer or "").replace("'", ""))
+    return company_spelling_key(employer.replace("'", ""))
 
 
 def _street_as_proof(street: str, *, with_type: bool = True) -> str:
@@ -157,22 +156,23 @@ def _street_as_proof(street: str, *, with_type: bool = True) -> str:
 
 def _proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
     """Return each filing's facts as proof compares them."""
-    streets = upper_text(filings["contributor_street_1"])
+    streets = filled_text(filings["contributor_street_1"])
     read = {street: _street_as_proof(street) for street in streets.unique()}
     bare = {street: _street_as_proof(street, with_type=False) for street in streets.unique()}
-    zip5s = upper_text(filings["contributor_zip"]).str[:5]
+    zip5s = filled_text(filings["contributor_zip"]).str[:5]
     zip5s = zip5s.where(zip5s.str.len().eq(5), "")
-    employers = upper_text(filings["contributor_employer"])
-    names = upper_text(filings["contributor_name"])
+    proof_streets = streets.map(read)
+    employers = filled_text(filings["contributor_employer"])
+    names = filled_text(filings["contributor_name"])
     return pd.DataFrame(
         {
-            "streets": streets.map(read),
+            "streets": proof_streets,
             "zip5s": zip5s,
             "employers": employers.map(lambda employer: normalize_employer(employer) if employer else ""),
             "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
-            "states": upper_text(filings["contributor_state"]),
+            "states": filled_text(filings["contributor_state"]),
             "first_names": names.map(lambda name: normalize_name(name).partition("|")[2]),
-            "zip5s_with_street": zip5s.where(streets.map(read).ne(""), ""),
+            "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
         index=filings.index,
     )
@@ -225,14 +225,14 @@ def refused_proof(proof_a: Proof, proof_b: Proof) -> str:
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
     """Build profiles by name, ZIP5 and generation suffix."""
     proof = _proof_columns(individuals)
-    name = stripped_text(individuals["contributor_name"])
-    suffix = stripped_text(individuals["_generational_suffix"]).str.upper()
+    name = filled_text(individuals["contributor_name"])
+    suffix = individuals["_generational_suffix"]
     place = "@" + proof["zip5s"]
     no_zip = proof["zip5s"].eq("")
     place[no_zip] = (
-        stripped_text(individuals["contributor_city"])
+        filled_text(individuals["contributor_city"])
         + "|"
-        + stripped_text(individuals["contributor_state"])
+        + filled_text(individuals["contributor_state"])
         + "|"
         + proof["streets"]
     )[no_zip]
@@ -240,27 +240,25 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
     places = filed_places(individuals).groupby(profile_ids).agg(frozenset)
-    first_filings = pd.DataFrame(
-        {"profile_id": profile_ids, "filed_name": individuals["contributor_name"], "name": name, "suffix": suffix}
-    )[~profile_ids.duplicated()]
+    first_filings = pd.DataFrame({"profile_id": profile_ids, "name": name, "suffix": suffix})[~profile_ids.duplicated()]
     profiles = {}
     for filing in first_filings.itertuples(index=False):
         profiles[filing.profile_id] = Profile(
             name=filing.name,
             places=places[filing.profile_id],
-            norm_name=normalize_name(filing.filed_name),
-            middle=extract_middle(filing.filed_name),
+            norm_name=normalize_name(filing.name),
+            middle=extract_middle(filing.name),
             suffix=filing.suffix,
             proof=Proof(**{column: sets[column].get(filing.profile_id, frozenset()) for column in sets}),
         )
-    return profiles, profile_ids.astype(object)
+    return profiles, profile_ids
 
 
 def identity_proposals(
     cleaned: pd.DataFrame, unproven: list[tuple[str, str]], geocode_cache: dict, identity_rules: IdentityRules
 ) -> pd.DataFrame:
     """Return the rows of identity_proposals.csv."""
-    people = cleaned[confirmed_people(cleaned)].copy()
+    people = cleaned[confirmed_people(cleaned)]
     people["_address_key"] = address_keys(people)
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
     by_key = dict(tuple(people.groupby("donor_key")))
@@ -297,12 +295,12 @@ def _proposal_row(
     for side, filings in (("a", side_a), ("b", side_b)):
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
         for column, filed in _LISTED.items():
-            texts = filings[filed].dropna().astype(str)
+            texts = filings[filed].dropna()
             row[f"{column}_{side}"] = _listed(texts.str[:5] if column == "zips" else texts)
         days = pd.to_datetime(filings["contribution_receipt_date"], errors="coerce").dropna()
         row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
         row[f"filings_{side}"] = len(filings)
-        row[f"money_{side}"] = round(filings["contribution_receipt_amount"].astype(float).sum(), 2)
+        row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)
         row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
     row["money"] = round(row["money_a"] + row["money_b"], 2)
     homes_a = [points[key] for key in set(side_a["_address_key"]) if points.get(key)]

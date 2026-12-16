@@ -29,7 +29,7 @@ def reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
 
 def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
     """Write the reviewed work boxes of each named filing."""
-    sub_ids = df["sub_id"].str.strip()
+    sub_ids = df["sub_id"]
     for column in _FILED_BOXES:
         cells = corrections.loc[corrections[column].ne(""), column]
         found = sub_ids[sub_ids.isin(cells.index)].map(cells)
@@ -98,9 +98,9 @@ _KNOWN_VALUES = {
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def rule_paths(folder: Path = RULES_DIR) -> list[Path]:
+def rule_paths() -> list[Path]:
     """Return the path of each rule file that exists."""
-    return [folder / name for name in RULE_FILES if (folder / name).exists()]
+    return [RULES_DIR / name for name in RULE_FILES if (RULES_DIR / name).exists()]
 
 
 def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
@@ -155,7 +155,7 @@ class Rules:
     work: WorkRules  # employer_rules.csv and occupations.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
     previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
-    named_filings: tuple[tuple[str, str], ...] = ()  # every file: each row naming a sub_id
+    named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
 
 
 def named_filings(rows: list[dict]) -> tuple[tuple[str, str], ...]:

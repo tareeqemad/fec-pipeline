@@ -6,7 +6,7 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from fec.common import WORD_TOKEN_RE, get_logger, words
+from fec.common import WORD_TOKEN_RE, filled_text, get_logger, words
 from fec.match.proof import FULL_NAMES, SHORT_FORMS, first_names_share_a_name
 
 logger = get_logger(__name__)
@@ -58,7 +58,7 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
             or (initial[0] in _PREFIX_INITIALS_BEFORE_A_VOWEL and rest[0] in _SURNAME_PREFIX_VOWELS)
         )
     ):
-        return rest.strip(), initial
+        return rest, initial
     return surname, ""
 
 
@@ -212,8 +212,8 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
     if unused:
         logger.warning("%s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
     reviewed = {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
-    filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]
-    filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
+    filed_lasts = filled_text(people["contributor_last_name"]).tolist()
+    filed_firsts = filled_text(people["contributor_first_name"]).tolist()
     columns = ["contributor_last_name", "contributor_first_name", "contributor_name", "_first_name_forms"]
     new = {column: people[column].to_numpy(dtype=object, copy=True) for column in columns}
     for donor_key, positions in people.groupby(donors[people.index]).indices.items():

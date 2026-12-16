@@ -274,7 +274,7 @@ def _scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) -> dic
             missing.append(anchor)
             continue
         name = reviewed_employer_name(canonical, company_names)
-        key = (str(donor), variant)
+        key = (donor, variant)
         if key in rules and rules[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
         rules[key] = name
@@ -287,7 +287,7 @@ def _scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) -> dic
 def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], str], aliases: dict) -> str | None:
     """Return a donor's own reviewed name for a spelling."""
     for spelling in (key, employer_rule_key(aliases.get(key, key))):
-        target = scoped.get((str(donor_key), spelling))
+        target = scoped.get((donor_key, spelling))
         if target:
             return target
     return None
@@ -337,13 +337,6 @@ def _is_slip(one: str, two: str) -> bool:
     return shorter >= 7 and OSA.distance(one, two) <= (2 if shorter >= 12 else 1)
 
 
-def _employers_of_confirmed_donors(df: pd.DataFrame) -> pd.DataFrame:
-    """Return the employers of confirmed person donors."""
-    return df.loc[
-        confirmed_people(df) & df["contributor_employer"].notna(), ["donor_key", "contributor_employer"]
-    ].astype(str)
-
-
 def _what_parts(key: str, other: str) -> str:
     """Return what parts two company names of one donor."""
     key, other = key.replace("'", ""), other.replace("'", "")
@@ -364,17 +357,18 @@ def _what_parts(key: str, other: str) -> str:
 
 def own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> list[tuple[str, str, str, str]]:
     """Find one donor's employer names that may be one."""
-    filed = _employers_of_confirmed_donors(df).drop_duplicates()
+    named = confirmed_people(df) & df["contributor_employer"].notna()
+    filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
     apart_for_donors = names_kept_apart_for_donors(df, company_names)
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         for name, other in combinations(sorted(names), 2):
             pair = frozenset((employer_rule_key(name), employer_rule_key(other)))
-            if pair in company_names.apart_for_everyone or (str(donor), pair) in apart_for_donors:
+            if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
                 continue
             apart = _what_parts(company_spelling_key(name), company_spelling_key(other))
             if apart:
-                pairs.append((str(donor), name, other, apart))
+                pairs.append((donor, name, other, apart))
     return pairs
 
 
@@ -385,7 +379,7 @@ def employer_status(work_status: str, company: str) -> str:
 
 def employer_statuses(df: pd.DataFrame) -> pd.Series:
     """Return every filing's employer status."""
-    work = zip(stripped_text(df["_work_status"]), stripped_text(df["contributor_employer"]), strict=True)
+    work = zip(df["_work_status"], filled_text(df["contributor_employer"]), strict=True)
     status = pd.Series([employer_status(*each) for each in work], index=df.index, dtype=object)
     status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
     status[df["entity_type"].eq("ORGANIZATION")] = "organization"
@@ -547,7 +541,7 @@ def previous_employers(
     """Return the previous employer of each retired filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
     retired = people & status.eq("retired")
-    own = stripped_text(df["contributor_employer"]).where(people & status.isin([*WORKING, "retired"]), "")
+    own = filled_text(df["contributor_employer"]).where(people & status.isin([*WORKING, "retired"]), "")
     earlier = _company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
     donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
     reviewed = _reviewed_previous_employers(reviewed_rows, donor_of_filing, work)

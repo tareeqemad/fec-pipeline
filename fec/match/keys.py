@@ -85,7 +85,7 @@ def _held_address(row: dict) -> tuple[str, str, str]:
 
 def _separate_place(row: dict, side: str) -> tuple[str, str, str, str]:
     """Return one side's name and place of a separate row."""
-    parts = (row[f"name_{side}"], row.get(f"city_{side}"), row.get(f"state_{side}"), row.get(f"zip_{side}"))
+    parts = (row[f"name_{side}"], row[f"city_{side}"], row[f"state_{side}"], row[f"zip_{side}"])
     name, city, state, zip_code = map(upper_single_spaced, parts)
     return name, city, state, zip_code[:5]
 
@@ -132,7 +132,7 @@ def group_key(text: str) -> str:
 
 def held_groups(df: pd.DataFrame, rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
-    groups = df["sub_id"].str.strip().map(rules.held_filings).fillna("")
+    groups = df["sub_id"].map(rules.held_filings).fillna("")
     places = zip(
         df["contributor_name"].map(upper_single_spaced),
         df["contributor_street_1"].map(upper_single_spaced),
@@ -147,9 +147,7 @@ def apply_donor_key(df: pd.DataFrame, matched_keys: pd.Series) -> None:
     """Write each matched filing's donor key."""
     df["donor_key"] = matched_keys
     others = df["entity_type"].ne("INDIVIDUAL")
-    names = df.loc[others, "contributor_name"].map(
-        lambda name: str(name or "").upper().replace(".", "").replace(" ", "").strip()
-    )
+    names = df.loc[others, "contributor_name"].str.upper().str.replace(".", "").str.replace(" ", "")
     df.loc[others, "donor_key"] = names.map(group_key)
 
 
@@ -189,7 +187,7 @@ def validate_donors(df: pd.DataFrame, rules: IdentityRules) -> None:
     suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
-        raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index.astype(str)[:3])}")
+        raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
     for donor_key, filings in people.groupby("donor_key"):
         pair = separated_places_in(filings, rules)
         if pair:

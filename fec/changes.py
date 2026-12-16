@@ -3,7 +3,6 @@
 import argparse
 import io
 import subprocess
-import sys
 from itertools import combinations
 from pathlib import Path
 
@@ -300,7 +299,7 @@ def _read_arguments() -> argparse.Namespace:
     parser.add_argument("--base", default="main", help="git branch or commit holding the earlier cleaned file")
     parser.add_argument("--base-file", type=Path, help="an earlier cleaned file on disk, instead of git")
     parser.add_argument("--file", type=Path, default=CLEANED_CSV, help="the cleaned file to compare")
-    return parser.parse_args(sys.argv[1:])
+    return parser.parse_args()
 
 
 def main() -> None:

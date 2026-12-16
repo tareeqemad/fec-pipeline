@@ -169,7 +169,7 @@ def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_unt
     cache = {missed: {"lookup_status": "not_found", "census_check": "Exact"}}
     geocoding_pipeline.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
-    assert review[["street", "lookup_status"]].values.tolist() == [["2 B ST", "not_found"]]
+    assert review[["street", "lookup_status"]].to_numpy().tolist() == [["2 B ST", "not_found"]]
 
     geocoding_pipeline._record_census_check(missed, {"census_check": "Exact", "lat": 30.2, "lng": -97.7}, cache)
     assert accepted_coordinates(missed, cache[missed]) == (30.2, -97.7)

@@ -286,7 +286,7 @@ def _pull_with_pages(tmp_path, monkeypatch, pages):
     """Point the pull at tmp_path and answer with pages."""
     monkeypatch.setattr(pull, "RAW_CSV", tmp_path / "contributions.csv")
     monkeypatch.setattr(pull, "REPLACED_FILINGS_CSV", tmp_path / "replaced_filings.csv")
-    monkeypatch.setattr(pull, "RULES_DIR", tmp_path / "rules")
+    monkeypatch.setattr("fec.rules.RULES_DIR", tmp_path / "rules")
     monkeypatch.setattr(pull, "DONOR_KEYS_CSV", tmp_path / "donor_keys.csv")
     monkeypatch.setattr(pull.requests, "Session", lambda: Session(*[Response(200, page) for page in pages]))
     monkeypatch.setenv("FEC_API_KEY", "test")

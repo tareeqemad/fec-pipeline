@@ -135,8 +135,9 @@ def check_loaded_totals(cur: Any, df: pd.DataFrame) -> None:
         "SELECT committee_id, election_cycle, count(*), sum(amount) FROM contributions GROUP BY 1, 2 ORDER BY 1, 2"
     )
     loaded = [(committee, cycle, count, round(float(total), 2)) for committee, cycle, count, total in cur.fetchall()]
-    cycles = pd.to_numeric(df["two_year_transaction_period"])
-    totals = df.groupby([df["committee_id"], cycles])["contribution_receipt_amount"].agg(["count", "sum"])
+    totals = df.groupby(["committee_id", "two_year_transaction_period"])["contribution_receipt_amount"].agg(
+        ["count", "sum"]
+    )
     filed = [(*group, count, round(total, 2)) for group, count, total in totals.itertuples(name=None)]
     if loaded != filed:
         raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")
@@ -190,7 +191,6 @@ def read_load_input(rules: Rules) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
     quality = run_quality_gates(df, rules.named_filings)
     if not quality["passed"]:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
-    df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"])
     offices = read_text_csv(EMPLOYER_OFFICES_CSV).replace("", None)
     check_input("loader.py", offices.columns, OFFICE_COLUMNS)
     people = read_text_csv(REFERENCE_DIR / "leadership.csv")

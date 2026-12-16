@@ -5151,3 +5151,49 @@ filings to every committee). The 58 "two people" verdicts are `separate` rows. E
 HEALTH, GOOD is Good Health Inc., a pharmacy licensed at the filings' address (California Board of Pharmacy,
 https://www.pharmacy.ca.gov/enforcement/fy1920/ac196863_rph46795): two `name_fix` rows load it as the organization
 GOOD HEALTH INC and its hold went, so 84 filings are held. `changes.py --base main` exits 0.
+
+## Branch 28: no needless arguments (2026-12-16)
+
+The owner asked that every argument, conversion, copy, wrapper and parameter earn its place, with the output
+byte-identical. Ruff now also checks `FURB` (refurb) and `PD` (pandas-vet) beside `SIM`, `C4`, `PIE`, `RET`, `UP`
+and `PERF`, which were already on; `PD008` stays ignored (pandas documents `.at` for one cell). Every finding was
+fixed by hand: `.iat[0]` is `.iloc[0]`, `re.S` is `re.DOTALL`, `.values` is `.to_numpy()` and `.nunique() == 1` is `len(set(...)) == 1` in the tests.
+
+What went, read line by line in `fec/` (5,288 lines before, 5,257 after):
+
+| Kind | Count | Examples |
+| --- | --- | --- |
+| Conversion of a value already of that type | 30 | `str(donor)` on a donor key; `.astype(str)` on employers that are text; `pd.to_numeric` on amounts and periods `read_pipeline_csv` reads as numbers |
+| Repeated strip, upper or fill | 24 | `upper_text(...).str.strip()`; `.fillna("").astype(str)` before `upper_text`; `stripped_text` on a status `read_work` writes |
+| Copy of a frame never changed, or a subset (pandas 3 copies on write) | 4 | `df.loc[~abroad].copy()`; `.copy()` after `drop_duplicates`; `cleaned[...].copy()` before one new column |
+| A step that repeated a later one | 1 | `_read_filings` tidied the state, which `standardize_addresses` and `mark_foreign` write again for every filing |
+| Wrapper, parameter or branch not needed | 9 | `_strip_periods`, `to_rows` and `_employers_of_confirmed_donors` inlined; `rule_paths(folder)` and the `named_filings` default only tests used; `parse_args(sys.argv[1:])`; the empty-frame branch of `_filed_types` |
+| Same computation twice | 4 | `streets.map(read)` in `_proof_columns`; `street[named].unique()` and `right_place.str.split` in the address pass; the `_CONFIGURED` check in `get_logger` |
+| Default passed again, or `.get` on a column the file always has | 6 | `keep="first"` in `drop_duplicates`; `committee.get("committee_number")`; `row.get(f"city_{side}")` in `_separate_place` |
+
+Kept on purpose, after measuring: `.astype("str")` on the ZIP in `mark_foreign` (without it a missing ZIP is
+`pd.NA` and `held_groups` fails), `.astype(object)` on reviewed names in `read_names` (an empty frame otherwise has
+no `.str`), `encoding="utf-8"` on every `open` (Python's default follows the machine's locale), `strict=` on every
+`zip` (PEP 618), and `kind="stable"` on the four sorts that keep it: in `numbered` and `load_addresses` the order of
+equal keys decides which row is kept or numbered first, in `_offices_under_reviewed_names` it keeps each company's
+own primary office before a joined one, and the employer spellings report keeps pairs in the order they were found.
+The quality gates still strip and read numbers as text, since the loader runs them on a CSV it has just read.
+
+Measured: `clean.py` and `geocode.py --cache-only` with the key cache of the commit before write the same bytes
+(output, reports, key and map caches); `changes.py --base` that commit says "No change."; a load into PostgreSQL 16
+gives the same rows in every table but the load time in `zip_centroids.fetched_at`; 242 tests pass.
+
+The review (same day) ran the checks again and compared the reports folder too, which git does not track: the base
+commit was run in a second checkout and every file of `data/` is the same. The same bytes on today's filings do not
+show what a new filing would do, so the 10,166 filings of the golden sample were run through both versions with a
+third of them changed in one box: lowercase, title case, spaces around, two spaces inside, emptied, each box in
+turn, and every state lowercase or padded. Both versions gave the same output every time but one: a filing the FEC
+codes as a person (`IND`) with no name in any box ran before and stopped this branch with an `AttributeError` in
+`normalize_name`, which had lost its `str(name or "")`. `build_profiles` now reads the profile's name from the
+filled name it already holds (the `filed_name` column, a second copy of it, went), and that filing gives the same
+output as before. The two loads were made again: the 13 tables and 5 views hold the same rows.
+
+Left for the owner: the spec expected about 100 lines and 31 went; nothing else was needless without cutting a
+feature. A filing coded `IND` with no name at all is still written as a confirmed donor with an empty name and no
+gate stops it (0 of 228,031 filings today; it was so before this branch): a gate for it is a choice, not a clean-up.
+`data/reports/house_spellings.csv` on a machine that ran an older version is a leftover no command writes.

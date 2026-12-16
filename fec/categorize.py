@@ -73,7 +73,7 @@ def read_texts_read_otherwise() -> set[str]:
 
 def texts_read_otherwise(raw: pd.DataFrame, cleaned: pd.DataFrame, corrections: pd.DataFrame) -> set[str]:
     """Return texts a category row would read otherwise."""
-    filed = raw[["sub_id", "contributor_employer", "contributor_occupation"]].copy()
+    filed = raw[["sub_id", "contributor_employer", "contributor_occupation"]]
     apply_filing_corrections(filed, corrections)
     in_employer_box = set(filed["contributor_employer"].map(lambda text: tidy_box_text(text, employer=True)))
     occupation_box = filed["contributor_occupation"].map(lambda text: tidy_box_text(text, employer=False))
@@ -159,7 +159,7 @@ def append_table_rows(answers: dict[str, str], source: str) -> None:
 
 def main() -> None:
     """Categorize new occupations, or show answers for --try."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
     load_env()

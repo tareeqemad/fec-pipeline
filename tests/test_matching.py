@@ -425,9 +425,9 @@ def test_an_employer_in_two_states_with_no_state_in_common_is_no_proof_and_is_li
     ]
     assert _identify(rows)["donor_key"].nunique() == 2
     report = _proposals(rows)
-    assert report[["kind", "evidence"]].values.tolist() == [["proof_refused", "one employer, no state in common"]]
+    assert report[["kind", "evidence"]].to_numpy().tolist() == [["proof_refused", "one employer, no state in common"]]
     merge = identity_rules({"action": "merge_keys", "sub_id_a": "711", "sub_id_b": "712"})
-    assert _identify(rows, merge)["donor_key"].nunique() == 1
+    assert len(set(_identify(rows, merge)["donor_key"])) == 1
 
 
 def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():

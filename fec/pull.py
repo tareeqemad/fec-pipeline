@@ -17,7 +17,6 @@ from fec.common import (
     RAW_CSV,
     REPLACED_FILINGS_CSV,
     RULE_SUB_ID_COLUMNS,
-    RULES_DIR,
     committee_id_to_name,
     get_env,
     get_logger,
@@ -172,12 +171,12 @@ def _write_rows(path: Path, columns: list[str], rows: list[dict]) -> None:
         writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    replace_file(str(temporary), str(path))
+    replace_file(temporary, path)
 
 
 def _move_anchors(new_id_of: dict[str, str]) -> None:
     """Point rule rows and key cache at replacing filings."""
-    for path in [*rule_paths(RULES_DIR), DONOR_KEYS_CSV]:
+    for path in [*rule_paths(), DONOR_KEYS_CSV]:
         if not path.exists():
             continue
         rows = read_rows(path)

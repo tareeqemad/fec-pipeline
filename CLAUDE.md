@@ -116,6 +116,7 @@ has its reason beside it.
 | Docstrings (`D`, convention `pep257`) | PEP 257: https://peps.python.org/pep-0257/ |
 | Every `zip()` says `strict=` (`B905`) | PEP 618: https://peps.python.org/pep-0618/ . `strict=True` where both sides come from one frame; `strict=False` with its reason in the two places that pair unequal sides on purpose |
 | Likely bugs, hidden built-ins, loop variables (`B`, `A`, `PLW2901`, `RUF`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ |
+| The plain form of a call: simpler `if`, comprehension, return, modern syntax, loop and pandas call (`SIM`, `C4`, `PIE`, `RET`, `UP` for Python 3.12, `FURB`, `PERF`, `PD`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ (2026-12-16, branch 28) |
 | One thing is written once | The owner's rule in this file ("no word list inside the code") and the rule of 2026-11-29: one CSV for one purpose |
 
 Left out on purpose: `PD008` (pandas documents `.at` for one cell), `FBT` (boolean arguments) and `PLW0603` (three

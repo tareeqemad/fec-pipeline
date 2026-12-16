@@ -20,7 +20,7 @@ from tests.rule_rows import company_names
 def _schema_unique_columns() -> tuple[str, ...]:
     """Return the UNIQUE columns of donor_employments in the schema."""
     text = SCHEMA_SQL.read_text(encoding="utf-8")
-    table = re.search(r"CREATE TABLE donor_employments \((.*?)\n\);", text, re.S).group(1)
+    table = re.search(r"CREATE TABLE donor_employments \((.*?)\n\);", text, re.DOTALL).group(1)
     columns = re.search(r"UNIQUE NULLS NOT DISTINCT \(([^)]*)\)", table).group(1)
     return tuple(column.strip() for column in columns.split(","))
 
@@ -34,7 +34,7 @@ class FakeDatabase:
 
     def insert(self, sql, rows):
         """Record inserted rows."""
-        table, columns = re.search(r"INSERT INTO (\w+) \(([^)]*)\)", sql, re.S).groups()
+        table, columns = re.search(r"INSERT INTO (\w+) \(([^)]*)\)", sql, re.DOTALL).groups()
         columns = [column.strip() for column in columns.split(",")]
         stored = self.tables.setdefault(table, [])
         stored.extend(dict(zip(columns, row)) for row in rows)
@@ -311,7 +311,7 @@ def test_the_load_stops_when_the_totals_differ_from_the_cleaned_file():
     df = pd.DataFrame(
         {
             "committee_id": pd.array([1, 1, 2], dtype="Int64"),
-            "two_year_transaction_period": ["2024", "2024", "2026"],
+            "two_year_transaction_period": [2024, 2024, 2026],
             "contribution_receipt_amount": [10.5, 4.5, 100.0],
         }
     )

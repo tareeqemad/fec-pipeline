@@ -29,11 +29,6 @@ REFERENCE_TABLES = {
 }
 
 
-def to_rows(frame: pd.DataFrame) -> list[tuple]:
-    """Return the frame's rows as tuples, None for missing."""
-    return list(frame.astype(object).where(frame.notna(), None).itertuples(index=False, name=None))
-
-
 def numbered(frame: pd.DataFrame, key: list[str], id_column: str) -> pd.DataFrame:
     """Sort rows by their natural key; number them from one."""
     rows = frame.sort_values(key, kind="stable").reset_index(drop=True)
@@ -54,8 +49,9 @@ def insert_rows(cur: Any, table: str, frame: pd.DataFrame) -> None:
     rows = frame.copy()
     for column in CASED_COLUMNS.get(table, ()):
         rows[column] = rows[column].map(cased_name)
+    values = rows.astype(object).where(rows.notna(), None).itertuples(index=False, name=None)
     sql = f"INSERT INTO {table} ({', '.join(rows.columns)}) VALUES %s"
-    execute_values(cur, sql, to_rows(rows), page_size=ROWS_PER_STATEMENT)
+    execute_values(cur, sql, list(values), page_size=ROWS_PER_STATEMENT)
 
 
 def load_lookups(cur: Any, df: pd.DataFrame) -> pd.DataFrame:
@@ -126,7 +122,7 @@ def load_contributions(cur: Any, df: pd.DataFrame) -> None:
     contributions = df[columns].assign(
         amount=df["contribution_receipt_amount"],
         receipt_date=pd.to_datetime(df["contribution_receipt_date"]).dt.date,
-        election_cycle=pd.to_numeric(df["two_year_transaction_period"]).astype(int),
+        election_cycle=df["two_year_transaction_period"],
     )
     insert_rows(cur, "contributions", contributions)
 

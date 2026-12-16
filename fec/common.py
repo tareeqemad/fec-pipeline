@@ -51,9 +51,8 @@ def setup_logging() -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Set up logging when needed and return the module logger."""
-    if not _CONFIGURED:
-        setup_logging()
+    """Set up logging once and return the module logger."""
+    setup_logging()
     return logging.getLogger(name)
 
 
@@ -180,7 +179,7 @@ REPLACE_ATTEMPTS = 10
 REPLACE_WAIT_SECONDS = 0.5
 
 
-def replace_file(temp_path: str, path: str) -> None:
+def replace_file(temp_path: str | Path, path: str | Path) -> None:
     """Replace the target after lock retries; on failure keep it."""
     for attempt in range(REPLACE_ATTEMPTS):
         try:
@@ -394,7 +393,7 @@ def committee_id_to_name() -> dict[str, str]:
     return {
         committee["committee_number"]: committee["committee_short"]
         for committee in read_committees()
-        if committee.get("committee_number")
+        if committee["committee_number"]
     }
 
 
@@ -417,7 +416,7 @@ def is_abroad(df: pd.DataFrame) -> pd.Series:
 def address_keys(df: pd.DataFrame) -> pd.Series:
     """Return each filing's geocode cache key."""
     address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
-    return address.fillna("").astype(str).agg("|".join, axis=1)
+    return address.fillna("").agg("|".join, axis=1)
 
 
 def employer_names(df: pd.DataFrame) -> list[str]:
