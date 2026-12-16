@@ -289,8 +289,8 @@ official pages.
   DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 201 donors on
   2026-12-16, a third of them typing slips shown right), most money first, until a `donor_name` row or a
   `nicknames` row decides; a `nicknames` row is a matching row too, measured before it is added. `contributor_name_filed` keeps each
-  filing's name as filed after the reviewed corrections; the loader puts it in `donor_name_forms`, which the
-  website can search ("also filed as").
+  filing's name as filed after the reviewed corrections, in the cleaned file only: the database has no table for
+  it since schema v1.3 (2026-12-16).
 - One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
   or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
   `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
@@ -304,9 +304,9 @@ official pages.
   else NO OCCUPATION, never OTHER (2026-12-14, 2026-12-16): OTHER is a job that fits no category.
 - Leaders and key accomplices are one file, `data/reference/leadership.csv`, and one table, `leadership`
   (2026-12-16): one row per person and committee, `is_leader` and `is_key_accomplice`, the person's name, card text
-  and image. A person who files is named by `donor_key` and loaded with that `donor_id`; one with no filing has an
-  empty key and `donor_id` NULL: no donor row is made for them. `clean.py` does not read the file. The loader stops,
-  naming the person, on a key the cleaned file lacks (after a key changes, write the new one in the file).
+  and image, exactly as in the owner's schema v1.3: not linked to donors (no `donor_key` in the file, no `donor_id`
+  in the table; the owner, 2026-12-16: the donations need not show who is a leader). No donor row is made for a
+  roster person, and `clean.py` does not read the file.
 - Addresses are aligned once, after matching, by donor key (2026-12-16, `align_donor_addresses` in
   `fec/clean/addresses.py`). Before matching each filing's address is read alone
   (`clean_addresses`: standard form, ZIP5, the address rules, a ZIP of another state): nothing there compares two
@@ -356,7 +356,11 @@ official pages.
   (2026-12-15).
 - The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
-  A company is inserted with its office, after the addresses. `previous_self_employed` is false on every row.
+  A company is inserted with its office, after the addresses.
+- The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
+  and no `identity_status` in the database: the cleaned file keeps `identity_status`, and the held filings are
+  loaded as their own donors (22 keys on 2026-12-16, none shared with a confirmed donor), so they count toward no
+  one else. `zip_centroids.fetched_at` is the load time. `docs/decisions.md`, "Schema v1.3 (2026-12-16)".
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

@@ -185,36 +185,35 @@ def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
     assert list(offices["is_primary"]) == ["True", "False"]
 
 
-def test_leadership_rows_name_donors_by_id_and_stop_on_an_unknown_key(db, tmp_path, monkeypatch):
-    header = "donor_key,committee,is_leader,is_key_accomplice,first_name,last_name"
+def test_leadership_rows_load_per_committee_without_a_donor_link(db, tmp_path, monkeypatch):
+    header = "committee,is_leader,is_key_accomplice,first_name,last_name"
     header += ",sign,subtitle,body_text,image_path,display_order\n"
-    rows = "D1,AIPAC,true,false,Jane,Doe,,,,jane.png,\nD1,AIEF,TRUE,False,Jane,Doe,,,,jane.png,\n"
-    rows += ",,false,true,Richard,Roe,Ace Hearts,Banker,text,,3\n"
+    rows = "AIPAC,true,false,Jane,Doe,,,,jane.png,\nAIEF,TRUE,False,Jane,Doe,,,,jane.png,\n"
+    rows += ",false,true,Richard,Roe,Ace Hearts,Banker,text,,3\n"
     (tmp_path / "leadership.csv").write_text(header + rows, encoding="utf-8")
     monkeypatch.setattr(tables, "REFERENCE_DIR", tmp_path)
 
-    tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
+    tables.load_leadership(None, {"AIPAC": 1, "AIEF": 2})
 
     loaded = [
-        (row["donor_id"], row["committee_id"], row["is_leader"], row["is_key_accomplice"], row["last_name"])
+        (row["committee_id"], row["is_leader"], row["is_key_accomplice"], row["last_name"])
         for row in db.tables["leadership"]
     ]
-    assert loaded == [(7, 1, True, False, "Doe"), (7, 2, True, False, "Doe"), (None, None, False, True, "Roe")]
+    assert loaded == [(1, True, False, "Doe"), (2, True, False, "Doe"), (None, False, True, "Roe")]
+    assert "donor_id" not in db.tables["leadership"][0]
     assert [row["display_order"] for row in db.tables["leadership"]] == [None, None, 3]
-    with pytest.raises(ValueError, match=r"donor keys the cleaned file lacks, for \['Jane Doe', 'Jane Doe'\]"):
-        tables.load_leadership(None, {"D2": 7}, {"AIPAC": 1, "AIEF": 2})
     with pytest.raises(ValueError, match=r"unknown committees \['AIEF'\]"):
-        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1})
+        tables.load_leadership(None, {"AIPAC": 1})
 
     (tmp_path / "leadership.csv").write_text(header + rows.replace("false,true", "yes,true"), encoding="utf-8")
     with pytest.raises(ValueError, match=r"is_leader that is not true or false, for \['Richard Roe'\]"):
-        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
+        tables.load_leadership(None, {"AIPAC": 1, "AIEF": 2})
     (tmp_path / "leadership.csv").write_text(header + rows.replace("false,true", "false,"), encoding="utf-8")
     with pytest.raises(ValueError, match=r"is_key_accomplice that is not true or false, for \['Richard Roe'\]"):
-        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
+        tables.load_leadership(None, {"AIPAC": 1, "AIEF": 2})
     (tmp_path / "leadership.csv").write_text(header + rows.replace("false,true", "false,false"), encoding="utf-8")
     with pytest.raises(ValueError, match=r"neither leader nor key accomplice, for \['Richard Roe'\]"):
-        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
+        tables.load_leadership(None, {"AIPAC": 1, "AIEF": 2})
 
 
 def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():
@@ -277,18 +276,3 @@ def test_names_are_stored_in_normal_capitals(filed, stored):
 def test_an_empty_name_is_left_alone():
     assert cased_name(None) is None
     assert cased_name("") == ""
-
-
-def test_each_name_a_donor_filed_under_is_one_row_with_its_filings(db):
-    df = pd.DataFrame(
-        {
-            "donor_id": [1, 1, 1, 2],
-            "contributor_name_filed": ["TARR, HAL", "TARR, HAL", "TARR, HALLEY", "TARR, HAL"],
-        }
-    )
-    tables.load_name_forms(None, df)
-    assert db.tables["donor_name_forms"] == [
-        {"donor_id": 1, "name_form": "TARR, HAL", "filings": 2},
-        {"donor_id": 1, "name_form": "TARR, HALLEY", "filings": 1},
-        {"donor_id": 2, "name_form": "TARR, HAL", "filings": 1},
-    ]
