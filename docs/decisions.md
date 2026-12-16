@@ -4940,3 +4940,22 @@ donations to show who is a leader or a key accomplice. `donor_key` left `data/re
 The cleaned file does not change; the database differs only in that column (168 rows, the same people,
 committees, texts and images).
 
+
+## Company-name pairs judged by Fable (2026-12-16)
+
+The owner asked that Fable take the best decision on the 163 pairs of `employer_spellings.csv`, as he would, and
+that nothing in doubt be joined. Four readers read each donor's filings (and, where needed, company pages); a
+skeptical Fable judge kept a `spelling` only where no reasonable reader would see two organizations or a unit of
+one. The verdicts, with reasons and sources, are in `docs/employer_pairs_2026-12-16.csv`.
+
+| Verdict | Pairs | Row written |
+| --- | --- | --- |
+| spelling (one company) | 96 | `spelling`, for that donor only (`anchor_sub_id`) |
+| apart (two organizations, a unit, a renamed firm, glued text) | 17 | `apart`, for that donor |
+| unsure | 49 | none: the names stay apart and the pair stays in the report |
+| spelling to a name the pair does not hold (TURNKEY STAFFING) | 1 | none, held as unsure |
+
+Each row's source says it was judged by a model on the owner's instruction and not read by him. Two earlier rows of
+one donor whose name a new row renamed again (LNC to LNC LLC, EMA INV and its slips) point to the last name, so no
+rule leads to another. Measured against the commit before: 396 filings of 92 donors take the joined company name,
+1 previous employer changes, no donor key, join or split changes, and the report goes from 163 pairs to 46.
