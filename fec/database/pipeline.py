@@ -3,18 +3,15 @@
 Run: python loader.py --reset
 
 Steps, in order (main -> _reload_tables), all in one transaction:
-    1. check_reader_role, verify_extensions
-    2. reset_schema, create_schema (schema.sql), load_occupation_categories, load_committees
-    3. load_donors, load_employers
-    4. load_addresses, load_donor_addresses, load_employments, load_contributions, link_employer_offices
-    5. load_reference_tables, load_roster_tables
-    6. case_stored_text, refresh_donor_profiles, grant_read_access
+    1. read_load_input (before the database is touched), check_reader_role, verify_extensions
+    2. reset_schema, create_schema (schema.sql), load_lookups (occupation categories, committees)
+    3. load_donors, load_addresses, load_employers (with their primary office), load_donor_links, load_contributions
+    4. load_reference_tables, load_roster_tables
+    5. case_stored_text, refresh_donor_profiles, grant_read_access
 
 The roster people the filings do not know are added to the filings as rows without a contribution
-(new_donor_rows), so steps 3 and 4 load their donors, addresses and jobs too; a roster person who files is
-that donor, and adds only an image, committees and a card (step 5).
-Each loader of step 2 to 4 adds the IDs it created to these rows as a new column,
-so that the next loader can use them.
+(new_donor_rows), so step 3 loads their donors, addresses and jobs too; a roster person who files is that donor,
+and adds only an image, committees and a card (step 4). Every row goes in through insert_rows (tables.py).
 """
 
 import argparse
@@ -24,27 +21,14 @@ from typing import Any
 import pandas as pd
 import psycopg2
 
+from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.rosters import new_donor_rows, read_rosters
+from fec.common.columns import LOADED_COLUMNS, check_input
+from fec.common.files import read_pipeline_csv
 from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV, get_db_config, load_env
+from fec.common.settings import CLEANED_CSV, EMPLOYER_LOCATIONS_CSV, get_db_config, load_env
 from fec.database.display_names import case_stored_text
-from fec.database.filing_tables import (
-    link_employer_offices,
-    load_addresses,
-    load_contributions,
-    load_donor_addresses,
-    load_donors,
-    load_employers,
-    load_employments,
-)
-from fec.database.input_checks import read_load_input
-from fec.database.reference_tables import (
-    committee_ids_by_short_name,
-    load_committees,
-    load_occupation_categories,
-    load_reference_tables,
-)
-from fec.database.rosters import load_roster_tables
+from fec.database.offices import check_employer_locations, offices_under_reviewed_names, publishable_offices
 from fec.database.schema import (
     check_reader_role,
     create_schema,
@@ -53,7 +37,18 @@ from fec.database.schema import (
     reset_schema,
     verify_extensions,
 )
-from fec.rules import read_rules
+from fec.database.tables import (
+    employer_names,
+    load_addresses,
+    load_contributions,
+    load_donor_links,
+    load_donors,
+    load_employers,
+    load_lookups,
+    load_reference_tables,
+    load_roster_tables,
+)
+from fec.rules import Rules, read_rules
 
 logger = get_logger(__name__)
 
@@ -65,35 +60,50 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
+def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
+    """Read and check the cleaned filings and the company offices, under the reviewed company names.
+
+    The filings pass the quality gates of clean.py; only the offices of companies in this data are checked.
+    """
+    if not CLEANED_CSV.exists():
+        raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
+    df = read_pipeline_csv(CLEANED_CSV)
+    check_input("loader.py", df.columns, LOADED_COLUMNS)
+    quality = run_quality_gates(df)
+    if not quality["passed"]:
+        raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
+    df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"])
+
+    locations = pd.read_csv(EMPLOYER_LOCATIONS_CSV, dtype=str, keep_default_na=False)
+    locations = offices_under_reviewed_names(locations, rules.work.company_names)
+    check_employer_locations(locations[locations["employer_name"].isin(employer_names(df))])
+    return df, publishable_offices(locations)
+
+
 def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict], roster_people: pd.DataFrame) -> None:
-    logger.info("[1/6] Checking database")
+    logger.info("[1/5] Checking database")
     check_reader_role(cur)
     verify_extensions(cur)
 
-    logger.info("[2/6] Resetting schema and loading lookups")
+    logger.info("[2/5] Resetting schema and loading lookups")
     reset_schema(cur)
     create_schema(cur)
-    load_occupation_categories(cur, df)
-    load_committees(cur)
-    df["committee_id"] = df["recipient_committee"].map(committee_ids_by_short_name(cur)).astype("Int64")
+    committee_ids = load_lookups(cur, df)
 
-    logger.info("[3/6] Loading donors and employers")
-    load_donors(cur, df)
-    employer_ids = load_employers(cur, df)
-    offices = [office for office in offices if office["employer_name"] in employer_ids]
-
-    logger.info("[4/6] Loading addresses, employments and contributions")
+    logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
+    donor_ids = load_donors(cur, df)
+    companies = set(employer_names(df))
+    offices = [office for office in offices if office["employer_name"] in companies]
     address_ids = load_addresses(cur, df, offices)
-    load_donor_addresses(cur, df)
-    load_employments(cur, df)
-    load_contributions(cur, df[df["sub_id"].notna()])
-    link_employer_offices(cur, offices, employer_ids, address_ids)
+    load_employers(cur, df, offices, address_ids)
+    load_donor_links(cur, df)
+    load_contributions(cur, df)
 
-    logger.info("[5/6] Loading reference and roster data")
+    logger.info("[4/5] Loading reference and roster data")
     load_reference_tables(cur)
-    load_roster_tables(cur, roster_people, dict(zip(df["donor_key"], df["donor_id"], strict=True)))
+    load_roster_tables(cur, roster_people, donor_ids, committee_ids)
 
-    logger.info("[6/6] Casing names, updating views and read access")
+    logger.info("[5/5] Casing names, updating views and read access")
     case_stored_text(cur)
     refresh_donor_profiles(cur)
     grant_read_access(cur)

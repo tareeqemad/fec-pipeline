@@ -1,4 +1,4 @@
-"""A filing's work status, and the company it lets the filing work at now."""
+"""A filing's work status."""
 
 import pandas as pd
 
@@ -21,19 +21,3 @@ def employer_statuses(df: pd.DataFrame) -> pd.Series:
     status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
     status[df["entity_type"].eq("ORGANIZATION")] = "organization"
     return status
-
-
-def current_employer_name(status: object, employer: object) -> str:
-    """Return the company a filing works at now: its employer, when the status is a working one."""
-    if status not in WORKING or not isinstance(employer, str):
-        return ""
-    return employer.strip()
-
-
-def referenced_employers(df: pd.DataFrame) -> set[str]:
-    """Return the companies the database must hold: current employers, and the previous ones of retired filings."""
-    rows = df[df["entity_type"].eq("INDIVIDUAL")]
-    work = rows[["employer_status", "contributor_employer"]].itertuples(index=False)
-    names = {current_employer_name(status, employer) for status, employer in work}
-    names |= set(stripped_text(rows.loc[rows["employer_status"].eq("retired"), "previous_employer"]))
-    return names - {""}

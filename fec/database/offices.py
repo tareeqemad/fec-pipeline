@@ -38,6 +38,18 @@ def offices_under_reviewed_names(locations: pd.DataFrame, company_names: Company
     return offices.drop(columns="joined")
 
 
+def check_employer_locations(locations: pd.DataFrame) -> None:
+    """Stop on a company with no or two primary offices, or an office of unknown trust."""
+    is_primary = locations["is_primary"].str.lower()
+    if not is_primary.eq("true").groupby(locations["employer_name"]).sum().eq(1).all():
+        raise ValueError("each employer must have exactly one primary location row")
+    if not is_primary.isin(["true", "false"]).all():
+        raise ValueError("employer_locations.csv contains an invalid is_primary value")
+    has_address = locations["employer_address"].str.strip().ne("")
+    if (has_address & ~locations["address_trust"].str.strip().isin(ADDRESS_TRUST_VALUES)).any():
+        raise ValueError("employer_locations.csv contains an invalid address_trust value")
+
+
 def publishable_offices(locations: pd.DataFrame) -> list[dict]:
     """Return the primary office of each company, when it is publishable, in the standard form of the filings.
 

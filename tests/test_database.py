@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from fec.common.settings import SCHEMA_SQL
-from fec.database import filing_tables
+from fec.database import tables
 from fec.database.display_names import cased_name
-from fec.database.filing_tables import load_addresses, load_employers, load_employments
 from fec.database.offices import offices_under_reviewed_names, publishable_offices
+from fec.database.tables import load_addresses, load_donor_links, load_employers
 from tests.rule_rows import company_names, work
 
 
@@ -34,28 +34,22 @@ class FakeDatabase:
         first_new = len(stored)
         stored.extend(dict(zip(columns, row)) for row in rows)
         if table == "donor_employments":  # the UNIQUE NULLS NOT DISTINCT key of schema.sql
-            keys = [tuple(row[column] for column in _schema_unique_columns()) for row in stored]
+            keys = [tuple(row.get(column) for column in _schema_unique_columns()) for row in stored]
             assert len(keys) == len(set(keys))
         returning = re.search(r"RETURNING (.*)", " ".join(sql.split()))
         if not returning:
             return None
-        returned = re.sub(r"COALESCE\((\w+), ''\)", r"\1 or ''", returning.group(1)).split(", ")
+        returned = returning.group(1).split(", ")
         return [
-            tuple(self._read(row, serial, column) for column in returned)
+            tuple(row.get(column, serial) for column in returned)
             for serial, row in enumerate(stored[first_new:], first_new + 1)
         ]
-
-    @staticmethod
-    def _read(row, serial, column):
-        if column.endswith(" or ''"):
-            return row[column.removesuffix(" or ''")] or ""
-        return row.get(column, serial)
 
 
 @pytest.fixture
 def db(monkeypatch):
     fake = FakeDatabase()
-    monkeypatch.setattr(filing_tables, "execute_values", lambda _cur, sql, rows, **_kw: fake.insert(sql, rows))
+    monkeypatch.setattr(tables, "execute_values", lambda _cur, sql, rows, **_kw: fake.insert(sql, rows))
     return fake
 
 
@@ -81,22 +75,25 @@ def _filing(sub_id, date, employer, occupation, status, previous=None):
 
 
 def test_donor_path_values_are_unchanged(db):
-    filings = pd.DataFrame([_filing("1", "2022-03-03", "SELF-EMPLOYED", "ATTORNEY", "self_employed")])
+    filings = pd.DataFrame([_filing("1", "2022-03-03", np.nan, "ATTORNEY", "self_employed")])
 
     address_ids = load_addresses(db, filings, [])
 
     assert [tuple(row.values()) for row in db.tables["addresses"]] == [
         ("1 HOME ST", None, "SOMEWHERE", "CA", "94104", 37.1, -122.1)
     ]
-    assert address_ids == {("1 HOME ST", "", "SOMEWHERE", "CA", "94104"): 1}
+    assert address_ids == {("1 HOME ST", None, "SOMEWHERE", "CA", "94104"): 1}
     assert filings["address_id"].tolist() == [1]
 
 
 def _load(db, filings):
-    """Run the employer and employment loads and return each filing's employment row."""
-    frame = pd.DataFrame(filings).assign(donor_id=1, occupation_category_id=1)
-    load_employers(db, frame)
-    load_employments(db, frame)
+    """Run the employer and employment loads and return each filing's employment row.
+
+    The filings are as clean.py writes them: a company only on a working filing, a previous one only on a retired one.
+    """
+    frame = pd.DataFrame(filings).assign(donor_id=1, address_id=1, occupation_category_id=1)
+    load_employers(db, frame, [], {})
+    load_donor_links(db, frame)
     rows = db.tables["donor_employments"]
     return {sub_id: rows[serial - 1] for sub_id, serial in zip(frame["sub_id"], frame["donor_employment_id"])}
 
@@ -106,9 +103,9 @@ def test_statuses_sharing_a_null_employer_keep_their_own_rows(db):
     linked = _load(
         db,
         [
-            _filing("1", "2022-03-03", "SELF-EMPLOYED", "ATTORNEY", "self_employed"),
-            _filing("2", "2024-10-24", "SELF-EMPLOYED", "ATTORNEY", "self_employed"),
-            _filing("3", "2026-04-07", "RETIRED", "ATTORNEY", "retired"),
+            _filing("1", "2022-03-03", np.nan, "ATTORNEY", "self_employed"),
+            _filing("2", "2024-10-24", np.nan, "ATTORNEY", "self_employed"),
+            _filing("3", "2026-04-07", np.nan, "ATTORNEY", "retired"),
         ],
     )
 
@@ -124,13 +121,13 @@ def test_each_retired_filing_keeps_its_own_previous_employer(db):
     linked = _load(
         db,
         [
-            _filing("1", "2022-02-02", "RETIRED", "RETIRED", "retired"),
-            _filing("2", "2022-09-28", "RETIRED", "RETIRED", "retired"),
-            _filing("3", "2026-05-03", "RETIRED", "RETIRED", "retired", previous="CLINIC"),
+            _filing("1", "2022-02-02", np.nan, "RETIRED", "retired"),
+            _filing("2", "2022-09-28", np.nan, "RETIRED", "retired"),
+            _filing("3", "2026-05-03", np.nan, "RETIRED", "retired", previous="CLINIC"),
         ],
     )
 
-    assert db.tables["employers"] == [{"name": "CLINIC"}]
+    assert db.tables["employers"] == [{"name": "CLINIC", "address_id": None}]
     assert len(db.tables["donor_employments"]) == 2
     assert linked["1"]["previous_employer_id"] is None
     assert linked["2"] is linked["1"]

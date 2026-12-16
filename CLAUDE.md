@@ -321,6 +321,9 @@ official pages.
 - A stored name is shown in capitals only when its word is in `name_acronyms` of `word_lists.csv`; no rule guesses
   an acronym from its letters. `data/config/name_spellings.csv` changes capitals only (ActBlue), never the words
   (2026-12-15).
+- The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
+  reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
+  A company is inserted with its office, after the addresses. `previous_self_employed` is false on every row.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

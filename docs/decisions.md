@@ -2845,3 +2845,57 @@ Left for the owner:
   listed in `address_review.csv`.
 - `fec/matching/proposals.py` now imports `accepted_coordinates` from `fec/geocoding/pipeline.py`, so `clean.py`
   loads the geocoding module (and `requests`) without asking any service.
+
+## Branch 15: the loader, one insert (2026-12-16)
+
+**What changed.** Every row goes into the database through one function, `insert_rows(cur, table, frame,
+returning, key)` in `fec/database/tables.py`: the frame's columns are the table's, and with `returning` it gives
+back each new ID by the row's values in the key columns. It takes the place of thirteen hand-written `INSERT`
+statements in four files (`filing_tables.py`, `reference_tables.py`, `rosters.py`, `input_checks.py`, all gone).
+`schema.sql` is unchanged; `zcta_state_rel` is still filled from `zcta_county_rel` (ruling: not now).
+
+| Part | Before | Now |
+| --- | --- | --- |
+| Inserts | one `execute_values` per table, each with its own SQL, `RETURNING` list and key | `insert_rows` |
+| Company office | `employers` inserted, then an `UPDATE ... FROM (VALUES ...)` gave each its office | addresses first, then each company inserted with its office's `address_id` |
+| Company of a filing | `current_employer_name` and `referenced_employers` checked again that a company sits only on a working filing and a previous one only on a retired one | read as `clean.py` wrote them (`resolve_employers` decides it once); both functions went from `employer_status.py` |
+| `previous_self_employed` | set when a previous employer read SELF-EMPLOYED | left to the schema's default, false: a quality gate already stops a work status as a previous employer, and the two together broke the schema's own check, so the path never ran |
+| Committee IDs | read back with a `SELECT` after the insert | returned by the insert |
+| Input checks | own file | `read_load_input` in `pipeline.py`, the office check in `offices.py` |
+
+The roster people stay rows shaped like filings (`fec/cleaning/rosters.py`); display names still come from the
+`display_names` list of `words.csv`; offices still follow the reviewed company names.
+
+**Measured.** The committed `contributions_cleaned.csv` was loaded into two empty PostgreSQL 16 databases, one by
+the loader of df0d3d5 and one by this branch's. Every table and view was dumped by what each row names (donor key,
+address text and coordinates, company name, committee short name, category name), with no internal ID, and
+sorted: all 19 dumps are the same bytes (691,303 rows: 228,031 contributions, 20,829 donors, 27,952 addresses,
+10,030 companies, 28,661 employments, 23,959 donor addresses, the rosters, the reference tables, `giving`,
+`mv_donor_profile` and the reader's grants). `clean.py` and `geocode.py --cache-only` write the same bytes;
+`changes.py --base df0d3d5`: no change. Tests: 227 pass (the database tests now give the loader filings as
+`clean.py` writes them: no SELF-EMPLOYED or RETIRED text as a company).
+
+Lines in `fec/`: 6,274 before, 6,118 after (156 removed against 400 planned). `fec/database/` is 600 lines of
+Python against a budget of 480; nothing was cut to reach the number. `schema.py` (95) and `display_names.py` (82)
+are as they were.
+
+**Review, the same day.** The load was done again into two new empty PostgreSQL 16 databases, from df0d3d5 and
+from the branch: the 19 dumps are the same bytes again (691,303 rows). `clean.py`, `geocode.py --cache-only` and
+`changes.py --base df0d3d5`: no change, no address lost a map point. What the loader no longer checks was read at
+its source: `resolve_employers` empties the company of every filing whose status is not active or self-employed
+(a committee's and an organization's too), and `new_donor_rows` does the same for a roster person and writes no
+empty text. In the cleaned file: 63,363 filings name a company, all active (62,680) or self-employed (683); 9,215
+name a previous employer, all retired; none of a committee or an organization. In the database loaded by the old
+loader, `previous_self_employed` is true on 0 of 28,661 employments.
+
+Left for the owner:
+
+- `previous_self_employed` stays in `schema.sql` (the column, its two checks, the `Self-Employed` text of two
+  views) and is false on every row. Taking it out is a schema change, which this branch was told not to make.
+- The line budget: 600 lines against 480. What is left is `schema.py` (role and ownership checks), the display
+  names (82) and the office reading (76); none repeats another, so nothing more was cut.
+- `case_stored_text` still rewrites the stored capitals after the load, with an `UPDATE` per table. It is the one
+  step of the loader that writes over rows already inserted; casing each frame before its insert would end it,
+  but the loaders pair rows with their IDs by the capital text, so it was left for a branch of its own.
+- A cleaned file edited by hand (a company on a retired filing) is now loaded as it reads. GitHub's `full-run`
+  job fails when the committed file is not what `clean.py` writes.
