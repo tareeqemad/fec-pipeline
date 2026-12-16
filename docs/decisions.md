@@ -4660,3 +4660,57 @@ The first tests read the reviewed files on purpose. A code test never does: it w
 - `test_a_shown_spelling_changes_only_the_capitals`: display_names says how a word is shown (ActBlue, MacArthur); it
   adds no word the filing does not have.
 - line 43: One whole row of each action of each file: the reader takes it, and stops when a cell it needs is emptied.
+
+## Branch 21: one leadership table (2026-12-16)
+
+The owner's design of 2026-12-16. The tables `key_accomplices`, `leaders`, `leader_committees` and `donor_images`
+and the files `leaders.csv` and `key_accomplices.csv` are replaced by one table `leadership` and one file
+`data/reference/leadership.csv`: one row per person and committee, with `is_leader`, `is_key_accomplice`, the name,
+the card text (`sign`, `subtitle`, `body_text`, `display_order`) and `image_path`. `donor_id` names the donor when
+the person files (79 leaders and 23 key accomplices, 98 people as one of the five in both files is not a donor); it
+is NULL for the 62 people with no filing. `fec/database/rosters.py` went (96 lines).
+
+How the two files became one (a script, run once, checked against the old files: every leader membership, card,
+committee, text and image is in the new file, 0 missing):
+
+- A leader of two committees is two rows with the same name, text and image (5 people: AIPAC and AIEF).
+- A person in both files has one row per committee: both flags on the committee they lead and their card names
+  (KOHR, HOWARD, AIPAC; MELLMAN, MARK, DMFI), one flag on each other row (SCHUSTERMAN, STACY: leader of AIEF, card
+  under DMFI; LEVY, EDWARD: AIPAC and UDP; BRANDT, ELLIOT: AIPAC and a card that names no committee). Giving both
+  flags to every row would have made a leader of a committee the person does not lead.
+- A card that names no committee is one row with `committee` empty (56 cards). 85 leaders, 90 memberships and
+  80 cards make 168 rows.
+- The name is the card's first and last name; a leader's `LAST, FIRST` was split and written in normal capitals
+  by the loader's own `cased_name`. Four people the old tables showed under the donor's filed name now show the
+  file's: Alan (filed Alan D) Levow, Alan (Alan Irwin) Franco, Archie (Margery Archie) Gottesman, Gary (Gary Mark)
+  Lauder. The filed name stays in `donors`, reached through `donor_id`.
+- Dropped columns: addresses, employer, occupation, coordinates, country, role (it repeated the subtitle or was not
+  loaded), the full name and `create_if_missing`.
+
+The roster no longer creates donors. The 62 people with no filing were loaded as donors with an address and an
+employment built from the roster (JEFF YASS, MIRIAM ADELSON, CHARLES SCHUMER and 59 more): a donor row with no
+filing, and an employer no filing names. `clean.py` read the rosters only to add their occupations to
+`new_occupations.csv` and `categorize.py` to read their employers; both stopped. The loader reads the file, maps
+`donor_key` to `donor_id`, stops naming the person on a key the cleaned file lacks or an unknown committee, and
+inserts through `insert_rows`. The two flags are written `true` or `false`, as the old files wrote
+`create_if_missing`, and read without regard to capitals; any other value, and a row with neither flag, stops the
+load naming the person, so a hand-edited row cannot drop a person from the website in silence. The steps for rows without a filing went from `load_addresses` and
+`load_contributions`.
+
+Measured by the reviewer, base and branch run side by side: `clean.py` and `geocode.py --cache-only` give the same
+bytes for the cleaned file, the key cache and every report but one (`changes.py --base 68453a0`: no change).
+`new_occupations.csv` goes from 31 rows to 4: the 27 that went are jobs written in the roster for people with no
+filing (US SENATOR, RADIO HOST, EDITOR EMERITUS), each with $0; the 4 left are filed occupations. Two loads into an empty PostgreSQL 16, compared by what each row names:
+`contributions`, `giving`, `committees`, `occupation_categories` and the reference tables are identical; `donors`,
+`mv_donor_profile`, `donor_addresses` and `donor_employments` lose exactly the 62 roster-only people, `addresses`
+42 rows and `employers` 40 names only they held (5W PUBLIC RELATIONS, LAS VEGAS SANDS, NEWS CORP, ...).
+`leadership` holds 168 rows: the 90 leader memberships and 80 cards of the old tables, and 109 images as
+`donor_images` had. `fec/` went from 5,233 to 5,122 lines (111 fewer). 229 tests pass.
+
+Left for the owner: the website and chatbot change below; the four names above (the file's short form or the
+filed name); and a donor key that changes after a new pull stops the load until the key is rewritten in
+`leadership.csv`, as the old files did.
+
+For the website and the chatbot: they must read `leadership` (filter `is_leader` or `is_key_accomplice`) in place
+of `leaders`, `leader_committees`, `key_accomplices` and `donor_images`, and must not expect a donor profile for
+the 62 people with no filing.

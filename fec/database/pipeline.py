@@ -23,7 +23,6 @@ from fec.common import (
     read_pipeline_csv,
 )
 from fec.database.display_names import case_stored_text
-from fec.database.rosters import new_donor_rows, read_rosters
 from fec.database.tables import (
     check_employer_locations,
     employer_names,
@@ -32,9 +31,9 @@ from fec.database.tables import (
     load_donor_links,
     load_donors,
     load_employers,
+    load_leadership,
     load_lookups,
     load_reference_tables,
-    load_roster_tables,
     offices_under_reviewed_names,
     publishable_offices,
 )
@@ -155,7 +154,7 @@ def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
     return df, publishable_offices(locations)
 
 
-def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict], roster_people: pd.DataFrame) -> None:
+def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
     """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cur)
@@ -175,9 +174,9 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict], roster_peopl
     load_donor_links(cur, df)
     load_contributions(cur, df)
 
-    logger.info("[4/5] Loading reference and roster data")
+    logger.info("[4/5] Loading reference data and leadership")
     load_reference_tables(cur)
-    load_roster_tables(cur, roster_people, donor_ids, committee_ids)
+    load_leadership(cur, donor_ids, committee_ids)
 
     logger.info("[5/5] Casing names, updating views and read access")
     case_stored_text(cur)
@@ -200,10 +199,7 @@ def main() -> None:
     logger.info("Reading: %s (%s rows)", CLEANED_CSV.name, f"{len(df):,}")
     logger.info("Database: %s", conn.info.dbname)
     with conn:
-        filed_keys = set(df["donor_key"])
-        roster_people = read_rosters(filed_keys)
-        new_donors = new_donor_rows(roster_people, filed_keys, rules.work)
-        _reload_tables(conn.cursor(), pd.concat([df, new_donors], ignore_index=True), offices, roster_people)
+        _reload_tables(conn.cursor(), df, offices)
     conn.close()
 
     minutes, seconds = divmod(round(time.perf_counter() - total_start), 60)

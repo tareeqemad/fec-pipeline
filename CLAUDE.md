@@ -39,7 +39,7 @@ held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, the rosters of `data/reference` (for the new-occupations report) | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
+| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv`, the raw and the cleaned file, the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
@@ -277,11 +277,11 @@ official pages.
   before holding a filing as a joint name.
 - An empty occupation has the category of the status the filing states (RETIRED, SELF-EMPLOYED, NOT EMPLOYED),
   else NO OCCUPATION, never OTHER (2026-12-14, 2026-12-16): OTHER is a job that fits no category.
-- Roster people (`leaders.csv`, `key_accomplices.csv`, read by `fec/database/rosters.py`): one the filings know is
-  that donor, and the roster adds only an image, committees and card text (`create_if_missing=false`). One the
-  filings do not know is read as a row shaped like a filing, the employer under its reviewed name and the
-  occupation categorized like a filing's, and goes through the same loaders; its occupations not in the table are
-  listed in `new_occupations.csv` (2026-12-15).
+- Leaders and key accomplices are one file, `data/reference/leadership.csv`, and one table, `leadership`
+  (2026-12-16): one row per person and committee, `is_leader` and `is_key_accomplice`, the person's name, card text
+  and image. A person who files is named by `donor_key` and loaded with that `donor_id`; one with no filing has an
+  empty key and `donor_id` NULL: no donor row is made for them. `clean.py` does not read the file. The loader stops,
+  naming the person, on a key the cleaned file lacks (after a key changes, write the new one in the file).
 - Addresses are aligned once, after matching, by donor key (2026-12-16, `align_donor_addresses` in
   `fec/clean/addresses.py`). Before matching each filing's address is read alone
   (`clean_addresses`: standard form, ZIP5, the address rules, a ZIP of another state): nothing there compares two

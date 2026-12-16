@@ -155,15 +155,9 @@ def employer_names(df: pd.DataFrame) -> list[str]:
 def load_addresses(cur: Any, df: pd.DataFrame, offices: list[dict]) -> dict[tuple, int]:
     """Load each donor and office address once."""
     columns = [*ADDRESS_COLUMNS, "latitude", "longitude"]
-    filed = df.drop_duplicates(columns).sort_values(ADDRESS_COLUMNS, kind="stable")[[*columns, "sub_id"]]
+    filed = df.drop_duplicates(columns).sort_values(ADDRESS_COLUMNS, kind="stable")[columns]
     office_rows = pd.DataFrame([(*office["address"], office["latitude"], office["longitude"]) for office in offices])
-    in_order = pd.concat(
-        [
-            filed.loc[filed["sub_id"].notna(), columns],
-            office_rows.set_axis(columns, axis=1) if offices else None,
-            filed.loc[filed["sub_id"].isna(), columns],
-        ]
-    )
+    in_order = pd.concat([filed, office_rows.set_axis(columns, axis=1) if offices else None])
     with_coordinates_first = in_order.sort_values("latitude", key=lambda latitude: latitude.isna(), kind="stable")
     addresses = with_coordinates_first.drop_duplicates(ADDRESS_COLUMNS).set_axis(
         [*ADDRESS_FIELDS, "latitude", "longitude"], axis=1
@@ -199,12 +193,11 @@ def load_donor_links(cur: Any, df: pd.DataFrame) -> None:
 
 def load_contributions(cur: Any, df: pd.DataFrame) -> None:
     """Load every filing with its linked IDs."""
-    filings = df[df["sub_id"].notna()]
     columns = ["sub_id", "transaction_id", "donor_id", "committee_id", "donor_address_id", "donor_employment_id"]
-    contributions = filings[columns].assign(
-        amount=filings["contribution_receipt_amount"],
-        receipt_date=pd.to_datetime(filings["contribution_receipt_date"]).dt.date,
-        election_cycle=pd.to_numeric(filings["two_year_transaction_period"]).astype(int),
+    contributions = df[columns].assign(
+        amount=df["contribution_receipt_amount"],
+        receipt_date=pd.to_datetime(df["contribution_receipt_date"]).dt.date,
+        election_cycle=pd.to_numeric(df["two_year_transaction_period"]).astype(int),
     )
     insert_rows(cur, "contributions", contributions)
 
@@ -219,31 +212,35 @@ def load_reference_tables(cur: Any) -> None:
     )
 
 
-def load_roster_tables(cur: Any, people: pd.DataFrame, donor_ids: dict, committee_ids: dict) -> None:
-    """Load images, leaders, their committees and accomplice cards."""
-    people = missing_as_none(people.replace("", None).assign(donor_id=people["donor_key"].map(donor_ids)))
-    leaders = people[people["roster"].eq("leaders")]
-    memberships = [
-        (donor_id, short_name)
-        for donor_id, text in zip(leaders["donor_id"], leaders["committee_ids"], strict=True)
-        for short_name in (name.strip() for name in (text or "").strip("{}").split(","))
-        if short_name
-    ]
-    cards = people[people["roster"].eq("key_accomplices")].copy()
-    named = {name for _, name in memberships} | set(cards["card_committee"].dropna())
-    unknown = sorted(named - set(committee_ids))
-    if unknown:
-        raise ValueError(f"The rosters name unknown committees {unknown}; use one of {sorted(committee_ids)}")
-
-    images = people.dropna(subset="image_path").drop_duplicates("donor_id", keep="last")
-    insert_rows(cur, "donor_images", images[["donor_id", "image_path"]])
-
-    leader_ids = insert_rows(cur, "leaders", leaders[["donor_id"]], "leader_id")
-    rows = [(leader_ids[donor_id], committee_ids[name]) for donor_id, name in memberships]
-    insert_rows(cur, "leader_committees", pd.DataFrame(rows, columns=["leader_id", "committee_id"]))
-
-    cards["committee_id"] = cards["card_committee"].map(committee_ids).astype("Int64")
-    cards["display_order"] = pd.to_numeric(cards["display_order"]).fillna(0).astype(int)
-    insert_rows(
-        cur, "key_accomplices", cards[["donor_id", "sign", "subtitle", "body_text", "committee_id", "display_order"]]
+def load_leadership(cur: Any, donor_ids: dict, committee_ids: dict) -> None:
+    """Load leadership.csv, one row per person and committee."""
+    people = pd.read_csv(REFERENCE_DIR / "leadership.csv", dtype=str, keep_default_na=False)
+    names = people["first_name"] + " " + people["last_name"]
+    for flag in ["is_leader", "is_key_accomplice"]:
+        people[flag] = people[flag].str.lower()
+        invalid = ~people[flag].isin(["true", "false"])
+        if invalid.any():
+            raise ValueError(f"leadership.csv has an {flag} that is not true or false, for {names[invalid].tolist()}")
+    no_role = people["is_leader"].eq("false") & people["is_key_accomplice"].eq("false")
+    if no_role.any():
+        raise ValueError(
+            f"leadership.csv has a row that is neither leader nor key accomplice, for {names[no_role].tolist()}"
+        )
+    unknown_keys = people[people["donor_key"].ne("") & ~people["donor_key"].isin(donor_ids)]
+    if len(unknown_keys):
+        raise ValueError(
+            f"leadership.csv names donor keys the cleaned file lacks, for {names[unknown_keys.index].tolist()}; "
+            "update donor_key"
+        )
+    unknown_committees = sorted(set(people["committee"]) - set(committee_ids) - {""})
+    if unknown_committees:
+        raise ValueError(f"leadership.csv names unknown committees {unknown_committees}")
+    rows = people.replace("", None).assign(
+        donor_id=people["donor_key"].map(donor_ids).astype("Int64"),
+        committee_id=people["committee"].map(committee_ids).astype("Int64"),
+        is_leader=people["is_leader"].eq("true"),
+        is_key_accomplice=people["is_key_accomplice"].eq("true"),
+        display_order=pd.to_numeric(people["display_order"]).astype("Int64"),
     )
+    columns = ["donor_id", "committee_id", "is_leader", "is_key_accomplice", "first_name", "last_name"]
+    insert_rows(cur, "leadership", rows[[*columns, "sign", "subtitle", "body_text", "image_path", "display_order"]])

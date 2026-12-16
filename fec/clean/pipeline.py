@@ -48,7 +48,6 @@ from fec.common import (
     write_csv_atomic,
     write_json_atomic,
 )
-from fec.database.rosters import new_donor_rows, read_rosters
 from fec.geocode import read_geocode_cache
 from fec.match.names import name_donors
 from fec.match.phases import identify_donors
@@ -243,10 +242,8 @@ def run_quality_gates(df: pd.DataFrame, rules_dir: Path = RULES_DIR) -> dict:
 
 def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> None:
     """Write each report and log its row count."""
-    filed_keys = set(output["donor_key"])
-    roster_donors = new_donor_rows(read_rosters(filed_keys), filed_keys, rules.work)
     reports = (
-        (NEW_OCCUPATIONS_CSV, "New occupations", new_occupations(output, roster_donors)),
+        (NEW_OCCUPATIONS_CSV, "New occupations", new_occupations(output)),
         (EMPLOYER_SPELLINGS_CSV, "Company names that may be one company", employer_spellings(output, raw, rules)),
         (
             IDENTITY_PROPOSALS_CSV,
@@ -260,9 +257,9 @@ def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
 
 
-def new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame) -> pd.DataFrame:
+def new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     """List occupations without a category row, most money first."""
-    people = pd.concat([df[df["entity_type"].eq("INDIVIDUAL")], roster_donors], ignore_index=True)
+    people = df[df["entity_type"].eq("INDIVIDUAL")]
     occupation = filled_text(people["contributor_occupation"])
     new = people[occupation.ne("") & filled_text(people["occupation_category"]).eq("")]
     amount = pd.to_numeric(new["contribution_receipt_amount"], errors="coerce").fillna(0)

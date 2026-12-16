@@ -1,4 +1,4 @@
-"""Tests of the database stage: addresses, offices, rosters, names."""
+"""Tests of the database stage: addresses, offices, leadership, names."""
 
 import re
 
@@ -16,7 +16,7 @@ from fec.database.tables import (
     offices_under_reviewed_names,
     publishable_offices,
 )
-from tests.rule_rows import company_names, work
+from tests.rule_rows import company_names
 
 
 def _schema_unique_columns() -> tuple[str, ...]:
@@ -185,38 +185,36 @@ def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
     assert list(offices["is_primary"]) == ["True", "False"]
 
 
-def test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatch):
-    from fec.database import rosters
+def test_leadership_rows_name_donors_by_id_and_stop_on_an_unknown_key(db, tmp_path, monkeypatch):
+    header = "donor_key,committee,is_leader,is_key_accomplice,first_name,last_name"
+    header += ",sign,subtitle,body_text,image_path,display_order\n"
+    rows = "D1,AIPAC,true,false,Jane,Doe,,,,jane.png,\nD1,AIEF,TRUE,False,Jane,Doe,,,,jane.png,\n"
+    rows += ",,false,true,Richard,Roe,Ace Hearts,Banker,text,,3\n"
+    (tmp_path / "leadership.csv").write_text(header + rows, encoding="utf-8")
+    monkeypatch.setattr(tables, "REFERENCE_DIR", tmp_path)
 
-    leaders = "donor_key,create_if_missing,leader_name,leader_street_1,leader_street_2,leader_city,leader_state"
-    leaders += ",leader_zip,leader_employer,leader_occupation,committee_ids,address_lat,address_lng,image_path\n"
-    leaders += 'known,false,"DOE, JANE",1 MAIN ST,,AUSTIN,TX,78701,ACME INC,ATTORNEY,{AIPAC},30.1,-97.7,jane.png\n'
-    leaders += 'new,true,"ROE, RICHARD",2 OAK AVE STE 5,,AUSTIN,TX,78702,ACME INC,ATTORNEY,,,,\n'
-    cards = "donor_key,create_if_missing,accomplice_name,accomplice_first_name,accomplice_last_name"
-    cards += ",accomplice_street_1,accomplice_street_2,accomplice_city,accomplice_state,accomplice_zip"
-    cards += ",accomplice_employer,accomplice_occupation,sign,subtitle,body_text,image_path,committee_id"
-    cards += ",display_order,address_lat,address_lng\n"
-    cards += "new,true,Richard Roe,Richard,Roe,2 OAK AVE,,AUSTIN,TX,78702,OTHER LLC,BANKER,,,text,,AIPAC,3,,\n"
-    (tmp_path / "leaders.csv").write_text(leaders, encoding="utf-8")
-    (tmp_path / "key_accomplices.csv").write_text(cards, encoding="utf-8")
-    monkeypatch.setattr(rosters, "REFERENCE_DIR", tmp_path)
+    tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
 
-    people = rosters.read_rosters({"known"})
-    assert people["card_committee"].tolist() == ["", "", "AIPAC"]
-    rows = rosters.new_donor_rows(
-        people, {"known"}, work(("ACME INC", "ACME", "spelling"), categories={"ATTORNEY": "LEGAL"})
-    )
+    loaded = [
+        (row["donor_id"], row["committee_id"], row["is_leader"], row["is_key_accomplice"], row["last_name"])
+        for row in db.tables["leadership"]
+    ]
+    assert loaded == [(7, 1, True, False, "Doe"), (7, 2, True, False, "Doe"), (None, None, False, True, "Roe")]
+    assert [row["display_order"] for row in db.tables["leadership"]] == [None, None, 3]
+    with pytest.raises(ValueError, match=r"donor keys the cleaned file lacks, for \['Jane Doe', 'Jane Doe'\]"):
+        tables.load_leadership(None, {"D2": 7}, {"AIPAC": 1, "AIEF": 2})
+    with pytest.raises(ValueError, match=r"unknown committees \['AIEF'\]"):
+        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1})
 
-    [richard] = rows.to_dict("records")
-    assert (richard["contributor_first_name"], richard["contributor_last_name"]) == ("RICHARD", "ROE")
-    assert (richard["contributor_employer"], richard["employer_status"]) == ("ACME", "active")
-    assert richard["occupation_category"] == "LEGAL"
-    assert (richard["contributor_street_1"], richard["contributor_street_2"]) == ("2 OAK AVE", "STE 5")
-
-    with pytest.raises(ValueError, match=r"Unknown donor_key for .*DOE, JANE"):
-        rosters.read_rosters({"other"})
-    with pytest.raises(ValueError, match=r"ROE, RICHARD.*file as donors"):
-        rosters.read_rosters({"known", "new"})
+    (tmp_path / "leadership.csv").write_text(header + rows.replace("false,true", "yes,true"), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"is_leader that is not true or false, for \['Richard Roe'\]"):
+        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
+    (tmp_path / "leadership.csv").write_text(header + rows.replace("false,true", "false,"), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"is_key_accomplice that is not true or false, for \['Richard Roe'\]"):
+        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
+    (tmp_path / "leadership.csv").write_text(header + rows.replace("false,true", "false,false"), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"neither leader nor key accomplice, for \['Richard Roe'\]"):
+        tables.load_leadership(None, {"D1": 7}, {"AIPAC": 1, "AIEF": 2})
 
 
 def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():

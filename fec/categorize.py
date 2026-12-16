@@ -23,7 +23,6 @@ from fec.common import (
     word_rows,
     words,
 )
-from fec.database.rosters import read_rosters
 from fec.rules import apply_filing_corrections, build_filing_corrections, read_rule_rows
 
 logger = get_logger(__name__)
@@ -66,18 +65,14 @@ def read_texts_read_otherwise() -> set[str]:
     """Read the files and return the texts read otherwise."""
     cleaned = read_pipeline_csv(CLEANED_CSV)
     corrections = build_filing_corrections(read_rule_rows("filing_corrections.csv"))
-    roster_employers = read_rosters(set(cleaned["donor_key"]))["employer"]
-    return texts_read_otherwise(read_pipeline_csv(RAW_CSV), cleaned, corrections, roster_employers)
+    return texts_read_otherwise(read_pipeline_csv(RAW_CSV), cleaned, corrections)
 
 
-def texts_read_otherwise(
-    raw: pd.DataFrame, cleaned: pd.DataFrame, corrections: pd.DataFrame, roster_employers: pd.Series
-) -> set[str]:
+def texts_read_otherwise(raw: pd.DataFrame, cleaned: pd.DataFrame, corrections: pd.DataFrame) -> set[str]:
     """Return texts a category row would read otherwise."""
     filed = raw[["sub_id", "contributor_employer", "contributor_occupation"]].copy()
     apply_filing_corrections(filed, corrections)
-    employer_boxes = pd.concat([filed["contributor_employer"], roster_employers])
-    in_employer_box = set(employer_boxes.map(lambda text: tidy_box_text(text, employer=True)))
+    in_employer_box = set(filed["contributor_employer"].map(lambda text: tidy_box_text(text, employer=True)))
     occupation_box = filed["contributor_occupation"].map(lambda text: tidy_box_text(text, employer=False))
     shown = filed["sub_id"].map(cleaned.set_index("sub_id")["contributor_occupation"]).fillna("")
     shown_otherwise = set(occupation_box[occupation_box.ne(shown)])

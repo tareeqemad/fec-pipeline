@@ -151,7 +151,7 @@ def test_its_rows_change_only_the_category(tmp_path, monkeypatch):
     boxes = {tidy_box_text(text, employer=True) for text in filed["contributor_employer"]}
     boxes |= {tidy_box_text(text, employer=False) for text in filed["contributor_occupation"]}
     asked = boxes - {row["text"] for row in read_rule_rows("occupations.csv")} - {""}
-    read_otherwise = categorize.texts_read_otherwise(raw, before, rules.filing_corrections, pd.Series(dtype=object))
+    read_otherwise = categorize.texts_read_otherwise(raw, before, rules.filing_corrections)
     written = asked - read_otherwise
     assert "PAYUM RYAN BANAFSHE" in read_otherwise
     assert {"ACMIO", "REMD", "MANAGING MEMBER/CO-FOUNDER"} <= written
