@@ -1,6 +1,6 @@
-"""Address lookups: the Census batch check of many addresses, then one query per provider.
+"""The two map services: the Census batch checks many addresses at once, Nominatim (OpenStreetMap) one at a time.
 
-What the batch does not place is asked of OpenStreetMap's Nominatim, then Census, with bounded retries and pacing.
+Each has one reader of its answer, which keeps a point only at the same house number in the same state and ZIP.
 """
 
 import csv
@@ -17,7 +17,6 @@ from fec.common.words import words
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"
 NOMINATIM_SECONDS_BETWEEN_REQUESTS = 15.0
-CENSUS_URL = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 # The batch form takes at most 10,000 addresses a file
 # (https://geocoding.geo.census.gov/geocoder/locations/addressbatch?form); a file of 10,000 can take longer than
 # the server keeps the request open, so the addresses go 2,000 at a time.
@@ -39,7 +38,7 @@ _last_nominatim_request = float("-inf")
 
 
 class GeocoderUnavailableError(RuntimeError):
-    """A provider failed temporarily; this is not an address miss."""
+    """A service failed temporarily; this is not an address miss."""
 
 
 def _seconds_between_nominatim_requests(url: str) -> float:
@@ -48,71 +47,59 @@ def _seconds_between_nominatim_requests(url: str) -> float:
     return max(minimum, float(os.environ.get("NOMINATIM_DELAY_SECONDS", minimum)))
 
 
-def _get_json(provider: str, url: str, params: dict, headers: dict | None = None) -> object:
+def _request(service: str, method: str, url: str, timeout: float, **request: object) -> requests.Response:
+    # A busy service (429, 5xx) or a broken connection is asked again twice; any other refusal stops at once.
     global _last_nominatim_request
-    last_error = f"{provider} unavailable"
+    last_error = f"{service} unavailable"
     for attempt in range(1 + RETRIES):
-        if provider == "Nominatim":
+        if service == "Nominatim":
             wait = _seconds_between_nominatim_requests(url) - (time.monotonic() - _last_nominatim_request)
             if wait > 0:
                 time.sleep(wait)
             _last_nominatim_request = time.monotonic()
         try:
-            response = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
-            if response.status_code == 429 or response.status_code >= 500:
-                last_error = f"{provider} HTTP {response.status_code}"
-            elif not response.ok:
-                raise GeocoderUnavailableError(f"{provider} HTTP {response.status_code}")
-            else:
-                return response.json()
+            response = requests.request(method, url, timeout=timeout, **request)
+            if response.ok:
+                return response
+            if response.status_code != 429 and response.status_code < 500:
+                raise GeocoderUnavailableError(f"{service} HTTP {response.status_code}")
+            last_error = f"{service} HTTP {response.status_code}"
         except requests.exceptions.RequestException as error:
-            last_error = f"{provider} {type(error).__name__}"
+            last_error = f"{service} {type(error).__name__}"
         if attempt < RETRIES:
             time.sleep(2**attempt)
     raise GeocoderUnavailableError(last_error)
 
 
-def _is_same_house_number(street: str, returned_number: str) -> bool:
+def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, object, object]) -> bool:
+    # The answer's house number, state and ZIP against the address asked; a part the answer lacks is not checked.
+    number, found_state, found_zip = (str(part or "").strip().upper() for part in found)
     expected = _HOUSE_NUMBER.match(street)
-    if expected is None:
-        first_word = street.split(maxsplit=1)[0] if street.strip() else ""
-        return not any(char.isdigit() for char in first_word) or first_word.upper() == returned_number.strip().upper()
-    return expected.group(1).upper() == returned_number.strip().upper()
+    if expected is not None:
+        same_number = expected.group(1).upper() == number
+    else:
+        first_word = street.split(maxsplit=1)[0].upper() if street.strip() else ""
+        same_number = not any(char.isdigit() for char in first_word) or first_word == number
+    same_state = not (state and found_state) or found_state.removeprefix("US-") == state.strip().upper()
+    same_zip = not (zipcode and found_zip) or found_zip[:5] == zipcode.strip()[:5]
+    return same_number and same_state and same_zip
 
 
-def _is_same_us_place(state: str, zipcode: str, returned_state: object, returned_zip: object) -> bool:
-    if state and returned_state:
-        actual_state = str(returned_state).strip().upper().removeprefix("US-")
-        if actual_state != state.strip().upper():
-            return False
-    if not (zipcode and returned_zip):
-        return True
-    return str(returned_zip).strip()[:5] == zipcode.strip()[:5]
-
-
-def _is_address_result(result: dict, street: str) -> bool:
-    category = result.get("category", result.get("class", ""))
-    kind = result.get("type", "")
-    address_type = result.get("addresstype", "")
-    if category in _AREA_CATEGORIES or address_type in _AREA_TYPES:
-        return False
-    if kind in _AREA_TYPES and category != "building":
-        return False
-    number = str((result.get("address") or {}).get("house_number") or "")
-    if not _is_same_house_number(street, number):
-        return False
-    return bool(number or category in _PLACE_CATEGORIES or kind in _HOUSE_TYPES or address_type in _HOUSE_ADDRESS_TYPES)
-
-
-def _read_nominatim_results(results: object, street: str, state: str, zipcode: str) -> dict | None:
+def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str) -> dict | None:
     if not isinstance(results, list):
         raise ValueError("expected a result list")
-    if not results or not _is_address_result(results[0], street):
+    if not results:
         return None
     result = results[0]
+    category, kind = result.get("category", result.get("class", "")), result.get("type", "")
+    address_type = result.get("addresstype", "")
     address = result.get("address") or {}
-    returned_state = address.get("ISO3166-2-lvl4") or address.get("state_code")
-    if not _is_same_us_place(state, zipcode, returned_state, address.get("postcode")):
+    number = str(address.get("house_number") or "")
+    if category in _AREA_CATEGORIES or address_type in _AREA_TYPES or (kind in _AREA_TYPES and category != "building"):
+        return None
+    is_house = number or category in _PLACE_CATEGORIES or kind in _HOUSE_TYPES or address_type in _HOUSE_ADDRESS_TYPES
+    found = (number, address.get("ISO3166-2-lvl4") or address.get("state_code"), address.get("postcode"))
+    if not is_house or not _is_same_house(street, state, zipcode, found):
         return None
     country = str(address.get("country_code") or "").upper() or None
     return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": "nominatim", "country": country}
@@ -130,49 +117,11 @@ def nominatim(street: str, city: str, state: str, zipcode: str) -> dict | None:
     }
     url = os.environ.get("NOMINATIM_URL", NOMINATIM_URL)
     headers = {"User-Agent": os.environ.get("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT)}
-    results = _get_json("Nominatim", url, params, headers)
+    response = _request("Nominatim", "GET", url, TIMEOUT, params=params, headers=headers)
     try:
-        return _read_nominatim_results(results, street, state, zipcode)
+        return _read_nominatim_answer(response.json(), street, state, zipcode)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise GeocoderUnavailableError("Invalid Nominatim response") from error
-
-
-def _read_census_match(data: dict, street: str, state: str, zipcode: str) -> dict | None:
-    matches = data["result"]["addressMatches"]
-    if not isinstance(matches, list):
-        raise ValueError("expected an address match list")
-    if not matches:
-        return None
-    match = matches[0]
-    street_text = str(match.get("matchedAddress") or "").split(",", 1)[0].strip()
-    returned = _HOUSE_NUMBER.match(street_text)
-    words = street_text.split()
-    number = returned.group(1) if returned else (words[0] if words else "")
-    if not _is_same_house_number(street, number):
-        return None
-    components = match.get("addressComponents") or {}
-    if not _is_same_us_place(state, zipcode, components.get("state"), components.get("zip")):
-        return None
-    coordinates = match["coordinates"]
-    return {"lat": float(coordinates["y"]), "lng": float(coordinates["x"]), "source": "census", "country": "US"}
-
-
-def _post_census_batch(lines: str) -> str:
-    last_error = "Census batch unavailable"
-    for attempt in range(1 + RETRIES):
-        try:
-            files = {"addressFile": ("addresses.csv", lines, "text/csv")}
-            response = requests.post(
-                CENSUS_BATCH_URL, files=files, data={"benchmark": "Public_AR_Current"}, timeout=CENSUS_BATCH_TIMEOUT
-            )
-            if response.ok:
-                return response.text
-            last_error = f"Census batch HTTP {response.status_code}"
-        except requests.exceptions.RequestException as error:
-            last_error = f"Census batch {type(error).__name__}"
-        if attempt < RETRIES:
-            time.sleep(2**attempt)
-    raise GeocoderUnavailableError(last_error)
 
 
 def _read_census_batch_row(row: list[str], key: str) -> dict:
@@ -184,7 +133,7 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
     matched = [part.strip() for part in row[4].split(",")]
     number = matched[0].split()[0] if matched[0] else ""
     matched_state, matched_zip = (matched[-2], matched[-1]) if len(matched) >= 4 else ("", "")
-    if _is_same_house_number(street, number) and _is_same_us_place(state, zipcode, matched_state, matched_zip):
+    if _is_same_house(street, state, zipcode, (number, matched_state, matched_zip)):
         longitude, latitude = row[5].split(",")
         check |= {"lat": float(latitude), "lng": float(longitude)}
     return check
@@ -200,23 +149,11 @@ def census_batch(keys: list[str]) -> dict[str, dict]:
     writer = csv.writer(lines)
     for number, key in enumerate(keys):
         writer.writerow([number, *key.split("|")])
+    files = {"addressFile": ("addresses.csv", lines.getvalue(), "text/csv")}
+    data = {"benchmark": "Public_AR_Current"}
+    response = _request("Census batch", "POST", CENSUS_BATCH_URL, CENSUS_BATCH_TIMEOUT, files=files, data=data)
     results = {}
-    for row in csv.reader(io.StringIO(_post_census_batch(lines.getvalue()))):
+    for row in csv.reader(io.StringIO(response.text)):
         if len(row) >= 3 and row[0].isdigit():
-            key = keys[int(row[0])]
-            results[key] = _read_census_batch_row(row, key)
+            results[keys[int(row[0])]] = _read_census_batch_row(row, keys[int(row[0])])
     return results
-
-
-def census(street: str, city: str, state: str, zipcode: str) -> dict | None:
-    """Match a US address with the Census geocoder."""
-    params = {
-        "address": ", ".join(part for part in (street, city, state, zipcode) if part),
-        "benchmark": "Public_AR_Current",
-        "format": "json",
-    }
-    data = _get_json("Census", CENSUS_URL, params)
-    try:
-        return _read_census_match(data, street, state, zipcode)
-    except (KeyError, TypeError, ValueError, AttributeError) as error:
-        raise GeocoderUnavailableError("Invalid Census response") from error

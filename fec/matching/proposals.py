@@ -25,7 +25,7 @@ and the distance between their nearest two homes when the geocode cache places b
 import pandas as pd
 
 from fec.common.places import address_keys, distance_km
-from fec.geocoding.coordinate_checks import accepted_coordinates
+from fec.geocoding.pipeline import accepted_coordinates
 from fec.matching.identity_rules import IdentityRules
 from fec.matching.proof import proof_of_filings, share_proof
 

@@ -2799,3 +2799,49 @@ Left for the owner:
   to keep each row on three lines. It reads less evenly than one call; spelling every cell by name costs about 20
   lines.
 - The line count: 6,430 in `fec/`, against about 3,600 wanted at the end of the plan.
+
+## Branch 14: geocoding, compact (2026-12-16)
+
+**What changed.** The stage is two files: `fec/geocoding/pipeline.py` (the steps, the two coordinate checks and
+the address review) and `providers.py` (the two map services). `coordinate_checks.py` and `address_review.py` went
+into the pipeline; `fec/matching/proposals.py` reads `accepted_coordinates` from there.
+
+| Part | Before | Now |
+| --- | --- | --- |
+| Order of lookups | cache, Census batch, then Nominatim and the Census single-address geocoder one by one | cache, Census batch, then Nominatim one by one; the single-address Census request is gone (ruling "Census single-address retry") |
+| Requests | `_get_json` for GET, `_post_census_batch` for the batch, each with its own retry loop | `_request`, one loop for both services: 429 and 5xx are asked again twice, any other refusal stops at once (the batch used to retry a 4xx too) |
+| Readers of an answer | three (Nominatim, Census single, Census batch row), with `_is_same_house_number` and `_is_same_us_place` | one per service, both through `_is_same_house` (number, state, ZIP) |
+| Coordinate checks | four functions in their own file | `can_have_point` and `accepted_coordinates` |
+| `--cache-only` | `count_uncached`, a copy of the first half of `geocode_addresses` | `geocode_addresses(df, cache, cache_only)` |
+
+One behaviour changed: an address no map can place (a PO box, a house number alone, a street starting with
+punctuation) is no longer counted or sent to the one-by-one step, so a new one gets no `not_found` entry in the
+cache. Nothing read that entry: the review and the coordinates already left such addresses out. The log line of
+addresses counts 18,496 in place of 19,318 (822 such addresses); the 11 not looked up are the same.
+
+**Measured.** `clean.py` (with the key cache of c12ed28) and `geocode.py --cache-only` write the same bytes as
+c12ed28: `contributions_cleaned.csv`, and `address_review.csv` (116 rows), `identity_proposals.csv`,
+`employer_spellings.csv`, `new_occupations.csv` against the code of c12ed28 run on the same files.
+`data/cache/geocode_cache.json` has the same bytes before and after. `changes.py --base c12ed28`: no change.
+No address lost a map point (145,917 of 228,031 rows have one). Tests: 227 pass (the Census single-address tests
+went; a batch-row reader test and a test that a PO box and a filing abroad reach no service came in).
+
+Lines in `fec/`: 6,430 before, 6,274 after (156 removed against 430 planned). The stage is 488 lines against a
+budget of 300: the address review (about 110 lines) stays whole, since it is where address rows come from, and
+nothing else was cut to reach the number.
+
+**Review.** The reviewer ran the code of c12ed28 and of this branch on the same files, each with `clean.py` then
+`geocode.py --cache-only`: `contributions_cleaned.csv`, `donor_keys.csv`, `geocode_cache.json` and the four
+reports came out with the same bytes. 0 cells, 0 filings, 0 donors changed; no address lost a map point.
+
+Left for the owner:
+
+- The line budget was missed: 156 lines removed against 430 planned, and the stage is 488 lines against 300. The
+  address review was kept whole on purpose.
+- The compared run used the key cache of c12ed28, not the one on `main`: with `main`'s cache `clean.py` stops on
+  a roster key that an earlier branch changed on purpose.
+- A real run (with the network) was not made here. On the owner's machine the one difference to expect is that a
+  new address the Census batch and OpenStreetMap both miss is no longer asked of the Census a second time; it is
+  listed in `address_review.csv`.
+- `fec/matching/proposals.py` now imports `accepted_coordinates` from `fec/geocoding/pipeline.py`, so `clean.py`
+  loads the geocoding module (and `requests`) without asking any service.

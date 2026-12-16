@@ -1,4 +1,4 @@
-"""Tests of the geocoding stage: the cache, the coordinate checks and the two providers."""
+"""Tests of the geocoding stage: the cache, the coordinate checks, the two map services and the review."""
 
 import json
 import sys
@@ -8,9 +8,9 @@ import pytest
 import requests
 
 from fec.common.columns import ContractError
-from fec.geocoding import address_review, providers
 from fec.geocoding import pipeline as geocoding_pipeline
-from fec.geocoding.coordinate_checks import accepted_coordinates
+from fec.geocoding import providers
+from fec.geocoding.pipeline import accepted_coordinates
 
 AUSTIN = "10 MAIN ST|AUSTIN|TX|78701"
 
@@ -19,10 +19,9 @@ def point(lat, lng, source, country="US"):
     return {"lat": lat, "lng": lng, "source": source, "country": country}
 
 
-def use_providers(monkeypatch, nominatim, census, census_batch=lambda keys: {}):
-    """Replace the providers by functions taking the address fields (the batch takes the keys)."""
+def use_providers(monkeypatch, nominatim, census_batch=lambda keys: {}):
+    """Replace the services by functions taking the address fields (the batch takes the keys)."""
     monkeypatch.setattr(geocoding_pipeline, "nominatim", nominatim)
-    monkeypatch.setattr(geocoding_pipeline, "census", census)
     monkeypatch.setattr(geocoding_pipeline, "census_batch", census_batch)
 
 
@@ -61,38 +60,28 @@ def test_coordinates_are_accepted_only_for_a_street_address_in_the_right_place()
     assert accepted_coordinates("1 HIGH ST|LONDON|ZZ|", point(39.88, -83.44, "nominatim")) is None  # London, Ohio
 
 
-def test_openstreetmap_answer_prevents_a_census_request(monkeypatch):
-    calls = []
-    use_providers(
-        monkeypatch,
-        nominatim=lambda *_args: calls.append("osm") or point(35.0466, -85.3072, "nominatim"),
-        census=lambda *_args: calls.append("census") or point(35.00681, -85.25003, "census"),
-    )
-    found = geocoding_pipeline._look_up("1 FOUNTAIN SQUARE|CHATTANOOGA|TN|37402")
-    assert found == point(35.0466, -85.3072, "nominatim")
-    assert calls == ["osm"]
+def test_an_openstreetmap_answer_is_kept_only_when_accepted(monkeypatch):
+    chattanooga, chicago = "1 FOUNTAIN SQUARE|CHATTANOOGA|TN|37402", "10 S LA SALLE ST|CHICAGO|IL|60603"
+    use_providers(monkeypatch, nominatim=lambda *_args: point(35.0466, -85.3072, "nominatim"))
+    cache = {}
+    assert geocoding_pipeline._look_up_and_record(chattanooga, cache) == "found"
+    assert geocoding_pipeline._look_up_and_record(chicago, cache) == "not_found"  # a point in Tennessee
+    assert cache[chattanooga] == {**point(35.0466, -85.3072, "nominatim"), "lookup_status": "found"}
+    assert cache[chicago] == {"lookup_status": "not_found"}
 
 
-def test_rejected_openstreetmap_answer_tries_census_with_same_address(monkeypatch):
-    address = ("10 S LA SALLE ST", "CHICAGO", "IL", "60603")
-    calls = []
-    use_providers(
-        monkeypatch,
-        nominatim=lambda *args: calls.append(("osm", args)) or point(30.2672, -97.7431, "nominatim"),
-        census=lambda *args: calls.append(("census", args)) or point(41.8814, -87.6324, "census"),
-    )
-    assert geocoding_pipeline._look_up("|".join(address)) == point(41.8814, -87.6324, "census")
-    assert calls == [("osm", address), ("census", address)]
-
-
-def test_a_po_box_and_an_address_abroad_are_not_sent_to_a_provider(monkeypatch):
+def test_a_po_box_and_an_address_abroad_are_not_sent_to_a_service(monkeypatch):
     def unexpected(*_args):
-        raise AssertionError("no provider should be asked")
+        raise AssertionError("no service should be asked")
 
     use_providers(monkeypatch, unexpected, unexpected)
-    assert geocoding_pipeline._look_up("PO BOX 12|AUSTIN|TX|78701") is None
-    assert geocoding_pipeline._look_up("1 HIGH ST|LONDON|ZZ|") is None
-    assert geocoding_pipeline._look_up("27 BAY ST|NASSAU BAHAMAS|ZZ|") is None
+    columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
+    addresses = ["PO BOX 12|AUSTIN|TX|78701", "1 HIGH ST|LONDON|ZZ|", "27 BAY ST|NASSAU BAHAMAS|IL|", "2655|A|MN|5"]
+    df = pd.DataFrame([key.split("|") for key in addresses], columns=columns)
+    df.loc[2, "contributor_state"] = "ZZ"
+    cache = {}
+    geocoding_pipeline.geocode_addresses(df, cache)
+    assert cache == {}
 
 
 def _unavailable(*_args):
@@ -111,7 +100,7 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
         key = "|".join(address)
         return _unavailable() if key == down else answers[key]
 
-    use_providers(monkeypatch, nominatim, census=lambda *_address: None)
+    use_providers(monkeypatch, nominatim)
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", cache_path)
     addresses = [key.split("|") for key in (found, missed, down, moved, kept, found, abroad)] + [[None] * 4]
     columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
@@ -144,9 +133,9 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
         corrected: {"census_check": "Non_Exact", "census_address": "3 C ST W, AUSTIN, TX, 78701", "lat": 1, "lng": 1},
     }
     asked = []
-    use_providers(monkeypatch, _unavailable, _unavailable, lambda keys: asked.append(keys) or answers)
+    use_providers(monkeypatch, _unavailable, lambda keys: asked.append(keys) or answers)
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", tmp_path / "geocode_cache.json")
-    monkeypatch.setattr(address_review, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     columns = ["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]
     df = pd.DataFrame([key.split("|") for key in (new, old, corrected, "PO BOX 1|AUSTIN|TX|78701")], columns=columns)
     df["sub_id"], df["contributor_street_2"], df["donor_key"] = ["1", "2", "3", "4"], "", ["a", "b", "c", "d"]
@@ -159,18 +148,18 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
 
     # Both have a point at the house from OpenStreetMap: they exist, and the review list is empty.
-    address_review.write_address_review(df, cache, ())
+    geocoding_pipeline.write_address_review(df, cache, ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
     # No map found 2 B ST: it is listed.
     cache[old] = {"lookup_status": "not_found", "census_check": "No_Match"}
-    address_review.write_address_review(df, cache, ())
+    geocoding_pipeline.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review["street"].tolist() == ["2 B ST"] and review["census_check"].tolist() == ["No_Match"]
 
 
 def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_until_then(tmp_path, monkeypatch):
     missed = "2 B ST|AUSTIN|TX|78701"
-    monkeypatch.setattr(address_review, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    monkeypatch.setattr(geocoding_pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     df = pd.DataFrame(
         [missed.split("|")],
         columns=["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"],
@@ -178,19 +167,19 @@ def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_unt
     df["sub_id"], df["contributor_street_2"], df["donor_key"], df["identity_status"] = "1", "", "a", "confirmed"
     # The Census found it exactly but gave no point at its house: no map placed it, so it is listed.
     cache = {missed: {"lookup_status": "not_found", "census_check": "Exact"}}
-    address_review.write_address_review(df, cache, ())
+    geocoding_pipeline.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
     assert review[["street", "lookup_status"]].values.tolist() == [["2 B ST", "not_found"]]
 
     geocoding_pipeline._record_census_check(missed, {"census_check": "Exact", "lat": 30.2, "lng": -97.7}, cache)
     assert accepted_coordinates(missed, cache[missed]) == (30.2, -97.7)
     assert cache[missed]["source"] == "census"
-    address_review.write_address_review(df, cache, ())
+    geocoding_pipeline.write_address_review(df, cache, ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
 
 
 def test_nothing_to_look_up_leaves_the_cache_file_alone(tmp_path, monkeypatch):
-    use_providers(monkeypatch, _unavailable, _unavailable)
+    use_providers(monkeypatch, _unavailable)
     monkeypatch.setattr(geocoding_pipeline, "GEOCODE_CACHE_JSON", tmp_path / "geocode_cache.json")
     assert geocoding_pipeline.read_geocode_cache() == {}
     df = pd.DataFrame(
@@ -222,14 +211,14 @@ def web(monkeypatch):
     """Answer provider requests from a prepared list; record requests and sleeps."""
     seen = {"responses": [], "requests": [], "sleeps": []}
 
-    def get(url, params, headers, timeout):
+    def request(method, url, timeout, params=None, headers=None):
         seen["requests"].append((url, params, headers, timeout))
         response = seen["responses"].pop(0)
         if isinstance(response, Exception):
             raise response
         return response
 
-    monkeypatch.setattr(providers.requests, "get", get)
+    monkeypatch.setattr(providers.requests, "request", request)
     monkeypatch.setattr(providers.time, "sleep", seen["sleeps"].append)
     monkeypatch.setattr(providers.time, "monotonic", lambda: 1000.0)
     monkeypatch.setattr(providers, "_last_nominatim_request", float("-inf"))
@@ -283,37 +272,33 @@ def test_nominatim_requests_are_15_seconds_apart(web, monkeypatch):
     assert web["sleeps"] == [11.0]
 
 
-def test_a_busy_provider_is_retried_twice_then_reported_unavailable(web):
+def test_a_busy_service_is_asked_again_twice_then_reported_unavailable(web):
     web["responses"] = [Response(503), requests.exceptions.Timeout("slow"), Response(429)]
-    with pytest.raises(providers.GeocoderUnavailableError, match="Census HTTP 429"):
-        providers.census("10 MAIN ST", "AUSTIN", "TX", "78701")
-    assert web["sleeps"] == [1, 2]
+    with pytest.raises(providers.GeocoderUnavailableError, match="Nominatim HTTP 429"):
+        providers.nominatim("10 MAIN ST", "AUSTIN", "TX", "78701")
+    assert web["sleeps"] == [1, 15.0, 2, 15.0]  # each retry waits, then keeps the 15 seconds between requests
 
     web["responses"] = [Response(403)]
-    with pytest.raises(providers.GeocoderUnavailableError, match="Census HTTP 403"):
-        providers.census("10 MAIN ST", "AUSTIN", "TX", "78701")
+    with pytest.raises(providers.GeocoderUnavailableError, match="Nominatim HTTP 403"):
+        providers.nominatim("10 MAIN ST", "AUSTIN", "TX", "78701")
     web["responses"] = [Response(200, {"unexpected": "shape"})]
-    with pytest.raises(providers.GeocoderUnavailableError, match="Invalid Census response"):
-        providers.census("10 MAIN ST", "AUSTIN", "TX", "78701")
+    with pytest.raises(providers.GeocoderUnavailableError, match="Invalid Nominatim response"):
+        providers.nominatim("10 MAIN ST", "AUSTIN", "TX", "78701")
     assert web["responses"] == []
 
 
-def test_census_reads_a_match_of_the_same_house_and_place(web):
-    match = {
-        "matchedAddress": "10 MAIN ST, AUSTIN, TX, 78701",
-        "coordinates": {"x": -97.7431, "y": 30.2672},
-        "addressComponents": {"state": "TX", "zip": "78701"},
+def test_the_census_batch_keeps_a_point_only_at_the_same_house_and_place():
+    key = "10 MAIN ST|AUSTIN|TX|78701"
+    row = ["0", "10 MAIN ST, AUSTIN, TX, 78701", "Match", "Exact", "10 MAIN ST, AUSTIN, TX, 78701", "-97.7431,30.2672"]
+    assert providers._read_census_batch_row(row, key) == {
+        "census_check": "Exact",
+        "census_address": "10 MAIN ST, AUSTIN, TX, 78701",
+        "lat": 30.2672,
+        "lng": -97.7431,
     }
-    other_house = {**match, "matchedAddress": "12 MAIN ST, AUSTIN, TX, 78701"}
-    other_zip = {**match, "addressComponents": {"state": "TX", "zip": "78799"}}
-    web["responses"] = [
-        Response(200, {"result": {"addressMatches": matches}}) for matches in ([match], [], [other_house], [other_zip])
-    ]
-
-    assert providers.census("10 MAIN ST", "AUSTIN", "TX", "78701") == point(30.2672, -97.7431, "census")
-    assert [providers.census("10 MAIN ST", "AUSTIN", "TX", "78701") for _ in range(3)] == [None, None, None]
-    params = {"address": "10 MAIN ST, AUSTIN, TX, 78701", "benchmark": "Public_AR_Current", "format": "json"}
-    assert web["requests"][0] == (providers.CENSUS_URL, params, None, 10)
+    for matched in ("12 MAIN ST, AUSTIN, TX, 78701", "10 MAIN ST, AUSTIN, TX, 78799", "10 MAIN ST, TULSA, OK, 78701"):
+        assert "lat" not in providers._read_census_batch_row([*row[:4], matched, row[5]], key)
+    assert providers._read_census_batch_row(["0", "x", "No_Match"], key) == {"census_check": "No_Match"}
 
 
 def test_nominatim_settings_come_from_the_environment(monkeypatch):
@@ -321,11 +306,11 @@ def test_nominatim_settings_come_from_the_environment(monkeypatch):
 
     sent = []
 
-    def fake_get_json(provider, url, params, headers):
+    def fake_request(service, method, url, timeout, params, headers):
         sent.append((url, headers))
-        return []
+        return Response(200, [])
 
-    monkeypatch.setattr(providers, "_get_json", fake_get_json)
+    monkeypatch.setattr(providers, "_request", fake_request)
     providers.nominatim("1 MAIN ST", "AUSTIN", "TX", "78701")
     monkeypatch.setenv("NOMINATIM_URL", "http://localhost:8080/search")
     monkeypatch.setenv("NOMINATIM_USER_AGENT", "my project")
@@ -344,7 +329,7 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     def must_not_be_asked(*_address):
         raise AssertionError("--cache-only asked a map service")
 
-    use_providers(monkeypatch, must_not_be_asked, must_not_be_asked, must_not_be_asked)
+    use_providers(monkeypatch, must_not_be_asked, must_not_be_asked)
     cache_path = tmp_path / "geocode_cache.json"
     cache_path.write_text(json.dumps({AUSTIN: point(30.2672, -97.7431, "census")}), encoding="utf-8")
     cleaned = tmp_path / "contributions_cleaned.csv"

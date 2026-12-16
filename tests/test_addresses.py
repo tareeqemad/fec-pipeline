@@ -155,10 +155,10 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 
 
 def _address_review(df, tmp_path, monkeypatch, left_as_filed=()):
-    from fec.geocoding import address_review
+    from fec.geocoding import pipeline
 
-    monkeypatch.setattr(address_review, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
-    address_review.write_address_review(df, {}, left_as_filed)
+    monkeypatch.setattr(pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
+    pipeline.write_address_review(df, {}, left_as_filed)
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str, keep_default_na=False)
     return review[review["reason"].eq("two_streets")]
 
@@ -272,13 +272,13 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeyp
 def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
     from fec.cleaning.addresses.donor_addresses import house_number
     from fec.cleaning.addresses.standard_form import standard_street
-    from fec.geocoding.coordinate_checks import is_street_address
+    from fec.geocoding.pipeline import can_have_point
     from fec.matching.proof import proof_of_filings
 
     # Kept as the street, not read as a unit; listed by its house number; never sent to a map.
     assert standard_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
     assert house_number("2655") == "2655"
-    assert not is_street_address("2655")
+    assert not can_have_point("2655|MINNEAPOLIS|MN|55408")
     filings = pd.DataFrame({"contributor_street_1": ["2655"], "contributor_zip": [""], "contributor_employer": [""]})
     assert proof_of_filings(filings).streets == frozenset()
 
