@@ -7,37 +7,15 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec.clean.addresses import build_address_fixes
-from fec.clean.names import NameRules, build_name_rules
-from fec.clean.work import WorkRules, build_company_names, build_occupations
-from fec.common import CLEAR, RULE_SUB_ID_COLUMNS, RULES_DIR, STATUS_WORDS, rows_of, words
-from fec.match.keys import IdentityRules, build_identity_rules
+from fec import common, paths
+from fec.clean import addresses, names, work
+from fec.match import keys
 
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
 
 
-def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
-    """Read the rows of filing_corrections.csv by sub_id."""
-    columns = ["sub_id", *_FILED_BOXES, "occupation_category"]
-    return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
-
-
-def reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
-    """Return the category a row gives its filing, by sub_id."""
-    return corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]
-
-
-def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
-    """Write the reviewed work boxes of each named filing."""
-    sub_ids = df["sub_id"].str.strip()
-    for column in _FILED_BOXES:
-        cells = corrections.loc[corrections[column].ne(""), column]
-        found = sub_ids[sub_ids.isin(cells.index)].map(cells)
-        df.loc[found.index, column] = found.where(found.str.upper().ne(CLEAR), pd.NA)
-
-
 # Every category an occupation can take.
-VALID_CATEGORIES = words("category_names")
+VALID_CATEGORIES = common.get_words("category_names")
 
 
 @dataclass(frozen=True)
@@ -93,17 +71,53 @@ _KNOWN_VALUES = {
     ("identity_rules.csv", "entity_type"): {"ORGANIZATION", "COMMITTEE/PAC"},
     ("filing_corrections.csv", "occupation_category"): VALID_CATEGORIES,
     ("occupations.csv", "category"): VALID_CATEGORIES,
-    ("occupations.csv", "status"): STATUS_WORDS,
+    ("occupations.csv", "status"): common.STATUS_WORDS,
 }
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def rule_paths(folder: Path = RULES_DIR) -> list[Path]:
+@dataclass(frozen=True)
+class Rules:
+    """Every file of data/rules, as clean.py reads it."""
+
+    identity: keys.IdentityRules  # identity_rules.csv: who a filer is
+    contributor_names: names.NameRules  # identity_rules.csv: name_fix and entity_type rows
+    address_rules: pd.DataFrame  # address_rules.csv: fix rows
+    foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
+    work: work.WorkRules  # employer_rules.csv and occupations.csv
+    filing_corrections: pd.DataFrame  # filing_corrections.csv
+    previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
+    named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
+
+
+def find_rule_paths() -> list[Path]:
     """Return the path of each rule file that exists."""
-    return [folder / name for name in RULE_FILES if (folder / name).exists()]
+    return [paths.RULES_DIR / name for name in RULE_FILES if (paths.RULES_DIR / name).exists()]
 
 
-def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
+def read_rules(folder: Path = paths.RULES_DIR) -> Rules:
+    """Read every rule file clean.py reads."""
+    identity_rows = read_rule_rows("identity_rules.csv", folder)
+    address_rows = read_rule_rows("address_rules.csv", folder)
+    employer_rows = read_rule_rows("employer_rules.csv", folder)
+    correction_rows = read_rule_rows("filing_corrections.csv", folder)
+    occupation_rows = read_rule_rows("occupations.csv", folder)
+    work_rules = work.WorkRules(work.build_company_names(employer_rows), work.build_occupations(occupation_rows))
+    return Rules(
+        identity=keys.build_identity_rules(identity_rows),
+        contributor_names=names.build_name_rules(identity_rows),
+        address_rules=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
+        foreign_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
+        work=work_rules,
+        filing_corrections=build_filing_corrections(correction_rows),
+        previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
+        named_filings=find_named_filings(
+            [*identity_rows, *address_rows, *employer_rows, *correction_rows, *occupation_rows]
+        ),
+    )
+
+
+def read_rule_rows(name: str, folder: Path = paths.RULES_DIR) -> list[dict]:
     """Read one rule file; stop on an invalid row."""
     columns, actions = RULE_FILES[name]
     rows, decided = [], {}
@@ -144,45 +158,31 @@ def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> 
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
 
 
-@dataclass(frozen=True)
-class Rules:
-    """Every file of data/rules, as clean.py reads it."""
-
-    identity: IdentityRules  # identity_rules.csv: who a filer is
-    contributor_names: NameRules  # identity_rules.csv: name_fix and entity_type rows
-    address_rules: pd.DataFrame  # address_rules.csv: fix rows
-    foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
-    work: WorkRules  # employer_rules.csv and occupations.csv
-    filing_corrections: pd.DataFrame  # filing_corrections.csv
-    previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
-    named_filings: tuple[tuple[str, str], ...] = ()  # every file: each row naming a sub_id
+def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
+    """Read the rows of filing_corrections.csv by sub_id."""
+    columns = ["sub_id", *_FILED_BOXES, "occupation_category"]
+    return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
 
 
-def named_filings(rows: list[dict]) -> tuple[tuple[str, str], ...]:
+def find_named_filings(rows: list[dict]) -> tuple[tuple[str, str], ...]:
     """Return where each row names a sub_id, and that sub_id."""
     return tuple(
         (f"{row['where']}: {column} {row[column]}", row[column])
         for row in rows
-        for column in RULE_SUB_ID_COLUMNS
+        for column in common.RULE_SUB_ID_COLUMNS
         if row.get(column)
     )
 
 
-def read_rules(folder: Path = RULES_DIR) -> Rules:
-    """Read every rule file clean.py reads."""
-    identity = read_rule_rows("identity_rules.csv", folder)
-    addresses = read_rule_rows("address_rules.csv", folder)
-    employers = read_rule_rows("employer_rules.csv", folder)
-    corrections = read_rule_rows("filing_corrections.csv", folder)
-    occupations = read_rule_rows("occupations.csv", folder)
-    work = WorkRules(build_company_names(employers), build_occupations(occupations))
-    return Rules(
-        identity=build_identity_rules(identity),
-        contributor_names=build_name_rules(identity),
-        address_rules=build_address_fixes(rows_of(addresses, "fix")),
-        foreign_filings=frozenset(row["match_sub_id"] for row in rows_of(addresses, "foreign")),
-        work=work,
-        filing_corrections=build_filing_corrections(corrections),
-        previous_employers=tuple(row for row in corrections if row["previous_employer"]),
-        named_filings=named_filings([*identity, *addresses, *employers, *corrections, *occupations]),
-    )
+def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
+    """Write the reviewed work boxes of each named filing."""
+    sub_ids = df["sub_id"]
+    for column in _FILED_BOXES:
+        cells = corrections.loc[corrections[column].ne(""), column]
+        found = sub_ids[sub_ids.isin(cells.index)].map(cells)
+        df.loc[found.index, column] = found.where(found.str.upper().ne(common.CLEAR), pd.NA)
+
+
+def get_reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
+    """Return the category a row gives its filing, by sub_id."""
+    return corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]

@@ -6,11 +6,9 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from fec import categorize
-from fec.clean.work import tidy_box_text
-from fec.common import DONOR_KEYS_CSV, RAW_CSV, RULES_DIR, read_pipeline_csv
-from fec.rules import apply_filing_corrections, read_rule_rows, read_rules
-from tests.fixtures.build_golden import clean_sample, read_sample
+from fec import categorize, common, paths, rules
+from fec.clean import work
+from tests.fixtures import build_golden
 
 CATEGORIES = {"LEGAL", "OTHER", "EDUCATION"}
 REQUEST = {"system": [], "format": {}}
@@ -56,7 +54,7 @@ def test_a_refusal_or_another_model_gives_no_answer():
 def test_rows_are_appended_in_the_file_line_endings(tmp_path, monkeypatch):
     table = tmp_path / "occupations.csv"
     table.write_bytes(b"text,occupation,status,category,source\r\nACTUARY,,,INSURANCE,reviewed\r\n")
-    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
+    monkeypatch.setattr(paths, "OCCUPATIONS", table)
     categorize.append_table_rows({"PIANO TEACHER": "EDUCATION"}, "categorize.py 2026-12-13: x, y")
     assert table.read_bytes().endswith(b'PIANO TEACHER,,,EDUCATION,"categorize.py 2026-12-13: x, y"\r\n')
 
@@ -67,7 +65,7 @@ def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
         "text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nTUTOR,,,EDUCATION,categorize.py x\n"
         "ATTY,ATTORNEY,,,reviewed\n"
     )
-    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
+    monkeypatch.setattr(paths, "OCCUPATIONS", table)
     assert categorize.read_reviewed_examples(categorize.read_table(), {"INSURANCE", "EDUCATION"}) == [
         ("ACTUARY", "INSURANCE")
     ]
@@ -76,10 +74,10 @@ def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
 def test_no_status_is_offered_and_no_example_shows_one(tmp_path, monkeypatch):
     offered = {name for name, _ in categorize.read_person_categories()}
     assert "OTHER" in offered
-    assert not offered & categorize.STATUS_WORDS
+    assert not offered & common.STATUS_WORDS
     table = tmp_path / "occupations.csv"
     table.write_text("text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nRETIREE,,,RETIRED,read\n")
-    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
+    monkeypatch.setattr(paths, "OCCUPATIONS", table)
     assert categorize.read_reviewed_examples(categorize.read_table(), offered) == [("ACTUARY", "INSURANCE")]
 
 
@@ -113,10 +111,10 @@ def test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise(tmp_pa
     )
     client = _FakeClient({"PIANO TEACHER": "EDUCATION", "ACTUARY": "LEGAL", "ACME": "OTHER"})
     monkeypatch.setattr(categorize, "read_texts_read_otherwise", lambda: {"ACME"})
-    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
-    monkeypatch.setattr(categorize, "NEW_OCCUPATIONS_CSV", new_occupations)
+    monkeypatch.setattr(paths, "OCCUPATIONS", table)
+    monkeypatch.setattr(paths, "NEW_OCCUPATIONS_REPORT", new_occupations)
     monkeypatch.setattr(categorize.anthropic, "Anthropic", lambda: client)
-    monkeypatch.setattr(categorize, "load_env", lambda: None)
+    monkeypatch.setattr(common, "load_env", lambda: None)
     monkeypatch.setattr("sys.argv", ["categorize.py"])
 
     categorize.main()
@@ -135,10 +133,10 @@ LISTED_DONORS = {"79a7c28d39be", "57ab617fd7cf", "05483a875863", "71fb97c689b4"}
 
 def _golden_sample_and_listed_donors() -> tuple[pd.DataFrame, dict]:
     """Return the golden sample plus the listed donors' filings."""
-    raw, earlier_keys = read_sample()
-    keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
+    raw, earlier_keys = build_golden.read_sample()
+    keys = pd.read_csv(paths.DONOR_KEYS_CACHE, dtype=str, keep_default_na=False)
     listed = dict(keys.loc[keys["donor_key"].isin(LISTED_DONORS), ["sub_id", "donor_key"]].to_numpy())
-    filed = read_pipeline_csv(RAW_CSV)
+    filed = common.read_pipeline_csv(paths.RAW_FILINGS)
     raw = pd.concat([raw, filed[filed["sub_id"].isin(listed)]], ignore_index=True)
     return raw, {**earlier_keys, **listed}
 
@@ -146,23 +144,24 @@ def _golden_sample_and_listed_donors() -> tuple[pd.DataFrame, dict]:
 def test_its_rows_change_only_the_category(tmp_path, monkeypatch):
     """Every text the table lacks, answered OTHER, the worst case."""
     raw, earlier_keys = _golden_sample_and_listed_donors()
-    rules = read_rules()
-    before = clean_sample(raw, earlier_keys)
+    reviewed_rules = rules.read_rules()
+    before = build_golden.clean_sample(raw, earlier_keys)
     filed = raw.copy()
-    apply_filing_corrections(filed, rules.filing_corrections)
-    boxes = {tidy_box_text(text, employer=True) for text in filed["contributor_employer"]}
-    boxes |= {tidy_box_text(text, employer=False) for text in filed["contributor_occupation"]}
-    asked = boxes - {row["text"] for row in read_rule_rows("occupations.csv")} - {""}
-    read_otherwise = categorize.texts_read_otherwise(raw, before, rules.filing_corrections)
+    rules.apply_filing_corrections(filed, reviewed_rules.filing_corrections)
+    boxes = {work.tidy_box_text(text, employer=True) for text in filed["contributor_employer"]}
+    boxes |= {work.tidy_box_text(text, employer=False) for text in filed["contributor_occupation"]}
+    asked = boxes - {row["text"] for row in rules.read_rule_rows("occupations.csv")} - {""}
+    read_otherwise = categorize.find_texts_read_otherwise(raw, before, reviewed_rules.filing_corrections)
     written = asked - read_otherwise
     assert "PAYUM RYAN BANAFSHE" in read_otherwise
-    assert {"ACMIO", "REMD", "MANAGING MEMBER/CO-FOUNDER"} <= written
+    assert {"ACMIO", "REMD"} <= written
 
-    shutil.copytree(RULES_DIR, tmp_path / "rules")
-    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", tmp_path / "rules" / "occupations.csv")
+    shutil.copytree(paths.RULES_DIR, tmp_path / "rules")
+    monkeypatch.setattr(paths, "OCCUPATIONS", tmp_path / "rules" / "occupations.csv")
     categorize.append_table_rows(dict.fromkeys(sorted(written), "OTHER"), "categorize.py test")
-    monkeypatch.setattr("fec.rules.read_rules", lambda: read_rules(tmp_path / "rules"))
-    after = clean_sample(raw, earlier_keys)
+    read_saved_rules = rules.read_rules
+    monkeypatch.setattr(rules, "read_rules", lambda: read_saved_rules(tmp_path / "rules"))
+    after = build_golden.clean_sample(raw, earlier_keys)
 
     changed = before.fillna("").ne(after.fillna(""))
     assert set(before.columns[changed.any()]) == {"occupation_category"}

@@ -2,15 +2,17 @@
 
 import re
 
-from fec.common import ordered_words, word_map, words
+from fec import common
 
 DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
-ORDINAL_RE = re.compile(r"^(\d+)(" + "|".join(sorted(set(word_map("address_ordinal_ending").values()))) + r")$")
-CASED_PREFIX_RE = re.compile("(" + "|".join(ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
-APOSTROPHE_PREFIX_RE = re.compile(r"^(" + "|".join(ordered_words("apostrophe_name_prefixes")) + r")'([a-z])")
-SPELLINGS = word_map("display_names")
-SMALL_WORDS = words("name_small_words")
-ACRONYMS = words("name_acronyms")
+ORDINAL_RE = re.compile(
+    r"^(\d+)(" + "|".join(sorted(set(common.get_word_map("address_ordinal_ending").values()))) + r")$"
+)
+CASED_PREFIX_RE = re.compile("(" + "|".join(common.get_ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
+APOSTROPHE_PREFIX_RE = re.compile(r"^(" + "|".join(common.get_ordered_words("apostrophe_name_prefixes")) + r")'([a-z])")
+SPELLINGS = common.get_word_map("display_names")
+SMALL_WORDS = common.get_words("name_small_words")
+ACRONYMS = common.get_words("name_acronyms")
 # The text columns people read, by table.
 CASED_COLUMNS = {
     "donors": ("first_name", "last_name"),
@@ -21,7 +23,7 @@ CASED_COLUMNS = {
 }
 
 
-def cased_name(name: object) -> object:
+def case_name(name: object) -> object:
     """Write a stored name in normal capitals."""
     if not isinstance(name, str) or not name.strip():
         return name
@@ -30,17 +32,17 @@ def cased_name(name: object) -> object:
         if index and word.lower() in SMALL_WORDS:
             cased.append(word.lower())
         else:
-            cased.append("".join(_name_word(part) for part in re.split(r"([-/])", word)))
+            cased.append("".join(_write_name_word(part) for part in re.split(r"([-/])", word)))
     return " ".join(cased)
 
 
-def _name_word(word: str) -> str:
+def _write_name_word(word: str) -> str:
     """Write one word with its commas and brackets."""
     head, core, tail = re.fullmatch(r"([(\"]*)(.*?)([,;:)\"]*)", word).groups()
-    return head + _cased_word(core) + tail
+    return head + _case_word(core) + tail
 
 
-def _cased_word(word: str) -> str:
+def _case_word(word: str) -> str:
     """Write one word of a name in normal capitals."""
     if word[:1].isdigit():
         return ORDINAL_RE.sub(lambda match: match[1] + match[2].lower(), word)

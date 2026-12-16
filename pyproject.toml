@@ -22,6 +22,8 @@ select = [
     "C4",   # plain comprehensions
     "PIE",  # no needless statements
     "PERF", # no slow loops where a plain form exists
+    "FURB", # refurb: the plain modern form of a call
+    "PD",   # pandas-vet: the pandas call meant for the job
     "PLR0913", # at most 6 arguments
     "B",    # likely bugs (flake8-bugbear): zip() says whether its sides must match (PEP 618)
     "N",    # PEP 8 names: an exception that is an error ends in Error
@@ -30,12 +32,14 @@ select = [
     "PLW2901", # a loop keeps its own variable
     "PLC0206", # a dict is walked with .items() when both key and value are read
     "PLC0207", # a text is split no more than needed
+    "TID252", # absolute imports only (PEP 8, "Imports": https://peps.python.org/pep-0008/#imports)
 ]
 ignore = [
     "D203", "D213",          # one docstring layout: summary on the first line
     "D100", "D104",          # package __init__ files carry no docstring
     "ANN401",                # Any is allowed where pandas or psycopg2 values pass through
     "SIM108",                # a plain if/else block reads better than a long one-line conditional
+    "PD008",                 # pandas documents .at for one cell: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.at.html
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -49,6 +53,9 @@ max-args = 6
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"  # https://docs.astral.sh/ruff/rules/relative-imports/
 
 [tool.ruff.lint.isort]
 known-first-party = ["fec"]

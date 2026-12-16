@@ -1,4 +1,4 @@
-"""Shared helpers: log, settings, paths, files, text, words, columns."""
+"""Shared helpers: log, settings, files, text, words, columns."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ from typing import Any
 
 import pandas as pd
 
+from fec import paths
+
 _CONFIGURED = False
 
 
@@ -31,7 +33,7 @@ class _LevelFormatter(logging.Formatter):
         return message if record.levelno < logging.WARNING else f"{record.levelname}: {message}"
 
 
-def setup_logging() -> None:
+def set_up_logging() -> None:
     """Send every log message to the console, once."""
     global _CONFIGURED
     if _CONFIGURED:
@@ -51,16 +53,12 @@ def setup_logging() -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Set up logging when needed and return the module logger."""
-    if not _CONFIGURED:
-        setup_logging()
+    """Set up logging once and return the module logger."""
+    set_up_logging()
     return logging.getLogger(name)
 
 
 logger = get_logger(__name__)
-
-# project root = directory containing .env
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 DATABASE_OWNER = "fec_owner"
 
@@ -69,7 +67,7 @@ DATABASE_READER = "fec_app"
 
 def load_env() -> None:
     """Load .env without replacing existing environment variables."""
-    path = PROJECT_ROOT / ".env"
+    path = paths.ENV_FILE
     if not path.exists():
         logger.warning(".env not found at %s - using environment variables only", path)
         return
@@ -103,41 +101,6 @@ def get_db_config() -> dict:
         "user": get_env("PG_USER", required=True),
         "password": get_env("PG_PASSWORD", required=True),
     }
-
-
-# Project data folders.
-DATA_DIR = PROJECT_ROOT / "data"
-RAW_DIR = DATA_DIR / "raw"
-RULES_DIR = DATA_DIR / "rules"
-REFERENCE_DIR = DATA_DIR / "reference"
-CONFIG_DIR = DATA_DIR / "config"
-WORDS_CSV = CONFIG_DIR / "words.csv"
-CACHE_DIR = DATA_DIR / "cache"
-REPORTS_DIR = DATA_DIR / "reports"
-
-RAW_CSV = RAW_DIR / "contributions.csv"
-REPLACED_FILINGS_CSV = RAW_DIR / "replaced_filings.csv"
-
-CLEANED_CSV = DATA_DIR / "output" / "contributions_cleaned.csv"
-
-COMMITTEES_CSV = REFERENCE_DIR / "committees.csv"
-EMPLOYER_LOCATIONS_CSV = REFERENCE_DIR / "employer_locations.csv"
-
-SCHEMA_SQL = PROJECT_ROOT / "fec" / "database" / "schema.sql"
-
-OCCUPATIONS_CSV = RULES_DIR / "occupations.csv"
-
-GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"
-DONOR_KEYS_CSV = CACHE_DIR / "donor_keys.csv"
-
-NEW_OCCUPATIONS_CSV = REPORTS_DIR / "new_occupations.csv"
-EMPLOYER_SPELLINGS_CSV = REPORTS_DIR / "employer_spellings.csv"
-IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
-NAME_FORMS_CSV = REPORTS_DIR / "name_forms.csv"
-QUALITY_GATES_JSON = REPORTS_DIR / "quality_gates.json"
-ADDRESS_REVIEW_CSV = REPORTS_DIR / "address_review.csv"
-CHANGES_CSV = REPORTS_DIR / "changes.csv"
-CHANGES_SUMMARY_CSV = REPORTS_DIR / "changes_summary.csv"
 
 
 CLEAR = "[CLEAR]"
@@ -179,7 +142,7 @@ REPLACE_ATTEMPTS = 10
 REPLACE_WAIT_SECONDS = 0.5
 
 
-def replace_file(temp_path: str, path: str) -> None:
+def replace_file(temp_path: str | Path, path: str | Path) -> None:
     """Replace the target after lock retries; on failure keep it."""
     for attempt in range(REPLACE_ATTEMPTS):
         try:
@@ -219,94 +182,100 @@ def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
 WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
 
 
-def upper_single_spaced(value: Any) -> str:
+def uppercase_text(value: Any) -> str:
     """Uppercase text with single spaces; '' for a missing value."""
     return " ".join(str(value or "").upper().split())
 
 
-def only_letters(text: str) -> str:
+def keep_letters(text: str) -> str:
     """Return only the capital letters of a text."""
     return re.sub(r"[^A-Z]", "", text)
 
 
-def only_letters_and_digits(text: str) -> str:
+def keep_letters_and_digits(text: str) -> str:
     """Return only the capital letters and digits of a text."""
     return re.sub(r"[^A-Z0-9]", "", text)
 
 
-def initials(text: str) -> str:
+def get_initials(text: str) -> str:
     """Return the first letter of each word starting with one."""
     return "".join(word[0] for word in text.split() if word[0].isalpha())
 
 
-def allowed_slips(length: int) -> int:
+# A word this long may hold two slips.
+SHORTEST_WORD_WITH_TWO_SLIPS = 10
+# A text shorter than this is not read as initials.
+SHORTEST_INITIALS = 2
+
+
+def count_allowed_slips(length: int) -> int:
     """Return how many slips a word this long may hold."""
-    return 2 if length >= 10 else 1
+    return 2 if length >= SHORTEST_WORD_WITH_TWO_SLIPS else 1
 
 
-def name_words_without_initials(*parts: Any) -> frozenset[str]:
+def get_name_words_without_initials(*parts: Any) -> frozenset[str]:
     """Return the words of a name, without initials."""
     text = " ".join(str(part) for part in parts if isinstance(part, str))
     return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
 
 
-def filled_text(values: pd.Series) -> pd.Series:
+def fill_text(values: pd.Series) -> pd.Series:
     """Fill blanks with '' and read every value as text."""
     return values.fillna("").astype(str)
 
 
-def stripped_text(values: pd.Series) -> pd.Series:
+def strip_text(values: pd.Series) -> pd.Series:
     """Fill blanks with '' and trim spaces."""
-    return filled_text(values).str.strip()
+    return fill_text(values).str.strip()
 
 
-def upper_text(values: pd.Series) -> pd.Series:
+def uppercase_series(values: pd.Series) -> pd.Series:
     """Fill blanks, trim spaces and uppercase text."""
-    return stripped_text(values).str.upper()
+    return strip_text(values).str.upper()
 
 
 @cache
-def _rows_by_list() -> dict[str, tuple]:
+def _read_words_by_list() -> dict[str, tuple]:
     """Read every row of words.csv, grouped by list."""
     grouped: dict[str, list] = {}
-    for row in read_rows(WORDS_CSV):
+    for row in read_rows(paths.WORDS):
         grouped.setdefault(row["list"], []).append(row)
     return {name: tuple(rows) for name, rows in grouped.items()}
 
 
-def word_rows(name: str) -> tuple:
+def get_word_rows(name: str) -> tuple:
     """Return the rows of one named list."""
-    rows = _rows_by_list().get(name)
+    rows = _read_words_by_list().get(name)
     if not rows:
         raise KeyError(f"words.csv has no list named {name}")
     return rows
 
 
-def ordered_words(name: str) -> tuple:
+def get_ordered_words(name: str) -> tuple:
     """Return the words of one named list, in file order."""
-    return tuple(row["word"] for row in word_rows(name))
+    return tuple(row["word"] for row in get_word_rows(name))
 
 
-def words(name: str) -> frozenset:
+def get_words(name: str) -> frozenset:
     """Return the words of one named list."""
-    return frozenset(ordered_words(name))
+    return frozenset(get_ordered_words(name))
 
 
-def word_map(name: str) -> dict:
+def get_word_map(name: str) -> dict:
     """Map each word of one list to its meaning."""
     found = {}
-    for row in word_rows(name):
+    for row in get_word_rows(name):
         if row["word"] in found:
             raise ValueError(f"words.csv list {name} has {row['word']!r} twice: one decision is one row")
         found[row["word"]] = row["means"]
     return found
 
 
-MISSING_VALUES = words("missing_values")
-STATUS_WORDS = words("status_words")
-LEGAL_FORMS = tuple(sorted(ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
-LEGAL_FORMS_NEVER_WORDS = frozenset(LEGAL_FORMS) - words("legal_forms_also_words")
-_KEPT_FORMS = words("legal_forms_kept_in_committee_names")
+MISSING_VALUES = get_words("missing_values")
+STATUS_WORDS = get_words("status_words")
+LEGAL_FORMS = tuple(sorted(get_ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
+LEGAL_FORMS_NEVER_WORDS = frozenset(LEGAL_FORMS) - get_words("legal_forms_also_words")
+_KEPT_FORMS = get_words("legal_forms_kept_in_committee_names")
 _WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form not in _KEPT_FORMS]
 LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)
 
@@ -314,13 +283,13 @@ LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\
 RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
 
 
-def rows_of(rows: list[dict], action: str) -> list[dict]:
+def select_action_rows(rows: list[dict], action: str) -> list[dict]:
     """Return the rule rows of one action, in file order."""
     return [row for row in rows if row["action"] == action]
 
 
 # The cleaned columns, in this order: what clean.py writes.
-CLEAN_COLUMNS = (
+CLEANED_COLUMNS = (
     "sub_id",
     "transaction_id",
     "two_year_transaction_period",
@@ -356,21 +325,26 @@ ADDRESS_COLUMNS = [
 ]
 
 
-def confirmed_people(df: pd.DataFrame) -> pd.Series:
+def find_confirmed_people(df: pd.DataFrame) -> pd.Series:
     """Mark the filings of people whose identity is confirmed."""
     return df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
 
 
 DONOR_COORDINATES = ("latitude", "longitude")
 
-LOADED_COLUMNS = (*CLEAN_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
+LOADED_COLUMNS = (*CLEANED_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
+
+# What clean.py writes for each company office.
+OFFICE_ADDRESS_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
+OFFICE_POINT_COLUMNS = ["latitude", "longitude"]
+OFFICE_COLUMNS = ["employer_name", *OFFICE_ADDRESS_COLUMNS, *OFFICE_POINT_COLUMNS]
 
 
 class ContractError(ValueError):
     """A file does not hold the columns its stage reads."""
 
 
-def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEAN_COLUMNS) -> None:
+def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEANED_COLUMNS) -> None:
     """Stop when a column the stage reads is missing."""
     found = set(columns)
     missing = [column for column in expected if column not in found]
@@ -381,42 +355,47 @@ def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = 
 @cache
 def read_committees() -> list[dict]:
     """Cache committee rows; empty CSV values become None."""
-    rows = read_rows(COMMITTEES_CSV)
+    rows = read_rows(paths.COMMITTEES)
     return [{column: (value if value != "" else None) for column, value in row.items()} for row in rows]
 
 
-def committee_id_to_name() -> dict[str, str]:
+def map_committee_names() -> dict[str, str]:
     """Map configured FEC committee IDs to their short names."""
     return {
         committee["committee_number"]: committee["committee_short"]
         for committee in read_committees()
-        if committee.get("committee_number")
+        if committee["committee_number"]
     }
 
 
 EARTH_RADIUS_KM = 6371.0
 
-_STATES = read_rows(REFERENCE_DIR / "us_states.csv")
+_STATES = read_rows(paths.STATES)
 US_STATES = frozenset(row["code"] for row in _STATES)
 US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
 # Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
 _BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
 US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
-FOREIGN_STATE_CODE = ordered_words("foreign_state_code")[0]
+FOREIGN_STATE_CODE = get_ordered_words("foreign_state_code")[0]
 
 
 def is_abroad(df: pd.DataFrame) -> pd.Series:
     """Mark the filings whose state is ZZ."""
-    return upper_text(df["contributor_state"]).eq(FOREIGN_STATE_CODE)
+    return uppercase_series(df["contributor_state"]).eq(FOREIGN_STATE_CODE)
 
 
-def address_keys(df: pd.DataFrame) -> pd.Series:
+def make_address_keys(df: pd.DataFrame) -> pd.Series:
     """Return each filing's geocode cache key."""
     address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
-    return address.fillna("").astype(str).agg("|".join, axis=1)
+    return address.fillna("").agg("|".join, axis=1)
 
 
-def distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
+def get_employer_names(df: pd.DataFrame) -> list[str]:
+    """Return the companies the filings name."""
+    return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
+
+
+def measure_distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
     """Return the distance in km between two points."""
     lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
     half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2

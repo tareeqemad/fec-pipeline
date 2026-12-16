@@ -5,7 +5,7 @@ import csv
 import pytest
 import requests
 
-import fec.pull as pull
+from fec import common, paths, pull
 
 
 class Response:
@@ -129,14 +129,14 @@ def test_request_starts_are_spaced_also_before_a_retry(monkeypatch):
 
 def test_raw_row_keeps_the_date_and_refuses_an_unreadable_amount():
     result = {"contribution_receipt_date": "2026-08-31T00:00:00", "contribution_receipt_amount": "10", "sub_id": 7}
-    row = pull.raw_row("7", result)
+    row = pull.build_raw_row("7", result)
     assert row["sub_id"] == "7" and row["contribution_receipt_date"] == "2026-08-31"
     assert str(row["contribution_receipt_amount"]) == "10"
-    assert pull.raw_row("7", {"contribution_receipt_amount": 5})["contribution_receipt_date"] is None
+    assert pull.build_raw_row("7", {"contribution_receipt_amount": 5})["contribution_receipt_date"] is None
 
     for amount in (None, "", "ten", "NaN", "Infinity"):
         with pytest.raises(ValueError, match="Invalid contribution_receipt_amount for sub_id 7"):
-            pull.raw_row("7", {"contribution_receipt_amount": amount})
+            pull.build_raw_row("7", {"contribution_receipt_amount": amount})
 
 
 def _filing(sub_id, **fields):
@@ -177,7 +177,7 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
         sessions.append(Session(*[Response(200, page) for page in pages]))
         return sessions[-1]
 
-    monkeypatch.setattr(pull, "RAW_CSV", csv_path)
+    monkeypatch.setattr(paths, "RAW_FILINGS", csv_path)
     monkeypatch.setattr(pull.requests, "Session", fake_session)
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")
@@ -210,7 +210,9 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
 
 
 def test_raw_row_keeps_the_fec_source_fields():
-    row = pull.raw_row("5", {"entity_type": "org ", "contributor_id": "C00000935", "contribution_receipt_amount": 1})
+    row = pull.build_raw_row(
+        "5", {"entity_type": "org ", "contributor_id": "C00000935", "contribution_receipt_amount": 1}
+    )
     assert (row["fec_entity_type"], row["fec_contributor_id"], row["fec_image_number"]) == ("ORG", "C00000935", "")
 
 
@@ -222,7 +224,7 @@ def test_pull_stops_before_appending_to_a_raw_file_of_other_columns(tmp_path, mo
 
 def test_main_checks_the_committee_and_rounds_the_period(monkeypatch):
     pulled = []
-    monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
+    monkeypatch.setattr(common, "map_committee_names", lambda: {"C00000001": "TEST"})
     monkeypatch.setattr(pull, "pull_committee", lambda committee_id, period: pulled.append((committee_id, period)))
 
     pull.main(["c00000001", "--period", "2025"])
@@ -233,9 +235,9 @@ def test_main_checks_the_committee_and_rounds_the_period(monkeypatch):
 
 
 def test_main_exits_1_when_the_pull_cannot_continue(monkeypatch):
-    monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
+    monkeypatch.setattr(common, "map_committee_names", lambda: {"C00000001": "TEST"})
     monkeypatch.delenv("FEC_API_KEY", raising=False)
-    monkeypatch.setattr(pull, "load_env", lambda: None)
+    monkeypatch.setattr(common, "load_env", lambda: None)
     with pytest.raises(SystemExit) as stopped:
         pull.main(["C00000001"])
     assert stopped.value.code == 1
@@ -258,8 +260,8 @@ def test_main_lets_another_error_stop_the_command(monkeypatch):
         """Raise an unexpected error."""
         raise OSError("disk full")
 
-    monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
-    monkeypatch.setattr(pull, "load_env", lambda: None)
+    monkeypatch.setattr(common, "map_committee_names", lambda: {"C00000001": "TEST"})
+    monkeypatch.setattr(common, "load_env", lambda: None)
     monkeypatch.setattr(pull, "pull_committee", fail)
     with pytest.raises(OSError, match="disk full"):
         pull.main(["C00000001"])
@@ -268,10 +270,10 @@ def test_main_lets_another_error_stop_the_command(monkeypatch):
 def test_saved_ids_are_read_from_a_file_excel_saved_and_from_an_empty_one(tmp_path):
     saved = tmp_path / "contributions.csv"
     _write_raw(saved, [_filing("7"), _filing("8", committee_id="C00000002")], encoding="utf-8-sig")
-    assert pull.saved_ids(saved, "C00000001", 2026) == {"7"}
+    assert pull.read_saved_ids(saved, "C00000001", 2026) == {"7"}
     saved.write_text("", "utf-8")
-    assert pull.saved_ids(saved, "C00000001", 2026) == set()
-    assert pull.saved_ids(tmp_path / "missing.csv", "C00000001", 2026) == set()
+    assert pull.read_saved_ids(saved, "C00000001", 2026) == set()
+    assert pull.read_saved_ids(tmp_path / "missing.csv", "C00000001", 2026) == set()
 
 
 def _write_raw(path, filings, encoding="utf-8"):
@@ -279,15 +281,15 @@ def _write_raw(path, filings, encoding="utf-8"):
     with path.open("w", newline="", encoding=encoding) as handle:
         writer = csv.DictWriter(handle, fieldnames=pull.COLUMNS, lineterminator="\n")
         writer.writeheader()
-        writer.writerows(pull.raw_row(filing["sub_id"], filing) for filing in filings)
+        writer.writerows(pull.build_raw_row(filing["sub_id"], filing) for filing in filings)
 
 
 def _pull_with_pages(tmp_path, monkeypatch, pages):
     """Point the pull at tmp_path and answer with pages."""
-    monkeypatch.setattr(pull, "RAW_CSV", tmp_path / "contributions.csv")
-    monkeypatch.setattr(pull, "REPLACED_FILINGS_CSV", tmp_path / "replaced_filings.csv")
-    monkeypatch.setattr(pull, "RULES_DIR", tmp_path / "rules")
-    monkeypatch.setattr(pull, "DONOR_KEYS_CSV", tmp_path / "donor_keys.csv")
+    monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
+    monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
+    monkeypatch.setattr("fec.paths.RULES_DIR", tmp_path / "rules")
+    monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
     monkeypatch.setattr(pull.requests, "Session", lambda: Session(*[Response(200, page) for page in pages]))
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")

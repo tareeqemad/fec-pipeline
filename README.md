@@ -170,7 +170,7 @@ Nothing below needs a code change: add a row, then run `clean.py` again.
 | Say an address or a house pair was read and stays as filed | `data/rules/address_rules.csv`, action `left_as_filed` (`street`, `city`, `state`, `zip`; a house pair adds `other_street`, `other_zip` and `anchor_sub_id`) | see the rows there |
 | Join two donors, keep two apart, or hold a filing | `data/rules/identity_rules.csv`: a `merge_keys` row names one filing of each donor (`sub_id_a`, `sub_id_b`), as `identity_proposals.csv` gives them (`anchor_sub_id_a`, `anchor_sub_id_b`) | see the rows there |
 | Name a retired donor's previous employer | `data/rules/filing_corrections.csv`, column `previous_employer` of a row naming one of the donor's filings | see the rows there |
-| Give a company its office address | `data/reference/employer_locations.csv`. When a rule joins two spellings, the loader puts their offices under the reviewed name: no second edit | see the rows there |
+| Give a company its office address | `data/reference/employer_locations.csv`. When a rule joins two spellings, `clean.py` puts their offices under the reviewed name (`data/output/employer_offices_cleaned.csv`): no second edit | see the rows there |
 | Add a state or territory, or change its map bounds | `data/reference/us_states.csv`, the one list of states | see the rows there |
 
 How an occupation is read: its text is looked up in `data/rules/occupations.csv`, which gives the wording shown and
@@ -182,7 +182,7 @@ donor's other filings never give a filing a job or a category: the job a donor f
 | Folder | What is in it |
 | --- | --- |
 | `data/raw/` | FEC data as `pull.py` keeps it, the same as the FEC; the FEC's own entity type, contributor ID and image number are the last three columns (empty for filings pulled before 2026-09). Never edit it by hand |
-| `data/output/` | The cleaned file the database loads |
+| `data/output/` | The two cleaned files the database loads: the filings and the company offices. The loader cleans nothing again |
 | `data/reports/` | Lists to review: `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv` and `name_forms.csv` (after `clean.py`), `address_review.csv` (after `geocode.py`), `changes.csv` and `changes_summary.csv` (after `changes.py`). Each run writes them; they are not kept in git |
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `words.csv`, the one vocabulary file the code reads (`list`, `word`, `means`, `note`) |
@@ -190,7 +190,7 @@ donor's other filings never give a filing a job or a category: the job a donor f
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors take new keys (the same people, joined the same way) |
 | `fec/` | The code, one module per stage: `pull.py`, `clean/` (with `match/`), `categorize.py`, `geocode.py`, `changes.py`, `database/`; `common.py` and `rules.py` are shared |
 
-Each stage's main module (`pull.py`, `clean/pipeline.py`, `categorize.py`, `geocode.py`, `changes.py`, `database/pipeline.py`) lists its steps in order at the top; start reading there.
+Each stage's main module (`pull.py`, `clean/pipeline.py`, `categorize.py`, `geocode.py`, `changes.py`, `database/load.py`) starts with `main`, which calls its steps in order; start reading there. [`docs/code_map.md`](docs/code_map.md) lists every file and public function in the order of the run, and where each usual change goes.
 
 ## 8. Optional settings
 

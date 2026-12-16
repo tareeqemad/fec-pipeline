@@ -3,9 +3,9 @@
 import pandas as pd
 import pytest
 
-from fec.clean.pipeline import run_quality_gates
-from fec.rules import named_filings
-from tests.rule_rows import rule_rows
+from fec import rules
+from fec.clean import pipeline
+from tests import rule_rows
 
 GOOD_FILING = {
     "sub_id": "1001",
@@ -55,35 +55,35 @@ def _filings(*changes: dict) -> pd.DataFrame:
 
 
 def test_a_filing_that_breaks_nothing_passes_every_check():
-    result = run_quality_gates(_filings({}), ())
+    result = pipeline.run_quality_gates(_filings({}), ())
     assert result["issues"] == []
     assert set(result["checks"]) == set(BREAKING) | {"every sub_id a rule names is a filing"}
 
 
 @pytest.mark.parametrize("must_hold", list(BREAKING))
 def test_each_check_fails_on_the_filing_that_breaks_it(must_hold):
-    result = run_quality_gates(_filings(BREAKING[must_hold]), ())
+    result = pipeline.run_quality_gates(_filings(BREAKING[must_hold]), ())
     assert result["checks"][must_hold] == 1
     assert not result["passed"]
 
 
 def test_a_missing_column_fails_the_check_that_needs_it():
-    result = run_quality_gates(_filings({}).drop(columns="contributor_employer"), ())
+    result = pipeline.run_quality_gates(_filings({}).drop(columns="contributor_employer"), ())
     assert result["checks"]["an employer or previous employer is not a work status or no answer"].startswith("failed")
     assert not result["passed"]
 
 
 def test_a_repeated_sub_id_breaks_the_unique_number_check():
-    result = run_quality_gates(_filings({"sub_id": "1001"}), ())
+    result = pipeline.run_quality_gates(_filings({"sub_id": "1001"}), ())
     assert result["checks"]["sub_id is a unique number"] == 1
 
 
 def test_a_rule_naming_a_sub_id_that_is_not_a_filing_stops_with_its_file_and_line():
-    rows = rule_rows(
+    rows = rule_rows.rule_rows(
         "address_rules.csv",
         *({"action": "foreign", "match_sub_id": sub_id, "source": "test"} for sub_id in ("1001", "9999")),
     )
-    result = run_quality_gates(_filings({}), named_filings(rows))
+    result = pipeline.run_quality_gates(_filings({}), rules.find_named_filings(rows))
     assert result["checks"]["every sub_id a rule names is a filing"] == 1
     place = "address_rules.csv line 3: match_sub_id 9999"
     assert result["issues"] == [f"a rule names a sub_id that is not a filing, {place}"]

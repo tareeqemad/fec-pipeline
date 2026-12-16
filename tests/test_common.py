@@ -2,17 +2,17 @@
 
 import pytest
 
-from fec.common import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input
+from fec import common
 
 
 def test_each_stage_accepts_the_file_the_stage_before_it_writes():
-    check_input("geocode.py", CLEAN_COLUMNS)
-    check_input("loader.py", LOADED_COLUMNS, LOADED_COLUMNS)
-    assert set(LOADED_COLUMNS) == {*CLEAN_COLUMNS, "latitude", "longitude"}
+    common.check_input("geocode.py", common.CLEANED_COLUMNS)
+    common.check_input("loader.py", common.LOADED_COLUMNS, common.LOADED_COLUMNS)
+    assert set(common.LOADED_COLUMNS) == {*common.CLEANED_COLUMNS, "latitude", "longitude"}
 
 
 def test_a_stage_refuses_a_file_missing_a_column():
-    with pytest.raises(ContractError, match="needs columns sub_id"):
-        check_input("geocode.py", CLEAN_COLUMNS[1:])
-    with pytest.raises(ContractError, match=r"loader\.py needs columns latitude, longitude, employer_status"):
-        check_input("loader.py", CLEAN_COLUMNS[:-1], LOADED_COLUMNS)
+    with pytest.raises(common.ContractError, match="needs columns sub_id"):
+        common.check_input("geocode.py", common.CLEANED_COLUMNS[1:])
+    with pytest.raises(common.ContractError, match=r"loader\.py needs columns latitude, longitude, employer_status"):
+        common.check_input("loader.py", common.CLEANED_COLUMNS[:-1], common.LOADED_COLUMNS)

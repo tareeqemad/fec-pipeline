@@ -3,14 +3,18 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
+
+from fec import geocode, paths, rules
+from fec.clean import addresses
+from fec.match import proof
 
 HOUSE_FILINGS = Path(__file__).parent / "fixtures" / "house_filings.csv"
 
 
 def test_address_rule_can_clear_the_street(tmp_path):
-    from fec.clean import addresses
 
-    rules = _address_rules(
+    reviewed_rules = _address_rules(
         tmp_path,
         [
             "CALIFORNIA SUPPLY,CA,90247,[CLEAR],,,,,the street field held a company name,,",
@@ -28,17 +32,16 @@ def test_address_rule_can_clear_the_street(tmp_path):
         }
     )
 
-    addresses.apply_address_rules(df, rules)
+    addresses.apply_address_rules(df, reviewed_rules)
     assert df["contributor_street_1"].isna().tolist() == [True, False]
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
 
 def test_standard_address_follows_usps_with_no_table_of_ours():
-    from fec.clean.addresses import standard_address, standardize_addresses
 
     def std(street_1, street_2="", city="SAINT LOUIS", zipcode="63141"):
         """Return the standard form of one address."""
-        return standard_address(street_1, street_2, city, "MO", zipcode)[:3]
+        return addresses.standardize_address(street_1, street_2, city, "MO", zipcode)[:3]
 
     assert std("50 EAST 79TH STREET, 16D") == ("50 E 79TH ST", "# 16D", "SAINT LOUIS")
     assert std("123 Town Square Place #515".upper()) == (
@@ -82,13 +85,13 @@ def test_standard_address_follows_usps_with_no_table_of_ours():
             "contributor_zip": ["362011234"],
         }
     )
-    standardize_addresses(df)
+    addresses.standardize_addresses(df)
     assert df.loc[0, ["contributor_street_1", "contributor_street_2"]].tolist() == [
         "123 E 13TH ST",
         "APT 4",
     ]
     once = df.copy()
-    standardize_addresses(df)
+    addresses.standardize_addresses(df)
     pd.testing.assert_frame_equal(df, once)
 
 
@@ -101,7 +104,6 @@ def _house_filings():
 
 
 def test_two_spellings_of_one_street_read_the_same():
-    from fec.clean.addresses import street_reading
 
     same = [
         ("6620 24TH ST N", "6620 NORTH 24TH ST"),
@@ -118,7 +120,7 @@ def test_two_spellings_of_one_street_read_the_same():
         ("4500 GARMON RD NW", "4500 GARMON RD N W"),
     ]
     for first, second in same:
-        assert street_reading(first) == street_reading(second), (first, second)
+        assert addresses.get_street_reading(first) == addresses.get_street_reading(second), (first, second)
     apart = [
         ("111 E MERRILL ST", "111 W MERRILL ST"),
         ("21 LADUE ESTATES DR", "21 W LADUE ESTATES DR"),
@@ -132,17 +134,20 @@ def test_two_spellings_of_one_street_read_the_same():
         ("25 HANOVER RD", "25A HANOVER RD"),
     ]
     for first, second in apart:
-        assert street_reading(first) != street_reading(second), (first, second)
-    assert street_reading("19539 TULSA ST", with_type=False) == street_reading("19539 TULSA")
-    assert street_reading("4435 LA PORTALADA DR", with_type=False) == street_reading("4435 LA PORTALADA")
+        assert addresses.get_street_reading(first) != addresses.get_street_reading(second), (first, second)
+    assert addresses.get_street_reading("19539 TULSA ST", with_type=False) == addresses.get_street_reading(
+        "19539 TULSA"
+    )
+    assert addresses.get_street_reading("4435 LA PORTALADA DR", with_type=False) == addresses.get_street_reading(
+        "4435 LA PORTALADA"
+    )
 
 
 def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
-    from fec.clean.addresses import align_donor_addresses
 
     df = _house_filings()
     filed = df["contributor_street_1"].copy()
-    align_donor_addresses(df, df["donor_key"])
+    addresses.align_donor_addresses(df, df["donor_key"])
     street = df["contributor_street_1"]
 
     assert street[["1", "2", "3"]].eq("6620 24TH ST N").all()
@@ -154,10 +159,9 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 
 def _address_review(df, tmp_path, monkeypatch, left_as_filed=()):
     """Write the address review and return its two_streets rows."""
-    from fec import geocode as pipeline
 
-    monkeypatch.setattr(pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
-    pipeline.write_address_review(df, {}, left_as_filed)
+    monkeypatch.setattr(paths, "ADDRESS_REVIEW_REPORT", tmp_path / "address_review.csv")
+    geocode.write_address_review(df, {}, left_as_filed)
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str, keep_default_na=False)
     return review[review["reason"].eq("two_streets")]
 
@@ -178,7 +182,6 @@ def test_a_house_under_two_streets_is_listed_with_the_distance_of_its_points(tmp
 
 
 def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
-    from fec.clean.addresses import align_donor_addresses
 
     df = pd.DataFrame(
         {
@@ -190,12 +193,11 @@ def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
             "contributor_zip": "91302",
         }
     )
-    align_donor_addresses(df, df["donor_key"])
+    addresses.align_donor_addresses(df, df["donor_key"])
     assert df["contributor_city"].tolist() == ["HIDDEN HILLS", "HIDDEN HILLS", "CALABASAS", "HIDDEN HILLS"]
 
 
 def test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_its_type_takes_it():
-    from fec.clean.addresses import align_donor_addresses
 
     df = pd.DataFrame(
         {
@@ -209,13 +211,12 @@ def test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_
     )
     stanton = df.iloc[[3, 3]].assign(contributor_street_1=["103 STANTON AVE", "103 STANTON AVE"])
     df = pd.concat([df, stanton], ignore_index=True)
-    align_donor_addresses(df, df["donor_key"])
+    addresses.align_donor_addresses(df, df["donor_key"])
     assert df["contributor_city"].tolist()[:3] == ["OLYMPIA"] * 3
     assert df["contributor_street_1"].tolist()[3:] == ["103 STANTON AVE"] * 3
 
 
 def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
-    from fec.clean.addresses import build_address_fixes, clean_addresses
 
     filed = pd.DataFrame(
         {
@@ -231,7 +232,7 @@ def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
             "contributor_zip": ["28012", "00000", "362011234"],
         }
     )
-    cleaned = clean_addresses(filed.copy(), build_address_fixes([]), frozenset({"1"}))
+    cleaned = addresses.clean_addresses(filed.copy(), addresses.build_address_fixes([]), frozenset({"1"}))
     assert list(cleaned["contributor_street_1"]) == [
         "CALLE DOCTOR FOURQUET 33",
         "27 VERIDIAN CORPORATE CENTER",
@@ -263,29 +264,27 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeyp
 
 
 def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
-    from fec.clean.addresses import house_number, standard_street
-    from fec.geocode import can_have_point
-    from fec.match.proof import proof_of_filings
 
-    assert standard_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
-    assert house_number("2655") == "2655"
-    assert not can_have_point("2655|MINNEAPOLIS|MN|55408")
+    assert addresses.standardize_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
+    assert addresses.get_house_number("2655") == "2655"
+    assert not geocode.can_have_point("2655|MINNEAPOLIS|MN|55408")
     filing = {"contributor_street_1": ["2655"], "contributor_zip": [""], "contributor_employer": [""]}
     filings = pd.DataFrame(filing | {"contributor_state": ["MN"], "contributor_name": ["DOE, JANE"]})
-    assert proof_of_filings(filings).streets == frozenset()
+    assert proof.collect_proof(filings).streets == frozenset()
 
 
 def test_a_street_filed_without_its_type_proves_the_same_street_and_two_types_prove_nothing():
-    from fec.match.proof import proof_of_filings, share_street
 
-    def proof(street):
+    def proof_at(street):
         """Return the proof of one filing at this street."""
         filing = {"contributor_street_1": [street], "contributor_zip": [""], "contributor_employer": [""]}
-        return proof_of_filings(pd.DataFrame(filing | {"contributor_state": ["CA"], "contributor_name": ["DOE, JANE"]}))
+        return proof.collect_proof(
+            pd.DataFrame(filing | {"contributor_state": ["CA"], "contributor_name": ["DOE, JANE"]})
+        )
 
-    assert share_street(proof("19539 TULSA"), proof("19539 TULSA ST"))
-    assert share_street(proof("8631 W THIRD"), proof("8631 W 3RD ST"))
-    assert not share_street(proof("595 WICKLOW RD"), proof("595 WICKLOW CT"))
+    assert proof.share_street(proof_at("19539 TULSA"), proof_at("19539 TULSA ST"))
+    assert proof.share_street(proof_at("8631 W THIRD"), proof_at("8631 W 3RD ST"))
+    assert not proof.share_street(proof_at("595 WICKLOW RD"), proof_at("595 WICKLOW CT"))
 
 
 def _left_as_filed(anchor_sub_id, street, zip_code, other_street, other_zip):
@@ -323,7 +322,6 @@ def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(tmp
 
 
 def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
-    from fec.clean.addresses import align_donor_addresses
 
     df = pd.DataFrame(
         {
@@ -335,12 +333,11 @@ def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
             "contributor_zip": ["90210", "90210", "90310", None],
         }
     )
-    align_donor_addresses(df, df["donor_key"])
+    addresses.align_donor_addresses(df, df["donor_key"])
     assert df["contributor_zip"].tolist() == ["90210", "90210", "90210", "90210"]
 
 
 def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number():
-    from fec.clean.addresses import align_donor_addresses
 
     df = pd.DataFrame(
         {
@@ -352,7 +349,7 @@ def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number(
             "contributor_zip": "55408",
         }
     )
-    align_donor_addresses(df, df["donor_key"])
+    addresses.align_donor_addresses(df, df["donor_key"])
     assert df["contributor_street_1"].tolist()[:3] == [
         "2655 E LAKE OF THE ISLES PKWY",
         "2655 E LAKE OF THE ISLES PKWY",
@@ -361,38 +358,43 @@ def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number(
 
 
 def test_the_parser_keeps_every_part_of_a_filed_street():
-    from fec.clean.addresses import standard_street
 
-    floor = standard_street("5200 TOWN CENTER CIR", "FL 4", "BOCA RATON", "FL", "33486")
+    floor = addresses.standardize_street("5200 TOWN CENTER CIR", "FL 4", "BOCA RATON", "FL", "33486")
     assert floor == ("5200 TOWN CENTER CIR", "FL 4")
-    assert standard_street("1 MAIN ST", "FL 334", "BOCA RATON", "FL", "33486")[1] == ""
-    assert standard_street("8 8 MILE RD", "", "DETROIT", "MI", "48203")[0] == "8 8 MILE RD"
-    assert standard_street("13900 BORA BORA WAY", "", "MARINA DEL REY", "CA", "90292")[0] == "13900 BORA BORA WAY"
-    assert standard_street("320 W 31 ST STREET", "", "LOS ANGELES", "CA", "90007")[0] == "320 W 31 ST"
-    assert standard_street("55 CENTRAL PARK WEST", "", "WEST NEW YORK", "NJ", "07093")[0] == "55 CENTRAL PARK W"
-    assert standard_street("3208 BLOOMFIELD SHORE DRIVE, WEST", "", "WEST BLOOMFIELD", "MI", "48323")[0] == (
-        "3208 BLOOMFIELD SHORE DR"
+    assert addresses.standardize_street("1 MAIN ST", "FL 334", "BOCA RATON", "FL", "33486")[1] == ""
+    assert addresses.standardize_street("8 8 MILE RD", "", "DETROIT", "MI", "48203")[0] == "8 8 MILE RD"
+    assert (
+        addresses.standardize_street("13900 BORA BORA WAY", "", "MARINA DEL REY", "CA", "90292")[0]
+        == "13900 BORA BORA WAY"
     )
-    assert standard_street("490 HOLIDAY DRIVE, HALLANDALE BEAC", "", "HALLANDALE BEACH", "FL", "33009")[0] == (
-        "490 HOLIDAY DR"
+    assert addresses.standardize_street("320 W 31 ST STREET", "", "LOS ANGELES", "CA", "90007")[0] == "320 W 31 ST"
+    assert (
+        addresses.standardize_street("55 CENTRAL PARK WEST", "", "WEST NEW YORK", "NJ", "07093")[0]
+        == "55 CENTRAL PARK W"
     )
+    assert addresses.standardize_street("3208 BLOOMFIELD SHORE DRIVE, WEST", "", "WEST BLOOMFIELD", "MI", "48323")[
+        0
+    ] == ("3208 BLOOMFIELD SHORE DR")
+    assert addresses.standardize_street("490 HOLIDAY DRIVE, HALLANDALE BEAC", "", "HALLANDALE BEACH", "FL", "33009")[
+        0
+    ] == ("490 HOLIDAY DR")
 
 
 def test_a_second_line_that_repeats_the_place_or_names_the_recipient_is_no_unit():
-    from fec.clean.addresses import standard_street
 
-    assert standard_street("12283 OLIVE BLVD", "LOUI MO", "SAINT LOUIS", "MO", "63141")[1] == ""
-    assert standard_street("10693 WEIL RD", "CINC OH", "MONTGOMERY", "OH", "45249")[1] == ""
-    assert standard_street("5125 SUFFOLK DR", "FL BOCARA", "BOCA RATON", "FL", "33496")[1] == ""
-    assert standard_street("1111 SUMMER ST, STE 301", "C/O CACACE TUSCH & SANTAGATA", "STAMFORD", "CT", "06905") == (
+    assert addresses.standardize_street("12283 OLIVE BLVD", "LOUI MO", "SAINT LOUIS", "MO", "63141")[1] == ""
+    assert addresses.standardize_street("10693 WEIL RD", "CINC OH", "MONTGOMERY", "OH", "45249")[1] == ""
+    assert addresses.standardize_street("5125 SUFFOLK DR", "FL BOCARA", "BOCA RATON", "FL", "33496")[1] == ""
+    assert addresses.standardize_street(
+        "1111 SUMMER ST, STE 301", "C/O CACACE TUSCH & SANTAGATA", "STAMFORD", "CT", "06905"
+    ) == (
         "1111 SUMMER ST",
         "STE 301",
     )
-    assert standard_street("3100 S OCEAN BLVD", "PH 603S", "PALM BEACH", "FL", "33480")[1] == "PH 603S"
+    assert addresses.standardize_street("3100 S OCEAN BLVD", "PH 603S", "PALM BEACH", "FL", "33480")[1] == "PH 603S"
 
 
 def test_a_placeholder_is_cleared_from_both_street_lines():
-    from fec.clean.addresses import clear_non_street
 
     df = pd.DataFrame(
         {
@@ -402,41 +404,34 @@ def test_a_placeholder_is_cleared_from_both_street_lines():
             "contributor_last_name": ["B", "RUBIN"],
         }
     )
-    clear_non_street(df)
+    addresses.clear_non_street(df)
     assert df["contributor_street_1"].tolist()[1] == "84 BIGELOW RD"
     assert pd.isna(df.loc[0, "contributor_street_1"]) and pd.isna(df.loc[1, "contributor_street_2"])
     assert df.loc[0, "contributor_street_2"] == "APT 2"
 
 
 def test_a_city_written_in_full_is_a_city_of_its_zip():
-    from fec.clean.addresses import city_is_in_zip, settle_state_and_zip
 
-    assert city_is_in_zip("MOUNTAIN BROOK", "35213")
-    assert not city_is_in_zip("HOMEWOOD", "35213")
+    assert addresses.is_city_in_zip("MOUNTAIN BROOK", "35213")
+    assert not addresses.is_city_in_zip("HOMEWOOD", "35213")
     df = pd.DataFrame(
         {"contributor_city": ["MOUNTAIN BROOK"], "contributor_state": ["GA"], "contributor_zip": ["35213"]}
     )
-    settle_state_and_zip(df)
+    addresses.settle_state_and_zip(df)
     assert df.loc[0, "contributor_state"] == "AL" and df.loc[0, "contributor_zip"] == "35213"
 
 
 def _address_rules(tmp_path, rows):
     """Read address fix rows given as text lines."""
-    from fec.clean import addresses
-    from fec.rules import read_rule_rows
 
     header = "action,match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,match_sub_id,"
     header += "other_street,other_zip,anchor_sub_id\n"
     lines = "".join(f"fix,{row},,,\n" for row in rows)
     (tmp_path / "address_rules.csv").write_text(header + lines, encoding="utf-8")
-    return addresses.build_address_fixes(read_rule_rows("address_rules.csv", tmp_path))
+    return addresses.build_address_fixes(rules.read_rule_rows("address_rules.csv", tmp_path))
 
 
 def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):
-    import pytest
-
-    from fec.clean.addresses import apply_address_rules
-
     df = pd.DataFrame(
         {
             "sub_id": ["1", "2"],
@@ -450,11 +445,13 @@ def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):
     chain = ["12230 HOLLOW RD,UT,84036,12230 BONE RD,,,,,a,,", "12230 BONE RD,UT,84036,12230 BONE HOLLOW RD,,,,,b,,"]
     for rows in (chain, chain[::-1]):
         filings = df.copy()
-        apply_address_rules(filings, _address_rules(tmp_path, rows))
+        addresses.apply_address_rules(filings, _address_rules(tmp_path, rows))
         assert filings["contributor_street_1"].tolist() == ["12230 BONE RD", "12230 BONE RD"]
     filings = df.copy()
-    apply_address_rules(filings, _address_rules(tmp_path, ["OTHER ST,UT,84036,12230 BONE HOLLOW RD,,,,,c,,2"]))
+    addresses.apply_address_rules(
+        filings, _address_rules(tmp_path, ["OTHER ST,UT,84036,12230 BONE HOLLOW RD,,,,,c,,2"])
+    )
     assert filings["contributor_street_1"].tolist() == ["12230 HOLLOW RD", "12230 BONE HOLLOW RD"]
     both = ["12230 HOLLOW RD,UT,84036,12230 BONE RD,,,,,a,,", "12230 HOLLOW RD,UT,84036,12230 X RD,,,,,b,,1"]
     with pytest.raises(ValueError, match=r"address_rules\.csv line 3 writes"):
-        apply_address_rules(df.copy(), _address_rules(tmp_path, both))
+        addresses.apply_address_rules(df.copy(), _address_rules(tmp_path, both))
