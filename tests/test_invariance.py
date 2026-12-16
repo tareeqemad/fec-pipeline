@@ -1,9 +1,4 @@
-"""What the cleaning must not depend on, measured on the golden sample (tests/fixtures).
-
-The order of the rows, the key cache, a stranger in the file and the other donors' filings must not change what is
-written for a donor. A property that does not hold today is marked xfail, strict, with the cases measured on
-2026-12-15: when a later change makes it hold, the test turns red until the mark is taken off.
-"""
+"""What the cleaning must not depend on, on the sample."""
 
 import pandas as pd
 import pytest
@@ -13,17 +8,18 @@ from fec.clean.work import read_work
 from fec.rules import read_rules, reviewed_categories
 from tests.fixtures.build_golden import as_text, clean_sample, read_expected, read_sample
 
-# One stranger for each of this many surnames of the sample.
 STRANGERS = 300
 
 
 def _changed_rows(expected: pd.DataFrame, actual: pd.DataFrame) -> list[str]:
+    """Return the rows that differ between two outputs."""
     changed = expected.ne(actual)
     rows = changed.index[changed.any(axis=1)]
     return [f"{expected.at[row, 'contributor_name']} {expected.at[row, 'sub_id']}" for row in rows]
 
 
 def _donors(output: pd.DataFrame) -> set[frozenset]:
+    """Return each donor's set of filings."""
     return {frozenset(sub_ids) for _, sub_ids in output.groupby("donor_key")["sub_id"]}
 
 
@@ -43,7 +39,7 @@ def test_without_the_key_cache_the_donors_and_their_names_are_the_same():
 
 
 def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
-    # A person nobody filed: one filing of a sampled donor, under another first name, street and job.
+    """Return filings of strangers sharing a surname and city."""
     people = expected[
         expected["entity_type"].eq("INDIVIDUAL")
         & expected["identity_status"].eq("confirmed")
@@ -74,13 +70,15 @@ def test_a_stranger_with_a_shared_surname_and_city_changes_no_other_donor():
 
 
 class StoppedBeforeReadWorkError(Exception):
-    """Raised in place of read_work, once the frame it receives is kept."""
+    """Raised in place of read_work, once its frame is kept."""
 
 
 def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataFrame:
+    """Return the frame clean passes to read_work."""
     received = []
 
     def keep_and_stop(df, _work, _categories):
+        """Keep the frame and stop."""
         received.append(df.copy())
         raise StoppedBeforeReadWorkError
 
@@ -91,8 +89,6 @@ def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataF
 
 
 def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
-    # read_work reads each filing from its own two boxes: a donor who files an employer text another donor files
-    # too is read alone as among the others.
     rules = read_rules()
     categories = reviewed_categories(rules.filing_corrections)
     raw, _ = read_sample()

@@ -1,13 +1,4 @@
-"""A contributor's name and type, each read once (read_names).
-
-In order:
-    1. _tidy_filed_names     the filed name without backticks, semicolons, stray dots and double commas
-    2. _filed_types          the type the name and the employer show; the FEC's own code wins over it
-    3. read_name             a person's name from its three boxes; a committee's name loses its tail and periods
-    4. the reviewed rows     a name_fix or entity_type row of identity_rules.csv, by filing or by the name as it
-                             now reads: its name and its type win over the filed ones
-    5. _business_names       an organisation's reviewed company name, a committee's name without a legal form
-"""
+"""Read each contributor's name and entity type once."""
 
 from __future__ import annotations
 
@@ -25,45 +16,31 @@ CATEGORY_OF_TYPE = {"ORGANIZATION": "ORGANIZATION", "COMMITTEE/PAC": "POLITICAL 
 # FEC entity codes; a candidate (CAN) giving is a person.
 _FEC_ENTITY_TYPES = word_map("fec_entity_types")
 _COMMITTEE_WORDS = words("committee_words")
-# Words that mark an organisation when a proper name stands beside them (KAHAN TRUST).
 _ORGANISATION_WORDS = words("organisation_words")
-# A campaign before the comma or an office after it: TENNEY FOR CONGRESS, CLAUDIA REP.
 _CAMPAIGN_RE = re.compile(r" FOR [^,]+,|,.* (?:" + "|".join(sorted(words("office_words_after_name"))) + r")\.?(?: |$)")
 # Keep campaign phrases such as ROB FOR PA intact.
 _FOR_STATE_RE = re.compile(r"\bFOR (?:" + "|".join(sorted(US_STATES)) + r")$")
 # Individual names in FEC "LASTNAME, F..." form.
 _INDIV_NAME_RE = re.compile(r"^[A-Z][\w\s.'\-()`;]*,\s*[A-Z]")
-# The words after a comma that end a committee name: TEAM HAGERTY, BILL SEN.
 _COMM_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
 _TITLES = words("name_titles")
 _ENDINGS = words("name_endings")
-# IV and V end a surname only when its box has a comma: SMITH, IV.
 _ENDINGS_AFTER_A_COMMA = words("endings_after_a_comma")
-# An initial or a title before a period in a committee name: J. SMITH, DR. JONES.
 _TITLE_PERIOD_RE = re.compile(r"\b([A-Z]|" + "|".join(sorted(words("committee_title_periods"))) + r")\.")
-# A first-name box that holds only a title or a credential: MRS, MD.
 _ONLY_A_TITLE = words("pure_title")
 _NAME_COLUMNS = ("contributor_name", "contributor_first_name", "contributor_last_name")
 
 
 @dataclass(frozen=True)
 class NameRule:
-    """A reviewed name of identity_rules.csv: the name a filing is given, and its type ('' when none).
-
-    A reviewed type is ORGANIZATION or COMMITTEE/PAC: a name filed as a person's (BANK, FIRST CENTRAL) or a fund the
-    committee words make a committee (MANZANITA ACTION FUND) can be an organisation.
-    """
+    """A reviewed name of a filing and its type."""
 
     name: str
     entity_type: str
 
 
 def build_name_rules(rows: list[dict]) -> dict[str, dict[str, NameRule]]:
-    """Read the name_fix and entity_type rows of identity_rules.csv: by filing (sub_id) and by the name as it reads.
-
-    A row names one filing by sub_id or a name by name_a, not both; one name has one row. An entity_type row keeps
-    the name.
-    """
+    """Read the name_fix and entity_type rows."""
     rules = {"sub_id": {}, "exact_name": {}}
     for row in rows:
         if row["action"] not in ("name_fix", "entity_type"):
@@ -78,10 +55,7 @@ def build_name_rules(rows: list[dict]) -> dict[str, dict[str, NameRule]]:
 
 
 def read_names(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]], company_names: CompanyNames) -> None:
-    """Write each filing's name, its two name boxes, its entity type and, for a non-person, its category.
-
-    A reviewed type names an organisation or a committee: it has no employer or occupation.
-    """
+    """Write each filing's name, name boxes and entity type."""
     _tidy_filed_names(df)
     filed_type = _filed_types(df, company_names)
     people = df.index[filed_type.eq("INDIVIDUAL")]
@@ -98,7 +72,6 @@ def read_names(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]], com
     corrected = reviewed.map(lambda rule: rule.name).astype(object)
     new_names = corrected[corrected.ne(df.loc[reviewed.index, "contributor_name"])]
     df.loc[new_names.index, "contributor_name"] = new_names
-    # A person's corrected LAST, FIRST also fills the two name boxes.
     people = new_names[filed_type[new_names.index].eq("INDIVIDUAL") & new_names.str.contains(",", regex=False)]
     parts = people.str.split(",", n=1)
     df.loc[people.index, "contributor_last_name"] = parts.str[0].str.strip()
@@ -113,18 +86,15 @@ def read_names(df: pd.DataFrame, name_rules: dict[str, dict[str, NameRule]], com
 
 
 def _tidy_filed_names(df: pd.DataFrame) -> None:
-    # The first-name and surname boxes need no step of their own: read_name drops the same characters from them.
+    """Tidy the filed names before they are read."""
     df["contributor_name"] = (
         df["contributor_name"]
         .astype(str)
         .str.replace("[`;]", "", regex=True)
         .str.replace(r"^\.+", "", regex=True)
-        # Remove dots after the comma, keeping dotted tails like "N.A.".
         .str.replace(r",\s*\.+\s*", ", ", regex=True)
         .str.replace(r",{2,}", ",", regex=True)
-        # trailing dash ("LEVY, ALLAN -") would leak into first_name
         .str.replace(r"\s*-\s*$", "", regex=True)
-        # Separate "W.DAVID" while keeping abbreviations like "N.A.".
         .str.replace(r"\b([A-Z])\.([A-Z]{2,})", r"\1 \2", regex=True)
         .str.strip()
         .str.replace(r"\s+", " ", regex=True)
@@ -132,7 +102,7 @@ def _tidy_filed_names(df: pd.DataFrame) -> None:
 
 
 def is_committee_name(name: str) -> bool:
-    """Tell whether a name holds a committee word, a word ending in PAC, or a campaign phrase."""
+    """Say whether a name is a committee's."""
     name = name.upper()
     return bool(_CAMPAIGN_RE.search(name)) or any(
         word in _COMMITTEE_WORDS or word.endswith("PAC") for word in re.findall(r"[A-Z]+", name)
@@ -142,12 +112,7 @@ def is_committee_name(name: str) -> bool:
 def _company_evidence(
     df: pd.DataFrame, names: pd.Series, flagged: pd.Series, company_names: CompanyNames
 ) -> tuple[pd.Series, pd.Series]:
-    """Return, for each name, whether it is certainly a company and whether it may be one.
-
-    Certain: a legal form (LLC, never CO or PA, which a person's name can hold), a reviewed company name, a name a
-    person files as their employer, or an organisation word after a proper name (KAHAN TRUST, DAVID). May be: an
-    organisation word anywhere (TRUST, MARK names a person when the filer says so).
-    """
+    """Return whether each name is certainly or maybe a company."""
     keys = names.map(employer_rule_key)
     legal_form = keys.map(lambda key: any(word in LEGAL_FORMS_NEVER_WORDS for word in key.split()))
     employers = set(df.loc[flagged, "contributor_employer"].dropna().map(employer_rule_key))
@@ -160,11 +125,7 @@ def _company_evidence(
 
 
 def _filed_types(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
-    """Return each filing's type: the FEC's code given to its name, else the committee phrase and company evidence.
-
-    The filer's flag says a person when the name boxes are filled; a name written LAST, FIRST is a person unless the
-    company evidence is certain: a surname can be BANK.
-    """
+    """Return each filing's entity type from code and evidence."""
     names = filled_text(df["contributor_name"])
     flagged = df["is_individual"].astype(bool)
     certain, company = _company_evidence(df, names, flagged, company_names)
@@ -184,25 +145,26 @@ def _filed_types(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
 
 
 def _tidy(text: str) -> str:
+    """Drop backticks and semicolons, and collapse spaces."""
     return re.sub(r"\s+", " ", re.sub(r"[`;]", "", text)).strip().replace("''", "'")
 
 
 def _strip_periods(word: str) -> str:
+    """Drop the periods of a word."""
     return word.replace(".", "")
 
 
 def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
-    """(contributor_name, first, last) of a person, from the three filed boxes, the name written LAST, FIRST."""
+    """Return a person's name and two name boxes."""
     name, first, last = _tidy(name), _tidy(first).lstrip(". "), _tidy(last)
-    first = re.sub(r"\b([A-Z])\.(?=[A-Z]{2})", r"\1. ", first)  # W.DAVID becomes W. DAVID
+    first = re.sub(r"\b([A-Z])\.(?=[A-Z]{2})", r"\1. ", first)
     parts = [part.strip() for part in name.split(",")]
     last, first = _read_surname_and_given_name(parts, last, first)
     given = _drop_titles(first.split())
     first = " ".join(given)
     last = _drop_endings(last)
     if first == last and " " in first:
-        first, _, last = first.partition(" ")  # JOHN SMITH in both boxes
-    # More given names in the filed name than in the first-name box: HARRIS, S. WOLF.
+        first, _, last = first.partition(" ")
     if first and parts[0] == last:
         first = _add_filed_given_names(name, first, given)
     if first in _ONLY_A_TITLE:
@@ -211,31 +173,27 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
         first, last = last.split()
     if first and last:
         name = f"{last}, {first}"
-    # One form for every person's name: no period, in the name and in its two boxes alike (PHILIP H. and
-    # PHILIP H are one spelling). A period carries no information, and a later step must not put it back.
     return _without_periods(name), _without_periods(first), _without_periods(last)
 
 
 def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tuple[str, str]:
-    # LAST, MD, FIRST: a credential between the surname and the given name.
+    """Split a filed name into surname and given name."""
     if len(parts) == 3 and _strip_periods(parts[1]).replace(" ", "") in _ENDINGS:
         return parts[0], parts[2].rstrip(".")
-    # An empty surname box: the surname is the part before the comma.
     if not last and len(parts) == 2:
         return parts[0], first
     return last, first
 
 
 def _drop_titles(given: list[str]) -> list[str]:
-    # A title before the given name: DR, MRS. One word always stays.
+    """Drop a title before the given name."""
     while len(given) > 1 and _strip_periods(given[0]) in _TITLES:
         given.pop(0)
     return given
 
 
 def _drop_endings(last: str) -> str:
-    # A generation or a credential after the surname: JR, III, MD. One word always stays.
-    # IV and V count only when the surname box has a comma: SMITH, IV.
+    """Drop a generation or credential ending from the surname."""
     family = last.replace(",", " ").split()
     while len(family) > 1 and (
         _strip_periods(family[-1]) in _ENDINGS or ("," in last and family[-1] in _ENDINGS_AFTER_A_COMMA)
@@ -245,6 +203,7 @@ def _drop_endings(last: str) -> str:
 
 
 def _add_filed_given_names(name: str, first: str, given: list[str]) -> str:
+    """Add given names filed in the first-name box."""
     filed_first = name.partition(",")[2].strip().split()
     extra = filed_first[len(given) :]
     if filed_first[: len(given)] != given or not extra:
@@ -255,19 +214,19 @@ def _add_filed_given_names(name: str, first: str, given: list[str]) -> str:
 
 
 def _without_periods(text: str) -> str:
-    # The space a period leaves before the comma goes too, so that reading the result again changes nothing.
+    """Drop the periods of a name and their spaces."""
     return " ".join(text.replace("''", "'").replace(".", " ").split()).replace(" ,", ",")
 
 
 def _committee_name(name: str) -> str:
-    # TEAM HAGERTY, BILL SEN. is TEAM HAGERTY; J. SMITH is J SMITH.
+    """Write a committee name without its ending words."""
     name = _COMM_TAIL_RE.sub("", name).strip().rstrip(",").strip()
     name = _TITLE_PERIOD_RE.sub(r"\1 ", name.replace("''", "'"))
     return re.sub(r"\s+", " ", name).strip()
 
 
 def _business_names(df: pd.DataFrame, company_names: CompanyNames) -> None:
-    """Give organisations their reviewed name and committees a name without a legal form."""
+    """Give organisations and committees their reviewed names."""
     names = df.loc[df["entity_type"].ne("INDIVIDUAL"), "contributor_name"].fillna("")
     kinds = df.loc[names.index, "entity_type"]
     keys = names.map(employer_rule_key)
@@ -275,7 +234,6 @@ def _business_names(df: pd.DataFrame, company_names: CompanyNames) -> None:
     cleaned = names.where(~organisation, names.map(lambda name: reviewed_employer_name(name, company_names)))
     committee = kinds.eq("COMMITTEE/PAC") & ~organisation & ~names.str.contains(_FOR_STATE_RE)
     cleaned = cleaned.where(~committee, names.str.replace(LEGAL_SUFFIX_RE, "", regex=True).str.strip())
-    # A documented company alias can also fix committee names.
     cleaned = names.map(lambda name: documented_employer_name(name, company_names)).fillna(cleaned)
     changed = cleaned.ne(names) & cleaned.ne("")
     df.loc[changed[changed].index, "contributor_name"] = cleaned[changed]

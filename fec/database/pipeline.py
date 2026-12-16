@@ -1,18 +1,4 @@
-"""Load the cleaned FEC data into PostgreSQL in one transaction.
-
-Run: python loader.py --reset
-
-Steps, in order (main -> _reload_tables), all in one transaction:
-    1. read_load_input (before the database is touched), check_reader_role, verify_extensions
-    2. reset_schema, create_schema (schema.sql), load_lookups (occupation categories, committees)
-    3. load_donors, load_addresses, load_employers (with their primary office), load_donor_links, load_contributions
-    4. load_reference_tables, load_roster_tables
-    5. case_stored_text, refresh_donor_profiles, grant_read_access
-
-The roster people the filings do not know are added to the filings as rows without a contribution
-(new_donor_rows), so step 3 loads their donors, addresses and jobs too; a roster person who files is that donor,
-and adds only an image, committees and a card (step 4). Every row goes in through insert_rows (tables.py).
-"""
+"""Load the cleaned data into PostgreSQL in one transaction."""
 
 import argparse
 import time
@@ -56,7 +42,6 @@ from fec.rules import Rules, read_rules
 
 logger = get_logger(__name__)
 
-# pg_trgm for name search; cube and earthdistance for map radius queries.
 REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
 
 OBJECTS_SQL = """
@@ -91,7 +76,7 @@ def check_reader_role(cur: Any) -> None:
 
 
 def verify_extensions(cur: Any) -> None:
-    """Require the extensions the schema uses; only a superuser can add them."""
+    """Require the extensions the schema uses."""
     cur.execute("SELECT extname FROM pg_extension")
     present = {row[0] for row in cur.fetchall()}
     missing = [extension for extension in REQUIRED_EXTENSIONS if extension not in present]
@@ -105,7 +90,7 @@ def verify_extensions(cur: Any) -> None:
 
 
 def reset_schema(cur: Any) -> None:
-    """Drop every public table and view, after checking the loader owns them all."""
+    """Drop every public table and view the loader owns."""
     cur.execute("SELECT current_user")
     current_user = cur.fetchone()[0]
     if current_user != DATABASE_OWNER:
@@ -134,7 +119,7 @@ def refresh_donor_profiles(cur: Any) -> None:
 
 
 def grant_read_access(cur: Any) -> None:
-    """Leave the reader login with SELECT on every table and view, and nothing else."""
+    """Give the reader login SELECT on every table."""
     for statement in (
         "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC",
         f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_READER}",
@@ -146,6 +131,7 @@ def grant_read_access(cur: Any) -> None:
 
 
 def _require_reset_flag() -> None:
+    """Stop unless the command was given --reset."""
     parser = argparse.ArgumentParser(description="Load FEC data into normalized PostgreSQL")
     parser.add_argument("--reset", action="store_true", help="Drop all objects & reload")
     if not parser.parse_args().reset:
@@ -153,10 +139,7 @@ def _require_reset_flag() -> None:
 
 
 def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
-    """Read and check the cleaned filings and the company offices, under the reviewed company names.
-
-    The filings pass the quality gates of clean.py; only the offices of companies in this data are checked.
-    """
+    """Read and check the cleaned filings and company offices."""
     if not CLEANED_CSV.exists():
         raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
     df = read_pipeline_csv(CLEANED_CSV)
@@ -173,6 +156,7 @@ def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
 
 
 def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict], roster_people: pd.DataFrame) -> None:
+    """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cur)
     verify_extensions(cur)
@@ -202,7 +186,7 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict], roster_peopl
 
 
 def main() -> None:
-    """Entry point: reset and reload the database from the cleaned CSV."""
+    """Reset and reload the database from the cleaned CSV."""
     total_start = time.perf_counter()
     _require_reset_flag()
     try:
@@ -215,8 +199,6 @@ def main() -> None:
     conn = psycopg2.connect(**get_db_config())
     logger.info("Reading: %s (%s rows)", CLEANED_CSV.name, f"{len(df):,}")
     logger.info("Database: %s", conn.info.dbname)
-    # One transaction from the drop to the grants: `with conn` commits at the end, and rolls back on a failure,
-    # which keeps the old database.
     with conn:
         filed_keys = set(df["donor_key"])
         roster_people = read_rosters(filed_keys)

@@ -1,4 +1,4 @@
-"""Tests of the database stage: addresses, employments, offices, rosters and stored names."""
+"""Tests of the database stage: addresses, offices, rosters, names."""
 
 import re
 
@@ -20,6 +20,7 @@ from tests.rule_rows import company_names, work
 
 
 def _schema_unique_columns() -> tuple[str, ...]:
+    """Return the UNIQUE columns of donor_employments in the schema."""
     text = SCHEMA_SQL.read_text(encoding="utf-8")
     table = re.search(r"CREATE TABLE donor_employments \((.*?)\n\);", text, re.S).group(1)
     columns = re.search(r"UNIQUE NULLS NOT DISTINCT \(([^)]*)\)", table).group(1)
@@ -27,18 +28,20 @@ def _schema_unique_columns() -> tuple[str, ...]:
 
 
 class FakeDatabase:
-    """Tables as lists of rows; a returned column that was never inserted is the row's serial ID."""
+    """Tables as lists of rows, with serial IDs."""
 
     def __init__(self):
+        """Start with no tables."""
         self.tables: dict[str, list[dict]] = {}
 
     def insert(self, sql, rows):
+        """Record inserted rows and return their IDs."""
         table, columns = re.search(r"INSERT INTO (\w+) \(([^)]*)\)", sql, re.S).groups()
         columns = [column.strip() for column in columns.split(",")]
         stored = self.tables.setdefault(table, [])
         first_new = len(stored)
         stored.extend(dict(zip(columns, row)) for row in rows)
-        if table == "donor_employments":  # the UNIQUE NULLS NOT DISTINCT key of schema.sql
+        if table == "donor_employments":
             keys = [tuple(row.get(column) for column in _schema_unique_columns()) for row in stored]
             assert len(keys) == len(set(keys))
         returning = re.search(r"RETURNING (.*)", " ".join(sql.split()))
@@ -53,12 +56,14 @@ class FakeDatabase:
 
 @pytest.fixture
 def db(monkeypatch):
+    """Replace the database inserts with a fake database."""
     fake = FakeDatabase()
     monkeypatch.setattr(tables, "execute_values", lambda _cur, sql, rows, **_kw: fake.insert(sql, rows))
     return fake
 
 
 def _filing(sub_id, date, employer, occupation, status, previous=None):
+    """Return one cleaned filing for the employment loads."""
     return {
         "sub_id": sub_id,
         "entity_type": "INDIVIDUAL",
@@ -92,10 +97,7 @@ def test_donor_path_values_are_unchanged(db):
 
 
 def _load(db, filings):
-    """Run the employer and employment loads and return each filing's employment row.
-
-    The filings are as clean.py writes them: a company only on a working filing, a previous one only on a retired one.
-    """
+    """Run the employer and employment loads; return employment rows."""
     frame = pd.DataFrame(filings).assign(donor_id=1, address_id=1, occupation_category_id=1)
     load_employers(db, frame, [], {})
     load_donor_links(db, frame)
@@ -140,6 +142,7 @@ def test_each_retired_filing_keeps_its_own_previous_employer(db):
 
 
 def _office(name, street, primary):
+    """Return one company office row."""
     return {
         "employer_name": name,
         "employer_address": street,
@@ -166,7 +169,6 @@ def test_offices_of_a_joined_spelling_go_under_the_reviewed_name():
     )
     offices = offices_under_reviewed_names(locations, company_names(*GOOGLE_SPELLINGS))
     google = offices[offices["employer_name"].eq("GOOGLE")]
-    # GOOGLE's own rows stay; the joined spelling adds no empty row and no address GOOGLE already has.
     assert list(zip(google["employer_address"], google["is_primary"])) == [
         ("76 9TH AVE", "True"),
         ("111 8TH AVE", "False"),
@@ -205,7 +207,6 @@ def test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_fili
         people, {"known"}, work(("ACME INC", "ACME", "spelling"), categories={"ATTORNEY": "LEGAL"})
     )
 
-    # Jane files: the roster adds no row for her. Richard's first roster row gives his job, read like a filing's.
     [richard] = rows.to_dict("records")
     assert (richard["contributor_first_name"], richard["contributor_last_name"]) == ("RICHARD", "ROE")
     assert (richard["contributor_employer"], richard["employer_status"]) == ("ACME", "active")

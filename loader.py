@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Load the cleaned data into PostgreSQL.
-
-Run: python loader.py --reset
-"""
+"""Load the cleaned data into PostgreSQL."""
 
 from fec.database.pipeline import main
 

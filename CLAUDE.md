@@ -19,6 +19,9 @@ The owner writes in Arabic. Read this file before changing anything.
   time out (2 of 23 links tried on 2026-12-06 did).
 - No word list and no table of patterns inside the code. They belong in `data/config/` or `data/rules/`.
 - Simple code: no clever tricks, no added layers, no dense one-liners. Clear function and variable names.
+- Short comments (2026-12-16): every Python file starts with a docstring of at most ten words saying what it does,
+  every function and class has a one-line docstring of at most ten words, and no function holds a comment. Reasons
+  go to `docs/decisions.md`. `tests/test_short_comments.py` checks it.
 - No AI model inside `clean.py`, `geocode.py` or `loader.py`: they read files only, so a run gives the same output
   every time. A model may only propose rows of `data/rules/`, outside those commands, each row with its source
   (`categorize.py`, decided by the owner on 2026-12-13). A model never merges or separates donors, never reads a
@@ -30,7 +33,8 @@ Each command at the root only calls `main` in its stage's module. One module per
 `fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`), `fec/match/` (`proof.py`,
 `phases.py`, `keys.py`, `names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`;
 `fec/common.py` (settings, log, files, text, words, columns, places) and `fec/rules.py` (the five rule files) are
-shared. Each stage's main module lists its steps, in order, in its docstring: start reading there.
+shared. Each stage's main function calls its steps in order: start reading there. The step lists the docstrings
+held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |

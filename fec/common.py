@@ -1,4 +1,4 @@
-"""Shared by every stage: the log, settings and paths, files, text helpers, the vocabulary, columns and places."""
+"""Shared helpers: log, settings, paths, files, text, words, columns."""
 
 from __future__ import annotations
 
@@ -23,12 +23,11 @@ _CONFIGURED = False
 
 
 def setup_logging() -> None:
-    """Send every message, as written, to the console; set up once."""
+    """Send every log message to the console, once."""
     global _CONFIGURED
     if _CONFIGURED:
         return
 
-    # force UTF-8 on Windows: cp1256/cp1252 can't encode some log characters
     if sys.platform == "win32":
         console_stream = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     else:
@@ -74,7 +73,7 @@ def load_env() -> None:
             key, _, value = setting.partition("=")
             key = key.strip()
             value = value.strip().strip("'\"")
-            if key and key not in os.environ:  # don't override existing env vars
+            if key and key not in os.environ:
                 os.environ[key] = value
 
 
@@ -102,34 +101,26 @@ DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
 RULES_DIR = DATA_DIR / "rules"
 REFERENCE_DIR = DATA_DIR / "reference"
-# Built-in spellings and the one vocabulary file; reviewed decisions stay in data/rules.
 CONFIG_DIR = DATA_DIR / "config"
 WORDS_CSV = CONFIG_DIR / "words.csv"
 CACHE_DIR = DATA_DIR / "cache"
 REPORTS_DIR = DATA_DIR / "reports"
 
-# Raw FEC data, kept the same as the FEC by pull.py. The second file lists the filings the FEC replaced (an amended
-# report) or withdrew, and when.
 RAW_CSV = RAW_DIR / "contributions.csv"
 REPLACED_FILINGS_CSV = RAW_DIR / "replaced_filings.csv"
 
 CLEANED_CSV = DATA_DIR / "output" / "contributions_cleaned.csv"
 
-# Reference files, added to by hand: the committee list and the company offices.
 COMMITTEES_CSV = REFERENCE_DIR / "committees.csv"
 EMPLOYER_LOCATIONS_CSV = REFERENCE_DIR / "employer_locations.csv"
 
 SCHEMA_SQL = PROJECT_ROOT / "fec" / "database" / "schema.sql"
 
-# Reviewed decisions, every row with its source: the five files of data/rules, read by fec/rules.py. categorize.py
-# adds rows to the occupation table.
 OCCUPATIONS_CSV = RULES_DIR / "occupations.csv"
 
-# Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
 GEOCODE_CACHE_JSON = CACHE_DIR / "geocode_cache.json"
 DONOR_KEYS_CSV = CACHE_DIR / "donor_keys.csv"
 
-# Reports written for a person to read, each by one command: clean.py, categorize.py, geocode.py, changes.py.
 NEW_OCCUPATIONS_CSV = REPORTS_DIR / "new_occupations.csv"
 EMPLOYER_SPELLINGS_CSV = REPORTS_DIR / "employer_spellings.csv"
 IDENTITY_PROPOSALS_CSV = REPORTS_DIR / "identity_proposals.csv"
@@ -139,7 +130,6 @@ CHANGES_CSV = REPORTS_DIR / "changes.csv"
 CHANGES_SUMMARY_CSV = REPORTS_DIR / "changes_summary.csv"
 
 
-# A reviewed cell that empties the value it names, in every file of data/rules.
 CLEAR = "[CLEAR]"
 
 # Keep NULL, NA and n/a as text: real names.
@@ -158,13 +148,13 @@ ID_DTYPES = {
 
 
 def read_rows(path: Path) -> list[dict]:
-    """Read a CSV file into a list of row dicts; a byte-order mark left by Excel is ignored."""
+    """Read a CSV file into a list of row dicts."""
     with open(path, encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
 
 
 def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
-    """Read a pipeline CSV, keeping ID leading zeros and surnames like NULL and NA."""
+    """Read a pipeline CSV, keeping every cell as text."""
     return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)
 
 
@@ -202,7 +192,7 @@ def write_json_atomic(path: str | Path, data: Any, **dump_options: Any) -> None:
 
 
 def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
-    """Write CSV, without the row numbers, to a temporary file, then replace the target."""
+    """Write a CSV to a temporary file, then replace."""
     path = str(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     temp_path = path + ".tmp"
@@ -220,7 +210,7 @@ def upper_single_spaced(value: Any) -> str:
 
 
 def name_words_without_initials(*parts: Any) -> frozenset[str]:
-    """Word set of a personal name, ignoring order, punctuation and initials."""
+    """Return the words of a name, without initials."""
     text = " ".join(str(part) for part in parts if isinstance(part, str))
     return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
 
@@ -242,7 +232,7 @@ def upper_text(values: pd.Series) -> pd.Series:
 
 @cache
 def _rows_by_list() -> dict[str, tuple]:
-    """Every row of words.csv, grouped by list in file order, read once."""
+    """Read every row of words.csv, grouped by list."""
     grouped: dict[str, list] = {}
     for row in read_rows(WORDS_CSV):
         grouped.setdefault(row["list"], []).append(row)
@@ -250,7 +240,7 @@ def _rows_by_list() -> dict[str, tuple]:
 
 
 def word_rows(name: str) -> tuple:
-    """Return the rows of one named list, in file order; a name the file lacks is an error."""
+    """Return the rows of one named list."""
     rows = _rows_by_list().get(name)
     if not rows:
         raise KeyError(f"words.csv has no list named {name}")
@@ -268,7 +258,7 @@ def words(name: str) -> frozenset:
 
 
 def word_map(name: str) -> dict:
-    """Map each word of one named list to what it means, in file order; a word written twice stops the run."""
+    """Map each word of one list to its meaning."""
     found = {}
     for row in word_rows(name):
         if row["word"] in found:
@@ -277,18 +267,12 @@ def word_map(name: str) -> dict:
     return found
 
 
-# The legal forms of a company name (LLC, INC, LLP), longest first, so PLLC is read before LLC and APC before PC.
 LEGAL_FORMS = tuple(sorted(ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
-# A form that is also a word (CO, PA) proves no company when it stands inside a person's name.
 LEGAL_FORMS_NEVER_WORDS = frozenset(LEGAL_FORMS) - words("legal_forms_also_words")
-# The form at the end of a name, as it may be written: LLC, L.L.C., "ACME, INC.". CO stays on the name: a name
-# the FEC cut short often ends in CO (CHAMBER OF CO), and CO is also Colorado.
 _WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form != "CO"]
 LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)
 
 
-# The columns of data/rules that name a filing by its sub_id. pull.py moves them to the filing the FEC re-issues,
-# and the quality checks stop on one that names no filing.
 RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
 
 # The cleaned columns, in this order: what clean.py writes.
@@ -318,7 +302,6 @@ CLEAN_COLUMNS = (
     "employer_status",
 )
 
-# The five boxes of a filed address, in the order standard_address takes and returns them.
 ADDRESS_COLUMNS = [
     "contributor_street_1",
     "contributor_street_2",
@@ -329,7 +312,6 @@ ADDRESS_COLUMNS = [
 
 DONOR_COORDINATES = ("latitude", "longitude")
 
-# What the loader reads: the file after the last stage, where geocode.py writes the map point before the work status.
 LOADED_COLUMNS = (*CLEAN_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
 
 
@@ -338,7 +320,7 @@ class ContractError(ValueError):
 
 
 def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEAN_COLUMNS) -> None:
-    """Stop when a column the stage reads is missing: the file was written by an older stage."""
+    """Stop when a column the stage reads is missing."""
     found = set(columns)
     missing = [column for column in expected if column not in found]
     if missing:
@@ -365,30 +347,28 @@ def committee_id_to_name() -> dict[str, str]:
 
 EARTH_RADIUS_KM = 6371.0
 
-# One table for the states: the database loads its code and name columns, the checks here read the rest.
 _STATES = read_rows(REFERENCE_DIR / "us_states.csv")
 US_STATES = frozenset(row["code"] for row in _STATES)
 US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
 # Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
 _BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
 US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
-# The FEC's state code for an address abroad: every foreign filing ends with it, and nothing else does.
 FOREIGN_STATE_CODE = ordered_words("foreign_state_code")[0]
 
 
 def is_abroad(df: pd.DataFrame) -> pd.Series:
-    """Mark the filings whose state is the FEC's code for abroad."""
+    """Mark the filings whose state is ZZ."""
     return upper_text(df["contributor_state"]).eq(FOREIGN_STATE_CODE)
 
 
 def address_keys(df: pd.DataFrame) -> pd.Series:
-    """Return the key the geocode cache uses for each filing: street|city|state|zip."""
+    """Return each filing's geocode cache key."""
     address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
     return address.fillna("").astype(str).agg("|".join, axis=1)
 
 
 def distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
-    """Return the distance in km between two (latitude, longitude) points on the Earth (the haversine formula)."""
+    """Return the distance in km between two points."""
     lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
     half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half))

@@ -1,4 +1,4 @@
-"""Tests of the pull stage: rate limits, retries, paging and appending only new filings."""
+"""Tests of pull: rate limits, retries, paging, new filings."""
 
 import csv
 
@@ -9,29 +9,36 @@ import fec.pull as pull
 
 
 class Response:
+    """A fake HTTP response."""
+
     def __init__(self, status_code=200, data=None, headers=None, text=""):
+        """Keep the status, data, headers and text."""
         self.status_code = status_code
         self.data = data if data is not None else {"results": []}
         self.headers = headers or {}
         self.text = text
 
     def raise_for_status(self):
+        """Raise for an error status, as requests does."""
         if self.status_code >= 400:
             raise requests.exceptions.HTTPError(f"{self.status_code} Error for url: https://fec/?api_key=secret")
 
     def json(self):
+        """Return the data."""
         return self.data
 
 
 class Session:
-    """Answer each request with the next prepared response, remembering the parameters sent."""
+    """Answer each request with the next prepared response."""
 
     def __init__(self, *responses):
+        """Start with no responses and no requests."""
         self.responses = list(responses)
         self.params_sent = []
         self.headers = {}
 
     def get(self, url, params, timeout):
+        """Record the parameters and return the next response."""
         assert url == pull.BASE_URL and timeout == (10, 180)
         self.params_sent.append(dict(params))
         response = self.responses.pop(0)
@@ -60,7 +67,6 @@ def test_one_retry_rule_waits_as_the_server_asks_else_doubling(delays):
     )
 
     assert pull.fetch_page(session, {"api_key": "secret"}, 0) == {"results": [1]}
-    # Retry-After when readable, else 1s, 2s, 4s ... by the number of the attempt.
     assert delays == [30, 2, 4, 7, 16]
 
 
@@ -68,7 +74,7 @@ def test_fetch_page_gives_up_when_the_waits_pass_the_limit(monkeypatch, delays):
     monkeypatch.setattr(pull, "MAX_TOTAL_WAIT", 10)
     with pytest.raises(pull.PullError, match="HTTP 500: the FEC did not answer"):
         pull.fetch_page(Session(*[Response(500) for _ in range(6)]), {"api_key": "secret"}, 0)
-    assert delays == [1, 2, 4]  # the next wait, 8 seconds, would pass 10
+    assert delays == [1, 2, 4]
 
     unreachable = [requests.exceptions.ReadTimeout("slow") for _ in range(6)]
     with pytest.raises(pull.PullError, match="ReadTimeout: the FEC did not answer"):
@@ -76,7 +82,6 @@ def test_fetch_page_gives_up_when_the_waits_pass_the_limit(monkeypatch, delays):
 
 
 def test_a_retry_after_of_zero_waits_one_second_and_still_ends(delays):
-    # A Retry-After of 0 (or less) waits 1 second, so the waits reach MAX_TOTAL_WAIT and the pull stops.
     for status in (503, 429):
         delays.clear()
         answers = [Response(status, headers={"Retry-After": "0"}) for _ in range(pull.MAX_TOTAL_WAIT + 1)]
@@ -119,7 +124,6 @@ def test_request_starts_are_spaced_also_before_a_retry(monkeypatch):
     session = Session(requests.exceptions.ConnectionError("down"), Response(200, {"results": [1]}))
 
     assert pull.fetch_page(session, {"api_key": "secret"}, 4.0) == {"results": [1]}
-    # The retry delay; then, 1 second after the first request started, the rest of the 4 seconds between starts.
     assert asked == [1, 3.0]
 
 
@@ -136,6 +140,7 @@ def test_raw_row_keeps_the_date_and_refuses_an_unreadable_amount():
 
 
 def _filing(sub_id, **fields):
+    """Return one FEC API result for this sub_id."""
     return {
         "sub_id": sub_id,
         "committee_id": "C00000001",
@@ -168,6 +173,7 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
     sessions = []
 
     def fake_session():
+        """Return a new fake session answering the pages."""
         sessions.append(Session(*[Response(200, page) for page in pages]))
         return sessions[-1]
 
@@ -188,7 +194,6 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
     assert saved[1]["contribution_receipt_date"] == "2026-02-03"
     assert saved[0]["contribution_receipt_amount"] == "10"
     assert saved[1]["contribution_receipt_amount"] == "25.50"
-    # The FEC's own fields are columns of the same row, written as the API gives them, uppercased.
     assert [saved[1][column] for column in pull.SOURCE_FIELDS] == ["IND", "", ""]
 
     first_request, second_request = sessions[0].params_sent
@@ -236,7 +241,10 @@ def test_main_returns_2_when_the_pull_cannot_continue(monkeypatch):
 
 def test_fetch_page_reports_an_answer_that_is_not_json():
     class NotJson(Response):
+        """A response whose body is not JSON."""
+
         def json(self):
+            """Raise as requests does for a body not JSON."""
             raise requests.exceptions.JSONDecodeError("no JSON", "", 0)
 
     with pytest.raises(pull.PullError, match="invalid JSON"):
@@ -245,13 +253,13 @@ def test_fetch_page_reports_an_answer_that_is_not_json():
 
 def test_main_returns_1_when_the_pull_fails_for_another_reason(monkeypatch, caplog):
     def fail(committee_id, period):
+        """Raise an unexpected error."""
         raise OSError("disk full")
 
     monkeypatch.setattr(pull, "committee_id_to_name", lambda: {"C00000001": "TEST"})
     monkeypatch.setattr(pull, "load_env", lambda: None)
     monkeypatch.setattr(pull, "pull_committee", fail)
     assert pull.main(["C00000001"]) == 1
-    # The traceback is logged with the message, so the failing line can be found.
     assert caplog.records[-1].exc_info is not None
 
 
@@ -265,7 +273,7 @@ def test_saved_ids_are_read_from_a_file_excel_saved_and_from_an_empty_one(tmp_pa
 
 
 def _write_raw(path, filings, encoding="utf-8"):
-    """Write a raw file of these filings, as pull.py writes it."""
+    """Write a raw file of these filings."""
     with path.open("w", newline="", encoding=encoding) as handle:
         writer = csv.DictWriter(handle, fieldnames=pull.COLUMNS, lineterminator="\n")
         writer.writeheader()
@@ -273,7 +281,7 @@ def _write_raw(path, filings, encoding="utf-8"):
 
 
 def _pull_with_pages(tmp_path, monkeypatch, pages):
-    """Point the pull at files in tmp_path and answer its requests with these pages."""
+    """Point the pull at tmp_path and answer with pages."""
     monkeypatch.setattr(pull, "RAW_CSV", tmp_path / "contributions.csv")
     monkeypatch.setattr(pull, "REPLACED_FILINGS_CSV", tmp_path / "replaced_filings.csv")
     monkeypatch.setattr(pull, "RULES_DIR", tmp_path / "rules")
@@ -290,7 +298,6 @@ def test_an_amended_filing_replaces_the_saved_one_and_rules_follow_it(tmp_path, 
     (tmp_path / "rules" / "filing_corrections.csv").write_text("sub_id,note\n2,kept as reviewed\n", encoding="utf-8")
     (tmp_path / "donor_keys.csv").write_text("sub_id,donor_key\n2,abc\n", encoding="utf-8")
 
-    # The FEC now lists 1 as before, 9 in place of 2 (same transaction), and no longer lists 3.
     amended = _filing("9", transaction_id="T2", contributor_name="FIXED, NAME")
     page = {"results": [_filing("1", transaction_id="T1"), amended], "pagination": {"count": 2}}
     _pull_with_pages(tmp_path, monkeypatch, [page])
@@ -311,7 +318,6 @@ def test_replaced_filings_leave_an_lf_file_with_a_multiline_cell_whole(tmp_path,
     two_lines = _filing("1", transaction_id="T1", contributor_name="TWO\nLINES")
     _write_raw(raw, [two_lines, _filing("2", transaction_id="T2"), _filing("3", transaction_id="T3")])
     (tmp_path / "rules").mkdir()
-    # Only a column that names a filing follows the new ID; the source keeps the sub_id that was read.
     (tmp_path / "rules" / "address_rules.csv").write_text("match_sub_id,source\n2,read filing 2\n", encoding="utf-8")
 
     amended = _filing("9", transaction_id="T2")
@@ -333,7 +339,6 @@ def test_replaced_filings_leave_an_lf_file_with_a_multiline_cell_whole(tmp_path,
 def test_a_cut_scan_removes_no_saved_filing(tmp_path, monkeypatch):
     _write_raw(tmp_path / "contributions.csv", [_filing("1", transaction_id="T1"), _filing("2", transaction_id="T2")])
 
-    # The FEC says 2 filings exist, but the scan only saw one of them.
     _pull_with_pages(
         tmp_path, monkeypatch, [{"results": [_filing("1", transaction_id="T1")], "pagination": {"count": 2}}]
     )

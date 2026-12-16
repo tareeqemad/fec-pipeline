@@ -1,32 +1,4 @@
-"""Give every person one donor key; fec/clean/pipeline.py then aligns each donor's filings.
-
-Steps of identify_donors, in order:
-    1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
-    2. match_donors                 one name in one ZIP5 is a profile (proof.py); find candidate name pairs,
-                                    then join them on proof, strongest first; then the reviewed merges join
-                                    the donors of their two filings
-    3. apply_donor_key              write the key on every matched filing, committee and organisation;
-                                    the pairs left apart go in _unproven_with, for
-                                    data/reports/identity_proposals.csv (proof.py)
-    4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv): it names groups only
-    5. hold_unproven_filings        filings whose owner is not proven count toward nobody
-    6. validate_donors              stop if a JR and a SR, or a reviewed separation, were joined
-
-The five phases that find a candidate pair of profiles:
-1. the same normalised name (LAST|FIRST)
-2. first-name variants of one surname: nickname, typo, truncation
-3. surname variants, sharing a street, or a ZIP5 and an employer
-4. other formats of one name: FIRST, LAST or the words reordered, sharing a street or a ZIP5
-5. a surname inside a compound surname, on the same street
-
-A candidate pair joins when it shares proof (a shared street, ZIP5 or employer, proof.py) and no guard stops it:
-two different middle names, two generation suffixes (JR and SR), or a reviewed separate row. No score sits beside
-the proof (2026-12-16): the same name in the same state, however rare, is no proof (the owner, 2026-12-14), and
-two profiles that share proof are not kept apart for a common name. A candidate pair filed in one state with no
-proof is listed in data/reports/identity_proposals.csv, where a reviewed merge_keys row can join it. The phases
-only find pairs; the joins come after, the strongest proof first, so no join depends on the order of the rows or
-of the phases. The reviewed merges join the profiles of their two filings last, before the keys are named.
-"""
+"""Give every person one donor key, joining on proof."""
 
 import re
 from collections import defaultdict
@@ -64,7 +36,7 @@ _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
 
 
 class UnionFind:
-    """Track connected items, and the items of each group, with path compression and union by rank."""
+    """Track connected items and the items of each group."""
 
     def __init__(self) -> None:
         """Start with no items."""
@@ -73,7 +45,7 @@ class UnionFind:
         self.members = {}
 
     def find(self, item: str) -> str:
-        """Return the root of item's group, adding item as its own group if new."""
+        """Return the root of an item's group."""
         if item not in self.parent:
             self.parent[item] = item
             self.rank[item] = 0
@@ -84,7 +56,7 @@ class UnionFind:
         return item
 
     def union(self, item_a: str, item_b: str) -> bool:
-        """Join the groups of item_a and item_b; return False if they were already one group."""
+        """Join two items' groups; False if already one."""
         root_a, root_b = self.find(item_a), self.find(item_b)
         if root_a == root_b:
             return False
@@ -98,22 +70,15 @@ class UnionFind:
 
 
 def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd.DataFrame:
-    """Match donor profiles (one name in one ZIP5) on proof, then join the reviewed merges.
-
-    Return each filing's donor_key and _profile_id and, on the first filing of a profile, the sub_ids of the first
-    filings of the profiles it was left apart from (_unproven_with): the pairs a person should read in
-    identity_proposals.csv.
-    """
+    """Match profiles on proof, then join the reviewed merges."""
     profiles, profile_ids = build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
     candidates = sorted(candidate_pairs(profiles))
-    # The pairs to read are those left apart once the proof joins are made, and before the reviewed merges.
     matcher.join_on_proof(candidates)
     left_apart = matcher.pairs_to_read(candidates)
     profile_of_filing = dict(zip(individuals["sub_id"].astype(str), profile_ids, strict=True))
     unmatched = 0
     for sub_id_a, sub_id_b in identity_rules.merges:
-        # A row whose filing is not matched here (held, or not in these filings) joins nobody.
         if sub_id_a in profile_of_filing and sub_id_b in profile_of_filing:
             matcher.groups.union(profile_of_filing[sub_id_a], profile_of_filing[sub_id_b])
         else:
@@ -121,7 +86,6 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd
     if unmatched:
         logger.warning("WARNING: %s donor merge rules name a filing that is not matched", unmatched)
 
-    # A group's key is read from its root profile: last month's keys are reused later (keep_earlier_keys).
     keys = {profile_id: group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
     matched = pd.DataFrame({"donor_key": profile_ids.map(keys), "_profile_id": profile_ids})
     first_filing = ~profile_ids.duplicated()
@@ -136,7 +100,7 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd
 
 
 def candidate_pairs(profiles: dict[str, Profile]) -> set[tuple[str, str]]:
-    """Return every pair of profiles the five name phases find, each as its two profile ids in order."""
+    """Return every pair of profiles the name phases find."""
     ids_of_name = defaultdict(list)
     for profile_id, profile in profiles.items():
         ids_of_name[profile.norm_name].append(profile_id)
@@ -153,10 +117,12 @@ def candidate_pairs(profiles: dict[str, Profile]) -> set[tuple[str, str]]:
 
 
 def _share_street(profile_a: Profile, profile_b: Profile) -> bool:
+    """Say whether two profiles share a street."""
     return share_street(profile_a.proof, profile_b.proof)
 
 
 def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) -> bool:
+    """Say whether profiles share a street, or ZIP and employer."""
     proof_a, proof_b = profile_a.proof, profile_b.proof
     return share_street(proof_a, proof_b) or bool(
         proof_a.zip5s & proof_b.zip5s and proof_a.employers & proof_b.employers
@@ -164,7 +130,7 @@ def _share_street_or_zip_and_employer(profile_a: Profile, profile_b: Profile) ->
 
 
 def _variant_name_pairs(names: dict) -> list[tuple]:
-    """Phases 2 and 3: two first names of one surname that may be one; two surnames a typo apart, one first name."""
+    """Pair names whose first names or surnames may be one."""
     by_last, by_first = defaultdict(set), defaultdict(set)
     for name in names:
         if "|" in name:
@@ -183,17 +149,17 @@ def _variant_name_pairs(names: dict) -> list[tuple]:
 
 
 def _long_tokens(text: str) -> frozenset:
+    """Return the words of two letters or more."""
     return frozenset(token for token in _TOKEN_SPLIT_RE.split(text) if len(token) >= 2)
 
 
 def _compound_surname_pairs(names: dict) -> list[tuple]:
-    """Phase 5: a longer name adds up to two words to a shorter one and holds its first name (ER-KOHEN-HURWITZ)."""
+    """Pair a compound surname with the shorter one it holds."""
     tokens_of, first_tokens_of, names_with_token = {}, {}, defaultdict(set)
     for name in names:
         if "|" not in name:
             continue
         last, _, first = name.partition("|")
-        # A hyphen joins the words of a compound surname (ER-KOHEN-HURWITZ holds ER-KOHEN).
         tokens = _long_tokens(f"{last.replace('-', ' ')} {first}")
         if len(tokens) >= 2:
             tokens_of[name], first_tokens_of[name] = tokens, _long_tokens(first)
@@ -214,7 +180,7 @@ def _compound_surname_pairs(names: dict) -> list[tuple]:
 
 
 def _name_format_pairs(profiles: dict[str, Profile]) -> set[tuple[str, str]]:
-    """Phase 4: other formats of one name (FIRST, LAST; LAST, MIDDLE FIRST; FIRST-MIDDLE), sharing a street or ZIP."""
+    """Pair other formats of one name sharing a place."""
     buckets = defaultdict(set)
     for profile_id, profile in profiles.items():
         last, _, first = profile.norm_name.partition("|")
@@ -234,12 +200,7 @@ def _name_format_pairs(profiles: dict[str, Profile]) -> set[tuple[str, str]]:
 
 
 def middle_names_conflict(profile_a: Profile, profile_b: Profile) -> bool:
-    """Tell whether two profiles file two different middle names: two different people.
-
-    The same words in another order (LAST, MIDDLE FIRST) name one person, so their middle names are not compared. A
-    middle name on one side only, an initial of the other side's middle name or a one-letter slip of a longer
-    middle name is no conflict; two different initials are (DAVID A and DAVID S).
-    """
+    """Say whether two profiles file two different middle names."""
     middle_a, middle_b = profile_a.middle, profile_b.middle
     if filed_name_words(profile_a.name) == filed_name_words(profile_b.name) or not middle_a or not middle_b:
         return False
@@ -251,7 +212,7 @@ def middle_names_conflict(profile_a: Profile, profile_b: Profile) -> bool:
 
 
 class _Matcher:
-    """The profiles, their groups so far, and the reviewed separations no group may cross."""
+    """The profiles, their groups and the reviewed separations."""
 
     def __init__(self, profiles: dict[str, Profile], identity_rules: IdentityRules) -> None:
         """Start with each profile a group of its own."""
@@ -260,34 +221,28 @@ class _Matcher:
         self.groups = UnionFind()
 
     def _suffixes(self, root: str) -> set[str]:
+        """Return the generation suffixes of a group."""
         return {self.profiles[profile_id].suffix for profile_id in self.groups.members[root]} - {""}
 
     def _kept_apart(self, root_a: str, root_b: str) -> bool:
-        """Tell whether a reviewed separation names a profile of each group: the whole groups then stay apart."""
+        """Say whether a separation names a profile of each group."""
         places_a = {place for profile_id in self.groups.members[root_a] for place in self.profiles[profile_id].places}
         places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
         return places_kept_apart(places_a, places_b, self.rules)
 
     def may_join(self, profile_id_a: str, profile_id_b: str) -> bool:
-        """Tell whether the groups of two profiles may join: one generation suffix at most, and no separate row."""
+        """Say whether two profiles' groups may join."""
         root_a, root_b = self.groups.find(profile_id_a), self.groups.find(profile_id_b)
         suffixes_a, suffixes_b = self._suffixes(root_a), self._suffixes(root_b)
         if len(suffixes_a | suffixes_b) > 1:
             return False
-        # A suffix on one side only (JR beside no suffix) joins only on a shared street.
         one_side_only = bool(suffixes_a) != bool(suffixes_b)
         if one_side_only and not _share_street(self.profiles[profile_id_a], self.profiles[profile_id_b]):
             return False
         return not self._kept_apart(root_a, root_b)
 
     def join_on_proof(self, candidates: list) -> None:
-        """Join the candidate pairs that share proof, the strongest first.
-
-        The strongest proof is a shared street, then a ZIP5, then an employer, so when proof links a profile to
-        both sides of a separate row its street decides (WEINBERG, BARBARA ANNE, 2026-12-16). Pairs of one strength
-        are read against the groups the stronger ones made, never against each other: if together they would make
-        a group that a separate row or two generation suffixes forbid, none of them in that group joins.
-        """
+        """Join the candidate pairs that share proof, strongest first."""
         by_strength = [[], [], []]
         for id_a, id_b in candidates:
             profile_a, profile_b = self.profiles[id_a], self.profiles[id_b]
@@ -301,7 +256,7 @@ class _Matcher:
                 self.groups.union(id_a, id_b)
 
     def _without_conflict(self, pairs: list) -> list:
-        """Return the pairs whose joins together make no group holding a separated pair or two generation suffixes."""
+        """Return the pairs whose joins break no guard together."""
         find = self.groups.find
         trial = UnionFind()
         for id_a, id_b in pairs:
@@ -314,11 +269,7 @@ class _Matcher:
         return [pair for pair in pairs if trial.find(find(pair[0])) not in refused]
 
     def pairs_to_read(self, candidates: list) -> list[tuple[str, str]]:
-        """Return the candidate pairs left in two groups that no guard stops: no proof in one state, or proof refused.
-
-        Proof is refused when pairs of one strength together would make a group a separate row or two generation
-        suffixes forbid, or when the fact they share is not proof (refused_proof).
-        """
+        """Return the candidate pairs left apart for a person."""
         pairs = []
         for id_a, id_b in candidates:
             profile_a, profile_b = self.profiles[id_a], self.profiles[id_b]
@@ -336,10 +287,8 @@ def identify_donors(
 ) -> pd.DataFrame:
     """Assign one donor_key to each identity; earlier_keys keeps keys stable."""
     df_clean = df_clean.reset_index(drop=True)
-    # The hold rules change this status later.
     df_clean["identity_status"] = "confirmed"
     hold_group = held_groups(df_clean, identity_rules)
-    # A held filing (a joint name, an unproven owner) belongs to no donor and cannot join two people.
     matched = df_clean["entity_type"].eq("INDIVIDUAL") & hold_group.eq("")
     match = match_donors(df_clean[matched], identity_rules)
     apply_donor_key(df_clean, match["donor_key"])
@@ -350,7 +299,6 @@ def identify_donors(
             logger.warning(
                 "WARNING: %s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5])
             )
-    # Saved by clean.py so the next run reuses these keys: it reads those of the matched filings, no others.
     df_clean["_matched_key"] = df_clean["donor_key"].where(matched)
     hold_unproven_filings(df_clean, hold_group, identity_rules.held_filings)
     validate_donors(df_clean, identity_rules)

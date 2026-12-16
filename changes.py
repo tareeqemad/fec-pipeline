@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""List what the cleaned file changed since the one on main.
-
-Run: python changes.py
-"""
+"""List what the cleaned file changed since main."""
 
 from fec.changes import main
 

@@ -219,6 +219,7 @@ python -m pytest
 accepted output (`tests/fixtures/golden_expected.csv`). When a change is meant to alter the output, read the cells
 it lists, then accept them with `python tests/fixtures/build_golden.py --expected`.
 
-Code rules: every function has type hints and a docstring; a name starting with `_` is used only in its own file;
-`read_` reads a file, `apply_` applies reviewed rules, `clean_` is a cleaning step, `load_` writes to the
-database; word lists live in `data/config/` and reviewed decisions in `data/rules/`, never inside the code.
+Code rules: every function has type hints and a one-line docstring of at most ten words, and holds no comment;
+a name starting with `_` is used only in its own file; `read_` reads a file, `apply_` applies reviewed rules,
+`clean_` is a cleaning step, `load_` writes to the database; word lists live in `data/config/` and reviewed
+decisions in `data/rules/`, never inside the code.

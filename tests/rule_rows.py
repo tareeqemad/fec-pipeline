@@ -1,8 +1,4 @@
-"""Reviewed rows a test writes itself: no code test reads data/rules, so a reviewed row never turns one red.
-
-Each helper writes the rows to a file of the same name in a folder of its own and reads them with the reader the
-commands use (fec.rules.read_rule_rows), so a row a test writes passes the same check as a reviewed one.
-"""
+"""Reviewed rule rows a test writes and reads itself."""
 
 import csv
 import tempfile
@@ -18,7 +14,7 @@ from fec.rules import RULE_FILES, Rules, build_filing_corrections, read_rule_row
 
 
 def rule_rows(name: str, *rows: dict) -> list[dict]:
-    """Write these rows to a file of data/rules' shape named name, and read them back as the commands do."""
+    """Write rows to a rule file and read them back."""
     with tempfile.TemporaryDirectory() as folder:
         with open(Path(folder) / name, "w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=RULE_FILES[name][0].split())
@@ -28,7 +24,7 @@ def rule_rows(name: str, *rows: dict) -> list[dict]:
 
 
 def company_names(*rows: tuple[str, ...]) -> CompanyNames:
-    """Read employer rules given as (variant, canonical[, action[, anchor_sub_id]]); a rename by default."""
+    """Read employer rules given as tuples; rename by default."""
     written = []
     for variant, canonical, *rest in rows:
         action = rest[0] if rest else "rename"
@@ -40,42 +36,42 @@ def company_names(*rows: tuple[str, ...]) -> CompanyNames:
 
 
 def occupations(*rows: dict) -> Occupations:
-    """Read rows of occupations.csv, each a dict of the cells it fills."""
+    """Read rows of occupations.csv given as dicts."""
     return build_occupations(rule_rows("occupations.csv", *({"source": "test"} | row for row in rows)))
 
 
 def work(
     *company_rows: tuple[str, ...], categories: dict[str, str] | None = None, occupation_rows: tuple = ()
 ) -> WorkRules:
-    """Return the work rules of these company name rows, occupation categories and occupation rows (none by default)."""
+    """Return the work rules of these rows."""
     category_rows = [{"text": text, "category": category} for text, category in (categories or {}).items()]
     return WorkRules(company_names(*company_rows), occupations(*category_rows, *occupation_rows))
 
 
 def _identity_rows(*rows: dict) -> list[dict]:
-    # The review columns are filled in for the actions that need them.
+    """Read identity rows given as dicts."""
     reviewed = {"review_status": "verified_fec", "reviewed_at": "2026-01-01", "source": "test"}
     filled = [row if row["action"] in ("name_fix", "entity_type") else reviewed | row for row in rows]
     return rule_rows("identity_rules.csv", *({"source": "test"} | row for row in filled))
 
 
 def identity_rules(*rows: dict) -> IdentityRules:
-    """Read donor identity rules: each row gives its action and fields."""
+    """Read donor identity rules given as dicts."""
     return build_identity_rules(_identity_rows(*rows))
 
 
 def name_rules(*rows: dict) -> dict:
-    """Read the name rows of identity_rules.csv (name_fix, entity_type), each a dict of the cells it fills."""
+    """Read name_fix and entity_type rows given as dicts."""
     return build_name_rules(_identity_rows(*rows))
 
 
 def address_fixes(*rows: dict) -> pd.DataFrame:
-    """Read address fix rows, each a dict of the cells it fills."""
+    """Read address fix rows given as dicts."""
     return build_address_fixes(rule_rows("address_rules.csv", *({"action": "fix", "source": "test"} | r for r in rows)))
 
 
 def filing_corrections(*rows: dict) -> pd.DataFrame:
-    """Read filing corrections, each row a dict of the cells it fills."""
+    """Read filing correction rows given as dicts."""
     written = ({"source": "test"} | row for row in rows)
     return build_filing_corrections(rule_rows("filing_corrections.csv", *written))
 

@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Pull new FEC contributions of one committee.
-
-Run: python pull.py C00797670 --period 2026
-"""
+"""Pull new FEC contributions of one committee."""
 
 from fec.pull import main
 

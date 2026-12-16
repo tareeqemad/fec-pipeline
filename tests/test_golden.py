@@ -1,8 +1,4 @@
-"""Clean a fixed sample of whole donors and compare every cell with the accepted output.
-
-When a change is meant to alter the output, read the differences this test prints, then accept them with
-python tests/fixtures/build_golden.py --expected
-"""
+"""Clean the golden sample and compare every cell."""
 
 from tests.fixtures.build_golden import as_text, read_expected, run_sample
 

@@ -1,4 +1,4 @@
-"""Tests of the geocoding stage: the cache, the coordinate checks, the two map services and the review."""
+"""Tests of geocoding: cache, checks, map services and review."""
 
 import json
 import sys
@@ -16,11 +16,12 @@ AUSTIN = "10 MAIN ST|AUSTIN|TX|78701"
 
 
 def point(lat, lng, source, country="US"):
+    """Return a cache entry with this point."""
     return {"lat": lat, "lng": lng, "source": source, "country": country}
 
 
 def use_providers(monkeypatch, nominatim, census_batch=lambda keys: {}):
-    """Replace the services by functions taking the address fields (the batch takes the keys)."""
+    """Replace the map services with these functions."""
     monkeypatch.setattr(geocoding_pipeline, "nominatim", nominatim)
     monkeypatch.setattr(geocoding_pipeline, "census_batch", census_batch)
 
@@ -36,7 +37,7 @@ def test_only_new_failed_or_rejected_addresses_are_looked_up():
     assert needs_lookup(AUSTIN, {"lookup_status": "transient_fail"})
     assert not needs_lookup(AUSTIN, {"lookup_status": "not_found"})
     in_chicago = point(41.88, -87.63, "nominatim")
-    assert needs_lookup(AUSTIN, in_chicago)  # outside Texas: rejected, so asked again
+    assert needs_lookup(AUSTIN, in_chicago)
     assert not needs_lookup(AUSTIN, {**in_chicago, "lookup_status": "not_found"})
     assert needs_lookup(AUSTIN, {**in_chicago, "lookup_status": "transient_fail"})
 
@@ -48,16 +49,15 @@ def test_coordinates_are_accepted_only_for_a_street_address_in_the_right_place()
     assert accepted_coordinates(AUSTIN, None) is None
     assert accepted_coordinates(AUSTIN, {"lookup_status": "not_found"}) is None
     assert accepted_coordinates(AUSTIN, {**austin, "source": "zip_centroid"}) is None
-    assert accepted_coordinates(AUSTIN, {**austin, "lat": 41.88, "lng": -87.63}) is None  # Chicago
+    assert accepted_coordinates(AUSTIN, {**austin, "lat": 41.88, "lng": -87.63}) is None
     assert accepted_coordinates(AUSTIN, {**austin, "country": "MX"}) is None
     assert accepted_coordinates("PO BOX 12|AUSTIN|TX|78701", austin) is None
     assert accepted_coordinates("#10 MAIN ST|AUSTIN|TX|78701", austin) is None
     assert accepted_coordinates("|AUSTIN|TX|78701", austin) is None
     san_juan = point(18.4655, -66.1057, "nominatim", "PR")
     assert accepted_coordinates("1 CALLE SOL|SAN JUAN|PR|00901", san_juan) == (18.4655, -66.1057)
-    # An address of no US state gets no map point, wherever its point is.
     assert accepted_coordinates("1 HIGH ST|LONDON|ZZ|", point(51.5, -0.12, "nominatim", "GB")) is None
-    assert accepted_coordinates("1 HIGH ST|LONDON|ZZ|", point(39.88, -83.44, "nominatim")) is None  # London, Ohio
+    assert accepted_coordinates("1 HIGH ST|LONDON|ZZ|", point(39.88, -83.44, "nominatim")) is None
 
 
 def test_an_openstreetmap_answer_is_kept_only_when_accepted(monkeypatch):
@@ -65,13 +65,14 @@ def test_an_openstreetmap_answer_is_kept_only_when_accepted(monkeypatch):
     use_providers(monkeypatch, nominatim=lambda *_args: point(35.0466, -85.3072, "nominatim"))
     cache = {}
     assert geocoding_pipeline._look_up_and_record(chattanooga, cache) == "found"
-    assert geocoding_pipeline._look_up_and_record(chicago, cache) == "not_found"  # a point in Tennessee
+    assert geocoding_pipeline._look_up_and_record(chicago, cache) == "not_found"
     assert cache[chattanooga] == {**point(35.0466, -85.3072, "nominatim"), "lookup_status": "found"}
     assert cache[chicago] == {"lookup_status": "not_found"}
 
 
 def test_a_po_box_and_an_address_abroad_are_not_sent_to_a_service(monkeypatch):
     def unexpected(*_args):
+        """Fail when a service is asked."""
         raise AssertionError("no service should be asked")
 
     use_providers(monkeypatch, unexpected, unexpected)
@@ -85,6 +86,7 @@ def test_a_po_box_and_an_address_abroad_are_not_sent_to_a_service(monkeypatch):
 
 
 def _unavailable(*_args):
+    """Raise as an unavailable map service does."""
     raise providers.GeocoderUnavailableError("Nominatim HTTP 503")
 
 
@@ -97,6 +99,7 @@ def test_lookups_are_saved_in_the_cache_file_format(tmp_path, monkeypatch):
     answers = {found: point(30.2672, -97.7431, "nominatim"), missed: None, moved: None}
 
     def nominatim(*address):
+        """Answer each address as found, missed or unavailable."""
         key = "|".join(address)
         return _unavailable() if key == down else answers[key]
 
@@ -142,15 +145,13 @@ def test_the_census_batch_places_new_addresses_and_checks_the_old_ones(tmp_path,
     df["identity_status"] = "confirmed"
 
     geocoding_pipeline.geocode_addresses(df, cache)
-    assert asked == [[new, old, corrected]]  # a PO box is never sent
-    assert cache[new] == {**point(30.2, -97.7, "census"), "census_check": "Exact"}  # an exact match keeps no address
-    assert cache[old] == {**point(30.27, -97.74, "nominatim"), "census_check": "No_Match"}  # its point stays
+    assert asked == [[new, old, corrected]]
+    assert cache[new] == {**point(30.2, -97.7, "census"), "census_check": "Exact"}
+    assert cache[old] == {**point(30.27, -97.74, "nominatim"), "census_check": "No_Match"}
     assert cache[corrected]["lat"] == 30.28 and cache[corrected]["census_check"] == "Non_Exact"
 
-    # Both have a point at the house from OpenStreetMap: they exist, and the review list is empty.
     geocoding_pipeline.write_address_review(df, cache, ())
     assert pd.read_csv(tmp_path / "address_review.csv", dtype=str).empty
-    # No map found 2 B ST: it is listed.
     cache[old] = {"lookup_status": "not_found", "census_check": "No_Match"}
     geocoding_pipeline.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
@@ -165,7 +166,6 @@ def test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_unt
         columns=["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"],
     )
     df["sub_id"], df["contributor_street_2"], df["donor_key"], df["identity_status"] = "1", "", "a", "confirmed"
-    # The Census found it exactly but gave no point at its house: no map placed it, so it is listed.
     cache = {missed: {"lookup_status": "not_found", "census_check": "Exact"}}
     geocoding_pipeline.write_address_review(df, cache, ())
     review = pd.read_csv(tmp_path / "address_review.csv", dtype=str)
@@ -197,21 +197,26 @@ def test_nothing_to_look_up_leaves_the_cache_file_alone(tmp_path, monkeypatch):
 
 
 class Response:
+    """A fake HTTP response."""
+
     def __init__(self, status_code=200, data=None):
+        """Keep the status code and the data."""
         self.status_code = status_code
         self.ok = status_code < 400
         self.data = data
 
     def json(self):
+        """Return the data."""
         return self.data
 
 
 @pytest.fixture
 def web(monkeypatch):
-    """Answer provider requests from a prepared list; record requests and sleeps."""
+    """Answer service requests from a list; record requests and sleeps."""
     seen = {"responses": [], "requests": [], "sleeps": []}
 
     def request(method, url, timeout, params=None, headers=None):
+        """Record the request and return the next answer."""
         seen["requests"].append((url, params, headers, timeout))
         response = seen["responses"].pop(0)
         if isinstance(response, Exception):
@@ -276,7 +281,7 @@ def test_a_busy_service_is_asked_again_twice_then_reported_unavailable(web):
     web["responses"] = [Response(503), requests.exceptions.Timeout("slow"), Response(429)]
     with pytest.raises(providers.GeocoderUnavailableError, match="Nominatim HTTP 429"):
         providers.nominatim("10 MAIN ST", "AUSTIN", "TX", "78701")
-    assert web["sleeps"] == [1, 15.0, 2, 15.0]  # each retry waits, then keeps the 15 seconds between requests
+    assert web["sleeps"] == [1, 15.0, 2, 15.0]
 
     web["responses"] = [Response(403)]
     with pytest.raises(providers.GeocoderUnavailableError, match="Nominatim HTTP 403"):
@@ -307,6 +312,7 @@ def test_nominatim_settings_come_from_the_environment(monkeypatch):
     sent = []
 
     def fake_request(service, method, url, timeout, params, headers):
+        """Record the URL and headers asked."""
         sent.append((url, headers))
         return Response(200, [])
 
@@ -327,6 +333,7 @@ def test_nominatim_settings_come_from_the_environment(monkeypatch):
 
 def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_point(tmp_path, monkeypatch):
     def must_not_be_asked(*_address):
+        """Fail when a service is asked."""
         raise AssertionError("--cache-only asked a map service")
 
     use_providers(monkeypatch, must_not_be_asked, must_not_be_asked)
@@ -354,9 +361,7 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(geocoding_pipeline, "CLEAN_COLUMNS", tuple(df.columns))
     monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))
-    # The review reads donor columns this frame lacks; it is tested in test_addresses.py.
     monkeypatch.setattr(geocoding_pipeline, "write_address_review", lambda _frame, _cache, _read: None)
-    # No reviewed row: the foreign filings and the addresses left as filed are none.
     monkeypatch.setattr(geocoding_pipeline, "read_rule_rows", lambda _name: [])
     monkeypatch.setattr(sys, "argv", ["geocode.py", "--cache-only"])
 
@@ -366,7 +371,6 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     assert pd.isna(saved["frame"]["latitude"].tolist()[1])
     assert json.loads(cache_path.read_text(encoding="utf-8")) == {AUSTIN: point(30.2672, -97.7431, "census")}
 
-    # A step that changed a column clean.py wrote stops before the cleaned file is saved.
     written = []
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda _frame, path: written.append(path))
     add_points = geocoding_pipeline.apply_coordinates

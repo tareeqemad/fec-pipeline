@@ -1,22 +1,4 @@
-"""The reviewed decisions of data/rules: one reader and one check for its five files, read once by a command.
-
-identity_rules.csv       who a filer is: two filings of one person, two names of different people, a held filing,
-                         the one name a donor is shown under, a filed name corrected, a name's reviewed type
-address_rules.csv        an address corrected, an address or a house pair read and left as filed, a filing abroad
-employer_rules.csv       which company a text names: one company, spellings of one, two read and kept apart
-filing_corrections.csv   reviewed cells of one filing, and the previous employer of the donor of that filing
-occupations.csv          what an occupation text means: its wording, the status it states, its category
-
-A row names a filing by its sub_id, a donor by a filing of theirs (anchor_sub_id), or a text as it reads. No
-module reads a file of data/rules when it is imported: clean.py and loader.py call read_rules, changes.py and
-geocode.py read the one file they need. A test gives a step its own rows, so a reviewed row changes no code test.
-
-filing_corrections.csv is applied first, on the filed cells, before anything reads the boxes
-(apply_filing_corrections): a corrected employer or occupation is then read as a filed one is, and nothing later
-writes over it. A filled cell replaces the filed text and [CLEAR] empties it. A row's occupation_category is the
-category of that filing (read_work), and its previous_employer the previous employer of the donor of that filing
-(resolve_employers). An address is corrected by a row of address_rules.csv.
-"""
+"""Read and check the five files of reviewed decisions."""
 
 import csv
 import re
@@ -46,7 +28,7 @@ def reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
 
 
 def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
-    """Write the reviewed employer and occupation box of each filing a row names, as if it had been filed so."""
+    """Write the reviewed work boxes of each named filing."""
     sub_ids = df["sub_id"].astype(str).str.strip()
     for column in _FILED_BOXES:
         cells = corrections.loc[corrections[column].ne(""), column]
@@ -60,17 +42,13 @@ VALID_CATEGORIES = words("category_names")
 
 @dataclass(frozen=True)
 class Action:
-    """The cells a row of one action fills besides its source, and those that say which case it decides.
-
-    Each is written as column names apart by spaces.
-    """
+    """The cells one action fills and those naming its case."""
 
     fills: str
     case: str
 
 
 _REVIEWED = " review_status reviewed_at"
-# Each file: its columns, apart by spaces, and its actions ('' for a file without an action column).
 RULE_FILES = {
     "identity_rules.csv": (
         "action group sub_id_a sub_id_b name_a name_b city_a state_a zip_a city_b state_b zip_b evidence"
@@ -81,9 +59,7 @@ RULE_FILES = {
             "hold": Action("sub_id group" + _REVIEWED, "sub_id"),
             "hold_address": Action("name_a street_a zip_a group" + _REVIEWED, "name_a street_a zip_a"),
             "donor_name": Action("anchor_sub_id canonical_name" + _REVIEWED, "anchor_sub_id"),
-            # A filed name corrected: of one filing (sub_id) or as it reads (name_a); entity_type may give its type.
             "name_fix": Action("canonical_name", "sub_id name_a"),
-            # The reviewed type of a name as it reads, the name unchanged.
             "entity_type": Action("name_a entity_type", "name_a"),
         },
     ),
@@ -109,12 +85,10 @@ RULE_FILES = {
         "sub_id name contributor_employer contributor_occupation occupation_category previous_employer note source",
         {"": Action("sub_id", "sub_id")},
     ),
-    # A row says at least one of occupation, status and category; build_occupations checks the table as a whole.
     "occupations.csv": ("text occupation status category source", {"": Action("text", "text")}),
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
-    # proposed: a row nobody has read yet (a model's or a reader's proposal); clean.py does not apply it.
     ("identity_rules.csv", "review_status"): {"verified_fec", "verified_web", "proposed"},
     ("identity_rules.csv", "entity_type"): {"ORGANIZATION", "COMMITTEE/PAC"},
     ("filing_corrections.csv", "occupation_category"): VALID_CATEGORIES,
@@ -125,17 +99,12 @@ _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def rule_paths(folder: Path = RULES_DIR) -> list[Path]:
-    """Return the path of each rule file in folder that exists, in the order of RULE_FILES."""
+    """Return the path of each rule file that exists."""
     return [folder / name for name in RULE_FILES if (folder / name).exists()]
 
 
 def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
-    """Read one file of data/rules, each cell stripped; stop on a row that is not a known, whole, single decision.
-
-    A row stops the run when it has another number of cells than the header, an action the file does not know,
-    an empty cell its action fills or an empty source, a value the column does not know, or a case another row
-    already decides. The error names the file and the line, as a person finds it in an editor.
-    """
+    """Read one rule file; stop on an invalid row."""
     columns, actions = RULE_FILES[name]
     rows, decided = [], {}
     with open(folder / name, encoding="utf-8-sig", newline="") as handle:
@@ -157,6 +126,7 @@ def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
 
 
 def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> None:
+    """Stop on a rule row that is not valid."""
     action = actions.get(row.get("action", ""))
     if action is None:
         raise ValueError(f"{where} has the unknown action {row['action']!r}")
@@ -181,7 +151,7 @@ def rows_of(rows: list[dict], action: str) -> list[dict]:
 
 @dataclass(frozen=True)
 class Rules:
-    """Every file of data/rules that clean.py reads, each as its step uses it."""
+    """Every file of data/rules, as clean.py reads it."""
 
     identity: IdentityRules  # identity_rules.csv: who a filer is
     contributor_names: dict[str, dict[str, NameRule]]  # identity_rules.csv: name_fix and entity_type rows
@@ -193,7 +163,7 @@ class Rules:
 
 
 def read_rules(folder: Path = RULES_DIR) -> Rules:
-    """Read every file of data/rules that clean.py reads; a file with an invalid row stops the run."""
+    """Read every rule file clean.py reads."""
     identity = read_rule_rows("identity_rules.csv", folder)
     addresses = read_rule_rows("address_rules.csv", folder)
     corrections = read_rule_rows("filing_corrections.csv", folder)

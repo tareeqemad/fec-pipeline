@@ -3093,3 +3093,1570 @@ Left for the owner:
 - `CLAUDE.md` still describes `employer_only_join` and "a shared street, ZIP5 or employer" without the two new
   conditions (section "Donor matching, what is measured"). It was not edited: only the owner changes that file.
 - AL and ALBERT, J and JOSEPH, DAVID and J DAVID are not candidate pairs: outside this branch.
+
+## Short comments (2026-12-16)
+
+The owner's rule of 2026-12-16: the top of every Python file says what it does in at most ten words, every function
+and class has one docstring line of at most ten words, and no function holds a comment. The longer docstrings and the
+comments that went are kept below, word for word, grouped by file and by the function (or module line) that held them,
+so no reason is lost; a module's docstring keeps its layout, as the steps of each stage were listed there. They
+describe the code at commit 87bcbe9; the sections above remain the reasoned record, and this one repeats them in
+places. A test function keeps its name as its statement: a docstring that only repeats the name was not added.
+`tests/test_short_comments.py` checks the rule. Output, reports and the key cache are byte-identical.
+
+Measured by the reviewer on 2026-12-16, against commit 87bcbe9: `fec/` went from 5,902 to 5,233 lines (669 fewer)
+and the six root commands from 61 to 42; 221 docstrings were shortened and 267 comments inside functions deleted.
+With the docstrings taken out, the syntax tree of every changed file is the same as before, but for one fake in
+`tests/test_categorize.py` (a lambda with a `noqa` became a small function). Each of the 1,063 removed comment and
+docstring lines of four words or more is found below. `clean.py` and `geocode.py --cache-only` gave the same bytes
+(228,031 rows, every report, the key cache), `changes.py --base 87bcbe9` said "No change.", 229 tests pass. The
+loader was not run (no database here); only its docstrings changed.
+
+Left for the owner: 46 one-line labels of ten words or fewer stay above constants at module level, outside any
+function (say so and they go too); the test functions have no docstring, their name being the sentence; and the
+text below was moved whole, so it can be cut down to what the sections above do not already say.
+
+### categorize.py
+
+The module:
+
+```text
+Give each new occupation a category with Claude, as a row of the reviewed table.
+
+Run: python categorize.py   (after clean.py, then run clean.py again)
+```
+
+
+### changes.py
+
+The module:
+
+```text
+List what the cleaned file changed since the one on main.
+
+Run: python changes.py
+```
+
+
+### clean.py
+
+The module:
+
+```text
+Clean the raw FEC filings.
+
+Run: python clean.py
+```
+
+
+### fec/__init__.py
+
+The module:
+
+```text
+FEC contributions pipeline: pull, clean (with donor matching and employer status), geocode and load.
+```
+
+
+### fec/categorize.py
+
+The module:
+
+```text
+Give each new occupation a category with Claude, and write it as a row of the reviewed table.
+
+Run: python categorize.py              the occupations clean.py listed in data/reports/new_occupations.csv
+     python categorize.py --try TEXT   what the model answers for these texts; nothing is written
+
+clean.py never calls a model: it reads data/rules/occupations.csv. This command adds rows to that table and
+clean.py is then run again. Only a text the table lacks is asked, so a second run before clean.py writes no row
+twice, and a row a person wrote is never touched. A row gives the text a category and nothing else: it names no
+wording and no status, the model is offered no category that is a work status, and a text a row would read
+otherwise than clean.py read it (filed in an employer box, or in an occupation box clean.py did not show as that
+job) is not asked: a person reads it. So a row changes no donor key, employer, status or previous employer. Its
+source names this command, the model and the day, and says no person has read it; such rows are never shown to
+the model as examples, and a person who writes over one decides.
+
+Steps, in order (main):
+    1. read_new_occupations     the texts clean.py found without a row, less those the table has now and those
+                                texts_read_otherwise names
+    2. ask_claude               Sonnet 5.5, one call per batch, the reviewed rows as examples; the answer must be
+                                one of the categories offered; UNSURE, no answer or a refusal writes no row
+    3. append_table_rows        data/rules/occupations.csv
+
+How often the single call gives the reviewed category is not measured: the 94% of 2026-12-13 was for the texts on
+which two orderings agreed, the others went to Opus. The owner's first real run measures it.
+```
+
+- `read_new_occupations`: Return the occupations clean.py found without a row that the table still lacks and a row may
+  categorize. / A text written by an earlier run, before clean.py ran again, is in the table already: it is not asked
+  twice.
+- `read_texts_read_otherwise`: Return texts_read_otherwise of clean.py's input, its output, the filing corrections and
+  the rosters.
+- `texts_read_otherwise`: Return the texts a row giving only a category would read otherwise than clean.py read them.
+  clean.py reads a text with a row of occupations.csv as a job in either box. In an employer box (a filing's, as
+  corrected, or a roster's) the row would put a job in the company's place; in an occupation box clean.py did not show
+  as that job (a status filed with a slip, the filer's own name, a company, a text that names nothing) it would make
+  one. raw and cleaned are clean.py's input and output; corrections is filing_corrections.csv.
+- `read_person_categories`: Return the categories the model may give a job, with their notes, from words.csv. Neither a
+  category that is no job (an empty box, a contributor type) nor one that is a work status (RETIRED): clean.py reads a
+  status category as the filing's status, so only a person writes one.
+- `read_reviewed_examples`: Return (text, category) of the reviewed rows whose category is offered, leaving out those
+  this command wrote. A reviewed row with a category the model may not answer (a status) would show it an answer it
+  cannot give.
+- `build_request`: Return the system prompt and the answer format every batch is sent with. / The examples are the same
+  in every batch: they are cached after the first.
+- `ask_claude`: Return {text: category} for the texts the model gave one of the categories; any other answer is left
+  out. / A refusal, a cut answer or an answer from a fallback model is no answer: those texts get no row.
+- `append_table_rows`: Add one row per answered text to the end of occupations.csv, in the file's own line endings.
+- `main`: Categorize the new occupations, or only show the answers for the texts given with --try.
+- line 57: Every row this command writes starts its source with this: such rows are never shown to the model as
+  examples.
+
+### fec/changes.py
+
+The module:
+
+```text
+List what the cleaned file changed since the one on main, and stop on an identity change no row reviews.
+
+Run: python changes.py                       the cleaned file against the one on the branch main
+     python changes.py --base origin/main    against another git branch or commit
+     python changes.py --base-file PATH      against a cleaned file on disk
+
+Steps, in order (main):
+    1. read_cleaned        data/output/contributions_cleaned.csv, and the earlier one from git or a file
+    2. key_move_rows       one frame of the old filings' keys and statuses before and after: earlier keys now
+                           one donor (joined), an earlier key now two (split), a key renamed, a status changed;
+                           each join or split checked against identity_rules.csv and share_proof
+    3. removed_rows        filings no longer in the file, per earlier donor
+    4. new_place_rows      new filings joined to an earlier donor from a place with no shared street, ZIP5 or employer
+    5. changed_cell_rows   old filings showing another value: one groupby by donor, column, before and after
+    6. new_filing_rows     per committee: new filings of earlier donors, and new donors
+    7. write_csv_atomic    data/reports/changes.csv and data/reports/changes_summary.csv
+    8. stop_on_unreviewed  exit 1 while a row of steps 2 or 4 says reviewed "no"
+
+Both files are read as text, so a value compares as the file shows it, and a file compared with itself gives empty
+reports. A filing is old when its sub_id is in both files. Only filings confirmed in both take part in joins, splits
+and renames: a held filing counts toward nobody. A held filing confirmed now under an earlier donor is a join.
+```
+
+- `read_cleaned_from_git`: Read the cleaned file as git holds it at a branch or commit.
+- `money`: Return the amount of each filing as a number (0 when it cannot be read).
+- `report_row`: Return one row of the report about these filings: their count, their money, and the cells given.
+- `describe_donor`: Write what a donor's filings say: names, places with ZIP5, employers.
+- `describe_keys`: Write the evidence of each key in turn, each starting with the key.
+- `split_review`: Say whether a split is reviewed: yes (a separate row), no (the keys share proof) or no shared proof.
+  The owner's rule of 2026-12-14: donors that share no street, ZIP5 or employer stay apart until a person reads them
+  (identity_proposals.csv). Donors that share one were split by something else: a person decides.
+- `key_move_rows`: List joins, splits, renames and status changes of the old filings, from one frame of their keys. /
+  The earlier keys that merge_keys rows of identity_rules.csv join into one person. / A rename moves no filing between
+  donors and no reviewed row names a key, so it needs no review.
+- `removed_rows`: List, per earlier donor, the filings no longer in the file (the FEC replaced or withdrew them).
+- `new_place_rows`: List each new place of an earlier donor that shares no street, ZIP5 or employer with the donor's
+  others. A place is a name in a city and state, as matching builds a profile: a new filing at a place the donor already
+  filed from joins nothing. A new place joins only on proof, or on a merge_keys row: a donor holding a filing a
+  merge_keys row names is reviewed.
+- `changed_cell_rows`: List the old filings that show another value now, one row per donor, column, value before and
+  value after. / A change of donor key or of identity status is listed by key_move_rows.
+- `new_filing_rows`: Sum up, per committee, the new filings of earlier donors and the donors seen for the first time.
+- `build_report`: Compare two cleaned files and return the rows of changes.csv, identity changes first. rules are the
+  reviewed rows that may join or split earlier donors (build_identity_rules).
+- `summarize`: Count rows, donors, filings and money per kind and column, in the order of the report.
+- `stop_on_unreviewed`: Exit 1, naming the rows to write, while an identity change has no reviewed row.
+- `main`: Compare the cleaned file with the earlier one, write the two reports and stop on unreviewed changes.
+
+### fec/clean/__init__.py
+
+The module:
+
+```text
+Cleaning stage: each filing alone (names, addresses, work), then the steps by donor key, gates and reports.
+```
+
+
+### fec/clean/addresses.py
+
+The module:
+
+```text
+Addresses: each filing alone before matching (clean_addresses), then one pass by donor key after it.
+
+One standard form for a filed US address, offline and the same for the same filing: usaddress names each word of a
+street line; the USPS Publication 28 tables of usaddress-scourgify give the short forms; the USPS ZIP table of
+zipcodes names the cities of a ZIP. A line the parser cannot name stays as filed, without its punctuation.
+
+Steps of clean_addresses, in order, each filing read alone (nothing compares two filings):
+    0. mark_foreign            a filing abroad (filed state ZZ, or a foreign row of address_rules.csv) takes the
+                               state ZZ and no ZIP; the steps below read the US filings only, so a filing abroad
+                               keeps its street and city as filed
+    1. standardize_addresses   USPS standard form of street, unit, city, state and ZIP
+    2. clear_non_street        a street line that holds the filer's own name, a placeholder in either line
+    3. _clean_zips             five-digit US ZIP codes
+    4. apply_address_rules     the fix rows of address_rules.csv: a row names one filing by match_sub_id, or else
+                               every filing whose street, state and ZIP (and unit, when given) read so in standard
+                               form, before any rule is applied; it replaces the cells it fills, and [CLEAR] empties
+                               the street, the unit or the ZIP. Rules do not read each other's results, so their
+                               order does not matter, and two rules that write one cell of one filing stop the run.
+    5. settle_state_and_zip    a ZIP of another state: the state when the city belongs to the ZIP, else the ZIP
+
+One donor, one house, one spelling: once donors are known, one pass (align_donor_addresses) gives each donor's
+filings of one house one spelling. Every key starts with the donor key, so this pass cannot change who a donor is.
+Steps, in order:
+    1. ZIP by city      a ZIP left blank, or one USPS does not give the filed city, takes (with its state) the one
+                        ZIP of the city that the donor files at the same house, when filed as often or more
+    2. street spelling  the spellings of one street that read the same (street_reading) take the one filed most
+    3. street type      a street filed without its type takes the donor's one typed street of that name
+    4. number alone     a house number filed alone (2655) takes the donor's one street at that number
+    5. unit             APT 4, UNIT 4 and # 4 at one street are one unit, written as filed most
+    6. city             the city filed most at the house, a USPS city of the ZIP before any other, the longer at a
+                        tie (PIKESVILLE over BALTIMORE 4 to 4); also where none was filed
+Two streets that do not read alike (E and W, another type, another name) are never joined: geocode.py lists them in
+address_review.csv, and a reviewed address rule decides.
+```
+
+- `zip_place`: Return the state of a ZIP and the cities USPS names for it, in USPS order.
+- `five_digit_zip`: Return the first five digits of a filed ZIP or ZIP+4, with the leading zeros it lost put back.
+- `parse_line`: (street, unit) of one filed line; None when the parser cannot name every word. / an email address is no
+  street
+- `standard_street`: Return the two street lines in standard form: the street, then the unit. / BOX 137 alone on the
+  first line / A house number filed alone, its street left out (2655): the house, not a unit, kept as filed. / C/O a
+  company, then the street / a second street line
+- `standard_city`: Return the city in full, read through the USPS names of its ZIP: no short form, no slip of a letter.
+- `city_is_in_zip`: Say whether a city, as standard_city writes it, is a USPS city of the ZIP (MOUNTAIN BROOK, 35213).
+- `settle_state_and_zip`: Settle a ZIP of another state: the state is wrong when the city belongs to the ZIP, else the
+  ZIP is.
+- `standard_address`: Return the standardized street, city, state and ZIP of one address.
+- `standardize_addresses`: Rewrite every address in its standard form (clean_addresses passes the US filings only).
+- `clear_non_street`: Clear a street line that only repeats the donor's own name, or either line holding a placeholder
+  (HOME, NONE).
+- `build_address_fixes`: Read the fix rows of address_rules.csv (fec.rules.read_rule_rows); a [CLEAR] unit names the
+  unit it clears.
+- `apply_address_rules`: Apply each rule (build_address_fixes) to the filings it names, as they read before any rule. /
+  the filing no longer reads as the rule says it was filed / A rule that matches nothing, or changes nothing, is
+  mistyped or no longer needed.
+- `clean_addresses`: Mark the filings abroad, then clean every US address: standard form, ZIPs, rules, state and ZIP.
+- `mark_foreign`: Give a filing abroad the FEC's state code ZZ and no ZIP, and return which filings are abroad. Abroad
+  is a filing filed with the state ZZ, or one a foreign row of address_rules.csv names (filed with a US state, as
+  Toronto, OH). A foreign postcode is no US ZIP; the filed state and postcode stay in data/raw. / Text with NaN for no
+  ZIP, the type _clean_zips gives the US ZIPs, so both parts join as one column.
+- `house_number`: Return the house number a street starts with (6620 of 6620 N 24TH ST), or "" when it has none. / a
+  number filed alone is a house whose street was left out
+- `street_reading`: Read a street so that two spellings of one street at one house read the same. 6620 24TH ST N and
+  6620 N 24TH ST, 7904 SEVEN MILE LN and 7904 7 MILE LANE, 230 W78 ST and 230 W 78TH ST. The house number is the first
+  word, read without punctuation (35-11 and 3511), and stays apart from the street name: 200 E 83RD ST and 2008 E 3RD ST
+  are two houses, and so are 533 48TH AVE and 5 33 48TH AVE. A letter written after the number is read as the street's
+  first word, so 25A HANOVER RD and 25 A HANOVER RD read the same. The street words are read without spaces or
+  punctuation, each street type in full: 2108 SAWMILL CT and 2108 SAW MILL CT (a short type glued to a word, 2425 LST
+  NW, stays apart). The directions are kept, only their place is set aside: E and W, or a direction filed in one
+  spelling only, still read as two streets; NW and N W read the same. with_type=False leaves out a common street type
+  ending the street (103 STANTON and 103 STANTON AVE). / Each type word in full, so that a word glued to it reads the
+  same: SAW MILL CT and SAWMILL CT.
+- `unit_core`: Return the bare id of a unit; a floor or a building keeps its kind.
+- `align_donor_addresses`: Give each donor's filings of one house one spelling (the steps of this module's docstring).
+- `_take_most_filed`: Filings sharing a key take the spelling filed most among them, the longer at a tie; a blank cell
+  takes it too. A spelling of a preferred filing (a city USPS gives the ZIP) comes before any other, however often
+  filed. / 866 E 8TH ST over 866 E8TH ST: a letter glued to the number after it, however often it is filed / At a tie in
+  count the longer spelling wins (NEWTON CENTER over NEWTON), then the first in alphabetical order, / so the result does
+  not depend on the row order.
+- line 70: The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
+- line 77: A unit word typed before the street: UNIT 8606 7485 VICTORY LANE.
+- line 85: Placeholders written in the street box: a box that holds no answer (N/A, NONE), or HOME.
+- line 88: A number after one of these road types is the road (HIGHWAY 101), not a unit.
+- line 92: Words that start a street's name but that the parser reads as a street type before it: BEACH 137TH ST
+- line 94: PO BOX 12, P 0 BOX 12, POB 12: the box and its number.
+- line 96: C/O, ATTN: a line or the rest of a line that names who receives the mail, not where.
+- `_build_street`: CENTRAL EXPRESSWAY / 750 SOUTH ST: a direction alone before the type is the street's name / 9 W 57 ST
+- `_drop_type_typed_twice`: 320 W 31 ST STREET: a street type typed twice is written once; 8 8 MILE RD and BORA BORA
+  keep both words.
+- `_build_unit`: 5TH FLOOR / PMB #333 is PMB 333 / APT 10 F is APT 10F
+- `_strip_line_extras`: C/O JFI 410 PARK AVENUE; C/O MICHAEL MADDIN 3257 PARKLAND, the street cut after one word /
+  13764RIVOLI / the unit typed first / 100 POND ST C/O IRVING KEMPNER
+- `_find_street_end`: Where the street words end; HIGHWAY 101 (a road number) and RICHMOND D (a cut-off type) stay
+  street.
+- `_is_unit_with_id`: FL 4 and STE 2 are a unit, in Florida and in Sterling too; the state with the first digits of its
+  ZIP (FL 334) / is the place.
+- `_repeats_the_place`: The city, state and ZIP again, often cut by the field: BALT MD, NEW, # LA, ANTA GA3034, FL USA,
+  LOUI MO / (SAINT LOUIS), CINC OH (CINCINNATI, a USPS name of the ZIP), FL BOCARA (BOCA RATON).
+- `_drop_place_after_street`: 22649 SHAKER BLVD BEACHWOOD OH 441: the place typed after the street. A part of the city,
+  the rest cut by the / field, after a street type: 490 HOLIDAY DRIVE, HALLANDALE BEAC. One word of it counts only when
+  a comma or a / period sets it off, since it can be the street's own (55 CENTRAL PARK WEST in WEST NEW YORK).
+- `_read_unnamed_second_line`: A second line the parser cannot name: NUM 303 is a unit, a designator alone or a line
+  naming who receives / the mail (C/O, ATTN) is nothing, the rest stays as filed (PH, BOX 346).
+- `_spell_out_city`: ST LOUIS and FT WORTH in full; a last word with no vowel is a USPS short form (MOUNTAIN BRK,
+  MAYFIELD HTS).
+- `_is_shortening`: The word counts are compared on the next line, so the two sides may differ here. / NEWTON is no
+  short form of NEWTONVILLE
+- `_find_full_zip_names`: USPS lists its own short forms too (PARADISE VLY, SLC): only the full names are answers
+- `_clean_zips`: ZIPs below 00501 are unassigned typos.
+- line 559: The common street types: a street filed without one of these is the same street filed with it.
+- line 563: Longest first, so that NE83 reads NE and 83, not N and E83.
+- line 565: SEVEN MILE and 7 MILE, FIFTH AVE and 5TH AVE, SAINT JAMES and ST JAMES.
+- line 573: Unit designators: APT, UNIT and #. A floor or building is not a unit (FL 3).
+- `_read_street_word`: W78 is W 78, E8TH is E 8TH / 78TH and 78 / CIRCLE and CIR
+- `_house_key`: The place (donor and ZIP, or donor and city) and the street of each filing, read by street_reading when
+  it / has a house number (PO BOX 940 as filed); empty where the place or the street is missing, or the number was /
+  filed alone.
+- `_settle_zip_by_city`: BEVERLY HILLS 90310 once beside 90210 29 times: 90310 is no ZIP of the city. Two ZIPs of the
+  city stay. The / state comes with the ZIP: AVENTURA, NJ 07094 once beside AVENTURA, FL 33160.
+- `_align_streets`: 103 STANTON takes the type of the same donor's 103 STANTON AVE; beside AVE and ST it stays as filed.
+  / A house number filed alone (2655) takes the donor's one street at that number in that ZIP.
+- `_the_one_value`: For each row, the value its key has among the rows of among when it has exactly one; else NaN.
+- `_count_of`: The number of filings of each row's (key, value) in counts, 0 where there are none.
+
+### fec/clean/names.py
+
+The module:
+
+```text
+A contributor's name and type, each read once (read_names).
+
+In order:
+    1. _tidy_filed_names     the filed name without backticks, semicolons, stray dots and double commas
+    2. _filed_types          the type the name and the employer show; the FEC's own code wins over it
+    3. read_name             a person's name from its three boxes; a committee's name loses its tail and periods
+    4. the reviewed rows     a name_fix or entity_type row of identity_rules.csv, by filing or by the name as it
+                             now reads: its name and its type win over the filed ones
+    5. _business_names       an organisation's reviewed company name, a committee's name without a legal form
+```
+
+- `NameRule`: A reviewed name of identity_rules.csv: the name a filing is given, and its type ('' when none). A reviewed
+  type is ORGANIZATION or COMMITTEE/PAC: a name filed as a person's (BANK, FIRST CENTRAL) or a fund the committee words
+  make a committee (MANZANITA ACTION FUND) can be an organisation.
+- `build_name_rules`: Read the name_fix and entity_type rows of identity_rules.csv: by filing (sub_id) and by the name
+  as it reads. A row names one filing by sub_id or a name by name_a, not both; one name has one row. An entity_type row
+  keeps the name.
+- `read_names`: Write each filing's name, its two name boxes, its entity type and, for a non-person, its category. A
+  reviewed type names an organisation or a committee: it has no employer or occupation. / A person's corrected LAST,
+  FIRST also fills the two name boxes.
+- `is_committee_name`: Tell whether a name holds a committee word, a word ending in PAC, or a campaign phrase.
+- `_company_evidence`: Return, for each name, whether it is certainly a company and whether it may be one. Certain: a
+  legal form (LLC, never CO or PA, which a person's name can hold), a reviewed company name, a name a person files as
+  their employer, or an organisation word after a proper name (KAHAN TRUST, DAVID). May be: an organisation word
+  anywhere (TRUST, MARK names a person when the filer says so).
+- `_filed_types`: Return each filing's type: the FEC's code given to its name, else the committee phrase and company
+  evidence. The filer's flag says a person when the name boxes are filled; a name written LAST, FIRST is a person unless
+  the company evidence is certain: a surname can be BANK.
+- `read_name`: (contributor_name, first, last) of a person, from the three filed boxes, the name written LAST, FIRST. /
+  W.DAVID becomes W. DAVID / JOHN SMITH in both boxes / More given names in the filed name than in the first-name box:
+  HARRIS, S. WOLF. / One form for every person's name: no period, in the name and in its two boxes alike (PHILIP H. and
+  / PHILIP H are one spelling). A period carries no information, and a later step must not put it back.
+- `_business_names`: Give organisations their reviewed name and committees a name without a legal form. / A documented
+  company alias can also fix committee names.
+- line 28: Words that mark an organisation when a proper name stands beside them (KAHAN TRUST).
+- line 30: A campaign before the comma or an office after it: TENNEY FOR CONGRESS, CLAUDIA REP.
+- line 36: The words after a comma that end a committee name: TEAM HAGERTY, BILL SEN.
+- line 40: IV and V end a surname only when its box has a comma: SMITH, IV.
+- line 42: An initial or a title before a period in a committee name: J. SMITH, DR. JONES.
+- line 44: A first-name box that holds only a title or a credential: MRS, MD.
+- `_tidy_filed_names`: The first-name and surname boxes need no step of their own: read_name drops the same characters
+  from them. / Remove dots after the comma, keeping dotted tails like "N.A.". / trailing dash ("LEVY, ALLAN -") would
+  leak into first_name / Separate "W.DAVID" while keeping abbreviations like "N.A.".
+- `_read_surname_and_given_name`: LAST, MD, FIRST: a credential between the surname and the given name. / An empty
+  surname box: the surname is the part before the comma.
+- `_drop_titles`: A title before the given name: DR, MRS. One word always stays.
+- `_drop_endings`: A generation or a credential after the surname: JR, III, MD. One word always stays. / IV and V count
+  only when the surname box has a comma: SMITH, IV.
+- `_without_periods`: The space a period leaves before the comma goes too, so that reading the result again changes
+  nothing.
+- `_committee_name`: TEAM HAGERTY, BILL SEN. is TEAM HAGERTY; J. SMITH is J SMITH.
+
+### fec/clean/pipeline.py
+
+The module:
+
+```text
+Clean the raw FEC filings, match donors, check and save the cleaned CSV.
+
+Run: python clean.py
+
+Steps, in the order clean and main run them:
+    1. read_pipeline_csv         data/raw/contributions.csv; read_rules reads data/rules once
+    2. _read_filings             drop a repeated sub_id; read the dates, the FEC's person flag and the generation
+    3. apply_filing_corrections  the reviewed work boxes of single filings, written on the filed cells
+    4. read_names                each name and entity type: a reviewed row, else the FEC's code, else the name
+    5. clean_addresses           USPS standard form and the reviewed address rules, each filing alone
+    6. recipient_committee       committee names; only the cleaned and working columns stay
+    7. read_work                 company, occupation, category and work status, from the filing's own two boxes
+    8. identify_donors           one donor key per person, joined on proof (fec/match)
+    9. _align_donors             one name, the donor's own company rows, one spelling of each house per donor
+   10. resolve_employers         each filing's employer status, and the previous employer of a retired filing
+   11. run_quality_gates         then data/output/contributions_cleaned.csv
+   12. _save_donor_keys          data/cache/donor_keys.csv, so keys stay stable next month
+   13. write_reports             new occupations (of the rosters too), employer spellings, identity proposals
+
+The quality gates (run_quality_gates) are the checks the cleaned data must pass before it is saved or loaded; each
+returns the filings that break it. clean.py runs them before it writes the cleaned file, loader.py the same list
+before it touches the database. Each holds what a new filing, a reviewed row or a reference table can break: a step
+that sets a value by construction is not checked again. A check needing a column the file does not hold fails.
+
+The reports (write_reports) are what is still to be read by a person: new_occupations.csv (occupations with no
+category yet, of the rosters too), employer_spellings.csv (company names that may be one company) and
+identity_proposals.csv (donors that may be one person, not joined: fec/match/proof.py).
+```
+
+- `clean`: Return the matched filings, with the working columns the reports read, and the cleaned output.
+- `_align_donors`: Give each donor one name, their own company rows and one spelling of each house; no step changes a
+  key. / A held filing stands alone here.
+- `main`: Read the raw filings, clean them, run the checks and save the cleaned CSV.
+- `rule_rows_naming_no_filing`: Return the place of each rule row whose sub_id (a column of RULE_SUB_ID_COLUMNS) names
+  none of these filings.
+- `run_quality_gates`: Run every check: {'passed', 'rows', 'checks': {what must hold: filings that break it}, 'issues'}.
+  Last, every sub_id a row of rules_dir names must be a filing: a row whose filing the FEC replaced or dropped stops the
+  run with its file and line.
+- `write_reports`: Write each report and say how many rows wait in it; matched holds the working columns of the matcher.
+- `new_occupations`: List the occupations no row of occupations.csv gives a category, most money first, with their
+  filings. The filings and the roster people the filings do not know (new_donor_rows), whose job the loader loads like a
+  filing's.
+- `employer_spellings`: List pairs of employer names that may be one company, one row per pair; a reviewed row decides.
+  Code cannot tell whether COMPASS and COMPASS INC are one company: "spelling" joins them, "apart" says a person read
+  them as two (for every donor, or with anchor_sub_id for that donor only) and takes them off this list. / Names apart
+  only by THE or a legal form, whoever files them. / One donor's two names: a slip, a shorter name, a second name after
+  a separator, initials.
+- line 87: Read while cleaning and matching, never written: the FEC's own entity type and the generation of the filed
+  name.
+- line 89: What only a person has: a committee or an organisation leaves them empty.
+- `_read_filings`: Foreign and unknown states do not invalidate contributions. / The FEC's own flag, written True or
+  False by pull.py.
+- `_save_donor_keys`: Only a matched filing (an individual who is not held) has a matched key: the next run reads no
+  other.
+- `_find_not_an_employer`: A company row of employer_rules.csv, or a status text no row of occupations.csv reads, can
+  name a status.
+- line 326: The FEC's employer field holds 38 characters: a filed text that long may be cut.
+- `_pair_row`: own: the names as the donor (or, with no donor, everyone) files them; everyone: how many donors file
+  each.
+
+### fec/clean/work.py
+
+The module:
+
+```text
+A filing's employer, occupation, category and status from its own two boxes; then employer status by donor.
+
+Each box text is tidied (capitals, entities, spaces, end punctuation), then looked up:
+    employer_rules.csv      a row names the text as a company, under its reviewed name: in the employer box any row
+                            joining names (a donor's own row too), in the occupation box a "rename" row
+    occupations.csv         the text as a job (its wording and category), a status it states, or nothing
+    status_word             a status filed with a slip (RETIERD, SE;F EMPLOYED, SELF-EMPLO); a different word for
+                            the same thing (MYSELF, JOBLESS) is a row of occupations.csv (status column)
+A text with none of these is a company in the employer box and a job, as filed, in the occupation box, unless it
+has one or two characters, no letter or an email address (it names nothing) or is the filer's own name (the filer
+is self-employed). A text with no row of occupations.csv has no category and is listed in new_occupations.csv for a
+person (or categorize.py) to give it a row.
+
+The filing's work status is the first its boxes state of: retired, not employed, self-employed. Its company is the
+employer box's, else the occupation box's; its occupation is the occupation box's job, else the employer box's,
+else the status the occupation box states. An empty occupation takes the category of the status, else NO
+OCCUPATION. Nothing in read_work reads another filing.
+
+Company names: the reviewed rules file decides; code tidies punctuation and lists what a person should read. A
+donor's own company rows apply once donors are known (apply_donor_company_rows).
+
+read_work leaves in contributor_employer the company each filing names, whatever its status, so that matching
+reads it as proof. Once donors are known, resolve_employers writes the status and moves the company where it
+belongs: a working filing keeps it, a retired filing names it as its previous employer, a filing of a donor with no
+work names none. Every retired filing of a person takes, in this order:
+1. the reviewed answer for the donor (the previous_employer of a row of data/rules/filing_corrections.csv, read from
+   their filings to other committees), on all the donor's retired filings; [CLEAR] means none;
+2. the company the retired filing itself names (RETIRED FROM ACME, or ACME beside RETIRED);
+3. else the company named by the donor's most recent earlier filing, working or retired. Earlier means before this
+   filing in the order (contribution_receipt_date, sub_id), so a tie on the date is settled the same way on every run.
+A filing's value never depends on a later filing. A donor whose identity is not confirmed keeps only what their own
+filing names.
+```
+
+- `status_word`: Return the status a text means: one slip away (two for long words) or a start of SELF-EMPLOYED.
+- `build_occupations`: Read the rows of occupations.csv; stop on a wording that reads on, or on one job with two
+  categories. So a text is read once: the wording a row gives is final, and every row showing one wording gives one
+  category.
+- `company_spelling_key`: Return the name without a leading THE and a closing legal form; spellings sharing it may be
+  one company.
+- `_tidy_employer_name`: Tidy punctuation only: & becomes AND, commas become spaces, plain dots go; the words stay. / A
+  reviewed name keeps a glued & as the reviewer wrote it (S&P GLOBAL); a filed name never does.
+- `_read_name_rules`: Read variant -> canonical rules; a "spelling" row joins spellings but, unlike "rename", proves no
+  company. A row with anchor_sub_id holds only for the donor of that filing, in all of that donor's filings. An "apart"
+  row joins nothing and is read by _read_names_kept_apart.
+- `_read_names_kept_apart`: Read the "apart" rows: two names a person read and found not to be one company. A row with
+  no anchor_sub_id holds for every donor; a row with one holds for the donor of that filing only (WELLS FARGO and WELLS
+  FARGO ADVISORS: a unit for one donor, while another donor's row joins them).
+- `build_company_names`: Read the rows of employer_rules.csv (fec.rules.read_rule_rows); stop on two rows that
+  contradict each other. / Resolve explicit chains; a spelling cannot acquire two meanings globally.
+- `documented_employer_name`: Return the reviewed name for a company spelling, or None if the rules do not list it.
+- `names_kept_apart_for_donors`: Return (donor, pair) for each "apart" row that holds for one donor only.
+- `reviewed_employer_name`: Return the reviewed spelling of an employer name for every donor, else the name with its
+  punctuation tidied.
+- `apply_donor_company_rows`: Apply the reviewed company rows of one donor (anchor_sub_id), once donors are known. A row
+  names the company a donor's filings mean by a text: the company read_work found, or, when it found none, the text of
+  the employer box (SCULPTOR, NM: a word or two letters that name no company for anyone else).
+- `_differ_by_short_words`: Tell whether two names have the same words but for words written short in one (ROBICO MGMT,
+  MANAGEMENT).
+- `_is_slip`: Tell whether two company names are a typing slip apart: the spacing, or one letter (two in a long name). /
+  A number is never a slip: STORE 12 and STORE 13 are two stores. / Measured on the filings of 2026-11-29: 58 pairs of
+  one donor at these lengths, each read, each one company.
+- `_what_parts`: Return what parts two company names of one donor. "legal form", "slip", "shorter name" (one name starts
+  with every word of the other), "second name after a separator" (ACME / BETA beside ACME: two organisations named
+  together), "initials" (BMA beside BRAMAN MANAGEMENT ASSOCIATION), "short word" (ROBICO MGMT beside ROBICO MANAGEMENT),
+  or nothing. An apostrophe is no difference here (EDDIES, EDDIE'S OF ROLAND PARK).
+- `own_spelling_pairs`: Find two employer names of one confirmed donor that may be one company and that no reviewed row
+  settles. Each pair is (donor, name, other name, what parts them): "legal form" when only THE or a legal form does,
+  "slip" when a typing slip does, "shorter name" when one name starts with all the words of the other. Code joins none
+  of them: the same text can be one firm written short, a unit of it, a firm renamed, or another firm
+  (docs/decisions.md, 2026-12-14). A reviewed row decides.
+- `employer_status`: Return retired, not_employed or self_employed as the boxes state it, else active with a company or
+  missing.
+- `employer_statuses`: Return the employer status of every filing; a committee and an organisation are named for their
+  type.
+- `WorkRules`: What the reviewed rules say about a work text: employer_rules.csv and occupations.csv.
+- `BoxReading`: What one box text names: a company, a job (the wording shown), a status, the job's category.
+- `tidy_box_text`: Return a box text in capitals, entities written out, single spaces, no end punctuation; '' for no
+  answer. Digits after a word are keying noise in an occupation (OWNER3, DENTIST 3779), part of a name in an employer
+  (ROC360).
+- `read_box`: Read one tidied box text by lookup; employer says which box it was filed in, filer is (first, last name).
+  / One or two characters, no letter or an email address name nothing, unless a rename row says otherwise (HP). / A text
+  a company row names is a job only when its row gives the wording (PRESIDENT, ACME INC). / The status the row states:
+  its status, else a wording or a category that is one (SELF-EMPLOYED).
+- `_status_of`: Return the first status of: RETIRED, a status of no work (as NOT EMPLOYED), SELF-EMPLOYED.
+- `read_filing_work`: (company, occupation, category, status) of one filing from its two tidied boxes; filer is (first,
+  last).
+- `read_work`: Set the company, occupation, category and work status of every person from the boxes of their filing.
+  contributor_employer holds the company the filing names, whatever its status, so that matching reads it as proof;
+  _work_status holds the status; _employer_text keeps the employer box for a donor's reviewed company rows.
+  reviewed_categories is the category a row of filing_corrections.csv gives a filing, by sub_id.
+- `_company_named_earlier`: Return, for each filing, the company named by the same donor's most recent earlier filing,
+  or ''. / The last company named up to and including each filing, then moved one filing down, / so that each filing
+  sees only the filings before it.
+- `previous_employers`: Return the previous employer on each retired filing of a person, as of that filing. / The
+  company each filing names that counts for later ones: a working or a retired filing's. / A donor whose identity is not
+  confirmed keeps only what their own filing names.
+- `resolve_employers`: Set each filing's employer status, the previous employer of each retired filing, and the current
+  employer. reviewed_rows are the rows of filing_corrections.csv that give a previous employer.
+- line 62: status word -> its letters alone; on a tie the earlier status wins
+- line 94: The wording shown for a text that reads otherwise (ATTY is ATTORNEY); '' when the text names no job.
+- line 146: An & that is not glued between two letters or digits: the one in "A & B", not the one in S&P.
+- line 148: A dot that does not start a web ending: the ones in "L.L.C.", not the one in AMAZON.COM.
+- `_check_names_kept_apart`: One row says the two are one company and another says they are not: a person must settle
+  it.
+- line 243: (anchor sub_id, spelling, reviewed name): a row that holds for the donor of that filing only.
+- line 245: Two names a person read and found not to be one company: for every donor, and for the donor of one filing.
+- line 248: The texts a "rename" row for every donor writes or reads, as employer_rule_key writes them: each names a
+  company wherever it is filed.
+- line 251: The texts any row joining names writes or reads, for every donor or for one: filed as an employer, each is
+  the name of a company to someone, so it is read as one there.
+- `_anchor_donors`: Resolve evidence to its current donor; never match by company.
+- `_check_donor_rules`: A row for one donor may not join what is kept apart, nor lead to another row of that donor.
+- line 361: What starts a second organisation written after the first one in one box.
+- line 363: A company word written short and a word it can stand for (ENT is ENTERTAINMENT or ENTERPRISES): read only to
+  find a pair for the report, word by word; no name is written out.
+- line 444: The work status read_work took from the boxes, and the employer_status it gives.
+- line 463: A box that holds no answer at all (N/A, NONE, INFORMATION REQUESTED).
+- line 465: RETIRED, SELF-EMPLOYED and the statuses of a filer with no work (NOT EMPLOYED, HOMEMAKER, STUDENT).
+- `_names_the_filer`: The filer's own name, without a legal form: MICHAEL KOSS, not ROBERT C GILBERT PA.
+- `_reviewed_previous_employers`: The text the donor filed elsewhere, read as an employer box is.
+
+### fec/common.py
+
+The module:
+
+```text
+Shared by every stage: the log, settings and paths, files, text helpers, the vocabulary, columns and places.
+```
+
+- `setup_logging`: Send every message, as written, to the console; set up once. / force UTF-8 on Windows: cp1256/cp1252
+  can't encode some log characters
+- `read_rows`: Read a CSV file into a list of row dicts; a byte-order mark left by Excel is ignored.
+- `read_pipeline_csv`: Read a pipeline CSV, keeping ID leading zeros and surnames like NULL and NA.
+- `write_csv_atomic`: Write CSV, without the row numbers, to a temporary file, then replace the target.
+- `name_words_without_initials`: Word set of a personal name, ignoring order, punctuation and initials.
+- `_rows_by_list`: Every row of words.csv, grouped by list in file order, read once.
+- `word_rows`: Return the rows of one named list, in file order; a name the file lacks is an error.
+- `word_map`: Map each word of one named list to what it means, in file order; a word written twice stops the run.
+- `check_input`: Stop when a column the stage reads is missing: the file was written by an older stage.
+- `is_abroad`: Mark the filings whose state is the FEC's code for abroad.
+- `address_keys`: Return the key the geocode cache uses for each filing: street|city|state|zip.
+- `distance_km`: Return the distance in km between two (latitude, longitude) points on the Earth (the haversine
+  formula).
+- `load_env`: don't override existing env vars
+- line 105: Built-in spellings and the one vocabulary file; reviewed decisions stay in data/rules.
+- line 111: Raw FEC data, kept the same as the FEC by pull.py. The second file lists the filings the FEC replaced (an
+  amended report) or withdrew, and when.
+- line 118: Reference files, added to by hand: the committee list and the company offices.
+- line 124: Reviewed decisions, every row with its source: the five files of data/rules, read by fec/rules.py.
+  categorize.py adds rows to the occupation table.
+- line 128: Kept between runs: map points already looked up, and each matched filing's donor key so keys stay stable.
+- line 132: Reports written for a person to read, each by one command: clean.py, categorize.py, geocode.py, changes.py.
+- line 142: A reviewed cell that empties the value it names, in every file of data/rules.
+- line 280: The legal forms of a company name (LLC, INC, LLP), longest first, so PLLC is read before LLC and APC before
+  PC.
+- line 282: A form that is also a word (CO, PA) proves no company when it stands inside a person's name.
+- line 284: The form at the end of a name, as it may be written: LLC, L.L.C., "ACME, INC.". CO stays on the name: a name
+  the FEC cut short often ends in CO (CHAMBER OF CO), and CO is also Colorado.
+- line 290: The columns of data/rules that name a filing by its sub_id. pull.py moves them to the filing the FEC
+  re-issues, and the quality checks stop on one that names no filing.
+- line 321: The five boxes of a filed address, in the order standard_address takes and returns them.
+- line 332: What the loader reads: the file after the last stage, where geocode.py writes the map point before the work
+  status.
+- line 368: One table for the states: the database loads its code and name columns, the checks here read the rest.
+- line 375: The FEC's state code for an address abroad: every foreign filing ends with it, and nothing else does.
+
+### fec/database/display_names.py
+
+The module:
+
+```text
+Store names as people read them: HAIM SABAN is stored as Haim Saban, 251 H ST NW as 251 H St NW.
+
+The FEC files names in capitals. Cleaning, matching and loading keep working on those capitals; the last load
+step rewrites donor names, streets, cities, company names, jobs and job categories in the database, so the
+website and the chatbot show them as they are. Only the capitals change: a job stays the words the donor filed.
+```
+
+- `case_stored_text`: Rewrite stored names, places and work in normal capitals, once every row is linked.
+- `cased_name`: Write a stored name, place or job in normal capitals; an empty value stays as it is. / Each part around
+  a hyphen or slash is cased on its own: Smith-Jones, N/A.
+- `_name_word`: One word with its commas and brackets: (VP), CEO, and VP, keep their capitals.
+- `_cased_word`: One word of a name: listed acronyms kept (name_acronyms), ActBlue, McDonald, O'Brien, 31st, 4B.
+
+### fec/database/pipeline.py
+
+The module:
+
+```text
+Load the cleaned FEC data into PostgreSQL in one transaction.
+
+Run: python loader.py --reset
+
+Steps, in order (main -> _reload_tables), all in one transaction:
+    1. read_load_input (before the database is touched), check_reader_role, verify_extensions
+    2. reset_schema, create_schema (schema.sql), load_lookups (occupation categories, committees)
+    3. load_donors, load_addresses, load_employers (with their primary office), load_donor_links, load_contributions
+    4. load_reference_tables, load_roster_tables
+    5. case_stored_text, refresh_donor_profiles, grant_read_access
+
+The roster people the filings do not know are added to the filings as rows without a contribution
+(new_donor_rows), so step 3 loads their donors, addresses and jobs too; a roster person who files is that donor,
+and adds only an image, committees and a card (step 4). Every row goes in through insert_rows (tables.py).
+```
+
+- `verify_extensions`: Require the extensions the schema uses; only a superuser can add them.
+- `reset_schema`: Drop every public table and view, after checking the loader owns them all.
+- `grant_read_access`: Leave the reader login with SELECT on every table and view, and nothing else.
+- `read_load_input`: Read and check the cleaned filings and the company offices, under the reviewed company names. The
+  filings pass the quality gates of clean.py; only the offices of companies in this data are checked.
+- `main`: Entry point: reset and reload the database from the cleaned CSV. / One transaction from the drop to the
+  grants: `with conn` commits at the end, and rolls back on a failure, / which keeps the old database.
+- line 59: pg_trgm for name search; cube and earthdistance for map radius queries.
+
+### fec/database/rosters.py
+
+The module:
+
+```text
+The leader and key-accomplice rosters, read once for clean.py's report and for the loader.
+
+A roster person the filings know is that donor: the roster adds their image, committees and card text only. A
+person the filings do not know becomes a donor of their own, read as a row shaped like a filing, so that the donor,
+address and employment loaders treat them like a filing without a contribution. Their employer and occupation are
+read like a filing's: the reviewed company name, the category of the occupation, the work status of the two.
+```
+
+- `read_rosters`: Return the people of both rosters, each under their donor key. filed_keys are the donor keys of the
+  cleaned filings. A roster person who files is named by their donor's key, which the key cache keeps from one run to
+  the next; one who does not file has a key of their own.
+- `new_donor_rows`: Return one row shaped like a filing for each roster person the filings do not know: the first
+  roster's. / leaders.csv has no name columns; its names are written LAST, FIRST. / Read like a filing: the two boxes
+  alone. / The roster's address in the standard form of the filings (777 THIRD AVE is 777 3RD AVE): one address row
+  each. / A coordinate that is not a number stops the load, so that a typing slip is seen.
+- line 17: Roster file and the prefix of its name, address and job columns.
+
+### fec/database/tables.py
+
+The module:
+
+```text
+Fill the tables: every row goes in through insert_rows, in the order pipeline.py calls the loaders.
+
+Each loader of the filing tables adds the IDs it created to df as a new column, which the next one reads.
+The filings come as clean.py decided them: a company only on a working filing, a previous one only on a retired one.
+Company offices: each company's primary office, when it is publishable, under the company's reviewed name.
+```
+
+- `offices_under_reviewed_names`: Put each office under its company's reviewed name, so a rule that joins two spellings
+  joins their offices. A row that comes from a joined spelling is dropped when it has no address or repeats one the
+  company has, and its primary mark gives way to the company's own primary office. / The company's own rows first, in
+  file order; then the rows of its other spellings.
+- `check_employer_locations`: Stop on a company with no or two primary offices, or an office of unknown trust.
+- `publishable_offices`: Return the primary office of each company, when it is publishable, in the standard form of the
+  filings. The office's street is read like a filed one: the unit goes to the second street line (848 BRICKELL AVE PH1
+  is 848 BRICKELL AVE, # PH1), so an office at a donor's address is that address. / A town alone is a location; a row
+  with neither street nor town is not.
+- `missing_as_none`: Return the frame with Python values, None where a value is missing.
+- `to_rows`: Return the frame's rows as tuples, None where a value is missing.
+- `row_keys`: Return each row as insert_rows keys it: a tuple, or one value alone when the frame has one column.
+- `insert_rows`: Insert the frame into table, its columns named as the table's. With returning, the ID column, return
+  each new ID by the row's values in the key columns (all by default).
+- `load_lookups`: Load the occupation categories and the committees, add their IDs to df and return committee IDs by
+  short name. / committees.csv has the columns of the committees table. / A committee with no short name receives no
+  filing and no roster names it.
+- `load_donors`: Load each donor as named on their latest filing (the higher sub_id on one day); return the IDs by donor
+  key. / A committee or organization has only a full name; it is stored as the last name.
+- `employer_names`: Return the companies the filings name: current employers, and the previous ones of retired filings.
+- `load_addresses`: Load each donor and office address once, add address_id to df and return the IDs by address. / An
+  address keeps the first coordinates found for it: a filing's, then a company office's, then a roster's.
+- `load_employers`: Load the companies with their primary office and add employer_id and previous_employer_id to df.
+- `load_donor_links`: Load each donor's addresses and distinct employments; add donor_address_id and donor_employment_id
+  to df. / Committees and organizations have no employment.
+- `load_contributions`: Load every filing with the IDs of its donor, committee, donor address and employment.
+- `load_reference_tables`: Load the state and ZIP reference CSV files, then the state of each ZIP area. / The state of a
+  ZIP area is the state of its county: a county FIPS code starts with its state's.
+- `load_roster_tables`: Load the images, the leaders with their committees, and the key accomplices' cards. The people
+  are read by fec/database/rosters.py; those the filings do not know were loaded as donors first. / A leader's
+  committees are written as {AIPAC,DMFI}; blank for a leader of no committee. / A person on both rosters keeps the image
+  of the roster loaded last. / A display order that is not a number stops the load.
+- line 17: How far a company address is proven; only the first two are published.
+- line 90: The address columns of the addresses table, in the order of ADDRESS_COLUMNS.
+- line 93: Filing column and the donor_employments column it fills; together they are the table's UNIQUE key.
+
+### fec/geocode.py
+
+The module:
+
+```text
+Find map points for the cleaned addresses: the cache first, the Census batch, then OpenStreetMap one by one.
+
+Run: python geocode.py
+     python geocode.py --cache-only   asks no map service: an address the cache lacks stays without a point
+                                      (the check on GitHub runs this way)
+
+Steps, in order (main):
+    1. read_pipeline_csv       data/output/contributions_cleaned.csv
+    2. read_geocode_cache      data/cache/geocode_cache.json: the answer of every earlier lookup, by address
+    3. geocode_addresses       check new addresses with the Census batch (check_with_census), then look up in
+                               OpenStreetMap what it did not place (nominatim), and save the cache; with
+                               --cache-only, only count them
+    4. apply_coordinates       latitude and longitude from the cache, when accepted_coordinates accepts the point;
+                               a filing abroad (state ZZ) stays empty
+    5. write_address_review    data/reports/address_review.csv: the addresses no map found (no_map), and one
+                               donor's house number filed under two places that the pass by donor
+                               (fec/clean/addresses.py) did not join (two_streets: a slip, E and
+                               W, a number split by a space, a move, one street under two ZIPs), with the distance
+                               of their points. A decision is a row of data/rules/address_rules.csv: a fix, or a
+                               left_as_filed row, which takes the address (no other_street) or the house pair
+                               (other_street, and other_zip when the ZIPs differ, for the donor of anchor_sub_id)
+                               off the list
+    6. write_csv_atomic        save the CSV with the coordinates, once the columns clean.py wrote are found
+                               as they were read (_clean_columns_as_text)
+
+The two map services: the Census batch checks many addresses at once, Nominatim (OpenStreetMap) one at a time. Each
+has one reader of its answer, which keeps a point only at the same house number in the same state and ZIP.
+```
+
+- `nominatim`: Look up a US address in OpenStreetMap; a territory is also asked under its own country code.
+- `census_batch`: Check up to CENSUS_BATCH_SIZE addresses ("street|city|state|zip") in one Census batch request. Each
+  answer says whether the Census found the address exactly (Exact), only after a correction (Non_Exact, with the address
+  it found), more than once (Tie) or not at all (No_Match), and its point when it found it.
+- `read_geocode_cache`: Read the cache of every earlier lookup by address "street|city|state|zip", or empty on a first
+  run. An entry holds a point (lat, lng, country) and its source, the service or person that placed it; the Census batch
+  check (census_check, and census_address when the Census corrected the address); and lookup_status, how the last lookup
+  one by one ended (found, not_found, transient_fail). An entry without a point has no source.
+- `can_have_point`: Return whether the address of a cache key (street|city|state|zip) is a US street a map can place.
+  Not an empty street, a PO box, a street starting with punctuation (#10 MAIN ST) or a house number alone (2655), which
+  names no street: a lookup would return some other street's house with that number. An address abroad gets no map
+  point.
+- `accepted_coordinates`: Return the (lat, lng) of a cache entry, or None when the address or the point fails a check.
+  The point must come from a source that places the street address itself, and lie in the US (or the territory) within
+  one degree of the state's bounding box.
+- `check_with_census`: Check with the Census batch every address the cache holds no Census check for. The answer is kept
+  in the cache entry (census_check, and census_address when the Census corrected the address). An address with no
+  accepted point yet, one an earlier lookup did not find included, takes the Census point; a point an earlier lookup
+  found is kept.
+- `geocode_addresses`: Check new addresses with the Census batch, then look up in OpenStreetMap what it did not place.
+  The cache is saved as the lookups go. With cache_only, nothing is asked and the cache is not written: the addresses a
+  lookup would ask about are only counted.
+- `apply_coordinates`: Set latitude and longitude from the accepted cache entries; a filing abroad (state ZZ) stays
+  empty.
+- `write_address_review`: Write the addresses no map found and the houses one donor files under two places, for a person
+  to read.
+- `main`: Read the cleaned data, geocode the addresses not yet in the cache and save. / The coordinates go before
+  employer_status, in the order the loader reads.
+- line 75: The batch form takes at most 10,000 addresses a file
+  (https://geocoding.geo.census.gov/geocoder/locations/addressbatch?form); a file of 10,000 can take longer than the
+  server keeps the request open, so the addresses go 2,000 at a time.
+- line 84: Nominatim answers of these kinds are an area or a road, not the address itself.
+- line 87: Without a house number, an answer of these kinds is the place itself: a building, a shop, an office.
+- `_seconds_between_nominatim_requests`: The public server asks for slow use; one's own server (NOMINATIM_URL) may go
+  faster, never under a second.
+- `_request`: A busy service (429, 5xx) or a broken connection is asked again twice; any other refusal stops at once.
+- `_is_same_house`: The answer's house number, state and ZIP against the address asked; a part the answer lacks is not
+  checked.
+- `_read_census_batch_row`: A row: id, address sent, Match / No_Match / Tie, Exact / Non_Exact, address matched,
+  "lng,lat", ...
+- line 217: Cache sources that place a point at the street address itself.
+- line 221: The Census answers for an address it did not find exactly where it was filed.
+- `_needs_lookup`: An address no lookup found is not asked again; one the services could not answer is.
+- `_look_up_and_record`: A point an earlier run stored is kept when this lookup finds none.
+- `_record_census_check`: Only an address the Census corrected keeps what the Census found, for the review list.
+- `_addresses_no_map_found`: An address OpenStreetMap or Google placed at its house number exists, even when the Census
+  writes it another / way (2165 MAYA PALM DR E for 2165 E MAYA PALM DR) or does not know it.
+- `_one_house_number`: Two streets filed at one house number: the same first number, or the same digits read across a
+  space (10 17 / GREENTREE DR and 1017 GREENTREE DR). Only a listing: nothing is joined by it.
+- `_km_apart`: The distance between the map points of two places, or empty when one has none.
+- `_houses_under_two_places`: Every two places of one confirmed donor's house number in one state, the place filed most
+  first; a pair a / person read and left as filed is not listed.
+- `_clean_columns_as_text`: geocode.py adds the coordinates only: the columns clean.py wrote must be written back as
+  they were read.
+
+### fec/match/__init__.py
+
+The module:
+
+```text
+Matching stage: profiles and proof, the name phases, donor keys, and one name per donor.
+```
+
+
+### fec/match/keys.py
+
+The module:
+
+```text
+The reviewed rows of identity_rules.csv about who a donor is, and the keys of the donors matching found.
+
+merge_keys    the donors of two filings (sub_id_a, sub_id_b) are one person; a row whose review_status is proposed
+              has not been read by a person: it joins nobody and waits in identity_proposals.csv
+separate      two names, optionally at a place (a city, or two ZIP5s), are different people
+hold          one filing belongs to no confirmed donor
+hold_address  a name at a street and ZIP belongs to no confirmed donor
+donor_name    the donor of one filing (anchor_sub_id), who files two forms of their name, is shown under canonical_name
+
+A row about one donor names a filing of theirs, never a donor key: a key is a name the run gives, and a filing
+stays the same filing from one run to the next (pull.py moves the anchor when the FEC re-issues it).
+
+Keys: a key per group, the earlier key when the group had one, a key per held group. A held filing (a joint name,
+an unproven owner) belongs to no donor: it takes no part in matching and counts toward nobody. The checks after the
+keys stop the run when one donor holds a JR and a SR, or a reviewed separate pair.
+```
+
+- `IdentityRules`: The reviewed donor identity rules, as build_identity_rules reads them; a test may give its own.
+- `build_identity_rules`: Read the rows of identity_rules.csv (fec.rules.read_rule_rows) about who a donor is. / A row
+  with two ZIPs names two profiles (one name in one ZIP5); a row without them, every ZIP of each city.
+- `filed_places`: Return each filing's (name, city, state, ZIP5), the place a separate row is read against.
+- `places_kept_apart`: Tell whether a separate row names a place of each side (filed_places): they are different people.
+- `filings_kept_apart`: Tell whether a separate row names a name and place of each side: the two sides are different
+  people.
+- `separated_places_in`: Return two names and places of these filings that a separate row keeps apart, or None.
+- `group_key`: Return the key of a group named by text: its root profile, a committee's name, a held group.
+- `held_groups`: Return a hold rule's group per row: by sub_id, else by name, street and ZIP; '' for a filing not held.
+- `apply_donor_key`: Write the key of each matched filing; a committee or an organisation hashes its name without dots
+  and spaces.
+- `keep_earlier_keys`: Give each group the earlier key its filings had (skip: held filings claim none); return earlier
+  keys unused. It only names the groups: who is one donor was decided in matching, reviewed merges included. / A new key
+  must not land on an earlier key now held by someone else.
+- `hold_unproven_filings`: Give each group of held filings (held_groups) a key of its own and the status held, away from
+  totals.
+- `validate_donors`: Stop when one donor holds two generation suffixes (JR and SR) or a pair a separate row keeps apart.
+- line 33: Two names that are different people, and two places that are: (name, city, state, ZIP5 or '' for the city).
+- line 36: Two filings whose donors are one person (merge_keys rows): matching joins them before keys are named.
+- line 38: The merge_keys rows nobody has read (review_status proposed), each as the row: listed, never applied.
+- line 40: A filing -> the one name its donor is shown under (LAST, FIRST) when their filings carry two forms of it.
+- line 42: sub_id -> hold group, and (name, street, zip5) -> hold group for later filings too.
+
+### fec/match/names.py
+
+The module:
+
+```text
+One name per donor.
+
+The surname is the one the donor files most. A given name is shown in its fullest spelling (MATTHEW over MATT),
+slips aside: a rare one-letter slip (ZIPORAH beside 87 ZIPORA), or a spelling that no other donor files and that
+only adds stray letters inside one this donor files more often (BASAHEVA beside 29 BASHEVA). MARTIN beside MARTY
+is a name, and ELIHU beside ELIE a fuller one. A middle or maiden name the donor
+files often is shown on all their filings (JOHN beside JOHN KALB); one filed once or twice waits for a reviewed
+donor_name row, which also decides between two forms of a name (JOEL and YOEL). Another given name under the same
+donor (a spouse on a joint account) keeps its own.
+```
+
+- `_is_slip_of`: Tell whether a given name is a slip of one filed more often, not a name or a fuller spelling of it. / A
+  name hardly anyone files: one letter away, or the other name with two letters after it (ALANAN, ALAN).
+- `_adds_stray_letters`: Tell whether a spelling is another with letters added inside it, not at its end (BASAHEVA,
+  BASHEVA).
+- `_fuller_form_filed_often`: Return the one fuller form of a given name that the donor files often: JOHN beside JOHN
+  KALB. A fuller form filed once or twice can be a slip or a filing that names a second person, and two fuller forms
+  (EILEEN GLASSEE, EILEEN GLASSER) do not say which is right: a reviewed donor_name row decides those. / MARGERY ARCHIE
+  beside ARCHIE: the added word is a name this donor also files alone.
+- `donor_names`: Return the donor's surname and, for each filing, the given name to show; everywhere counts all donors'
+  names. / the surname typed again in the first-name box is no given name
+- `name_donors`: Give each donor one surname and each of their given names one spelling, or the reviewed name of a
+  donor_name row. reviewed_names: a filing of the donor -> the name (LAST, FIRST), shown on every filing of that donor
+  when their filings carry two forms of it (JOEL and YOEL). / Worked out donor by donor in plain lists, then written to
+  the frame once.
+- line 23: The same count that makes a first name rare in name_donors.
+- line 25: One letter before the surname that is part of it: O NEIL, D ANGELO; L only before a vowel or H (L ESPERANCE).
+- `_strip_asides`: JOHN.
+- `_find_surname_root`: KARNEY GUREN beside GUREN: the same surname when the donor files KARNEY as a given name
+- `_group_given_names`: P R beside P RICHARD: initials that a fuller filing spells out are the same name
+
+### fec/match/phases.py
+
+The module:
+
+```text
+Give every person one donor key; fec/clean/pipeline.py then aligns each donor's filings.
+
+Steps of identify_donors, in order:
+    1. held_groups                  the filings a reviewed rule holds, read once: they are not matched
+    2. match_donors                 one name in one ZIP5 is a profile (proof.py); find candidate name pairs,
+                                    then join them on proof, strongest first; then the reviewed merges join
+                                    the donors of their two filings
+    3. apply_donor_key              write the key on every matched filing, committee and organisation;
+                                    the pairs left apart go in _unproven_with, for
+                                    data/reports/identity_proposals.csv (proof.py)
+    4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv): it names groups only
+    5. hold_unproven_filings        filings whose owner is not proven count toward nobody
+    6. validate_donors              stop if a JR and a SR, or a reviewed separation, were joined
+
+The five phases that find a candidate pair of profiles:
+1. the same normalised name (LAST|FIRST)
+2. first-name variants of one surname: nickname, typo, truncation
+3. surname variants, sharing a street, or a ZIP5 and an employer
+4. other formats of one name: FIRST, LAST or the words reordered, sharing a street or a ZIP5
+5. a surname inside a compound surname, on the same street
+
+A candidate pair joins when it shares proof (a shared street, ZIP5 or employer, proof.py) and no guard stops it:
+two different middle names, two generation suffixes (JR and SR), or a reviewed separate row. No score sits beside
+the proof (2026-12-16): the same name in the same state, however rare, is no proof (the owner, 2026-12-14), and
+two profiles that share proof are not kept apart for a common name. A candidate pair filed in one state with no
+proof is listed in data/reports/identity_proposals.csv, where a reviewed merge_keys row can join it. The phases
+only find pairs; the joins come after, the strongest proof first, so no join depends on the order of the rows or
+of the phases. The reviewed merges join the profiles of their two filings last, before the keys are named.
+```
+
+- `UnionFind`: Track connected items, and the items of each group, with path compression and union by rank.
+- `UnionFind.find`: Return the root of item's group, adding item as its own group if new.
+- `UnionFind.union`: Join the groups of item_a and item_b; return False if they were already one group.
+- `match_donors`: Match donor profiles (one name in one ZIP5) on proof, then join the reviewed merges. Return each
+  filing's donor_key and _profile_id and, on the first filing of a profile, the sub_ids of the first filings of the
+  profiles it was left apart from (_unproven_with): the pairs a person should read in identity_proposals.csv. / The
+  pairs to read are those left apart once the proof joins are made, and before the reviewed merges. / A row whose filing
+  is not matched here (held, or not in these filings) joins nobody. / A group's key is read from its root profile: last
+  month's keys are reused later (keep_earlier_keys).
+- `candidate_pairs`: Return every pair of profiles the five name phases find, each as its two profile ids in order.
+- `_variant_name_pairs`: Phases 2 and 3: two first names of one surname that may be one; two surnames a typo apart, one
+  first name.
+- `_compound_surname_pairs`: Phase 5: a longer name adds up to two words to a shorter one and holds its first name
+  (ER-KOHEN-HURWITZ). / A hyphen joins the words of a compound surname (ER-KOHEN-HURWITZ holds ER-KOHEN).
+- `_name_format_pairs`: Phase 4: other formats of one name (FIRST, LAST; LAST, MIDDLE FIRST; FIRST-MIDDLE), sharing a
+  street or ZIP.
+- `middle_names_conflict`: Tell whether two profiles file two different middle names: two different people. The same
+  words in another order (LAST, MIDDLE FIRST) name one person, so their middle names are not compared. A middle name on
+  one side only, an initial of the other side's middle name or a one-letter slip of a longer middle name is no conflict;
+  two different initials are (DAVID A and DAVID S).
+- `_Matcher`: The profiles, their groups so far, and the reviewed separations no group may cross.
+- `_Matcher._kept_apart`: Tell whether a reviewed separation names a profile of each group: the whole groups then stay
+  apart.
+- `_Matcher.may_join`: Tell whether the groups of two profiles may join: one generation suffix at most, and no separate
+  row. / A suffix on one side only (JR beside no suffix) joins only on a shared street.
+- `_Matcher.join_on_proof`: Join the candidate pairs that share proof, the strongest first. The strongest proof is a
+  shared street, then a ZIP5, then an employer, so when proof links a profile to both sides of a separate row its street
+  decides (WEINBERG, BARBARA ANNE, 2026-12-16). Pairs of one strength are read against the groups the stronger ones
+  made, never against each other: if together they would make a group that a separate row or two generation suffixes
+  forbid, none of them in that group joins.
+- `_Matcher._without_conflict`: Return the pairs whose joins together make no group holding a separated pair or two
+  generation suffixes.
+- `_Matcher.pairs_to_read`: Return the candidate pairs left in two groups that no guard stops: no proof in one state, or
+  proof refused. Proof is refused when pairs of one strength together would make a group a separate row or two
+  generation suffixes forbid, or when the fact they share is not proof (refused_proof).
+- `identify_donors`: The hold rules change this status later. / A held filing (a joint name, an unproven owner) belongs
+  to no donor and cannot join two people. / Saved by clean.py so the next run reuses these keys: it reads those of the
+  matched filings, no others.
+
+### fec/match/proof.py
+
+The module:
+
+```text
+Donor profiles, what may join two of them into one person, and the pairs listed for a person to read.
+
+A filed name is read as matching compares it, and two first names or surnames may be one (a nickname, a typo).
+What may join two profiles is a shared street, ZIP5 or employer: the owner's rule of 2026-12-14, the same name,
+however rare, never joins on its own. Since 2026-12-16 a ZIP5 is no proof when the two sides file two first-name
+forms at two streets in it, and an employer is no proof when the two sides share no state. Matching (phases.py),
+the identity proposals below and changes.py all read proof through this file, so it means one thing everywhere.
+
+identity_proposals lists the donors that may be one person but share no proof (identity_proposals.csv). Four kinds
+of rows, most money first:
+    proposed_merge      the donors of the two filings of a merge_keys row nobody has read (review_status proposed),
+                        with its evidence and source. The owner's reading turns it into a reviewed row, or deletes it.
+    no_shared_proof     two donors of candidate names (one name, or a nickname or a typo of it) filed in one state,
+                        with no shared street, ZIP5 or employer: matching did not join them. One name in two ZIPs of
+                        one city is such a pair, since a profile is one name in one ZIP5. A reviewed merge_keys row
+                        joins them; a separate row records that they were read apart.
+    proof_not_joined    two donors of candidate names who share a street, ZIP5 or employer in the cleaned file and
+                        were not joined: pairs of one proof that together would join what a separate row keeps
+                        apart, or a donor's own company row (anchor_sub_id), applied once donors are known, that
+                        makes two employer texts one (LSV, LSV ASSET MANAGEMENT). A reviewed merge_keys row joins
+                        them.
+    proof_refused       two donors of candidate names who share a fact that is not proof (evidence names it): an
+                        employer filed in two states with no state in common, or one ZIP5 where the two sides file
+                        two first-name forms at two streets. A reviewed merge_keys row joins them.
+A pair is listed once: a proposed row takes the place of its pair in the other kinds. A pair a separate row keeps
+apart is not listed: matching does not note it.
+Each row shows both sides as filed: names, cities, ZIPs, streets, employers, first and last date, filings, money,
+and the distance between their nearest two homes when the geocode cache places both.
+```
+
+- `filed_name_words`: Every word of the filed name, initials included, whatever the order.
+- `normalize_name`: Normalize to LAST|FIRST (drop middle, suffixes, apostrophes); read_name already took every period
+  out.
+- `first_names_may_match`: Tell whether two different LAST|FIRST names of one surname have nickname, near or short first
+  names. A short form is a first name of three letters or more that begins the other and is at most two letters shorter
+  (CHRIS, CHRISTA); a shorter one is a nickname row (TIM, TIMOTHY). Both names are read alone: which other first names
+  this file holds changes nothing (2026-12-16).
+- `is_surname_variant`: Tell whether two different surnames of four letters or more are at most two edits apart (KHODAR,
+  KHODARI).
+- `Proof`: The facts of one donor, or one profile, that may prove two of them one person.
+- `Profile`: One name in one ZIP5: what its filings share, the evidence a pair of profiles is compared on.
+- `normalize_employer`: Return the employer as donor matching compares it: without THE, a closing legal form and
+  apostrophes.
+- `_street_as_proof`: Read a street as proof: its house number and street_reading; a number filed alone names no street.
+  Two spellings of one street (6620 24TH ST N and 6620 N 24TH ST) are one street, as the address pass by donor reads
+  them. A street with no house number is compared as filed.
+- `proof_of_filings`: Return the streets, ZIP5s and employers of some filings, written as matching compares them.
+- `share_street`: Tell whether two sides share a street; a street filed without its type is the same street filed with
+  it.
+- `share_proof`: Tell whether two sides share a street, a ZIP5 or an employer.
+- `build_profiles`: Build profiles by cleaned name, ZIP5 and generation suffix; return them and each filing's profile
+  id. One name in one ZIP5 is one profile: the ZIP is the proof that joins its filings. A filing with no ZIP5 (abroad,
+  or none filed) is its name at its city, state and street, and joins another profile only on proof. A profile's id is
+  NAME|@ZIP5 or NAME|CITY|STATE|STREET, then |SUFFIX when it has one. / A ZIP5 can hold filings under two city names
+  (NEWTON, NEWTON CENTER): the profile keeps every one. / The first filing of each profile gives its name; every filing
+  has the same name, ZIP5 and suffix.
+- `identity_proposals`: Return the rows of identity_proposals.csv from the cleaned filings (with the columns matching
+  notes). / Two filings already of one donor, or a filing held or gone, leave nothing to decide. / A pair a reviewed row
+  or another proven path already joined is no longer a question.
+- `_noted_pairs`: Return, as (side, side), the pairs matching noted in column, both of whose filings are listed in
+  side_of.
+- line 44: A first name -> the full names it is short for: JON is JOHN or JONATHAN, so a word may have several rows.
+- line 48: First names that look alike but name different people (DAN / DANA).
+- line 127: The streets filed with a type, read without it: 19539 TULSA ST is the street filed as 19539 TULSA.
+- line 139: Every (name, city, state, ZIP5) its filings name, as filed_places reads them: a ZIP can hold two city names.
+- `_proof_columns`: Only a street whose type was left out reads otherwise.
+- line 272: What each side shows, as filed: the column of the report -> the column of the cleaned file.
+
+### fec/pull.py
+
+The module:
+
+```text
+Pull one committee's Schedule A contributions from the FEC API, so the raw file matches the FEC.
+
+Run: python pull.py C00797670 --period 2026
+
+Steps, in order (main -> pull_committee):
+    1. saved_ids           the filing IDs of this committee and period already in data/raw/contributions.csv,
+                           after checking that the file has the columns a pulled row has
+    2. fetch_page          every page of the period, following the FEC's cursor; one retry rule for every
+                           temporary failure
+    3. raw_row             each filing not saved yet, appended through the csv module, page by page
+    4. drop_replaced       after a complete scan, the saved filings the FEC no longer lists: an amended report
+                           replaced them (same transaction_id, new sub_id) or the committee withdrew them. They are
+                           listed in replaced_filings.csv, and the rows of data/rules and the donor key cache that
+                           name an old sub_id name its successor.
+```
+
+- `fetch_page`: Fetch one page; on a temporary failure wait and ask again, until the waits pass MAX_TOTAL_WAIT. / Every
+  request, a retry too, starts the asked time after the one before.
+- `iter_pages`: Yield every page of one query, following the FEC's cursor until no results or cursor remain.
+- `raw_row`: Build the raw row of one filing: the date without its time, a checked amount, the FEC's source fields.
+- `saved_ids`: Return the filing IDs saved for this committee and period; stop when the file has other columns.
+- `_write_rows`: Write the whole file beside the old one, then put it in its place in one step.
+- `_move_anchors`: Point the rows of data/rules and the donor key cache at the filing that replaced the one they named.
+  Only the columns that name a filing change. A source or a note keeps the sub_id that was read: replaced_filings.csv
+  says which filing took its place.
+- `drop_replaced`: Make this period's saved filings the ones the FEC lists now; record what left and move the anchors
+  along. An amended report keeps each contribution's transaction_id and gives it a new sub_id; a filing with no
+  successor was withdrawn. The record of what left is written first and the raw file last, so a run that stops half way
+  leaves the raw file as it was and can be run again.
+- `pull_committee`: Scan the full period, append the filings not saved yet, then drop the ones the FEC no longer lists.
+  / Only a complete scan may remove saved filings; a cut scan would look like missing filings.
+- line 48: Waiting for the FEC: an answer that asks to wait (429, OVER_RATE_LIMIT, a temporary server error) or no
+  answer.
+- line 51: seconds of waiting for one page before giving up: the hourly rate limit clears in this
+- line 54: The filed fields, saved under the API's names, apart by spaces.
+- line 74: FEC fields saved under a column name of their own, after the filed ones: the column, and the API field it
+  holds. Filings pulled before 2026-09 have them empty. The filing page:
+  https://docquery.fec.gov/cgi-bin/fecimg/?<image>
+- `_retry_delay`: The server's Retry-After when it sent a readable one, else 1s, 2s, 4s ... up to the longest delay.
+  Never under / 1s, so the waits always grow toward MAX_TOTAL_WAIT (a Retry-After of 0 would otherwise ask for ever).
+- `_read_answer`: The error text holds the request URL, and the URL holds the key.
+- `main`: An unexpected failure: the traceback says which line failed.
+
+### fec/rules.py
+
+The module:
+
+```text
+The reviewed decisions of data/rules: one reader and one check for its five files, read once by a command.
+
+identity_rules.csv       who a filer is: two filings of one person, two names of different people, a held filing,
+                         the one name a donor is shown under, a filed name corrected, a name's reviewed type
+address_rules.csv        an address corrected, an address or a house pair read and left as filed, a filing abroad
+employer_rules.csv       which company a text names: one company, spellings of one, two read and kept apart
+filing_corrections.csv   reviewed cells of one filing, and the previous employer of the donor of that filing
+occupations.csv          what an occupation text means: its wording, the status it states, its category
+
+A row names a filing by its sub_id, a donor by a filing of theirs (anchor_sub_id), or a text as it reads. No
+module reads a file of data/rules when it is imported: clean.py and loader.py call read_rules, changes.py and
+geocode.py read the one file they need. A test gives a step its own rows, so a reviewed row changes no code test.
+
+filing_corrections.csv is applied first, on the filed cells, before anything reads the boxes
+(apply_filing_corrections): a corrected employer or occupation is then read as a filed one is, and nothing later
+writes over it. A filled cell replaces the filed text and [CLEAR] empties it. A row's occupation_category is the
+category of that filing (read_work), and its previous_employer the previous employer of the donor of that filing
+(resolve_employers). An address is corrected by a row of address_rules.csv.
+```
+
+- `apply_filing_corrections`: Write the reviewed employer and occupation box of each filing a row names, as if it had
+  been filed so.
+- `Action`: The cells a row of one action fills besides its source, and those that say which case it decides. Each is
+  written as column names apart by spaces.
+- `rule_paths`: Return the path of each rule file in folder that exists, in the order of RULE_FILES.
+- `read_rule_rows`: Read one file of data/rules, each cell stripped; stop on a row that is not a known, whole, single
+  decision. A row stops the run when it has another number of cells than the header, an action the file does not know,
+  an empty cell its action fills or an empty source, a value the column does not know, or a case another row already
+  decides. The error names the file and the line, as a person finds it in an editor.
+- `Rules`: Every file of data/rules that clean.py reads, each as its step uses it.
+- `read_rules`: Read every file of data/rules that clean.py reads; a file with an invalid row stops the run.
+- line 73: Each file: its columns, apart by spaces, and its actions ('' for a file without an action column).
+- line 84: A filed name corrected: of one filing (sub_id) or as it reads (name_a); entity_type may give its type.
+- line 86: The reviewed type of a name as it reads, the name unchanged.
+- line 112: A row says at least one of occupation, status and category; build_occupations checks the table as a whole.
+- line 117: proposed: a row nobody has read yet (a model's or a reader's proposal); clean.py does not apply it.
+
+### geocode.py
+
+The module:
+
+```text
+Find map points for the cleaned addresses.
+
+Run: python geocode.py
+     python geocode.py --cache-only   use the cache alone, ask no map service
+```
+
+
+### loader.py
+
+The module:
+
+```text
+Load the cleaned data into PostgreSQL.
+
+Run: python loader.py --reset
+```
+
+
+### pull.py
+
+The module:
+
+```text
+Pull new FEC contributions of one committee.
+
+Run: python pull.py C00797670 --period 2026
+```
+
+
+### tests/fixtures/build_golden.py
+
+The module:
+
+```text
+Build the golden sample for tests/test_golden.py.
+
+Run: python tests/fixtures/build_golden.py           pick the sample and write the expected output
+     python tests/fixtures/build_golden.py --expected rewrite only the expected output, after a change
+                                                      whose differences were read and accepted
+
+The sample is whole donors, never single filings: matching and the choice of one name per donor read a
+donor's other filings. It holds the cases most likely to break: work pairs whose answer depends on the
+donor, held filings, rows touched by reviewed corrections, foreign addresses, retired
+donors, committees and organisations, and a fixed random set of other donors.
+```
+
+- `pick_sample`: Write the raw rows and the donor keys of the key cache, unchanged, of the chosen donors.
+- `read_sample`: Return the sampled raw filings and their earlier donor keys, {sub_id: donor_key}.
+- `clean_sample`: Run clean on these filings, in memory: nothing under data/ is written.
+- `as_text`: Return the frame as the CSV file shows it, so a date or a number compares as written.
+- line 32: A committee files thousands of times; a donor with more filings than this is left out, to keep the sample
+  small.
+- `_copy_rows`: Through the csv module, line for line: a pandas round trip would write 100.0 for 100.00 and empty N/A.
+- `_stop_unless_whole`: A donor is whole when every filing of its key, in the cleaned file and in the key cache, is in
+  the sample.
+
+### tests/rule_rows.py
+
+The module:
+
+```text
+Reviewed rows a test writes itself: no code test reads data/rules, so a reviewed row never turns one red.
+
+Each helper writes the rows to a file of the same name in a folder of its own and reads them with the reader the
+commands use (fec.rules.read_rule_rows), so a row a test writes passes the same check as a reviewed one.
+```
+
+- `rule_rows`: Write these rows to a file of data/rules' shape named name, and read them back as the commands do.
+- `company_names`: Read employer rules given as (variant, canonical[, action[, anchor_sub_id]]); a rename by default.
+- `occupations`: Read rows of occupations.csv, each a dict of the cells it fills.
+- `work`: Return the work rules of these company name rows, occupation categories and occupation rows (none by default).
+- `identity_rules`: Read donor identity rules: each row gives its action and fields.
+- `name_rules`: Read the name rows of identity_rules.csv (name_fix, entity_type), each a dict of the cells it fills.
+- `address_fixes`: Read address fix rows, each a dict of the cells it fills.
+- `filing_corrections`: Read filing corrections, each row a dict of the cells it fills.
+- `_identity_rows`: The review columns are filled in for the actions that need them.
+
+### tests/test_addresses.py
+
+The module:
+
+```text
+Tests of address cleaning: the USPS form and the reviewed address rules.
+```
+
+- `_left_as_filed`: A left_as_filed row of address_rules.csv: a pair of the house of one filing's donor read and left as
+  filed.
+- `_address_rules`: Read fix rows, each written
+  match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit, match_sub_id.
+- `test_standard_address_follows_usps_with_no_table_of_ours`: SQUARE is the name / SOUTH is the name / BEACH starts the
+  name / a real type stays one short form / a unit is never a place / the city and state cut short / the place typed
+  after the street / one slip, read through the ZIP / a USPS name of the ZIP stays / another city is not rewritten / the
+  standard form is stable
+- `_house_filings`: As geocode.py holds them: numbers, empty where no map placed the address.
+- `test_two_spellings_of_one_street_read_the_same`: The house number stays apart from the street name, also when a
+  direction stood between them. / Without its type: a street filed without the type reads as the same street with it
+  (19539 TULSA).
+- `test_one_donor_house_takes_one_spelling_and_nothing_else_moves`: a glued letter never wins, though filed more / Two
+  streets, another donor, another ZIP and a held filing keep what was filed.
+- `test_a_house_under_two_streets_is_listed_with_the_distance_of_its_points`: Before the address pass, the house of a1
+  is listed too; after it only the two-street houses would remain. / BRODWAY has no map point
+- `test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip`: Hidden Hills and Calabasas share ZIP 91302: the city
+  filed at a street stays with that street.
+- `test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_its_type_takes_it`: Filed by STRICKLAND
+  FOR WASHINGTON: TACOMA 61 times at 98516, a ZIP of OLYMPIA, filed there 26 times.
+- `test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip`: Abroad: the filing a foreign row of
+  address_rules.csv names (Madrid, filed with IL), and one filed with ZZ.
+- `test_a_house_pair_read_and_left_as_filed_leaves_the_report`: The place filed most first; at a tie, in alphabetical
+  order (5 OAK LN, then 5 OAK RD).
+- `test_a_house_number_filed_alone_stays_the_house_and_proves_nothing`: Kept as the street, not read as a unit; listed
+  by its house number; never sent to a map.
+- `test_a_street_filed_without_its_type_proves_the_same_street_and_two_types_prove_nothing`: Filed by RABER, SHERRY at
+  91325 and 91326, and by STROM, CAREY at 90048 and 90049.
+- `test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip`: Filed by KHODARI, ALBERT: 90310 is no ZIP of
+  BEVERLY HILLS; the ZIP left blank is filled too.
+- `test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number`: Donor m files two streets at 70: the
+  number stays as filed.
+- `test_the_parser_keeps_every_part_of_a_filed_street`: Filed by KROUSE, RODGER (12 filings): a floor in Florida is a
+  floor, not the state again. / the state and its ZIP / A word filed twice is two words; only a street type typed twice
+  is written once (320 W 31 ST STREET). / A direction ending the street stays, though the city starts with it; set off
+  by a comma it is the city.
+- `test_a_second_line_that_repeats_the_place_or_names_the_recipient_is_no_unit`: Filed by CANTOR, MARK and KANTER, FRED:
+  a word of the city, a USPS city of the ZIP, cut by the field. / C/O names who receives the mail, on the second line as
+  on the first. / A line read as nothing else stays as filed.
+- `test_a_city_written_in_full_is_a_city_of_its_zip`: USPS lists MOUNTAIN BRK for 35213; standard_city writes MOUNTAIN
+  BROOK.
+- `test_address_rules_read_the_filings_as_they_were_before_any_rule`: The second rule was written against the first
+  one's result: it reads the filed street, so it names nothing. / A rule with a sub_id names that filing alone, whatever
+  its street reads. / Two rules that write one cell of one filing stop the run.
+
+### tests/test_categorize.py
+
+- `_FakeClient`: Answer each listed text from a fixed table, as the API would.
+- `test_its_rows_change_only_the_category`: Every text these filings hold in either box that the table lacks, answered
+  OTHER: the worst case.
+- `test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise`: ACME is filed in an employer box too: a row
+  would read it there as a job. / One row for the text it was sure of; the person's ACTUARY row stays; the unsure
+  ZORBLAT and ACME get none.
+- line 123: Four donors whose occupation box held a text no row had on 2026-12-16: BANAFSHE, PAYUM files that text in
+  his employer box too (the shared employer joins his two filings); ZEITOUNI, AUSPITZ and PARTRICH file it as a job.
+
+### tests/test_changes.py
+
+The module:
+
+```text
+Tests of the changes report: identity joins and splits, removed, changed and new filings, and the stop.
+```
+
+- `_after`: New filings of keyE: one from a new place that shares nothing with the donor's others, one from its home. /
+  A new donor.
+- `test_reviewed_rows_let_the_identity_changes_pass`: Filing 1 of keyA and filing 2 of keyB are one person. / The new
+  place of ROATH (filing 7) joins on a reviewed merge_keys row naming it and a filing of his home.
+- `test_a_split_that_shares_proof_stops`: keyC and keyF share the employer ACME LLP: the split needs a reviewed row.
+- `test_a_key_renamed_passes_even_when_a_rule_names_the_donor`: A reviewed row names a filing, never a key: a new key
+  for the same filings leaves it in force.
+- `test_a_held_filing_that_joins_an_earlier_donor_stops_like_a_join`: A status change is listed once: not again as a
+  changed value.
+- `test_a_new_filing_joined_without_proof_stops`: A new filing from a place the donor already filed from joins nothing.
+
+### tests/test_cleaning.py
+
+The module:
+
+```text
+Tests of the cleaning stage.
+
+Names, entity types, work fields, categories and filing corrections.
+```
+
+- `_read`: (company, work status, occupation) as read for filings. Each filing is given as (name, filed employer, filed
+  occupation).
+- `_previous_employers_of`: Run previous_employers on filings of (donor, date, status, employer, own company, identity).
+  / read_work leaves the company a filing names in its employer box: a retired filing's own company. / the same filings,
+  with the same sub_ids, in another row order
+- `test_employer_names_write_and_for_ampersand`: A filed & becomes AND; a reviewed name keeps a glued & (S&P GLOBAL). /
+  A reviewed legal-form-only rule joins spellings of one firm.
+- `test_word_lists_are_well_formed`: A note with a comma must be quoted, or the reader loses its second half.
+- `test_each_legal_form_is_written_once_with_its_source`: Every other list of legal forms is built from this one. / CO
+  stays: a name the FEC cut short often ends in it. Dotted letters are not split.
+- `test_spellings_apart_only_by_the_or_a_legal_form_share_a_key`: A legal form alone is a name, and other words keep
+  names apart. / A legal form inside a word is part of the word.
+- `test_entity_type_from_committee_signal_and_company_evidence`: The filer's own flag keeps a person whose name box
+  holds an organisation word. / No FEC type for these filings: the type is read from the name and the employer.
+- `test_an_occupation_with_no_row_has_no_category`: its row / No guess from a word (SURGEON) and no OTHER, which is a
+  job that fits no category: no category until a row. / No occupation filed is not a job that fits no category: the
+  category of the status, else NO OCCUPATION.
+- `test_occupations_csv_reads_a_text_once_and_gives_one_job_one_category`: A wording that is read again as another text:
+  ATTY would read ATTORNEY, then ATTORNEY AT LAW. / One job, two categories: ATTY shows ATTORNEY, whose own row says
+  LEGAL.
+- `test_status_word_reads_a_slip_and_leaves_other_words`: transposition / a wrong key / truncated / itself / The slip is
+  read where a box finds no row, in the form the tables use: UNEMPLOYED is NOT EMPLOYED.
+- line 289: Occupations the work tests read as listed in the occupation table, each with its category.
+- line 306: Rows of occupations.csv the work tests read: a status spelling, a text written out, a text that names no
+  job.
+- line 320: Company names the work tests read as reviewed: a company name wherever it is filed, a second spelling of
+  one, the company a text names beside RETIRED.
+- `test_wrong_results_the_audit_of_2026_11_29_found`: a field in the employer box and the company in the occupation box:
+  each text goes where it belongs / the same field in both boxes is the occupation, not lost / a refusal in other words
+  names no employer, and leaves no occupation
+- `test_a_company_one_letter_from_a_job_noun_is_still_an_employer`: No slip of a job title is guessed: GARTNER is one
+  letter from PARTNER and names a company.
+- `test_a_field_is_kept_as_filed_not_written_out_as_a_job`: LAW was rewritten to LAWYER and MED to MEDICAL DOCTOR: jobs
+  the filings do not name.
+- `test_a_short_employer_is_named_only_by_a_rule_of_its_donor`: TH is TEAMHEALTH for the donor of filing
+  4072420241978925735 only. / Read alone, two letters name nothing.
+- `test_donor_matching_compares_employers_by_whole_words`: " CO" and " INC" inside a word are letters of that word, not
+  a legal form.
+- `test_code_never_chooses_between_two_names_of_one_donor`: A slip, a legal form, a shorter name: each stays as filed,
+  however often the donor files the other.
+- `test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewed_row`: One name starts with every word
+  of the other: a short form, a unit, a renamed firm or another firm. / A number is never a slip, a short name is too
+  little to go on, and two donors prove nothing.
+- `test_a_pair_kept_apart_for_one_donor_leaves_the_list_for_that_donor_only`: The row is anchored on filing 0, donor a:
+  donor b's same pair is still listed.
+- `test_rules_that_contradict_each_other_stop_the_run`: A global row joins what another row keeps apart. / A donor's row
+  joins what a row keeps apart. / A donor's row leads to another row of that donor instead of naming the last name.
+- `test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only`: A retired filing names its company as the
+  previous employer; a filer with no work names none.
+- `test_work_fields_are_read_from_the_filed_pair`: each box by lookup / a text a row reads as a status and a company:
+  the company is kept, for resolve_employers to move / a status fills no occupation; the empty occupation takes the
+  category of the status / a category that is a status states it / the first status of retired, not employed,
+  self-employed / an employer that names nothing / a job in the employer box is the occupation when the occupation box
+  names none / a spelling row joins names but says nothing of the occupation box / the donor's own name is no employer,
+  unless it carries a legal form
+- `test_a_name_is_read_once_from_its_three_boxes`: no period, in the name and in its two boxes alike / filed given names
+  kept / a title is no first name
+- `test_reviewed_filing_cells_replace_or_clear`: A reviewed cell is written on the filed box, to be read as a filed one
+  is. / A row may fill every column of the file.
+- `test_previous_employer_comes_from_an_earlier_filing_never_a_later_one`: MAGIC, then retired, then not employed: the
+  earlier job is the former employer / retired, then a new job: the later job is not written back onto the earlier
+  filing / a NOT EMPLOYED filing between passes it on / only retired filings carry one
+- `test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later`: its own company comes before the
+  earlier job / an earlier retired filing's own company is carried on
+- `test_two_filings_on_one_day_give_the_same_answer_in_any_row_order`: on one day the lower sub_id comes first: the job
+  of sub_id 1001 is before the retired 1002
+- `test_initials_and_a_second_name_after_a_separator_are_listed_as_their_own_kind`: An apostrophe is no difference: the
+  two names are listed.
+- `test_iv_ends_a_surname_only_after_a_comma`: endings_after_a_comma: SMITH, IV is the fourth; SMITH IV may be the name
+  itself.
+- `test_a_reviewed_name_row_gives_the_name_and_the_type`: The FEC's codes give the filed types: two people, a committee
+  and one the row says is not. / An organisation has no employer or occupation; a person keeps theirs and takes the
+  corrected name boxes.
+
+### tests/test_database.py
+
+The module:
+
+```text
+Tests of the database stage: addresses, employments, offices, rosters and stored names.
+```
+
+- `FakeDatabase`: Tables as lists of rows; a returned column that was never inserted is the row's serial ID.
+- `_load`: Run the employer and employment loads and return each filing's employment row. The filings are as clean.py
+  writes them: a company only on a working filing, a previous one only on a retired one.
+- `FakeDatabase.insert`: the UNIQUE NULLS NOT DISTINCT key of schema.sql
+- `test_offices_of_a_joined_spelling_go_under_the_reviewed_name`: GOOGLE's own rows stay; the joined spelling adds no
+  empty row and no address GOOGLE already has.
+- `test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_filings`: Jane files: the roster adds no row
+  for her. Richard's first roster row gives his job, read like a filing's.
+
+### tests/test_geocoding.py
+
+The module:
+
+```text
+Tests of the geocoding stage: the cache, the coordinate checks, the two map services and the review.
+```
+
+- `use_providers`: Replace the services by functions taking the address fields (the batch takes the keys).
+- `web`: Answer provider requests from a prepared list; record requests and sleeps.
+- `test_only_new_failed_or_rejected_addresses_are_looked_up`: outside Texas: rejected, so asked again
+- `test_coordinates_are_accepted_only_for_a_street_address_in_the_right_place`: Chicago / An address of no US state gets
+  no map point, wherever its point is. / London, Ohio
+- `test_an_openstreetmap_answer_is_kept_only_when_accepted`: a point in Tennessee
+- `test_the_census_batch_places_new_addresses_and_checks_the_old_ones`: a PO box is never sent / an exact match keeps no
+  address / its point stays / Both have a point at the house from OpenStreetMap: they exist, and the review list is
+  empty. / No map found 2 B ST: it is listed.
+- `test_an_address_no_lookup_found_takes_a_later_census_point_and_is_listed_until_then`: The Census found it exactly but
+  gave no point at its house: no map placed it, so it is listed.
+- `test_a_busy_service_is_asked_again_twice_then_reported_unavailable`: each retry waits, then keeps the 15 seconds
+  between requests
+- `test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_point`: The review reads donor columns this
+  frame lacks; it is tested in test_addresses.py. / No reviewed row: the foreign filings and the addresses left as filed
+  are none. / A step that changed a column clean.py wrote stops before the cleaned file is saved.
+
+### tests/test_golden.py
+
+The module:
+
+```text
+Clean a fixed sample of whole donors and compare every cell with the accepted output.
+
+When a change is meant to alter the output, read the differences this test prints, then accept them with
+python tests/fixtures/build_golden.py --expected
+```
+
+
+### tests/test_invariance.py
+
+The module:
+
+```text
+What the cleaning must not depend on, measured on the golden sample (tests/fixtures).
+
+The order of the rows, the key cache, a stranger in the file and the other donors' filings must not change what is
+written for a donor. A property that does not hold today is marked xfail, strict, with the cases measured on
+2026-12-15: when a later change makes it hold, the test turns red until the mark is taken off.
+```
+
+- `StoppedBeforeReadWorkError`: Raised in place of read_work, once the frame it receives is kept.
+- line 16: One stranger for each of this many surnames of the sample.
+- `_strangers`: A person nobody filed: one filing of a sampled donor, under another first name, street and job.
+- `test_read_work_reads_a_donor_alone_as_among_the_others`: read_work reads each filing from its own two boxes: a donor
+  who files an employer text another donor files / too is read alone as among the others.
+
+### tests/test_matching.py
+
+The module:
+
+```text
+Tests of donor matching: keys, matching phases, holds and the name each donor gets.
+```
+
+- `test_keys_stay_with_their_filings_across_runs`: 1-3 were one donor, 4-5 another; 6 is new; the old donor split from
+  3.
+- `test_a_nickname_row_matches_a_short_first_name_on_proof`: TIM / TIMOTHY (a nickname row) at one street are one donor;
+  with no shared proof they stay apart.
+- `test_a_short_form_with_no_nickname_row_matches_neither_long_name`: MARI beside MARIANNE and MARISOL names nobody in
+  particular: no row reads it, and the other first names / filed with the surname are not counted.
+- `test_held_filing_takes_no_part_in_matching`: A reviewed hold keeps a filing outside the donor its name and street
+  would join.
+- `test_a_donor_gets_one_surname_and_the_fullest_given_name.names`: No other donor files these first names: everyone's
+  count is this donor's own.
+- `test_a_donor_gets_one_surname_and_the_fullest_given_name`: the full name over the nickname, then a rare slip / a
+  common name is no slip / a name hardly anyone files, with letters added after the usual one, is a slip of it / a rare
+  name with letters added in front is still a slip / a fuller form filed less often is no slip; letters added inside a
+  name filed more often are / an initial in the surname box / the surname typed twice / a middle or maiden name the
+  donor files often is shown on all their filings / filed once or twice it can be a slip or a second person: a reviewed
+  donor_name row decides / two fuller forms do not say which is right / an initial the donor files is not written over
+  by another middle name / nor is the added word a name the donor also files alone: that filing names two people /
+  another given name under the same donor keeps its own: a spouse on a joint account
+- `test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only`: Without the row the two homes share no proof and
+  stay two donors.
+- `test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor`: The row names filing 2: its donor is a.
+- line 254: No join without proof (the owner, 2026-12-14): a shared street, ZIP5 or employer, else a proposal for
+  review.
+- `_two_cities`: A retired filer: the work reader leaves no company in the employer box.
+- `test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence`: The pair is listed once, as the
+  proposal, with what the reader found.
+- `test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_listed`: A profile is one name in one ZIP5:
+  the city alone proves nothing. / A separate row records that the two were read apart: the pair is no longer listed.
+- `test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order`: One ZIP5 holds filings under two city
+  names: the profile keeps both, so a separate row on either holds. / the shared employer joins them without the row
+- `test_a_profile_linked_to_both_sides_of_a_separate_row_joins_the_side_of_the_stronger_proof`: WEINBERG (2026-12-16):
+  BARBARA ANNE shares a street with BARBARA and only a ZIP5 with BARBARA ANN, whom a / separate row keeps apart from
+  BARBARA. The street decides her side, in either row order.
+- `test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street`: another street in another ZIP, and no
+  employer: nothing proves one person
+- `test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company`: No company (the work reader leaves
+  none for SELF-EMPLOYED or RETIRED) proves nothing. / A legal form apart is one employer, as matching compares it.
+- `test_l_before_a_vowel_is_part_of_the_surname`: surname_prefix_initials_before_a_vowel: L ESPERANCE is one surname; L
+  SMITH is an initial and SMITH.
+- `test_a_merge_keys_row_gives_no_committee_name`: A committee's name is a name_fix row of identity_rules.csv, read
+  before matching.
+
+### tests/test_pull.py
+
+The module:
+
+```text
+Tests of the pull stage: rate limits, retries, paging and appending only new filings.
+```
+
+- `Session`: Answer each request with the next prepared response, remembering the parameters sent.
+- `_write_raw`: Write a raw file of these filings, as pull.py writes it.
+- `_pull_with_pages`: Point the pull at files in tmp_path and answer its requests with these pages.
+- `test_one_retry_rule_waits_as_the_server_asks_else_doubling`: Retry-After when readable, else 1s, 2s, 4s ... by the
+  number of the attempt.
+- `test_fetch_page_gives_up_when_the_waits_pass_the_limit`: the next wait, 8 seconds, would pass 10
+- `test_a_retry_after_of_zero_waits_one_second_and_still_ends`: A Retry-After of 0 (or less) waits 1 second, so the
+  waits reach MAX_TOTAL_WAIT and the pull stops.
+- `test_request_starts_are_spaced_also_before_a_retry`: The retry delay; then, 1 second after the first request started,
+  the rest of the 4 seconds between starts.
+- `test_pull_committee_appends_only_new_sub_ids`: The FEC's own fields are columns of the same row, written as the API
+  gives them, uppercased.
+- `test_main_returns_1_when_the_pull_fails_for_another_reason`: The traceback is logged with the message, so the failing
+  line can be found.
+- `test_an_amended_filing_replaces_the_saved_one_and_rules_follow_it`: The FEC now lists 1 as before, 9 in place of 2
+  (same transaction), and no longer lists 3.
+- `test_replaced_filings_leave_an_lf_file_with_a_multiline_cell_whole`: Only a column that names a filing follows the
+  new ID; the source keeps the sub_id that was read.
+- `test_a_cut_scan_removes_no_saved_filing`: The FEC says 2 filings exist, but the scan only saw one of them.
+
+### tests/test_quality_gates.py
+
+The module:
+
+```text
+Each quality gate fails on one filing that breaks it, and passes on a filing that breaks nothing.
+```
+
+- line 33: For each check, the cells of a second filing that break it, and only it.
+
+### tests/test_rule_files.py
+
+The module:
+
+```text
+Tests of the five files of data/rules and of their one reader (fec.rules.read_rule_rows).
+
+The first tests read the reviewed files on purpose. A code test never does: it writes its own rows (tests/rule_rows.py).
+```
+
+- `test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row`: read_rule_rows stops on a row without
+  its fields or source, an unknown action or value, or a case decided twice; / read_rules on two rows that contradict
+  each other.
+- `test_every_link_to_the_fec_individual_contributions_names_its_period`: With no two_year_transaction_period the page
+  searches every year and can time out (CLAUDE.md).
+- `test_a_shown_spelling_changes_only_the_capitals`: display_names says how a word is shown (ActBlue, MacArthur); it
+  adds no word the filing does not have.
+- line 43: One whole row of each action of each file: the reader takes it, and stops when a cell it needs is emptied.

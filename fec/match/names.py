@@ -1,13 +1,4 @@
-"""One name per donor.
-
-The surname is the one the donor files most. A given name is shown in its fullest spelling (MATTHEW over MATT),
-slips aside: a rare one-letter slip (ZIPORAH beside 87 ZIPORA), or a spelling that no other donor files and that
-only adds stray letters inside one this donor files more often (BASAHEVA beside 29 BASHEVA). MARTIN beside MARTY
-is a name, and ELIHU beside ELIE a fuller one. A middle or maiden name the donor
-files often is shown on all their filings (JOHN beside JOHN KALB); one filed once or twice waits for a reviewed
-donor_name row, which also decides between two forms of a name (JOEL and YOEL). Another given name under the same
-donor (a spouse on a joint account) keeps its own.
-"""
+"""Give each donor one name shown on every filing."""
 
 import re
 from collections import Counter, defaultdict
@@ -20,24 +11,24 @@ from fec.match.proof import FULL_NAMES
 
 logger = get_logger(__name__)
 _ASIDE = re.compile(r"\([^()]*\)?")
-# The same count that makes a first name rare in name_donors.
 _FILED_ONCE_OR_TWICE = 2
-# One letter before the surname that is part of it: O NEIL, D ANGELO; L only before a vowel or H (L ESPERANCE).
 _PREFIX_INITIALS = words("surname_prefix_initials")
 _PREFIX_INITIALS_BEFORE_A_VOWEL = words("surname_prefix_initials_before_a_vowel")
 
 
 def _split_tokens(text: str) -> list:
+    """Return the letter-and-digit words of a text."""
     return WORD_TOKEN_RE.findall(text.upper())
 
 
 def _strip_asides(first: str) -> str:
+    """Drop the bracketed asides of a given name."""
     text = " ".join(_ASIDE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
-    return re.sub(r"(?<=[A-Z]{3})\.+$", "", text)  # JOHN.
+    return re.sub(r"(?<=[A-Z]{3})\.+$", "", text)
 
 
 def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed: Counter) -> str:
-    # KARNEY GUREN beside GUREN: the same surname when the donor files KARNEY as a given name
+    """Return the surname a filed surname variant belongs to."""
     given = {
         token for last, first in zip(lasts, firsts, strict=True) if last != variant for token in _split_tokens(first)
     }
@@ -51,6 +42,7 @@ def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed:
 
 
 def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
+    """Return the surname the donor files most."""
     filed = Counter(last for last in lasts if last)
     roots = Counter()
     for variant, count in filed.items():
@@ -69,30 +61,31 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
 
 
 def _drop_repeated_asides(spelling: str, asides: set) -> str:
+    """Drop words of a given name that repeat asides."""
     first, *rest = _strip_asides(spelling).split() or [""]
     kept_words = (word for word in rest if not set(_split_tokens(word)) <= asides or not _split_tokens(word))
     return " ".join([first, *kept_words])
 
 
 def _is_slip_of(word: str, other: str, filed: Counter, rare: frozenset, everywhere: Counter) -> bool:
-    """Tell whether a given name is a slip of one filed more often, not a name or a fuller spelling of it."""
+    """Say whether a given name is a slip of another."""
     if filed[other] <= filed[word]:
         return False
     distance = OSA.distance(word, other)
     only_this_donor = everywhere[word] <= filed[word]
-    # A name hardly anyone files: one letter away, or the other name with two letters after it (ALANAN, ALAN).
     if word in rare and (distance == 1 or (distance == 2 and word.startswith(other))):
         return True
     return distance <= 2 and only_this_donor and _adds_stray_letters(word, other)
 
 
 def _adds_stray_letters(word: str, other: str) -> bool:
-    """Tell whether a spelling is another with letters added inside it, not at its end (BASAHEVA, BASHEVA)."""
+    """Say whether a spelling adds letters inside another."""
     letters = iter(word)
     return len(word) > len(other) and not word.startswith(other) and all(letter in letters for letter in other)
 
 
 def _choose_fullest_spelling(spellings: list[str], asides: set, rare: frozenset, everywhere: Counter) -> str | None:
+    """Return the fullest spelling of a given name, slips aside."""
     if not spellings:
         return None
     words = Counter(_split_tokens(spelling)[0] for spelling in spellings)
@@ -123,6 +116,7 @@ def _choose_fullest_spelling(spellings: list[str], asides: set, rare: frozenset,
 
 
 def _group_given_names(given: list[str], own: set, asides: set) -> dict:
+    """Group the given names by initial and other words."""
     groups = defaultdict(list)
     for position, first in enumerate(given):
         tokens = _split_tokens(first)
@@ -136,7 +130,6 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
         initials = {
             token for position in groups[key] for token in _split_tokens(given[position])[1:] if len(token) == 1
         }
-        # P R beside P RICHARD: initials that a fuller filing spells out are the same name
         fuller = [
             other
             for other in groups
@@ -150,11 +143,7 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
 
 
 def _fuller_form_filed_often(key: tuple, groups: dict, first_words: list[str]) -> list:
-    """Return the one fuller form of a given name that the donor files often: JOHN beside JOHN KALB.
-
-    A fuller form filed once or twice can be a slip or a filing that names a second person, and two fuller forms
-    (EILEEN GLASSEE, EILEEN GLASSER) do not say which is right: a reviewed donor_name row decides those.
-    """
+    """Return the one fuller form the donor files often."""
     own_first_words = {first_words[position] for position in groups[key]}
     other_first_words = set(first_words) - own_first_words
     fuller = [
@@ -168,18 +157,16 @@ def _fuller_form_filed_often(key: tuple, groups: dict, first_words: list[str]) -
         return []
     added_words = fuller[0][1] - key[1]
     filed_often = len(groups[fuller[0]]) > _FILED_ONCE_OR_TWICE
-    # MARGERY ARCHIE beside ARCHIE: the added word is a name this donor also files alone.
     names_another = bool(added_words & other_first_words)
     return fuller if filed_often and not names_another else []
 
 
 def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere: Counter) -> tuple[str, list]:
-    """Return the donor's surname and, for each filing, the given name to show; everywhere counts all donors' names."""
+    """Return the donor's surname and each filing's given name."""
     surname, initial = _choose_surname(lasts, firsts)
     surname_words = surname.split()
     own = {token for last in lasts for token in _split_tokens(last)} | set(surname_words)
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
-    # the surname typed again in the first-name box is no given name
     given = [" ".join(word for word in first.split() if word not in surname_words) for first in firsts]
     groups = _group_given_names(given, own, asides)
     everyone = _choose_fullest_spelling([name for name in given if name], asides, rare, everywhere)
@@ -197,11 +184,7 @@ def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere
 
 
 def name_donors(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
-    """Give each donor one surname and each of their given names one spelling, or the reviewed name of a donor_name row.
-
-    reviewed_names: a filing of the donor -> the name (LAST, FIRST), shown on every filing of that donor when
-    their filings carry two forms of it (JOEL and YOEL).
-    """
+    """Give each donor one name, or its reviewed name."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor_of_filing = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
     unused = sorted(set(reviewed_names) - set(donor_of_filing))
@@ -213,7 +196,6 @@ def name_donors(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
     rare = frozenset(word for word, count in everywhere.items() if count <= _FILED_ONCE_OR_TWICE)
     filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]
     filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
-    # Worked out donor by donor in plain lists, then written to the frame once.
     columns = ["contributor_last_name", "contributor_first_name", "contributor_name"]
     new = {column: people[column].to_numpy(dtype=object, copy=True) for column in columns}
     for donor_key, positions in people.groupby("donor_key").indices.items():

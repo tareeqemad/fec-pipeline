@@ -1,31 +1,4 @@
-"""Clean the raw FEC filings, match donors, check and save the cleaned CSV.
-
-Run: python clean.py
-
-Steps, in the order clean and main run them:
-    1. read_pipeline_csv         data/raw/contributions.csv; read_rules reads data/rules once
-    2. _read_filings             drop a repeated sub_id; read the dates, the FEC's person flag and the generation
-    3. apply_filing_corrections  the reviewed work boxes of single filings, written on the filed cells
-    4. read_names                each name and entity type: a reviewed row, else the FEC's code, else the name
-    5. clean_addresses           USPS standard form and the reviewed address rules, each filing alone
-    6. recipient_committee       committee names; only the cleaned and working columns stay
-    7. read_work                 company, occupation, category and work status, from the filing's own two boxes
-    8. identify_donors           one donor key per person, joined on proof (fec/match)
-    9. _align_donors             one name, the donor's own company rows, one spelling of each house per donor
-   10. resolve_employers         each filing's employer status, and the previous employer of a retired filing
-   11. run_quality_gates         then data/output/contributions_cleaned.csv
-   12. _save_donor_keys          data/cache/donor_keys.csv, so keys stay stable next month
-   13. write_reports             new occupations (of the rosters too), employer spellings, identity proposals
-
-The quality gates (run_quality_gates) are the checks the cleaned data must pass before it is saved or loaded; each
-returns the filings that break it. clean.py runs them before it writes the cleaned file, loader.py the same list
-before it touches the database. Each holds what a new filing, a reviewed row or a reference table can break: a step
-that sets a value by construction is not checked again. A check needing a column the file does not hold fails.
-
-The reports (write_reports) are what is still to be read by a person: new_occupations.csv (occupations with no
-category yet, of the rosters too), employer_spellings.csv (company names that may be one company) and
-identity_proposals.csv (donors that may be one person, not joined: fec/match/proof.py).
-"""
+"""Run clean.py: read, clean, match, check, save, report."""
 
 from __future__ import annotations
 
@@ -84,14 +57,12 @@ from fec.rules import Rules, apply_filing_corrections, read_rules, reviewed_cate
 
 logger = get_logger(__name__)
 
-# Read while cleaning and matching, never written: the FEC's own entity type and the generation of the filed name.
 _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix")
-# What only a person has: a committee or an organisation leaves them empty.
 _PERSON_COLUMNS = ["contributor_first_name", "contributor_last_name", "contributor_employer", "contributor_occupation"]
 
 
 def clean(raw: pd.DataFrame, rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return the matched filings, with the working columns the reports read, and the cleaned output."""
+    """Return the matched filings and the cleaned output."""
     logger.info("[1/5] Reading names")
     df = _read_filings(raw.copy())
     apply_filing_corrections(df, rules.filing_corrections)
@@ -109,24 +80,22 @@ def clean(raw: pd.DataFrame, rules: Rules, earlier_keys: dict) -> tuple[pd.DataF
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
+    """Read each filing alone: corrections, name, address, work."""
     df["_generational_suffix"] = df["contributor_name"].map(extract_generational_suffix)
     repeated = int(df["sub_id"].duplicated().sum())
     if repeated:
         logger.warning("WARNING: Dropping %s duplicate sub_ids", f"{repeated:,}")
         df = df.drop_duplicates(subset="sub_id", keep="first").copy()
-    # Foreign and unknown states do not invalidate contributions.
     state = df["contributor_state"].astype("string").str.strip().str.upper()
     df["contributor_state"] = state.where(state.fillna("") != "", pd.NA).astype(object)
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    # The FEC's own flag, written True or False by pull.py.
     df["is_individual"] = stripped_text(df["is_individual"]).eq("True")
     return df
 
 
 def _align_donors(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
-    """Give each donor one name, their own company rows and one spelling of each house; no step changes a key."""
+    """Give each donor one name, company rows, one house spelling."""
     df = df.reset_index(drop=True)
-    # A held filing stands alone here.
     held = df["identity_status"].ne("confirmed")
     matched_keys = df.loc[held, "donor_key"].copy()
     df.loc[held, "donor_key"] = matched_keys + "|" + df.loc[held, "sub_id"].astype(str)
@@ -139,7 +108,7 @@ def _align_donors(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 
 
 def main() -> pd.DataFrame:
-    """Read the raw filings, clean them, run the checks and save the cleaned CSV."""
+    """Clean the raw filings, check them and save."""
     start = time.perf_counter()
     load_env()
     raw = read_pipeline_csv(RAW_CSV)
@@ -167,6 +136,7 @@ def main() -> pd.DataFrame:
 
 
 def _read_earlier_donor_keys() -> dict:
+    """Read the donor key cache, or empty."""
     if not DONOR_KEYS_CSV.exists():
         return {}
     keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
@@ -174,44 +144,51 @@ def _read_earlier_donor_keys() -> dict:
 
 
 def _save_donor_keys(matched: pd.DataFrame) -> None:
-    # Only a matched filing (an individual who is not held) has a matched key: the next run reads no other.
+    """Save each matched filing's donor key."""
     keys = matched.loc[matched["_matched_key"].notna(), ["sub_id", "_matched_key"]]
     write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), str(DONOR_KEYS_CSV))
 
 
 def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
+    """Find sub_ids that are not unique numbers."""
     return ~stripped_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
 
 
 def _find_unreadable_amount(df: pd.DataFrame) -> pd.Series:
+    """Find amounts that are not numbers."""
     return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").isna()
 
 
 def _find_unreadable_period(df: pd.DataFrame) -> pd.Series:
+    """Find periods that are not numbers."""
     return pd.to_numeric(df["two_year_transaction_period"], errors="coerce").isna()
 
 
 def _find_unreadable_date(df: pd.DataFrame) -> pd.Series:
+    """Find dates that cannot be read."""
     return pd.to_datetime(df["contribution_receipt_date"], errors="coerce").isna()
 
 
 def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
+    """Find filings dated after today."""
     dates = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     return dates > pd.Timestamp.now() + pd.Timedelta(days=60)
 
 
 def _find_unknown_committee(df: pd.DataFrame) -> pd.Series:
+    """Find committees not in the committee list."""
     known = {committee["committee_short"] for committee in read_committees() if committee["committee_short"]}
     return ~stripped_text(df["recipient_committee"]).isin(known)
 
 
 def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
+    """Find name boxes holding characters no name has."""
     names = stripped_text(df["contributor_first_name"]) + " " + stripped_text(df["contributor_last_name"])
     return names.str.contains(r"[`;\[\]@]")
 
 
 def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
-    # A company row of employer_rules.csv, or a status text no row of occupations.csv reads, can name a status.
+    """Find employers that are a work status."""
     no_company = (STATUS_WORDS | MISSING_VALUES) - {""}
     current, previous = stripped_text(df["contributor_employer"]), stripped_text(df["previous_employer"])
     return df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
@@ -232,7 +209,7 @@ CHECKS = (
 
 
 def rule_rows_naming_no_filing(sub_ids: pd.Series, rules_dir: Path = RULES_DIR) -> list[str]:
-    """Return the place of each rule row whose sub_id (a column of RULE_SUB_ID_COLUMNS) names none of these filings."""
+    """Return rule rows whose sub_id names no filing."""
     filed = set(stripped_text(sub_ids))
     places = []
     for path in rule_paths(rules_dir):
@@ -246,11 +223,7 @@ def rule_rows_naming_no_filing(sub_ids: pd.Series, rules_dir: Path = RULES_DIR) 
 
 
 def run_quality_gates(df: pd.DataFrame, rules_dir: Path = RULES_DIR) -> dict:
-    """Run every check: {'passed', 'rows', 'checks': {what must hold: filings that break it}, 'issues'}.
-
-    Last, every sub_id a row of rules_dir names must be a filing: a row whose filing the FEC replaced or dropped
-    stops the run with its file and line.
-    """
+    """Run every quality check and return what broke."""
     checks, issues = {}, []
     for must_hold, breaking in CHECKS:
         try:
@@ -269,7 +242,7 @@ def run_quality_gates(df: pd.DataFrame, rules_dir: Path = RULES_DIR) -> dict:
 
 
 def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> None:
-    """Write each report and say how many rows wait in it; matched holds the working columns of the matcher."""
+    """Write each report and log its row count."""
     filed_keys = set(output["donor_key"])
     roster_donors = new_donor_rows(read_rosters(filed_keys), filed_keys, rules.work)
     reports = (
@@ -288,11 +261,7 @@ def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame
 
 
 def new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame) -> pd.DataFrame:
-    """List the occupations no row of occupations.csv gives a category, most money first, with their filings.
-
-    The filings and the roster people the filings do not know (new_donor_rows), whose job the loader loads like a
-    filing's.
-    """
+    """List occupations without a category row, most money first."""
     people = pd.concat([df[df["entity_type"].eq("INDIVIDUAL")], roster_donors], ignore_index=True)
     occupation = filled_text(people["contributor_occupation"])
     new = people[occupation.ne("") & filled_text(people["occupation_category"]).eq("")]
@@ -323,11 +292,11 @@ REPORT_COLUMNS = [
     "donor_key",
     "anchor_sub_id",
 ]
-# The FEC's employer field holds 38 characters: a filed text that long may be cut.
 FEC_EMPLOYER_LENGTH = 38
 
 
 def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
+    """Describe the names, dates and committees of some filings."""
     dates = people["contribution_receipt_date"].astype(str).str[:10]
     named = people.assign(date=dates)
     return named.groupby("contributor_employer").agg(
@@ -338,7 +307,7 @@ def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
 def _pair_row(
     name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set, company_names: CompanyNames
 ) -> dict:
-    # own: the names as the donor (or, with no donor, everyone) files them; everyone: how many donors file each.
+    """Return one row of the employer spellings report."""
     row = {"name_a": name, "name_b": other}
     for side, text in (("a", name), ("b", other)):
         row[f"filings_{side}"] = own.at[text, "filings"]
@@ -351,30 +320,25 @@ def _pair_row(
 
 
 def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
+    """Return the employers filed at the FEC's length limit."""
     filed = raw.set_index(raw["sub_id"].astype(str))["contributor_employer"].pipe(filled_text)
     long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
     return set(output.loc[output["sub_id"].astype(str).isin(long_enough.index), "contributor_employer"].dropna())
 
 
 def employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> pd.DataFrame:
-    """List pairs of employer names that may be one company, one row per pair; a reviewed row decides.
-
-    Code cannot tell whether COMPASS and COMPASS INC are one company: "spelling" joins them, "apart" says a person
-    read them as two (for every donor, or with anchor_sub_id for that donor only) and takes them off this list.
-    """
+    """List employer name pairs that may be one company."""
     company_names = rules.work.company_names
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
     everyone = _describe_names(people)
     cut = _employers_cut_at_the_limit(people, raw)
     rows = []
-    # Names apart only by THE or a legal form, whoever files them.
     by_form = everyone.index.to_series().groupby(everyone.index.map(company_spelling_key))
     for _, names in by_form:
         for name, other in combinations(sorted(names), 2):
             if frozenset((employer_rule_key(name), employer_rule_key(other))) not in company_names.apart_for_everyone:
                 pair = _pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
-    # One donor's two names: a slip, a shorter name, a second name after a separator, initials.
     confirmed = people[people["identity_status"].eq("confirmed")]
     a_filing = confirmed.groupby(confirmed["donor_key"].astype(str))["sub_id"].min().astype(str)
     donors = dict(tuple(confirmed.groupby(confirmed["donor_key"].astype(str))))

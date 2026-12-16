@@ -1,3 +1,5 @@
+"""Tests of categorize.py: answers, rows written, texts not asked."""
+
 import json
 import shutil
 from types import SimpleNamespace
@@ -15,12 +17,18 @@ REQUEST = {"system": [], "format": {}}
 
 
 def _reply(model, stop_reason, answers):
+    """Return a fake model reply with these answers."""
     text = json.dumps({"answers": answers})
     return SimpleNamespace(model=model, stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
 
 
 def _client(reply):
-    create = lambda **params: reply  # noqa: E731
+    """Return a fake client that always gives this reply."""
+
+    def create(**_params):
+        """Return the fixed reply."""
+        return reply
+
     return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
 
 
@@ -74,13 +82,15 @@ def test_no_status_is_offered_and_no_example_shows_one(tmp_path, monkeypatch):
 
 
 class _FakeClient:
-    """Answer each listed text from a fixed table, as the API would."""
+    """Answer each listed text from a fixed table."""
 
     def __init__(self, answers):
+        """Keep the answers by text."""
         self.answers = answers
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
 
     def create(self, model, messages, **_params):
+        """Return a reply answering every text in the message."""
         listed = messages[0]["content"].splitlines()[1:]
         answers = []
         for line in listed:
@@ -100,7 +110,6 @@ def test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise(tmp_pa
         "contributor_occupation,rows,amount\nPIANO TEACHER,2,500\nZORBLAT,1,250\nACTUARY,1,100\nACME,1,50\n"
     )
     client = _FakeClient({"PIANO TEACHER": "EDUCATION", "ACTUARY": "LEGAL", "ACME": "OTHER"})
-    # ACME is filed in an employer box too: a row would read it there as a job.
     monkeypatch.setattr(categorize, "read_texts_read_otherwise", lambda: {"ACME"})
     monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
     monkeypatch.setattr(categorize, "NEW_OCCUPATIONS_CSV", new_occupations)
@@ -114,18 +123,16 @@ def test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise(tmp_pa
     text = table.read_text()
     assert text.startswith(person_rows)
     added = text[len(person_rows) :].splitlines()
-    # One row for the text it was sure of; the person's ACTUARY row stays; the unsure ZORBLAT and ACME get none.
     assert len(added) == 1
     assert added[0].startswith("PIANO TEACHER,,,EDUCATION,categorize.py ")
     assert added[0].endswith("not read by the owner")
 
 
-# Four donors whose occupation box held a text no row had on 2026-12-16: BANAFSHE, PAYUM files that text in his
-# employer box too (the shared employer joins his two filings); ZEITOUNI, AUSPITZ and PARTRICH file it as a job.
 LISTED_DONORS = {"79a7c28d39be", "57ab617fd7cf", "05483a875863", "71fb97c689b4"}
 
 
 def _golden_sample_and_listed_donors() -> tuple[pd.DataFrame, dict]:
+    """Return the golden sample plus the listed donors' filings."""
     raw, earlier_keys = read_sample()
     keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
     listed = dict(keys.loc[keys["donor_key"].isin(LISTED_DONORS), ["sub_id", "donor_key"]].to_numpy())
@@ -135,7 +142,7 @@ def _golden_sample_and_listed_donors() -> tuple[pd.DataFrame, dict]:
 
 
 def test_its_rows_change_only_the_category(tmp_path, monkeypatch):
-    """Every text these filings hold in either box that the table lacks, answered OTHER: the worst case."""
+    """Every text the table lacks, answered OTHER, the worst case."""
     raw, earlier_keys = _golden_sample_and_listed_donors()
     rules = read_rules()
     before = clean_sample(raw, earlier_keys)

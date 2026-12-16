@@ -1,25 +1,4 @@
-"""List what the cleaned file changed since the one on main, and stop on an identity change no row reviews.
-
-Run: python changes.py                       the cleaned file against the one on the branch main
-     python changes.py --base origin/main    against another git branch or commit
-     python changes.py --base-file PATH      against a cleaned file on disk
-
-Steps, in order (main):
-    1. read_cleaned        data/output/contributions_cleaned.csv, and the earlier one from git or a file
-    2. key_move_rows       one frame of the old filings' keys and statuses before and after: earlier keys now
-                           one donor (joined), an earlier key now two (split), a key renamed, a status changed;
-                           each join or split checked against identity_rules.csv and share_proof
-    3. removed_rows        filings no longer in the file, per earlier donor
-    4. new_place_rows      new filings joined to an earlier donor from a place with no shared street, ZIP5 or employer
-    5. changed_cell_rows   old filings showing another value: one groupby by donor, column, before and after
-    6. new_filing_rows     per committee: new filings of earlier donors, and new donors
-    7. write_csv_atomic    data/reports/changes.csv and data/reports/changes_summary.csv
-    8. stop_on_unreviewed  exit 1 while a row of steps 2 or 4 says reviewed "no"
-
-Both files are read as text, so a value compares as the file shows it, and a file compared with itself gives empty
-reports. A filing is old when its sub_id is in both files. Only filings confirmed in both take part in joins, splits
-and renames: a held filing counts toward nobody. A held filing confirmed now under an earlier donor is a join.
-"""
+"""Compare the cleaned file with main and list changes."""
 
 import argparse
 import io
@@ -48,7 +27,7 @@ def read_cleaned(source: Path | io.BytesIO) -> pd.DataFrame:
 
 
 def read_cleaned_from_git(revision: str) -> pd.DataFrame:
-    """Read the cleaned file as git holds it at a branch or commit."""
+    """Read the cleaned file at a git branch or commit."""
     path = CLEANED_CSV.relative_to(PROJECT_ROOT).as_posix()
     shown = subprocess.run(["git", "show", f"{revision}:{path}"], cwd=PROJECT_ROOT, capture_output=True, check=False)
     if shown.returncode != 0:
@@ -58,12 +37,12 @@ def read_cleaned_from_git(revision: str) -> pd.DataFrame:
 
 
 def money(df: pd.DataFrame) -> pd.Series:
-    """Return the amount of each filing as a number (0 when it cannot be read)."""
+    """Return each filing's amount as a number."""
     return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").fillna(0.0)
 
 
 def report_row(kind: str, filings: pd.DataFrame, **cells: str) -> dict:
-    """Return one row of the report about these filings: their count, their money, and the cells given."""
+    """Return one report row: count, money and given cells."""
     return (
         {"kind": kind, "name": filings["contributor_name"].iloc[0]}
         | cells
@@ -75,7 +54,7 @@ def report_row(kind: str, filings: pd.DataFrame, **cells: str) -> dict:
 
 
 def describe_donor(filings: pd.DataFrame) -> str:
-    """Write what a donor's filings say: names, places with ZIP5, employers."""
+    """Write a donor's names, places and employers."""
     names = sorted(set(filings["contributor_name"]))
     places = filings["contributor_city"] + " " + filings["contributor_state"] + " " + filings["contributor_zip"].str[:5]
     employers = sorted(set(filings["contributor_employer"]) - {""})
@@ -83,16 +62,12 @@ def describe_donor(filings: pd.DataFrame) -> str:
 
 
 def describe_keys(df: pd.DataFrame, keys: list[str]) -> str:
-    """Write the evidence of each key in turn, each starting with the key."""
+    """Write the evidence of each key in turn."""
     return " || ".join(f"{key}: {describe_donor(df[df['donor_key'].eq(key)])}" for key in keys)
 
 
 def split_review(after: pd.DataFrame, keys_now: list[str], rules: IdentityRules) -> str:
-    """Say whether a split is reviewed: yes (a separate row), no (the keys share proof) or no shared proof.
-
-    The owner's rule of 2026-12-14: donors that share no street, ZIP5 or employer stay apart until a person reads
-    them (identity_proposals.csv). Donors that share one were split by something else: a person decides.
-    """
+    """Say whether a split is reviewed."""
     sides = [after[after["donor_key"].eq(key)] for key in keys_now]
     if any(filings_kept_apart(side_a, side_b, rules) for side_a, side_b in combinations(sides, 2)):
         return "yes"
@@ -101,7 +76,7 @@ def split_review(after: pd.DataFrame, keys_now: list[str], rules: IdentityRules)
 
 
 def key_move_rows(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRules) -> list[dict]:
-    """List joins, splits, renames and status changes of the old filings, from one frame of their keys."""
+    """List joins, splits, renames and status changes of keys."""
     old = before.index.intersection(after.index)
     moves = pd.DataFrame(
         {
@@ -110,13 +85,13 @@ def key_move_rows(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRule
             "status": before.loc[old, "identity_status"] + " to " + after.loc[old, "identity_status"],
         }
     )
-    # The earlier keys that merge_keys rows of identity_rules.csv join into one person.
     reviewed = UnionFind()
     for sub_id_a, sub_id_b in rules.merges:
         if sub_id_a in before.index and sub_id_b in before.index:
             reviewed.union(before.at[sub_id_a, "donor_key"], before.at[sub_id_b, "donor_key"])
 
     def is_reviewed_join(keys: list[str]) -> str:
+        """Say whether a reviewed row joins these keys."""
         return "yes" if len({reviewed.find(key) for key in keys}) == 1 else "no"
 
     confirmed = moves[moves["status"].eq("confirmed to confirmed")]
@@ -137,7 +112,6 @@ def key_move_rows(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRule
             report_row("split", filings, donor_key=before_key, column="donor_key", before=before_key)
             | {"after": " + ".join(now), "evidence": evidence, "reviewed": review}
         )
-    # A rename moves no filing between donors and no reviewed row names a key, so it needs no review.
     for before_key, now in now_per_key[now_per_key.map(len).eq(1)].items():
         after_key = now[0]
         if after_key != before_key and list(earlier_per_key[after_key]) == [before_key]:
@@ -160,7 +134,7 @@ def key_move_rows(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRule
 
 
 def removed_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
-    """List, per earlier donor, the filings no longer in the file (the FEC replaced or withdrew them)."""
+    """List the filings no longer in the file."""
     removed = before.loc[before.index.difference(after.index)]
     return [
         report_row("removed", filings, donor_key=key, evidence=" / ".join(filings.index[:10]))
@@ -169,12 +143,7 @@ def removed_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
 
 
 def new_place_rows(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRules) -> list[dict]:
-    """List each new place of an earlier donor that shares no street, ZIP5 or employer with the donor's others.
-
-    A place is a name in a city and state, as matching builds a profile: a new filing at a place the donor already
-    filed from joins nothing. A new place joins only on proof, or on a merge_keys row: a donor holding a filing a
-    merge_keys row names is reviewed.
-    """
+    """List new places of a donor without shared proof."""
     earlier_keys = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     added = after.loc[after.index.difference(before.index)]
     joined = added[
@@ -202,9 +171,8 @@ def new_place_rows(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRul
 
 
 def changed_cell_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
-    """List the old filings that show another value now, one row per donor, column, value before and value after."""
+    """List the old filings whose cells changed."""
     old = before.index.intersection(after.index)
-    # A change of donor key or of identity status is listed by key_move_rows.
     columns = [column for column in before.columns if column in after.columns]
     columns = [column for column in columns if column not in ("donor_key", "identity_status")]
     amounts = money(after.loc[old])
@@ -224,7 +192,7 @@ def changed_cell_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
 
 
 def new_filing_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
-    """Sum up, per committee, the new filings of earlier donors and the donors seen for the first time."""
+    """Sum new filings and new donors per committee."""
     added = after.loc[after.index.difference(before.index)]
     known = added["donor_key"].isin(set(before["donor_key"]))
     rows = []
@@ -236,10 +204,7 @@ def new_filing_rows(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
 
 
 def build_report(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRules) -> pd.DataFrame:
-    """Compare two cleaned files and return the rows of changes.csv, identity changes first.
-
-    rules are the reviewed rows that may join or split earlier donors (build_identity_rules).
-    """
+    """Compare two cleaned files and return the report rows."""
     rows = [
         *key_move_rows(before, after, rules),
         *removed_rows(before, after),
@@ -256,14 +221,14 @@ def build_report(before: pd.DataFrame, after: pd.DataFrame, rules: IdentityRules
 
 
 def summarize(report: pd.DataFrame) -> pd.DataFrame:
-    """Count rows, donors, filings and money per kind and column, in the order of the report."""
+    """Count rows, donors, filings and money per kind."""
     return report.groupby(["kind", "column"], sort=False, as_index=False).agg(
         rows=("kind", "size"), donors=("donor_key", "nunique"), filings=("filings", "sum"), money=("money", "sum")
     )
 
 
 def stop_on_unreviewed(report: pd.DataFrame) -> None:
-    """Exit 1, naming the rows to write, while an identity change has no reviewed row."""
+    """Exit 1 while an identity change has no reviewed row."""
     unreviewed = report[report["reviewed"].eq("no")]
     if unreviewed.empty:
         return
@@ -283,6 +248,7 @@ def stop_on_unreviewed(report: pd.DataFrame) -> None:
 
 
 def _read_arguments() -> argparse.Namespace:
+    """Read the command line arguments."""
     parser = argparse.ArgumentParser(description="List what the cleaned file changed since an earlier one")
     parser.add_argument("--base", default="main", help="git branch or commit holding the earlier cleaned file")
     parser.add_argument("--base-file", type=Path, help="an earlier cleaned file on disk, instead of git")
@@ -291,7 +257,7 @@ def _read_arguments() -> argparse.Namespace:
 
 
 def main() -> None:
-    """Compare the cleaned file with the earlier one, write the two reports and stop on unreviewed changes."""
+    """Compare, write both reports, stop on unreviewed changes."""
     arguments = _read_arguments()
     if arguments.base_file:
         before, earlier_name = read_cleaned(arguments.base_file), str(arguments.base_file)

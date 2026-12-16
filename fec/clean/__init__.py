@@ -1,1 +1,1 @@
-"""Cleaning stage: each filing alone (names, addresses, work), then the steps by donor key, gates and reports."""
+"""Cleaning stage: each filing alone, then steps by donor."""

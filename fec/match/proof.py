@@ -1,32 +1,4 @@
-"""Donor profiles, what may join two of them into one person, and the pairs listed for a person to read.
-
-A filed name is read as matching compares it, and two first names or surnames may be one (a nickname, a typo).
-What may join two profiles is a shared street, ZIP5 or employer: the owner's rule of 2026-12-14, the same name,
-however rare, never joins on its own. Since 2026-12-16 a ZIP5 is no proof when the two sides file two first-name
-forms at two streets in it, and an employer is no proof when the two sides share no state. Matching (phases.py),
-the identity proposals below and changes.py all read proof through this file, so it means one thing everywhere.
-
-identity_proposals lists the donors that may be one person but share no proof (identity_proposals.csv). Four kinds
-of rows, most money first:
-    proposed_merge      the donors of the two filings of a merge_keys row nobody has read (review_status proposed),
-                        with its evidence and source. The owner's reading turns it into a reviewed row, or deletes it.
-    no_shared_proof     two donors of candidate names (one name, or a nickname or a typo of it) filed in one state,
-                        with no shared street, ZIP5 or employer: matching did not join them. One name in two ZIPs of
-                        one city is such a pair, since a profile is one name in one ZIP5. A reviewed merge_keys row
-                        joins them; a separate row records that they were read apart.
-    proof_not_joined    two donors of candidate names who share a street, ZIP5 or employer in the cleaned file and
-                        were not joined: pairs of one proof that together would join what a separate row keeps
-                        apart, or a donor's own company row (anchor_sub_id), applied once donors are known, that
-                        makes two employer texts one (LSV, LSV ASSET MANAGEMENT). A reviewed merge_keys row joins
-                        them.
-    proof_refused       two donors of candidate names who share a fact that is not proof (evidence names it): an
-                        employer filed in two states with no state in common, or one ZIP5 where the two sides file
-                        two first-name forms at two streets. A reviewed merge_keys row joins them.
-A pair is listed once: a proposed row takes the place of its pair in the other kinds. A pair a separate row keeps
-apart is not listed: matching does not note it.
-Each row shows both sides as filed: names, cities, ZIPs, streets, employers, first and last date, filings, money,
-and the distance between their nearest two homes when the geocode cache places both.
-"""
+"""Donor profiles, what proves one person, and identity proposals."""
 
 from dataclasses import dataclass, field
 
@@ -41,11 +13,9 @@ from fec.match.keys import IdentityRules, filed_places
 
 GENERATION_SUFFIXES = words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | words("credential_suffixes")
-# A first name -> the full names it is short for: JON is JOHN or JONATHAN, so a word may have several rows.
 FULL_NAMES: dict[str, set] = {}
 for _row in word_rows("nicknames"):
     FULL_NAMES.setdefault(_row["word"], set()).add(_row["means"])
-# First names that look alike but name different people (DAN / DANA).
 _BLOCKED_FIRST_PAIRS = {frozenset((row["word"], row["means"])) for row in word_rows("different_first_names")}
 
 
@@ -61,13 +31,13 @@ def extract_generational_suffix(name: str) -> str:
 
 
 def filed_name_words(name: str) -> frozenset:
-    """Every word of the filed name, initials included, whatever the order."""
+    """Return every word of a filed name, initials included."""
     tokens = WORD_TOKEN_RE.findall(str(name or "").upper())
     return frozenset(token for token in tokens if token not in NAME_SUFFIXES)
 
 
 def normalize_name(name: str) -> str:
-    """Normalize to LAST|FIRST (drop middle, suffixes, apostrophes); read_name already took every period out."""
+    """Return a name as LAST|FIRST."""
     name = str(name or "").strip().upper()
     if "," not in name:
         return name
@@ -90,12 +60,7 @@ def extract_middle(name: str) -> str:
 
 
 def first_names_may_match(norm_name_a: str, norm_name_b: str) -> bool:
-    """Tell whether two different LAST|FIRST names of one surname have nickname, near or short first names.
-
-    A short form is a first name of three letters or more that begins the other and is at most two letters
-    shorter (CHRIS, CHRISTA); a shorter one is a nickname row (TIM, TIMOTHY). Both names are read alone: which
-    other first names this file holds changes nothing (2026-12-16).
-    """
+    """Say whether two first names of one surname may match."""
     first_a = norm_name_a.split("|", 1)[1]
     first_b = norm_name_b.split("|", 1)[1]
     if not first_a or not first_b or frozenset((first_a, first_b)) in _BLOCKED_FIRST_PAIRS:
@@ -110,7 +75,7 @@ def first_names_may_match(norm_name_a: str, norm_name_b: str) -> bool:
 
 
 def is_surname_variant(last_a: str, last_b: str) -> bool:
-    """Tell whether two different surnames of four letters or more are at most two edits apart (KHODAR, KHODARI)."""
+    """Say whether two surnames are at most two edits apart."""
     return min(len(last_a), len(last_b)) >= 4 and Levenshtein.distance(last_a, last_b) <= 2
 
 
@@ -119,12 +84,11 @@ _PROOF_FIELDS = ("streets", "zip5s", "employers", "typed_streets_bare", "states"
 
 @dataclass(frozen=True)
 class Proof:
-    """The facts of one donor, or one profile, that may prove two of them one person."""
+    """The facts that may prove two donors one person."""
 
     streets: frozenset
     zip5s: frozenset
     employers: frozenset
-    # The streets filed with a type, read without it: 19539 TULSA ST is the street filed as 19539 TULSA.
     typed_streets_bare: frozenset = frozenset()
     states: frozenset = frozenset()
     first_names: frozenset = frozenset()
@@ -133,10 +97,9 @@ class Proof:
 
 @dataclass(frozen=True)
 class Profile:
-    """One name in one ZIP5: what its filings share, the evidence a pair of profiles is compared on."""
+    """One name in one ZIP5 and its proof."""
 
     name: str
-    # Every (name, city, state, ZIP5) its filings name, as filed_places reads them: a ZIP can hold two city names.
     places: frozenset = frozenset()
     norm_name: str = ""
     middle: str = ""
@@ -145,16 +108,12 @@ class Profile:
 
 
 def normalize_employer(employer: str) -> str:
-    """Return the employer as donor matching compares it: without THE, a closing legal form and apostrophes."""
+    """Return the employer as matching compares it."""
     return company_spelling_key(str(employer or "").replace("'", ""))
 
 
 def _street_as_proof(street: str, *, with_type: bool = True) -> str:
-    """Read a street as proof: its house number and street_reading; a number filed alone names no street.
-
-    Two spellings of one street (6620 24TH ST N and 6620 N 24TH ST) are one street, as the address pass by donor
-    reads them. A street with no house number is compared as filed.
-    """
+    """Read a street as proof: house number and reading."""
     if street.isdigit():
         return ""
     return street_reading(street, with_type=with_type) if house_number(street) else street
@@ -174,7 +133,6 @@ def _proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
             "streets": streets.map(read),
             "zip5s": zip5s,
             "employers": employers.map(lambda employer: normalize_employer(employer) if employer else ""),
-            # Only a street whose type was left out reads otherwise.
             "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
             "states": upper_text(filings["contributor_state"]),
             "first_names": names.map(lambda name: normalize_name(name).partition("|")[2]),
@@ -185,13 +143,13 @@ def _proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
 
 
 def proof_of_filings(filings: pd.DataFrame) -> Proof:
-    """Return the streets, ZIP5s and employers of some filings, written as matching compares them."""
+    """Return the streets, ZIP5s and employers of some filings."""
     columns = _proof_columns(filings)
     return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in _PROOF_FIELDS})
 
 
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether two sides share a street; a street filed without its type is the same street filed with it."""
+    """Say whether two sides share a street."""
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
@@ -215,7 +173,7 @@ def proof_strength(proof_a: Proof, proof_b: Proof) -> int | None:
 
 
 def share_proof(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether two sides share a street, a ZIP5 or an employer."""
+    """Say whether two sides share a street, ZIP5 or employer."""
     return proof_strength(proof_a, proof_b) is not None
 
 
@@ -229,12 +187,7 @@ def refused_proof(proof_a: Proof, proof_b: Proof) -> str:
 
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
-    """Build profiles by cleaned name, ZIP5 and generation suffix; return them and each filing's profile id.
-
-    One name in one ZIP5 is one profile: the ZIP is the proof that joins its filings. A filing with no ZIP5 (abroad,
-    or none filed) is its name at its city, state and street, and joins another profile only on proof. A profile's
-    id is NAME|@ZIP5 or NAME|CITY|STATE|STREET, then |SUFFIX when it has one.
-    """
+    """Build profiles by name, ZIP5 and generation suffix."""
     proof = _proof_columns(individuals)
     name = stripped_text(individuals["contributor_name"])
     suffix = stripped_text(individuals["_generational_suffix"]).str.upper()
@@ -250,9 +203,7 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
-    # A ZIP5 can hold filings under two city names (NEWTON, NEWTON CENTER): the profile keeps every one.
     places = filed_places(individuals).groupby(profile_ids).agg(frozenset)
-    # The first filing of each profile gives its name; every filing has the same name, ZIP5 and suffix.
     first_filings = pd.DataFrame(
         {"profile_id": profile_ids, "filed_name": individuals["contributor_name"], "name": name, "suffix": suffix}
     )[~profile_ids.duplicated()]
@@ -269,7 +220,6 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     return profiles, profile_ids.astype(object)
 
 
-# What each side shows, as filed: the column of the report -> the column of the cleaned file.
 _LISTED = {
     "name": "contributor_name",
     "cities": "contributor_city",
@@ -289,7 +239,7 @@ PROPOSAL_COLUMNS = [
 
 
 def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rules: IdentityRules) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv from the cleaned filings (with the columns matching notes)."""
+    """Return the rows of identity_proposals.csv."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL") & cleaned["identity_status"].eq("confirmed")].copy()
     people["_address_key"] = address_keys(people)
     points = {key: accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()}
@@ -298,12 +248,10 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rule
     rows, listed = [], set()
     for proposal in identity_rules.proposed_merges:
         key_a, key_b = key_of.get(proposal["sub_id_a"]), key_of.get(proposal["sub_id_b"])
-        # Two filings already of one donor, or a filing held or gone, leave nothing to decide.
         if key_a and key_b and key_a != key_b:
             listed.add(tuple(sorted((key_a, key_b))))
             sides = (by_key[key_a], by_key[key_b])
             rows.append(_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
-    # A pair a reviewed row or another proven path already joined is no longer a question.
     unjoined = {tuple(sorted(keys)) for keys in _noted_pairs(people, "_unproven_with", key_of) if keys[0] != keys[1]}
     for key_a, key_b in sorted(unjoined - listed):
         side_a, side_b = by_key[key_a], by_key[key_b]
@@ -318,7 +266,7 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rule
 
 
 def _noted_pairs(people: pd.DataFrame, column: str, side_of: dict) -> list[tuple]:
-    """Return, as (side, side), the pairs matching noted in column, both of whose filings are listed in side_of."""
+    """Return the pairs matching noted in a column."""
     noted = zip(people["sub_id"].astype(str), people[column].fillna(""), strict=True)
     pairs = [(sub_id, other) for sub_id, others in noted for other in others.split()]
     return [(side_of[a], side_of[b]) for a, b in pairs if side_of.get(a) and side_of.get(b)]
@@ -327,6 +275,7 @@ def _noted_pairs(people: pd.DataFrame, column: str, side_of: dict) -> list[tuple
 def _proposal_row(
     kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict, evidence: str = "", source: str = ""
 ) -> dict:
+    """Return one row of the identity proposals."""
     row = {"kind": kind, "evidence": evidence, "source": source}
     for side, filings in (("a", side_a), ("b", side_b)):
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
@@ -347,5 +296,6 @@ def _proposal_row(
 
 
 def _listed(texts: pd.Series) -> str:
+    """Return the distinct non-empty texts joined by bars."""
     texts = texts.str.strip()
     return " | ".join(sorted(set(texts[texts.ne("")])))

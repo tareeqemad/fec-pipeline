@@ -1,10 +1,4 @@
-"""The leader and key-accomplice rosters, read once for clean.py's report and for the loader.
-
-A roster person the filings know is that donor: the roster adds their image, committees and card text only. A
-person the filings do not know becomes a donor of their own, read as a row shaped like a filing, so that the donor,
-address and employment loaders treat them like a filing without a contribution. Their employer and occupation are
-read like a filing's: the reviewed company name, the category of the occupation, the work status of the two.
-"""
+"""Read the leader and key-accomplice rosters."""
 
 import pandas as pd
 
@@ -14,7 +8,6 @@ from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, get_logger
 
 logger = get_logger(__name__)
 
-# Roster file and the prefix of its name, address and job columns.
 ROSTERS = {"leaders": "leader_", "key_accomplices": "accomplice_"}
 
 # Roster column and the filing column it fills.
@@ -30,6 +23,7 @@ FILING_COLUMNS = {
 
 
 def _read_roster(roster: str, column_prefix: str) -> pd.DataFrame:
+    """Read one roster file with its column names."""
     people = pd.read_csv(REFERENCE_DIR / f"{roster}.csv", dtype=str, keep_default_na=False)
     people.columns = people.columns.str.removeprefix(column_prefix)
     people = people.apply(lambda column: column.str.strip())
@@ -40,6 +34,7 @@ def _read_roster(roster: str, column_prefix: str) -> pd.DataFrame:
 
 
 def _check_donor_keys(people: pd.DataFrame, filed_keys: set[str]) -> None:
+    """Stop on a roster row whose donor key is wrong."""
     create = people["create_if_missing"].str.lower()
     undecided = people[~create.isin(["true", "false"])]
     if len(undecided):
@@ -57,11 +52,7 @@ def _check_donor_keys(people: pd.DataFrame, filed_keys: set[str]) -> None:
 
 
 def read_rosters(filed_keys: set[str]) -> pd.DataFrame:
-    """Return the people of both rosters, each under their donor key.
-
-    filed_keys are the donor keys of the cleaned filings. A roster person who files is named by their donor's key,
-    which the key cache keeps from one run to the next; one who does not file has a key of their own.
-    """
+    """Return the people of both rosters by donor key."""
     people = pd.concat([_read_roster(roster, prefix) for roster, prefix in ROSTERS.items()], ignore_index=True)
     people = people.fillna("").rename(columns={"committee_id": "card_committee"})
     _check_donor_keys(people, filed_keys)
@@ -69,14 +60,12 @@ def read_rosters(filed_keys: set[str]) -> pd.DataFrame:
 
 
 def new_donor_rows(people: pd.DataFrame, filed_keys: set[str], work: WorkRules) -> pd.DataFrame:
-    """Return one row shaped like a filing for each roster person the filings do not know: the first roster's."""
+    """Return filing-shaped rows for roster people the filings lack."""
     new = people[~people["donor_key"].isin(filed_keys)].drop_duplicates("donor_key")
-    # leaders.csv has no name columns; its names are written LAST, FIRST.
     last_part, comma, first_part = (new["name"].str.partition(",")[part].str.strip() for part in range(3))
     first = new["first_name"].where(new["first_name"].ne("") | comma.eq(""), first_part)
     last = new["last_name"].where(new["last_name"].ne("") | comma.eq(""), last_part)
 
-    # Read like a filing: the two boxes alone.
     boxes = zip(new["employer"], new["occupation"], first, last, strict=True)
     read = pd.DataFrame(
         [
@@ -99,11 +88,9 @@ def new_donor_rows(people: pd.DataFrame, filed_keys: set[str], work: WorkRules) 
         occupation_category=read["category"],
         employer_status=status,
     )
-    # The roster's address in the standard form of the filings (777 THIRD AVE is 777 3RD AVE): one address row each.
     standard = [standard_address(*parts) for parts in rows[ADDRESS_COLUMNS].itertuples(index=False, name=None)]
     rows[ADDRESS_COLUMNS] = pd.DataFrame(standard, index=rows.index, columns=ADDRESS_COLUMNS)
     rows = rows.replace("", None)
     for column in ("latitude", "longitude"):
-        # A coordinate that is not a number stops the load, so that a typing slip is seen.
         rows[column] = pd.to_numeric(rows[column])
     return rows

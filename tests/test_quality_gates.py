@@ -1,4 +1,4 @@
-"""Each quality gate fails on one filing that breaks it, and passes on a filing that breaks nothing."""
+"""Each quality gate fails only on the filing breaking it."""
 
 import pandas as pd
 import pytest
@@ -30,7 +30,6 @@ GOOD_FILING = {
     "employer_status": "active",
 }
 
-# For each check, the cells of a second filing that break it, and only it.
 BREAKING = {
     "sub_id is a unique number": {"sub_id": "10O2"},
     "transaction_id is unique": {"transaction_id": "T1001"},
@@ -45,6 +44,7 @@ BREAKING = {
 
 
 def _filings(*changes: dict) -> pd.DataFrame:
+    """Return filings that break no check."""
     rows = [GOOD_FILING] + [
         GOOD_FILING | {"sub_id": f"{2001 + number}", "transaction_id": f"T{2001 + number}"} | change
         for number, change in enumerate(changes)

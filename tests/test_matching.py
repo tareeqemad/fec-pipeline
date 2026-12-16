@@ -1,4 +1,4 @@
-"""Tests of donor matching: keys, matching phases, holds and the name each donor gets."""
+"""Tests of donor matching: keys, phases, holds and names."""
 
 import pandas as pd
 import pytest
@@ -9,6 +9,7 @@ from tests.rule_rows import identity_rules
 
 
 def _row(sub_id, name, first, last, city, state, zip5, street, employer="ACME LLP", occupation="ATTORNEY"):
+    """Return one filing row for matching."""
     return {
         "sub_id": sub_id,
         "transaction_id": f"T{sub_id}",
@@ -47,10 +48,12 @@ NEW_ROWS = [
 
 
 def _identify(rows, rules=None):
+    """Run identify_donors on these rows."""
     return identify_donors(pd.DataFrame(rows), rules or IdentityRules())
 
 
 def _keys(df):
+    """Return each filing's donor key."""
     return dict(zip(df["sub_id"], df["donor_key"]))
 
 
@@ -83,7 +86,6 @@ def test_keys_stay_with_their_filings_across_runs():
             "donor_key": ["new-a", "new-a", "new-a", "new-b", "new-b", "new-c"],
         }
     )
-    # 1-3 were one donor, 4-5 another; 6 is new; the old donor split from 3.
     earlier = {"1": "old-a", "2": "old-a", "3": "old-x", "4": "old-b", "5": "old-a"}
     lost = keep_earlier_keys(df, earlier, skip=pd.Series(False, index=df.index))
     assert df["donor_key"].tolist() == ["old-a", "old-a", "old-a", "old-b", "old-b", "new-c"]
@@ -91,7 +93,6 @@ def test_keys_stay_with_their_filings_across_runs():
 
 
 def test_a_nickname_row_matches_a_short_first_name_on_proof():
-    # TIM / TIMOTHY (a nickname row) at one street are one donor; with no shared proof they stay apart.
     rows = [
         _row("601", "WULIGER, TIMOTHY", "TIMOTHY", "WULIGER", "SOLON", "OH", "44139", "7 OAK LN"),
         _row("602", "WULIGER, TIM", "TIM", "WULIGER", "SOLON", "OH", "44139", "7 OAK LN"),
@@ -102,8 +103,6 @@ def test_a_nickname_row_matches_a_short_first_name_on_proof():
 
 
 def test_a_short_form_with_no_nickname_row_matches_neither_long_name():
-    # MARI beside MARIANNE and MARISOL names nobody in particular: no row reads it, and the other first names
-    # filed with the surname are not counted.
     rows = [
         _row("611", "HALE, MARIANNE", "MARIANNE", "HALE", "SOLON", "OH", "44139", "7 OAK LN"),
         _row("612", "HALE, MARISOL", "MARISOL", "HALE", "SOLON", "OH", "44139", "7 OAK LN"),
@@ -128,7 +127,6 @@ def test_same_words_in_another_order_are_one_name():
 
 
 def test_held_filing_takes_no_part_in_matching():
-    # A reviewed hold keeps a filing outside the donor its name and street would join.
     held = identity_rules({"action": "hold", "sub_id": "633", "group": "GOLDSTEIN, RICHARD | unproven"})
     rows = [
         _row("631", "GOLDSTEIN, RICHARD", "RICHARD", "GOLDSTEIN", "BOCA RATON", "FL", "33432", "9 OTHER ST"),
@@ -151,27 +149,23 @@ def test_a_donor_gets_one_surname_and_the_fullest_given_name():
     from fec.match.names import donor_names
 
     def names(filed, rare=frozenset()):
+        """Return the names donor_names gives these filings."""
         firsts, lasts = [f for f, _ in filed], [last for _, last in filed]
-        # No other donor files these first names: everyone's count is this donor's own.
         everywhere = Counter(first.split()[0] for first in firsts)
         surname, given = donor_names(lasts, firsts, rare, everywhere)
         return surname, sorted({given_name or "" for given_name in given})
 
-    # the full name over the nickname, then a rare slip
     assert names([("MATT", "ENGEL")] * 3 + [("MATTHEW", "ENGEL")]) == ("ENGEL", ["MATTHEW"])
     assert names([("ZIPORA", "ARISON")] * 5 + [("ZIPORAH", "ARISON")], frozenset({"ZIPORAH"})) == ("ARISON", ["ZIPORA"])
-    assert names([("STEVE", "FEIN")] * 3 + [("STEVEN", "FEIN")]) == ("FEIN", ["STEVEN"])  # a common name is no slip
-    # a name hardly anyone files, with letters added after the usual one, is a slip of it
+    assert names([("STEVE", "FEIN")] * 3 + [("STEVEN", "FEIN")]) == ("FEIN", ["STEVEN"])
     assert names([("ALAN", "SCHWARTZ")] * 5 + [("ALANAN", "SCHWARTZ")], frozenset({"ALANAN"})) == ("SCHWARTZ", ["ALAN"])
     assert names([("ROD", "LOEWENTHAL")] * 5 + [("RODDY", "LOEWENTHAL")], frozenset({"RODDY"})) == (
         "LOEWENTHAL",
         ["ROD"],
     )
     assert names([("HAL", "TARR")] * 5 + [("HALLEY", "TARR")], frozenset({"HALLEY"})) == ("TARR", ["HALLEY"])
-    # a rare name with letters added in front is still a slip
     filed = [("ITZHAK", "EZRATTI")] * 8 + [("ITCHKO", "EZRATTI")] * 5 + [("ITITCHKO", "EZRATTI")]
     assert "ITITCHKO" not in names(filed, frozenset({"ITITCHKO"}))[1]
-    # a fuller form filed less often is no slip; letters added inside a name filed more often are
     assert names([("ELIE", "GORDIS")] * 2 + [("ELIHU", "GORDIS")]) == ("GORDIS", ["ELIHU"])
     assert names([("BASHEVA", "GOLDBERG")] * 29 + [("BASAHEVA", "GOLDBERG")] * 3) == ("GOLDBERG", ["BASHEVA"])
     assert names([("ITZHAK", "EZRATTI")] * 8 + [("ITCHKO", "EZRATTI")] * 5 + [("ITITCHKO", "EZRATTI")]) == (
@@ -183,29 +177,23 @@ def test_a_donor_gets_one_surname_and_the_fullest_given_name():
         ["ALIZA KARNEY"],
     )
     assert names([("JILL", "HARMATZ SANDERS")] * 3 + [("JILL", "SANDERS")]) == ("HARMATZ SANDERS", ["JILL"])
-    assert names([("RICHARD", "A FREEDMAN")]) == ("FREEDMAN", ["RICHARD A"])  # an initial in the surname box
-    assert names([("JOSH KRAFT", "KRAFT"), ("JOSH", "KRAFT")]) == ("KRAFT", ["JOSH"])  # the surname typed twice
+    assert names([("RICHARD", "A FREEDMAN")]) == ("FREEDMAN", ["RICHARD A"])
+    assert names([("JOSH KRAFT", "KRAFT"), ("JOSH", "KRAFT")]) == ("KRAFT", ["JOSH"])
     assert names([("EPHRAIM", "WERNICK")] * 3 + [("EPHRAIM (FRY)", "WERNICK"), ("EPHRAIM FRY", "WERNICK")]) == (
         "WERNICK",
         ["EPHRAIM"],
     )
     assert names([("P R", "ZITELMAN")] * 2 + [("P RICHARD", "ZITELMAN")]) == ("ZITELMAN", ["P RICHARD"])
-    # a middle or maiden name the donor files often is shown on all their filings
     assert names([("PAMELA", "WAGONER")] * 4 + [("PAMELA KAUFMAN", "WAGONER")] * 3) == ("WAGONER", ["PAMELA KAUFMAN"])
-    # filed once or twice it can be a slip or a second person: a reviewed donor_name row decides
     assert names([("CARLOS", "MICHAN")] * 19 + [("CARLOS DAVID", "MICHAN")] * 2) == (
         "MICHAN",
         ["CARLOS", "CARLOS DAVID"],
     )
-    # two fuller forms do not say which is right
     filed = [("EILEEN", "WESLEY")] * 2 + [("EILEEN GLASSEE", "WESLEY")] * 3 + [("EILEEN GLASSER", "WESLEY")] * 3
     assert names(filed) == ("WESLEY", ["EILEEN", "EILEEN GLASSEE", "EILEEN GLASSER"])
-    # an initial the donor files is not written over by another middle name
     assert names([("JOHN M", "STONE")] * 4 + [("JOHN PAUL", "STONE")] * 3) == ("STONE", ["JOHN M", "JOHN PAUL"])
-    # nor is the added word a name the donor also files alone: that filing names two people
     filed = [("MARGERY", "GOTTESMAN")] * 2 + [("MARGERY ARCHIE", "GOTTESMAN")] * 3 + [("ARCHIE", "GOTTESMAN")]
     assert names(filed) == ("GOTTESMAN", ["ARCHIE", "MARGERY", "MARGERY ARCHIE"])
-    # another given name under the same donor keeps its own: a spouse on a joint account
     assert names([("MARGERY", "GOTTESMAN")] * 2 + [("ARCHIE", "GOTTESMAN")]) == ("GOTTESMAN", ["ARCHIE", "MARGERY"])
 
 
@@ -219,7 +207,6 @@ def test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only():
     keys = _identify(rows, reviewed)["donor_key"].tolist()
     assert keys[0] == keys[1]
     assert keys[2] != keys[0]
-    # Without the row the two homes share no proof and stay two donors.
     assert len(set(_identify(rows)["donor_key"])) == 3
 
 
@@ -236,7 +223,6 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
             "contributor_last_name": ["WEINGARTEN"] * 3,
         }
     )
-    # The row names filing 2: its donor is a.
     donor_names.name_donors(df, {"2": "WEINGARTEN, JOEL"})
     assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
     assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]
@@ -251,9 +237,8 @@ def test_a_donor_name_rule_needs_one_row_per_filing_and_a_name_with_one_comma():
         identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
 
 
-# No join without proof (the owner, 2026-12-14): a shared street, ZIP5 or employer, else a proposal for review.
 def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b=None):
-    # A retired filer: the work reader leaves no company in the employer box.
+    """Return one retired name filed in two cities."""
     retired = {"employer": None, "occupation": "RETIRED"}
     rows = [
         _row("601", "QUILLBERG, ROCHELLE", "ROCHELLE", "QUILLBERG", "ENCINO", "CA", "91316", "1 ELM ST", **retired),
@@ -326,7 +311,6 @@ def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence(
     assert df.loc[df["sub_id"].eq("601"), "donor_key"].item() != df.loc[df["sub_id"].eq("602"), "donor_key"].item()
     df["identity_status"] = "confirmed"
     report = identity_proposals(df, {}, rules)
-    # The pair is listed once, as the proposal, with what the reader found.
     assert report["kind"].tolist() == ["proposed_merge"]
     assert report.iloc[0]["evidence"] == "one firm's page names both homes"
 
@@ -363,12 +347,10 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
     ]
     df = _identify(rows)
     df["identity_status"] = "confirmed"
-    # A profile is one name in one ZIP5: the city alone proves nothing.
     assert df["donor_key"].nunique() == 2
     report = identity_proposals(df, {}, IdentityRules())
     assert report["kind"].tolist() == ["no_shared_proof"]
     assert pd.isna(report.iloc[0]["distance_km"])
-    # A separate row records that the two were read apart: the pair is no longer listed.
     separate_rules = identity_rules(
         {
             "action": "separate",
@@ -437,7 +419,6 @@ def test_one_name_in_one_zip_is_one_donor_and_a_filing_with_no_zip_joins_only_on
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order(reverse):
-    # One ZIP5 holds filings under two city names: the profile keeps both, so a separate row on either holds.
     rows = [
         _row("721", "ZARNOW, LEE", "LEE", "ZARNOW", "NEWTON", "MA", "02459", "1 ELM ST"),
         _row("722", "ZARNOW, LEE", "LEE", "ZARNOW", "NEWTON CENTER", "MA", "02459", "1 ELM ST"),
@@ -446,7 +427,7 @@ def test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order(
     if reverse:
         rows.reverse()
     keys = _keys(_identify(rows))
-    assert keys["721"] == keys["722"] == keys["723"]  # the shared employer joins them without the row
+    assert keys["721"] == keys["722"] == keys["723"]
     separate = identity_rules(
         {
             "action": "separate",
@@ -464,8 +445,6 @@ def test_a_separate_row_on_the_second_city_of_one_zip_holds_in_either_row_order(
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_a_profile_linked_to_both_sides_of_a_separate_row_joins_the_side_of_the_stronger_proof(reverse):
-    # WEINBERG (2026-12-16): BARBARA ANNE shares a street with BARBARA and only a ZIP5 with BARBARA ANN, whom a
-    # separate row keeps apart from BARBARA. The street decides her side, in either row order.
     rows = [
         _row("741", "WEINBERG, BARBARA ANN", "BARBARA", "WEINBERG", "LOS ANGELES", "CA", "90024", "1094 WILSHIRE BLVD"),
         _row(
@@ -492,22 +471,21 @@ def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street()
     ]
     keys = _keys(_identify(rows))
     assert keys["731"] == keys["732"]
-    assert keys["733"] != keys["731"]  # another street in another ZIP, and no employer: nothing proves one person
+    assert keys["733"] != keys["731"]
 
 
 def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():
     from fec.match.proof import proof_of_filings, share_proof
 
     def filings(street, zip_code, employer, state="NY"):
+        """Return two filings at these places."""
         filing = {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
         return pd.DataFrame(filing | {"contributor_state": [state], "contributor_name": ["DOE, JANE"]})
 
     home = filings("1 MAIN ST", "10001", "")
     assert share_proof(proof_of_filings(home), proof_of_filings(filings("1 MAIN ST", "90210", "")))
     assert share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "10001", "")))
-    # No company (the work reader leaves none for SELF-EMPLOYED or RETIRED) proves nothing.
     assert not share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "90210", "")))
-    # A legal form apart is one employer, as matching compares it.
     acme = filings("2 OAK AVE", "90210", "ACME LLC")
     assert share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME")))
     assert not share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME", "IL")))
@@ -516,14 +494,12 @@ def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_com
 def test_l_before_a_vowel_is_part_of_the_surname():
     from fec.match.names import _choose_surname
 
-    # surname_prefix_initials_before_a_vowel: L ESPERANCE is one surname; L SMITH is an initial and SMITH.
     assert _choose_surname(["L ESPERANCE"], ["JOHN"]) == ("L ESPERANCE", "")
     assert _choose_surname(["L SMITH"], ["JOHN"]) == ("SMITH", "L")
     assert _choose_surname(["O NEIL"], ["JOHN"]) == ("O NEIL", "")
 
 
 def test_a_merge_keys_row_gives_no_committee_name():
-    # A committee's name is a name_fix row of identity_rules.csv, read before matching.
     with pytest.raises(ValueError, match="canonical_name"):
         identity_rules(
             {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2", "canonical_name": "SCHIFF FOR SENATE"}

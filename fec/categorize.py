@@ -1,27 +1,4 @@
-"""Give each new occupation a category with Claude, and write it as a row of the reviewed table.
-
-Run: python categorize.py              the occupations clean.py listed in data/reports/new_occupations.csv
-     python categorize.py --try TEXT   what the model answers for these texts; nothing is written
-
-clean.py never calls a model: it reads data/rules/occupations.csv. This command adds rows to that table and
-clean.py is then run again. Only a text the table lacks is asked, so a second run before clean.py writes no row
-twice, and a row a person wrote is never touched. A row gives the text a category and nothing else: it names no
-wording and no status, the model is offered no category that is a work status, and a text a row would read
-otherwise than clean.py read it (filed in an employer box, or in an occupation box clean.py did not show as that
-job) is not asked: a person reads it. So a row changes no donor key, employer, status or previous employer. Its
-source names this command, the model and the day, and says no person has read it; such rows are never shown to
-the model as examples, and a person who writes over one decides.
-
-Steps, in order (main):
-    1. read_new_occupations     the texts clean.py found without a row, less those the table has now and those
-                                texts_read_otherwise names
-    2. ask_claude               Sonnet 5.5, one call per batch, the reviewed rows as examples; the answer must be
-                                one of the categories offered; UNSURE, no answer or a refusal writes no row
-    3. append_table_rows        data/rules/occupations.csv
-
-How often the single call gives the reviewed category is not measured: the 94% of 2026-12-13 was for the texts on
-which two orderings agreed, the others went to Opus. The owner's first real run measures it.
-"""
+"""Ask Claude a category for new occupations, write rows."""
 
 from __future__ import annotations
 
@@ -54,7 +31,6 @@ logger = get_logger(__name__)
 SONNET = "claude-sonnet-5-5"
 UNSURE = "UNSURE"
 TEXTS_PER_REQUEST = 120
-# Every row this command writes starts its source with this: such rows are never shown to the model as examples.
 SOURCE_MARK = "categorize.py"
 
 INSTRUCTIONS = """You assign a category to the occupation a political donor wrote on a US FEC filing.
@@ -70,15 +46,15 @@ Categories (a note follows some):
 
 
 def _table_rows() -> list[dict]:
+    """Read the rows of occupations.csv."""
     return read_rule_rows(OCCUPATIONS_CSV.name, OCCUPATIONS_CSV.parent)
 
 
 def read_new_occupations() -> list[str]:
-    """Return the occupations clean.py found without a row that the table still lacks and a row may categorize."""
+    """Return listed occupations the table still lacks."""
     if not NEW_OCCUPATIONS_CSV.exists():
         raise SystemExit(f"{NEW_OCCUPATIONS_CSV} is missing: run python clean.py first.")
     listed = {row["contributor_occupation"] for row in read_rows(NEW_OCCUPATIONS_CSV)}
-    # A text written by an earlier run, before clean.py ran again, is in the table already: it is not asked twice.
     in_table = {row["text"] for row in _table_rows()}
     read_otherwise = read_texts_read_otherwise()
     for text in sorted((listed - in_table) & read_otherwise):
@@ -87,7 +63,7 @@ def read_new_occupations() -> list[str]:
 
 
 def read_texts_read_otherwise() -> set[str]:
-    """Return texts_read_otherwise of clean.py's input, its output, the filing corrections and the rosters."""
+    """Read the files and return the texts read otherwise."""
     cleaned = read_pipeline_csv(CLEANED_CSV)
     corrections = build_filing_corrections(read_rule_rows("filing_corrections.csv"))
     roster_employers = read_rosters(set(cleaned["donor_key"]))["employer"]
@@ -97,13 +73,7 @@ def read_texts_read_otherwise() -> set[str]:
 def texts_read_otherwise(
     raw: pd.DataFrame, cleaned: pd.DataFrame, corrections: pd.DataFrame, roster_employers: pd.Series
 ) -> set[str]:
-    """Return the texts a row giving only a category would read otherwise than clean.py read them.
-
-    clean.py reads a text with a row of occupations.csv as a job in either box. In an employer box (a filing's, as
-    corrected, or a roster's) the row would put a job in the company's place; in an occupation box clean.py did not
-    show as that job (a status filed with a slip, the filer's own name, a company, a text that names nothing) it
-    would make one. raw and cleaned are clean.py's input and output; corrections is filing_corrections.csv.
-    """
+    """Return texts a category row would read otherwise."""
     filed = raw[["sub_id", "contributor_employer", "contributor_occupation"]].copy()
     apply_filing_corrections(filed, corrections)
     employer_boxes = pd.concat([filed["contributor_employer"], roster_employers])
@@ -115,20 +85,13 @@ def texts_read_otherwise(
 
 
 def read_person_categories() -> list[tuple[str, str]]:
-    """Return the categories the model may give a job, with their notes, from words.csv.
-
-    Neither a category that is no job (an empty box, a contributor type) nor one that is a work status (RETIRED):
-    clean.py reads a status category as the filing's status, so only a person writes one.
-    """
+    """Return the job categories the model may give."""
     left_out = words("categories_not_for_a_job") | STATUS_WORDS
     return [(row["word"], row["note"]) for row in word_rows("category_names") if row["word"] not in left_out]
 
 
 def read_reviewed_examples(categories: set[str]) -> list[tuple[str, str]]:
-    """Return (text, category) of the reviewed rows whose category is offered, leaving out those this command wrote.
-
-    A reviewed row with a category the model may not answer (a status) would show it an answer it cannot give.
-    """
+    """Return reviewed rows shown to the model as examples."""
     return sorted(
         (row["text"], row["category"])
         for row in _table_rows()
@@ -137,7 +100,7 @@ def read_reviewed_examples(categories: set[str]) -> list[tuple[str, str]]:
 
 
 def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, str]]) -> dict:
-    """Return the system prompt and the answer format every batch is sent with."""
+    """Return the system prompt and the answer format."""
     listed = "\n".join(f"- {name}" + (f": {note}" if note else "") for name, note in categories)
     shown = "\n".join(f"{text} => {category}" for text, category in examples)
     answer = {
@@ -155,7 +118,6 @@ def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, s
         "required": ["answers"],
         "additionalProperties": False,
     }
-    # The examples are the same in every batch: they are cached after the first.
     system = [
         {"type": "text", "text": INSTRUCTIONS.format(categories=listed)},
         {"type": "text", "text": "Reviewed examples:\n" + shown, "cache_control": {"type": "ephemeral"}},
@@ -164,7 +126,7 @@ def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, s
 
 
 def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict, categories: set[str]) -> dict[str, str]:
-    """Return {text: category} for the texts the model gave one of the categories; any other answer is left out."""
+    """Return the category the model gave each text."""
     answers = {}
     for start in range(0, len(texts), TEXTS_PER_REQUEST):
         batch = texts[start : start + TEXTS_PER_REQUEST]
@@ -178,7 +140,6 @@ def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict, cat
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
         )
-        # A refusal, a cut answer or an answer from a fallback model is no answer: those texts get no row.
         if message.stop_reason != "end_turn" or message.model != SONNET:
             logger.warning("  %s gave no answer for %s texts (%s)", SONNET, len(batch), message.stop_reason)
             continue
@@ -190,7 +151,7 @@ def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict, cat
 
 
 def append_table_rows(answers: dict[str, str], source: str) -> None:
-    """Add one row per answered text to the end of occupations.csv, in the file's own line endings."""
+    """Append one row per answered text to occupations.csv."""
     line_end = "\r\n" if b"\r\n" in OCCUPATIONS_CSV.read_bytes() else "\n"
     with open(OCCUPATIONS_CSV, "a", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator=line_end)
@@ -199,7 +160,7 @@ def append_table_rows(answers: dict[str, str], source: str) -> None:
 
 
 def main() -> None:
-    """Categorize the new occupations, or only show the answers for the texts given with --try."""
+    """Categorize new occupations, or show answers for --try."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts

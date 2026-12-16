@@ -1,7 +1,4 @@
-"""Tests of the five files of data/rules and of their one reader (fec.rules.read_rule_rows).
-
-The first tests read the reviewed files on purpose. A code test never does: it writes its own rows (tests/rule_rows.py).
-"""
+"""Tests of the five rule files and their one reader."""
 
 import re
 from pathlib import Path
@@ -17,8 +14,6 @@ FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
 
 def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row():
     assert sorted(path.name for path in Path(RULES_DIR).glob("*.csv")) == sorted(RULE_FILES)
-    # read_rule_rows stops on a row without its fields or source, an unknown action or value, or a case decided twice;
-    # read_rules on two rows that contradict each other.
     for name in RULE_FILES:
         assert read_rule_rows(name)
     rules = read_rules()
@@ -27,7 +22,6 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
 
 
 def test_every_link_to_the_fec_individual_contributions_names_its_period():
-    # With no two_year_transaction_period the page searches every year and can time out (CLAUDE.md).
     for name in RULE_FILES:
         for row in read_rule_rows(name):
             for link in re.findall(r"https?://\S+", " ".join(row.values())):
@@ -36,11 +30,9 @@ def test_every_link_to_the_fec_individual_contributions_names_its_period():
 
 
 def test_a_shown_spelling_changes_only_the_capitals():
-    # display_names says how a word is shown (ActBlue, MacArthur); it adds no word the filing does not have.
     assert all(shown.upper() == written for written, shown in word_map("display_names").items())
 
 
-# One whole row of each action of each file: the reader takes it, and stops when a cell it needs is emptied.
 WHOLE_ROWS = {
     "identity_rules.csv": [
         {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"},
@@ -64,6 +56,7 @@ REVIEWED = {"review_status": "verified_fec", "reviewed_at": "2026-01-01"}
 
 
 def _whole(name: str, row: dict) -> dict:
+    """Return a rule row with every cell its action needs."""
     needs_review = name == "identity_rules.csv" and row["action"] not in ("name_fix", "entity_type")
     return (REVIEWED if needs_review else {}) | row | {"source": "test"}
 

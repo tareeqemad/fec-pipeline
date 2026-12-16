@@ -1,18 +1,4 @@
-"""Pull one committee's Schedule A contributions from the FEC API, so the raw file matches the FEC.
-
-Run: python pull.py C00797670 --period 2026
-
-Steps, in order (main -> pull_committee):
-    1. saved_ids           the filing IDs of this committee and period already in data/raw/contributions.csv,
-                           after checking that the file has the columns a pulled row has
-    2. fetch_page          every page of the period, following the FEC's cursor; one retry rule for every
-                           temporary failure
-    3. raw_row             each filing not saved yet, appended through the csv module, page by page
-    4. drop_replaced       after a complete scan, the saved filings the FEC no longer lists: an amended report
-                           replaced them (same transaction_id, new sub_id) or the committee withdrew them. They are
-                           listed in replaced_filings.csv, and the rows of data/rules and the donor key cache that
-                           name an old sub_id name its successor.
-"""
+"""Pull one committee's contributions so the raw file matches FEC."""
 
 import argparse
 import csv
@@ -45,13 +31,11 @@ logger = get_logger(__name__)
 
 BASE_URL = "https://api.open.fec.gov/v1/schedules/schedule_a/"
 PER_PAGE = 100
-# Waiting for the FEC: an answer that asks to wait (429, OVER_RATE_LIMIT, a temporary server error) or no answer.
 TEMPORARY_STATUSES = {429, 500, 502, 503, 504}
 LONGEST_RETRY_DELAY = 120.0  # seconds, when the server gives no Retry-After
-MAX_TOTAL_WAIT = 65 * 60  # seconds of waiting for one page before giving up: the hourly rate limit clears in this
+MAX_TOTAL_WAIT = 65 * 60
 _last_request = float("-inf")  # when the last request started
 
-# The filed fields, saved under the API's names, apart by spaces.
 RAW_FIELDS = [
     "sub_id",
     "transaction_id",
@@ -71,8 +55,6 @@ RAW_FIELDS = [
     "contribution_receipt_date",
     "contribution_receipt_amount",
 ]
-# FEC fields saved under a column name of their own, after the filed ones: the column, and the API field it holds.
-# Filings pulled before 2026-09 have them empty. The filing page: https://docquery.fec.gov/cgi-bin/fecimg/?<image>
 SOURCE_FIELDS = {
     "fec_entity_type": "entity_type",
     "fec_contributor_id": "contributor_id",
@@ -87,8 +69,7 @@ class PullError(RuntimeError):
 
 
 def _retry_delay(attempt: int, response: requests.Response | None) -> float:
-    # The server's Retry-After when it sent a readable one, else 1s, 2s, 4s ... up to the longest delay. Never under
-    # 1s, so the waits always grow toward MAX_TOTAL_WAIT (a Retry-After of 0 would otherwise ask for ever).
+    """Return how long to wait before asking again."""
     try:
         return max(1.0, float(response.headers.get("Retry-After")))
     except (AttributeError, TypeError, ValueError):
@@ -96,6 +77,7 @@ def _retry_delay(attempt: int, response: requests.Response | None) -> float:
 
 
 def _read_answer(response: requests.Response, api_key: str) -> dict:
+    """Return the JSON of an answer; stop on a refusal."""
     if response.status_code == 403:
         raise PullError("FEC API key is invalid or expired")
     if response.status_code == 404:
@@ -106,16 +88,14 @@ def _read_answer(response: requests.Response, api_key: str) -> dict:
     except requests.exceptions.JSONDecodeError as error:
         raise PullError("FEC API returned invalid JSON") from error
     except requests.exceptions.HTTPError as error:
-        # The error text holds the request URL, and the URL holds the key.
         raise PullError(str(error).replace(api_key, "***")) from error
 
 
 def fetch_page(session: requests.Session, params: dict, seconds_between_requests: float) -> dict:
-    """Fetch one page; on a temporary failure wait and ask again, until the waits pass MAX_TOTAL_WAIT."""
+    """Fetch one page, waiting and asking again on failure."""
     global _last_request
     attempt, waited = 0, 0.0
     while True:
-        # Every request, a retry too, starts the asked time after the one before.
         wait = _last_request + seconds_between_requests - monotonic()
         if wait > 0:
             sleep(wait)
@@ -140,7 +120,7 @@ def fetch_page(session: requests.Session, params: dict, seconds_between_requests
 
 
 def iter_pages(session: requests.Session, params: dict, seconds_between_requests: float) -> Iterator[dict]:
-    """Yield every page of one query, following the FEC's cursor until no results or cursor remain."""
+    """Yield every page of one query, following the cursor."""
     params = dict(params)
     while True:
         page = fetch_page(session, params, seconds_between_requests)
@@ -153,7 +133,7 @@ def iter_pages(session: requests.Session, params: dict, seconds_between_requests
 
 
 def raw_row(sub_id: str, result: dict) -> dict:
-    """Build the raw row of one filing: the date without its time, a checked amount, the FEC's source fields."""
+    """Build the raw row of one filing."""
     row = {field: result.get(field) for field in RAW_FIELDS}
     row["sub_id"] = sub_id
     filed_date = str(result.get("contribution_receipt_date") or "")
@@ -171,7 +151,7 @@ def raw_row(sub_id: str, result: dict) -> dict:
 
 
 def saved_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
-    """Return the filing IDs saved for this committee and period; stop when the file has other columns."""
+    """Return the filing IDs saved for this committee and period."""
     if not csv_path.exists() or csv_path.stat().st_size == 0:
         return set()
     with open(csv_path, newline="", encoding="utf-8-sig") as handle:
@@ -186,7 +166,7 @@ def saved_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
 
 
 def _write_rows(path: Path, columns: list[str], rows: list[dict]) -> None:
-    """Write the whole file beside the old one, then put it in its place in one step."""
+    """Write a file beside the old one, then replace it."""
     temporary = path.with_name(path.name + ".tmp")
     with open(temporary, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
@@ -196,11 +176,7 @@ def _write_rows(path: Path, columns: list[str], rows: list[dict]) -> None:
 
 
 def _move_anchors(new_id_of: dict[str, str]) -> None:
-    """Point the rows of data/rules and the donor key cache at the filing that replaced the one they named.
-
-    Only the columns that name a filing change. A source or a note keeps the sub_id that was read:
-    replaced_filings.csv says which filing took its place.
-    """
+    """Point rule rows and key cache at replacing filings."""
     for path in [*rule_paths(RULES_DIR), DONOR_KEYS_CSV]:
         if not path.exists():
             continue
@@ -213,12 +189,7 @@ def _move_anchors(new_id_of: dict[str, str]) -> None:
 
 
 def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:
-    """Make this period's saved filings the ones the FEC lists now; record what left and move the anchors along.
-
-    An amended report keeps each contribution's transaction_id and gives it a new sub_id; a filing with no
-    successor was withdrawn. The record of what left is written first and the raw file last, so a run that stops
-    half way leaves the raw file as it was and can be run again.
-    """
+    """Drop saved filings the FEC no longer lists."""
     saved = read_rows(RAW_CSV)
     in_period = [
         row for row in saved if (row["committee_id"], row["two_year_transaction_period"]) == (committee_id, str(period))
@@ -246,7 +217,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
 
 
 def pull_committee(committee_id: str, period: int) -> None:
-    """Scan the full period, append the filings not saved yet, then drop the ones the FEC no longer lists."""
+    """Append new filings, then drop those the FEC dropped."""
     api_key = os.getenv("FEC_API_KEY")
     if not api_key:
         raise PullError("missing env FEC_API_KEY - check .env file")
@@ -294,7 +265,6 @@ def pull_committee(committee_id: str, period: int) -> None:
             handle.flush()
     current_ids.discard("")
 
-    # Only a complete scan may remove saved filings; a cut scan would look like missing filings.
     if filings_in_period and len(current_ids) == filings_in_period:
         drop_replaced(committee_id, period, current_ids)
     else:
@@ -324,7 +294,6 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("  %s", error)
         return 2
     except Exception as error:
-        # An unexpected failure: the traceback says which line failed.
         logger.exception("  %s failed: %s: %s", committee_id, type(error).__name__, error)
         return 1
     logger.info("Done. Run clean.py next to process the new data.")
