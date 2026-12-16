@@ -2647,3 +2647,53 @@ Left for the owner:
 - PAYUM RYAN BANAFSHE (1 filing, $5,000) waits in `new_occupations.csv`: his own name with a middle name, filed
   as his occupation. A person's row decides.
 - A filer's name typed in the occupation box can reach the model as an occupation text, as before this branch.
+
+## Branch 11: the matcher, compact (2026-12-16)
+
+The same partition, names and keys, written once:
+
+- `matcher.py` went into `phases.py`: one pair generator (`candidate_pairs`, the five name phases) and one join
+  test (`_Matcher`: the proof strength, the middle-name, JR/SR and separate-row guards). The union-find keeps the
+  profiles of each group, so the separations are read on the groups it holds; the reviewed merges join last, in
+  the same union-find, before the keys are named. `match_donors` returns the key, the profile and the pairs a
+  person should read for each filing, in place of a result class and a second writer in `pipeline.py`.
+- Profiles and proof are one file (`proof.py`): the street, ZIP5, employer and typed street of each filing are
+  read once, for a profile and for `proof_of_filings` alike; `normalize_employer` moved there from
+  `name_compare.py`.
+- Keys, earlier keys and holds are one file (`donor_keys.py`): `held_groups` moved there, and the JR/SR check and
+  the separation check are one `validate_donors`.
+- A separate row's place is a tuple (name, city, state, ZIP5 or '' for the city), not a joined string.
+- One name per donor is one pass (`name_donors`): a donor with a reviewed `donor_name` row takes it, any other
+  donor the name its filings give. The name rules themselves are unchanged.
+- `identity_proposals` reads the noted pairs with one helper and builds each row by side.
+
+The root of a group still names its key, so the union order is the one of before: the strongest proof first, the
+pairs in order, then the merge rows in file order.
+
+Measured, on the whole file (228,031 filings, 20,076 individual donors):
+
+- With the key cache as committed: `clean.py` and `geocode.py --cache-only` give the same bytes as a66c7bb, the
+  cleaned file, the key cache and every report included (`changes.py --base a66c7bb`: no change, exit 0). No cell
+  changed, so no filing was read against the raw file and no map point was lost.
+- Without the key cache, so that nothing hides a new key: the code of a66c7bb and this code, each run under another
+  hash seed, write the same cleaned file and the same keys, byte for byte. The groups and the profile that names
+  each group are the same, not only the keys the cache keeps.
+- `ruff` and the 243 tests pass; no xfail changed and the golden file was not rebuilt.
+
+Lines in `fec/matching`: 1,482 before, 1,198 after; in `fec/`: 7,116 before, 6,832 after (284 removed against the
+450 planned, the matcher at 1,198 against a budget of 780). What stayed over: the name rules of `donor_names.py`
+(235 lines against about 150) were not rewritten, since every branch of them decides a shown name and a rewrite
+could not be shown to keep them (the plan's rule: a rewrite that cannot stay identical is not merged and the count
+is reported higher); `proposals.py` is 118 lines against about 80; the docstrings pep257 asks for. Nothing was cut
+to reach a number.
+
+The review changed three small things, with the same output: the name pairs of phases 2 and 3 are read in sorted
+order, so no result can depend on the order of a set; the proof joins and the pairs to read are two plain
+statements, in that order; two dense expressions were written out.
+
+Left for the owner:
+
+- The matcher is 418 lines over its budget. Bringing `donor_names.py` to about 150 lines means choosing simpler
+  name rules (reviewed row, then the form filed three times or more, then the most filed), which changes shown
+  names: a measured branch of its own, if he wants it.
+- Nothing else: no output changed.

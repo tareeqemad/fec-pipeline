@@ -1,8 +1,7 @@
-"""Normalize fields and compare name variants for donor matching."""
+"""Read a filed name as donor matching compares it, and tell which two first names or surnames may be one."""
 
 from rapidfuzz.distance import Levenshtein
 
-from fec.cleaning.work.company_names import company_spelling_key
 from fec.common.text import WORD_TOKEN_RE
 from fec.common.words import word_rows, words
 
@@ -54,16 +53,6 @@ def extract_middle(name: str) -> str:
     parts = name.split(",", 1)[1].split()
     parts = [part for part in parts if part not in NAME_SUFFIXES and not part.startswith("(")]
     return parts[1] if len(parts) > 1 else ""
-
-
-def normalize_employer(employer: str) -> str:
-    """Return the employer as donor matching compares it: without THE, a closing legal form and apostrophes."""
-    return company_spelling_key(str(employer or "").replace("'", ""))
-
-
-def normalize_committee_name(name: str) -> str:
-    """Return a committee's or an organisation's name without dots and spaces; cleaning already cut its tail."""
-    return str(name or "").upper().replace(".", "").replace(" ", "").strip()
 
 
 def first_names_may_match(norm_name_a: str, norm_name_b: str) -> bool:

@@ -5,7 +5,8 @@ slips aside: a rare one-letter slip (ZIPORAH beside 87 ZIPORA), or a spelling th
 only adds stray letters inside one this donor files more often (BASAHEVA beside 29 BASHEVA). MARTIN beside MARTY
 is a name, and ELIHU beside ELIE a fuller one. A middle or maiden name the donor
 files often is shown on all their filings (JOHN beside JOHN KALB); one filed once or twice waits for a reviewed
-donor_name row. Another given name under the same donor (a spouse on a joint account) keeps its own.
+donor_name row, which also decides between two forms of a name (JOEL and YOEL). Another given name under the same
+donor (a spouse on a joint account) keeps its own.
 """
 
 import re
@@ -21,7 +22,7 @@ from fec.matching.name_compare import FULL_NAMES
 
 logger = get_logger(__name__)
 _ASIDE = re.compile(r"\([^()]*\)?")
-# The same count that makes a first name rare in canonicalize_donor_names.
+# The same count that makes a first name rare in name_donors.
 _FILED_ONCE_OR_TWICE = 2
 # One letter before the surname that is part of it: O NEIL, D ANGELO; L only before a vowel or H (L ESPERANCE).
 _PREFIX_INITIALS = words("surname_prefix_initials")
@@ -197,48 +198,38 @@ def donor_names(lasts: list[str], firsts: list[str], rare: frozenset, everywhere
     return surname, shown
 
 
-def canonicalize_donor_names(df: pd.DataFrame) -> None:
-    """Give each donor one surname and each of their given names one spelling."""
-    people = df[df["entity_type"].eq("INDIVIDUAL")]
-    first_names = upper_text(people["contributor_first_name"])
-    words = Counter(name_words[0] for name_words in first_names.str.split() if name_words)
-    rare = frozenset(word for word, count in words.items() if count <= _FILED_ONCE_OR_TWICE)
-    filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]
-    filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
-    # Worked out donor by donor in plain lists, then written to the frame once.
-    new_lasts = people["contributor_last_name"].to_numpy(dtype=object, copy=True)
-    new_firsts = people["contributor_first_name"].to_numpy(dtype=object, copy=True)
-    new_names = people["contributor_name"].to_numpy(dtype=object, copy=True)
-    for positions in people.groupby("donor_key").indices.values():
-        lasts = [filed_lasts[position] for position in positions]
-        if not any(lasts):
-            continue
-        firsts = [filed_firsts[position] for position in positions]
-        surname, given = donor_names(lasts, firsts, rare, words)
-        for position, name in zip(positions, given, strict=True):
-            new_lasts[position] = surname
-            new_firsts[position] = name
-            new_names[position] = f"{surname}, {name}" if name else surname
-    df.loc[people.index, "contributor_last_name"] = new_lasts
-    df.loc[people.index, "contributor_first_name"] = new_firsts
-    df.loc[people.index, "contributor_name"] = new_names
+def name_donors(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
+    """Give each donor one surname and each of their given names one spelling, or the reviewed name of a donor_name row.
 
-
-def apply_reviewed_donor_names(df: pd.DataFrame, reviewed_names: dict[str, str]) -> None:
-    """Show a donor under the reviewed name when their filings carry two forms of it (JOEL and YOEL).
-
-    reviewed_names: a filing of the donor -> the name, as read_identity_rules reads the donor_name rows.
+    reviewed_names: a filing of the donor -> the name (LAST, FIRST), shown on every filing of that donor when
+    their filings carry two forms of it (JOEL and YOEL).
     """
-    people = df["entity_type"].eq("INDIVIDUAL")
-    donor_of_filing = dict(zip(df.loc[people, "sub_id"].astype(str), df.loc[people, "donor_key"], strict=True))
+    people = df[df["entity_type"].eq("INDIVIDUAL")]
+    donor_of_filing = dict(zip(people["sub_id"].astype(str), people["donor_key"], strict=True))
     unused = sorted(set(reviewed_names) - set(donor_of_filing))
     if unused:
         logger.warning("WARNING: %s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
-    for sub_id, name in reviewed_names.items():
-        if sub_id not in donor_of_filing:
+    reviewed = {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
+    first_names = upper_text(people["contributor_first_name"])
+    everywhere = Counter(name_words[0] for name_words in first_names.str.split() if name_words)
+    rare = frozenset(word for word, count in everywhere.items() if count <= _FILED_ONCE_OR_TWICE)
+    filed_lasts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_last_name"]]
+    filed_firsts = [value.strip() if isinstance(value, str) else "" for value in people["contributor_first_name"]]
+    # Worked out donor by donor in plain lists, then written to the frame once.
+    columns = ["contributor_last_name", "contributor_first_name", "contributor_name"]
+    new = {column: people[column].to_numpy(dtype=object, copy=True) for column in columns}
+    for donor_key, positions in people.groupby("donor_key").indices.items():
+        lasts = [filed_lasts[position] for position in positions]
+        if donor_key in reviewed:
+            surname, _, given = reviewed[donor_key].partition(",")
+            shown = [(surname.strip(), given.strip(), reviewed[donor_key])] * len(positions)
+        elif any(lasts):
+            surname, given = donor_names(lasts, [filed_firsts[position] for position in positions], rare, everywhere)
+            shown = [(surname, name, f"{surname}, {name}" if name else surname) for name in given]
+        else:
             continue
-        selected = people & df["donor_key"].eq(donor_of_filing[sub_id])
-        last_name, _, first_name = name.partition(",")
-        df.loc[selected, "contributor_name"] = name
-        df.loc[selected, "contributor_last_name"] = last_name.strip()
-        df.loc[selected, "contributor_first_name"] = first_name.strip()
+        for position, names in zip(positions, shown, strict=True):
+            for column, name in zip(columns, names, strict=True):
+                new[column][position] = name
+    for column in columns:
+        df.loc[people.index, column] = new[column]

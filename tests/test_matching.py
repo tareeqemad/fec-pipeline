@@ -237,7 +237,7 @@ def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
         }
     )
     # The row names filing 2: its donor is a.
-    donor_names.apply_reviewed_donor_names(df, {"2": "WEINGARTEN, JOEL"})
+    donor_names.name_donors(df, {"2": "WEINGARTEN, JOEL"})
     assert df["contributor_name"].tolist() == ["WEINGARTEN, JOEL", "WEINGARTEN, JOEL", "WEINGARTEN, YOEL"]
     assert df["contributor_first_name"].tolist() == ["JOEL", "JOEL", "YOEL"]
 

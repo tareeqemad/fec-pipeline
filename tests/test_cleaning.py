@@ -421,7 +421,7 @@ def _employers_after_names(filings, reviewed=None):
 
 
 def test_donor_matching_compares_employers_by_whole_words():
-    from fec.matching.name_compare import normalize_employer
+    from fec.matching.proof import normalize_employer
 
     assert normalize_employer("The Acme Co.") == normalize_employer("ACME CORP") == "ACME"
     # " CO" and " INC" inside a word are letters of that word, not a legal form.
