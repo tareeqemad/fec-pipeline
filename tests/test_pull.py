@@ -101,18 +101,39 @@ def test_fetch_page_reports_a_refused_request_without_the_key():
     assert "api_key=***" in str(raised.value) and "secret" not in str(raised.value)
 
 
-def test_iter_pages_follows_the_cursor_until_a_page_has_no_results_or_no_cursor():
+def test_iter_pages_follows_the_cursor_until_a_page_has_no_results_or_no_cursor(monkeypatch):
     cursor = {"last_index": "230", "last_contribution_receipt_date": "2026-03-01"}
     first = {"results": [{"sub_id": "1"}], "pagination": {"last_indexes": cursor}}
     empty = {"results": [], "pagination": {"last_indexes": cursor}}
     session = Session(Response(200, first), Response(200, empty))
     params = {"api_key": "secret", "per_page": 100}
+    monkeypatch.setenv("FEC_RPM", "600000")
+    monkeypatch.setattr(pull.requests, "Session", lambda: session)
 
-    assert list(pull.iter_pages(session, params, 0)) == [first, empty]
+    assert list(pull.iter_pages(params)) == [first, empty]
     assert session.params_sent == [params, {**params, **cursor}]
 
     last = {"results": [{"sub_id": "2"}], "pagination": {"last_indexes": None}}
-    assert list(pull.iter_pages(Session(Response(200, last)), params, 0)) == [last]
+    monkeypatch.setattr(pull.requests, "Session", lambda: Session(Response(200, last)))
+    assert list(pull.iter_pages(params)) == [last]
+
+
+def test_fill_source_fields_fills_only_the_three_empty_columns(tmp_path, monkeypatch):
+    csv_path = tmp_path / "contributions.csv"
+    _write_raw(csv_path, [_filing("1"), _filing("2", entity_type="ind"), _filing("3")])
+    with csv_path.open(encoding="utf-8") as handle:
+        before = list(csv.DictReader(handle))
+    answer = [_filing("1", entity_type="org ", contributor_id="C1", contributor_name="CHANGED"), _filing("2")]
+    session = Session(Response(200, {"results": answer, "pagination": {}}))
+    _point_at(tmp_path, monkeypatch, lambda: session)
+
+    pull.fill_source_fields("C00000001", 2026)
+
+    with csv_path.open(encoding="utf-8") as handle:
+        after = list(csv.DictReader(handle))
+    assert after[0] == {**before[0], "fec_entity_type": "ORG", "fec_contributor_id": "C1"}
+    assert after[1:] == before[1:]
+    assert session.params_sent[0]["max_date"] == "2026-08-31"
 
 
 def test_request_starts_are_spaced_also_before_a_retry(monkeypatch):
@@ -177,10 +198,7 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
         sessions.append(Session(*[Response(200, page) for page in pages]))
         return sessions[-1]
 
-    monkeypatch.setattr(paths, "RAW_FILINGS", csv_path)
-    monkeypatch.setattr(pull.requests, "Session", fake_session)
-    monkeypatch.setenv("FEC_API_KEY", "test")
-    monkeypatch.setenv("FEC_RPM", "600000")
+    _point_at(tmp_path, monkeypatch, fake_session)
 
     caplog.set_level("INFO")
     pull.pull_committee("C00000001", 2026)
@@ -207,13 +225,6 @@ def test_pull_committee_appends_only_new_sub_ids(tmp_path, monkeypatch, caplog):
     }
     assert second_request == {**first_request, **cursor}
     assert sessions[0].headers == {"User-Agent": "fec-pull/1.0", "Accept-Encoding": "gzip, deflate"}
-
-
-def test_raw_row_keeps_the_fec_source_fields():
-    row = pull.build_raw_row(
-        "5", {"entity_type": "org ", "contributor_id": "C00000935", "contribution_receipt_amount": 1}
-    )
-    assert (row["fec_entity_type"], row["fec_contributor_id"], row["fec_image_number"]) == ("ORG", "C00000935", "")
 
 
 def test_pull_stops_before_appending_to_a_raw_file_of_other_columns(tmp_path, monkeypatch):
@@ -284,15 +295,20 @@ def _write_raw(path, filings, encoding="utf-8"):
         writer.writerows(pull.build_raw_row(filing["sub_id"], filing) for filing in filings)
 
 
-def _pull_with_pages(tmp_path, monkeypatch, pages):
-    """Point the pull at tmp_path and answer with pages."""
+def _point_at(tmp_path, monkeypatch, make_session):
+    """Point the pull at tmp_path and its requests at make_session."""
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
-    monkeypatch.setattr("fec.paths.RULES_DIR", tmp_path / "rules")
+    monkeypatch.setattr(paths, "RULES_DIR", tmp_path / "rules")
     monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
-    monkeypatch.setattr(pull.requests, "Session", lambda: Session(*[Response(200, page) for page in pages]))
+    monkeypatch.setattr(pull.requests, "Session", make_session)
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")
+
+
+def _pull_with_pages(tmp_path, monkeypatch, pages):
+    """Pull once, answered with these pages."""
+    _point_at(tmp_path, monkeypatch, lambda: Session(*[Response(200, page) for page in pages]))
     pull.pull_committee("C00000001", 2026)
 
 

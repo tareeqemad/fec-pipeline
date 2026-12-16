@@ -17,7 +17,9 @@ constant of `fec/paths.py`; the project's own code is imported as modules (`from
 
 `main` checks the committee against `data/reference/committees.csv` and rounds the period; `pull_committee` asks
 every page (`iter_pages`, `fetch_page`, waiting `MAX_TOTAL_WAIT` at most), appends the new filings (`build_raw_row`), then
-`drop_replaced` drops the filings the FEC re-issued and moves the rule rows and key cache to the new sub_id.
+`drop_replaced` drops the filings the FEC re-issued and moves the rule rows and key cache to the new sub_id. With
+`--fill-source-fields`, `fill_source_fields` asks the same pages and fills only the FEC's entity type, contributor ID
+and image number of saved filings that lack them (`read_source_fields`), saving every `SAVE_EVERY_PAGES` pages.
 
 ## 2. `clean.py` (`fec/clean/pipeline.py`): raw file to cleaned file, offices, key cache and reports
 
@@ -26,7 +28,7 @@ every page (`iter_pages`, `fetch_page`, waiting `MAX_TOTAL_WAIT` at most), appen
 | | `pipeline.main` | Reads the raw file and the rules, runs `clean`, the gates, saves, writes the reports |
 | | `pipeline.clean` | The steps below, in order |
 | corrections | `rules.apply_filing_corrections` | The reviewed work boxes of `filing_corrections.csv`, first, as filed text |
-| names | `names.read_names` (`fec/clean/names.py`) | Name, name boxes and entity type: a reviewed row, else the FEC code, else `is_committee_name` and the company evidence |
+| names | `names.read_names` (`fec/clean/names.py`) | Name, name boxes and entity type: a reviewed row, else the FEC code of the filing; a filing with neither stops at a gate |
 | addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone: `mark_foreign`, `standardize_addresses` (USPS form, `standardize_street`, `standardize_city`), `clear_non_street`, the ZIP5, `apply_address_rules` (rows of `address_rules.csv`), `settle_state_and_zip` |
 | work | `work.read_work` (`fec/clean/work.py`) | Each box looked up in `occupations.csv` and `employer_rules.csv` (`read_filing_work`, `read_box`, `read_status_word`) |
 | match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), joins on proof (`proof.share_proof`), reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.validate_donors`) |
@@ -36,7 +38,7 @@ every page (`iter_pages`, `fetch_page`, waiting `MAX_TOTAL_WAIT` at most), appen
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS`), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms` |
 
-Matching files: `fec/match/proof.py` (profiles, `share_proof`, `rank_proof`, `may_first_names_match`, the
+Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_proof`, `rank_proof`, `may_first_names_match`, the
 identity proposals), `fec/match/phases.py` (the name phases and the joins), `fec/match/keys.py` (`IdentityRules`,
 held filings, keys, `separate` rows, `validate_donors`), `fec/match/donor_names.py` (one shown name per donor).
 

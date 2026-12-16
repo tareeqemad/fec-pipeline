@@ -24,6 +24,7 @@ MAX_TOTAL_WAIT = 65 * 60
 REQUEST_TIMEOUT = (10, 180)  # seconds to connect, seconds to read
 USER_AGENT = "fec-pull/1.0"
 REQUESTS_PER_MINUTE = "15"  # unless FEC_RPM says otherwise
+SAVE_EVERY_PAGES = 50  # the source-field fill saves its work this often
 _last_request = float("-inf")  # when the last request started
 
 RAW_FIELDS = [
@@ -65,6 +66,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
     parser.add_argument("--period", type=int, default=date.today().year, help=period_help)
+    fill_help = "Only fill the FEC's entity type, contributor ID and image number of saved filings that lack them."
+    parser.add_argument("--fill-source-fields", action="store_true", help=fill_help)
     args = parser.parse_args(argv)
     common.load_env()
 
@@ -73,8 +76,12 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"{committee_id} is not configured in data/reference/committees.csv")
     period = args.period + args.period % 2
 
-    logger.info("FEC pull - %s, period %s, full period, new records only", committee_id, period)
     try:
+        if args.fill_source_fields:
+            logger.info("FEC source fields - %s, period %s, saved filings that lack them", committee_id, period)
+            fill_source_fields(committee_id, period)
+            return
+        logger.info("FEC pull - %s, period %s, full period, new records only", committee_id, period)
         pull_committee(committee_id, period)
     except PullError as error:
         logger.error("  %s", error)
@@ -84,26 +91,12 @@ def main(argv: list[str] | None = None) -> None:
 
 def pull_committee(committee_id: str, period: int) -> None:
     """Append new filings, then drop those the FEC dropped."""
-    api_key = common.get_env("FEC_API_KEY")
-    if not api_key:
-        raise PullError("missing env FEC_API_KEY - check .env file")
+    query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
     known = read_saved_ids(paths.RAW_FILINGS, committee_id, period)
     logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(known):,}")
-
-    params = {
-        "api_key": api_key,
-        "committee_id": committee_id,
-        "two_year_transaction_period": period,
-        "sort": "-contribution_receipt_date",
-        "per_page": PER_PAGE,
-        "fields": ",".join(FIELDS),
-    }
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
-    seconds_between_requests = 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
     logger.info("[START] %s / %s -> %s", committee_id, period, paths.RAW_FILINGS)
-    pages = iter_pages(session, params, seconds_between_requests)
+    pages = iter_pages(query)
     counts = _append_new_filings(pages, known, f"{committee_id}/{period}")
     current_ids, filings_in_period = counts.pop("current_ids"), counts.pop("filings_in_period")
     current_ids.discard("")
@@ -116,6 +109,53 @@ def pull_committee(committee_id: str, period: int) -> None:
     logger.info(
         "[DONE] %s / %s: %s pages=%s file=%s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
     )
+
+
+def fill_source_fields(committee_id: str, period: int) -> None:
+    """Fill saved filings' missing FEC source columns."""
+    rows = common.read_rows(paths.RAW_FILINGS)
+    lacking = {
+        row["sub_id"]: row
+        for row in rows
+        if (row["committee_id"], row["two_year_transaction_period"]) == (committee_id, str(period))
+        and not row["fec_entity_type"]
+    }
+    if not lacking:
+        logger.info("[DONE] %s / %s: every saved filing has its source fields", committee_id, period)
+        return
+    query = _build_query(committee_id, period)
+    query["max_date"] = max(row["contribution_receipt_date"] for row in lacking.values())
+    logger.info("[START] %s / %s: %s filings to fill, up to %s", committee_id, period, len(lacking), query["max_date"])
+    filled = 0
+    try:
+        for page_number, page in enumerate(iter_pages(query), start=1):
+            for result in page.get("results", []):
+                row = lacking.pop(str(result.get("sub_id") or "").strip(), None)
+                if row is not None:
+                    row.update(read_source_fields(result))
+                    filled += 1
+            if page_number % SAVE_EVERY_PAGES == 0:
+                _write_rows(paths.RAW_FILINGS, COLUMNS, rows)
+            if not lacking:
+                break
+    finally:
+        _write_rows(paths.RAW_FILINGS, COLUMNS, rows)
+    logger.info("[DONE] %s / %s: %s filled, %s the FEC did not list", committee_id, period, filled, len(lacking))
+
+
+def _build_query(committee_id: str, period: int) -> dict:
+    """Return the query of one committee's period, newest first."""
+    api_key = common.get_env("FEC_API_KEY")
+    if not api_key:
+        raise PullError("missing env FEC_API_KEY - check .env file")
+    return {
+        "api_key": api_key,
+        "committee_id": committee_id,
+        "two_year_transaction_period": period,
+        "sort": "-contribution_receipt_date",
+        "per_page": PER_PAGE,
+        "fields": ",".join(FIELDS),
+    }
 
 
 def read_saved_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
@@ -133,9 +173,12 @@ def read_saved_ids(csv_path: Path, committee_id: str, period: int) -> set[str]:
         }
 
 
-def iter_pages(session: requests.Session, params: dict, seconds_between_requests: float) -> Iterator[dict]:
+def iter_pages(params: dict) -> Iterator[dict]:
     """Yield every page of one query, following the cursor."""
     params = dict(params)
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
+    seconds_between_requests = 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
     while True:
         page = fetch_page(session, params, seconds_between_requests)
         yield page
@@ -243,9 +286,13 @@ def build_raw_row(sub_id: str, result: dict) -> dict:
         row["contribution_receipt_amount"] = Decimal("NaN")
     if not row["contribution_receipt_amount"].is_finite():
         raise ValueError(f"Invalid contribution_receipt_amount for sub_id {sub_id}: {amount!r}")
-    for column, field in SOURCE_FIELDS.items():
-        row[column] = str(result.get(field) or "").strip().upper()
+    row.update(read_source_fields(result))
     return row
+
+
+def read_source_fields(result: dict) -> dict:
+    """Return the FEC's entity type, contributor ID and image number."""
+    return {column: str(result.get(field) or "").strip().upper() for column, field in SOURCE_FIELDS.items()}
 
 
 def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:

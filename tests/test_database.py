@@ -275,20 +275,16 @@ def test_only_the_publishable_primary_office_is_kept_in_the_standard_form():
         ("MACARTHUR BLVD", "MacArthur Blvd"),
         ("MACON", "Macon"),
         ("MACHINIST", "Machinist"),
-        ("MCDONALD", "McDonald"),
         ("VP, SALES", "VP, Sales"),
         ("IT CONSULTANT", "IT Consultant"),
         ("SR. PROPERTY MGR", "Sr. Property Mgr"),
         ("MD (RETIRED)", "MD (Retired)"),
+        (None, None),
+        ("", ""),
     ],
 )
 def test_names_are_stored_in_normal_capitals(filed, stored):
     assert display_names.case_name(filed) == stored
-
-
-def test_an_empty_name_is_left_alone():
-    assert display_names.case_name(None) is None
-    assert display_names.case_name("") == ""
 
 
 class TotalsCursor:

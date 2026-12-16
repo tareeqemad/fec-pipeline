@@ -23,13 +23,9 @@ def use_providers(monkeypatch, nominatim, census_batch=lambda keys: {}):
     monkeypatch.setattr(geocode, "ask_census_batch", census_batch)
 
 
-def test_an_accepted_census_point_is_not_looked_up_again():
-    entry = {"lat": 30.2672, "lng": -97.7431, "source": "census", "validated": True, "zip_checked": True}
-    assert not geocode._needs_lookup(AUSTIN, entry)
-
-
 def test_only_new_failed_or_rejected_addresses_are_looked_up():
     needs_lookup = geocode._needs_lookup
+    assert not needs_lookup(AUSTIN, point(30.2672, -97.7431, "census"))
     assert needs_lookup(AUSTIN, None)
     assert needs_lookup(AUSTIN, {"lookup_status": "transient_fail"})
     assert not needs_lookup(AUSTIN, {"lookup_status": "not_found"})

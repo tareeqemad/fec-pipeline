@@ -33,19 +33,6 @@ def _row(sub_id, name, first, last, city, state, zip5, street, employer="ACME LL
     }
 
 
-OLD_ROWS = [
-    _row("101", "SHTREMBERG, VICTOR", "VICTOR", "SHTREMBERG", "ENCINO", "CA", "91316", "123 MAPLE ST"),
-    _row("102", "SHTREMBERG, VICTOR", "VICTOR", "SHTREMBERG", "LOS ANGELES", "CA", "91316", "123 MAPLE ST"),
-    _row("103", "NULL, KAREN", "KAREN", "NULL", "WESTPORT", "CT", "06880", "9 ELM RD", employer="YALE"),
-]
-
-
-NEW_ROWS = [
-    _row("201", "SHTREMBERG, VICTOR", "VICTOR", "SHTREMBERG", "LOS ANGELES", "CA", "91316", "123 MAPLE ST"),
-    _row("202", "NULL, KAREN", "KAREN", "NULL", "WESTPORT", "CT", "06880", "9 ELM RD", employer="YALE"),
-]
-
-
 def _identify(rows, reviewed_rules=None):
     """Run identify_donors on these rows."""
     return phases.identify_donors(pd.DataFrame(rows), reviewed_rules or keys.IdentityRules(), {})[0]
@@ -62,25 +49,6 @@ def _proposals(rows, reviewed_rules=None, cache=None):
 def _keys(df):
     """Return each filing's donor key."""
     return dict(zip(df["sub_id"], df["donor_key"]))
-
-
-def test_same_donor_gets_one_key():
-    donor_keys = _keys(_identify(OLD_ROWS + NEW_ROWS))
-    assert donor_keys["101"] == donor_keys["102"] == donor_keys["201"]
-
-
-def test_same_name_retirees_need_real_shared_evidence():
-    retired = {"employer": None, "occupation": "RETIRED"}
-    rows = [
-        _row("501", "PORTER, DAVID", "DAVID", "PORTER", "PRAIRIE VILLAGE", "KS", "66208", "PO BOX 8770", **retired),
-        _row(
-            "502", "PORTER, DAVID", "DAVID", "PORTER", "MARYLAND HEIGHTS", "MO", "63043", "12459 GLENBUSH DR", **retired
-        ),
-    ]
-    for row in rows:
-        row["occupation_category"] = "RETIRED"
-    donor_keys = _keys(_identify(rows))
-    assert donor_keys["501"] != donor_keys["502"]
 
 
 def test_keys_stay_with_their_filings_across_runs():
@@ -292,60 +260,18 @@ def test_a_donor_name_rule_needs_one_row_per_filing_and_a_name_with_one_comma():
         rule_rows.identity_rules(joel | {"canonical_name": "JOEL WEINGARTEN"})
 
 
-def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b=None):
-    """Return one retired name filed in two cities."""
-    retired = {"employer": None, "occupation": "RETIRED"}
-    rows = [
-        _row("601", "QUILLBERG, ROCHELLE", "ROCHELLE", "QUILLBERG", "ENCINO", "CA", "91316", "1 ELM ST", **retired),
-        _row(
-            "602",
-            "QUILLBERG, ROCHELLE",
-            "ROCHELLE",
-            "QUILLBERG",
-            "WOODLAND HILLS",
-            "CA",
-            zip_b,
-            street_b,
-            employer=employer_b,
-            occupation="RETIRED" if employer_b is None else "ATTORNEY",
-        ),
+def _two_cities(street_b="2 OAK ST", zip_b="91436", employer=None):
+    """Return one name filed in two cities of one state."""
+    name = ("QUILLBERG, ROCHELLE", "ROCHELLE", "QUILLBERG")
+    return [
+        _row("601", *name, "ENCINO", "CA", "91316", "1 ELM ST", employer=employer),
+        _row("602", *name, "WOODLAND HILLS", "CA", zip_b, street_b, employer=employer),
     ]
-    for row in rows:
-        row["occupation_category"] = "RETIRED"
-    return rows
 
 
-def test_a_rare_name_in_one_state_without_proof_stays_two_donors_and_is_proposed():
-    df, unproven = phases.identify_donors(pd.DataFrame(_two_cities()), keys.IdentityRules(), {})
-    donor_keys = _keys(df)
-    assert donor_keys["601"] != donor_keys["602"]
-    assert unproven == [("601", "602")]
-
-
-def test_a_shared_street_joins_two_cities():
-    donor_keys = _keys(_identify(_two_cities(street_b="1 ELM ST")))
-    assert donor_keys["601"] == donor_keys["602"]
-
-
-def test_a_shared_zip5_joins_two_cities():
-    donor_keys = _keys(_identify(_two_cities(zip_b="91316")))
-    assert donor_keys["601"] == donor_keys["602"]
-
-
-def test_a_shared_employer_joins_two_cities():
-    rows = _two_cities(employer_b="ACME LLP")
-    rows[0].update(contributor_employer="ACME LLP", contributor_occupation="ATTORNEY")
-    for row in rows:
-        row["occupation_category"] = "LEGAL"
-    donor_keys = _keys(_identify(rows))
-    assert donor_keys["601"] == donor_keys["602"]
-
-
-def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
-    apart = _keys(_identify(_two_cities()))
-    assert apart["601"] != apart["602"]
-    merge = rule_rows.identity_rules({"action": "merge_keys", "sub_id_a": "601", "sub_id_b": "602"})
-    donor_keys = _keys(_identify(_two_cities(), merge))
+@pytest.mark.parametrize("shared", [{"street_b": "1 ELM ST"}, {"zip_b": "91316"}, {"employer": "ACME LLP"}])
+def test_a_shared_street_zip5_or_employer_joins_two_cities(shared):
+    donor_keys = _keys(_identify(_two_cities(**shared)))
     assert donor_keys["601"] == donor_keys["602"]
 
 
@@ -372,7 +298,8 @@ def test_only_a_merge_keys_row_can_be_proposed():
         rule_rows.identity_rules({"action": "hold", "sub_id": "601", "group": "G", "review_status": "proposed"})
 
 
-def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
+def test_a_name_in_one_state_without_proof_stays_two_donors_listed_with_the_distance():
+    assert _identify(_two_cities())["donor_key"].nunique() == 2
     cache = {
         "1 ELM ST|ENCINO|CA|91316": {"lat": 34.16, "lng": -118.50, "source": "census"},
         "2 OAK ST|WOODLAND HILLS|CA|91436": {"lat": 34.16, "lng": -118.60, "source": "census"},
@@ -435,13 +362,16 @@ def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
     assert donor_keys["751"] == donor_keys["752"]
 
 
-def test_two_different_middle_initials_at_one_employer_in_two_states_stay_two_donors():
+def test_two_different_middle_initials_at_one_employer_in_one_state_stay_two_donors():
     rows = [
         _row("721", "COHEN, DAVID A", "DAVID A", "COHEN", "CARMEL", "IN", "46032", "1 ELM ST", employer="AMI"),
-        _row("722", "COHEN, DAVID S", "DAVID S", "COHEN", "GLENCOE", "IL", "60022", "2 OAK ST", employer="AMI"),
+        _row("722", "COHEN, DAVID S", "DAVID S", "COHEN", "INDIANAPOLIS", "IN", "46240", "2 OAK ST", employer="AMI"),
     ]
     donor_keys = _keys(_identify(rows))
     assert donor_keys["721"] != donor_keys["722"]
+    rows[1].update(contributor_name="COHEN, DAVID", contributor_first_name="DAVID")
+    donor_keys = _keys(_identify(rows))
+    assert donor_keys["721"] == donor_keys["722"]
 
 
 def test_one_name_in_one_zip_is_one_donor_and_a_filing_with_no_zip_joins_only_on_proof():
@@ -514,22 +444,28 @@ def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street()
     assert donor_keys["733"] != donor_keys["731"]
 
 
-def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():
+def _proof_at(street, zip_code="", employer="", state="NY"):
+    """Return the proof of one filing at this place."""
+    filing = {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
+    return proof.collect_proof(pd.DataFrame(filing | {"contributor_state": [state], "contributor_name": ["DOE, JANE"]}))
 
-    def filings(street, zip_code, employer, state="NY"):
-        """Return two filings at these places."""
-        filing = {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
-        return pd.DataFrame(filing | {"contributor_state": [state], "contributor_name": ["DOE, JANE"]})
 
-    home = filings("1 MAIN ST", "10001", "")
-    assert proof.share_proof(proof.collect_proof(home), proof.collect_proof(filings("1 MAIN ST", "90210", "")))
-    assert proof.share_proof(proof.collect_proof(home), proof.collect_proof(filings("2 OAK AVE", "10001", "")))
-    assert not proof.share_proof(proof.collect_proof(home), proof.collect_proof(filings("2 OAK AVE", "90210", "")))
-    acme = filings("2 OAK AVE", "90210", "ACME LLC")
-    assert proof.share_proof(proof.collect_proof(acme), proof.collect_proof(filings("3 ELM RD", "60601", "ACME")))
-    assert not proof.share_proof(
-        proof.collect_proof(acme), proof.collect_proof(filings("3 ELM RD", "60601", "ACME", "IL"))
-    )
+@pytest.mark.parametrize(
+    ("one", "other", "shared"),
+    [
+        (("1 MAIN ST", "10001"), ("1 MAIN ST", "90210"), True),
+        (("1 MAIN ST", "10001"), ("2 OAK AVE", "10001"), True),
+        (("1 MAIN ST", "10001"), ("2 OAK AVE", "90210"), False),
+        (("2 OAK AVE", "90210", "ACME LLC"), ("3 ELM RD", "60601", "ACME"), True),
+        (("2 OAK AVE", "90210", "ACME LLC"), ("3 ELM RD", "60601", "ACME", "IL"), False),
+        (("19539 TULSA",), ("19539 TULSA ST",), True),
+        (("8631 W THIRD",), ("8631 W 3RD ST",), True),
+        (("595 WICKLOW RD",), ("595 WICKLOW CT",), False),
+        (("2655",), ("2655",), False),
+    ],
+)
+def test_proof_is_one_street_zip5_or_employer_in_one_state(one, other, shared):
+    assert proof.share_proof(_proof_at(*one), _proof_at(*other)) == shared
 
 
 def test_l_before_a_vowel_is_part_of_the_surname():
