@@ -156,7 +156,7 @@ def test_its_rows_change_only_the_category(tmp_path, monkeypatch):
     read_otherwise = categorize.texts_read_otherwise(raw, before, rules.filing_corrections)
     written = asked - read_otherwise
     assert "PAYUM RYAN BANAFSHE" in read_otherwise
-    assert {"ACMIO", "REMD", "MANAGING MEMBER/CO-FOUNDER"} <= written
+    assert {"ACMIO", "REMD"} <= written
 
     shutil.copytree(RULES_DIR, tmp_path / "rules")
     monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", tmp_path / "rules" / "occupations.csv")

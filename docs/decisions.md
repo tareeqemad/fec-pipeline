@@ -5045,3 +5045,97 @@ display; the owner chooses. (2) `leadership.csv` flags must now be written `true
 `employer_locations.csv` `True` or `False`, exactly; every row is today, another spelling stops the run and names
 the row. (3) `data/output/employer_offices_cleaned.csv` is committed with the cleaned file, and GitHub's `full-run`
 job fails when it differs from what `clean.py` writes.
+
+
+## Review files decided by Fable (2026-12-16)
+
+The owner asked that Fable decide every item left in the review files, as he would, and that nothing in doubt be
+changed. Fable read each case (the donor's own filings, and FEC or public pages where it says so); its final
+verdicts, with their reasons and sources, are in `docs/fable_reviews_2026-12-16.csv` (1,086 cases). A verdict is
+written as a row of `data/rules/` only where the owner's rules let a model's reading stand; every such row's source
+says "judged by a model (Fable) on the owner's instruction of 2026-12-16 [...], not read by the owner", followed by
+the reason and the sources.
+
+A model never merges or separates donors, and only a `merge_keys` row may wait as a proposal. So the identity
+verdicts join and separate nobody: a "one person" verdict is a `merge_keys` row with `review_status` `proposed`
+(Fable's reason in `evidence`), listed in `identity_proposals.csv` as `proposed_merge` until the owner reads it
+(`verified_web` or `verified_fec` then joins the pair, deleting the row leaves it apart). A "two people" verdict
+writes no row: it stays in the decisions file and the pair stays in the report. Some "one person" verdicts are not
+proof by this project's standard (COOPER, WAYNE of Greenwich CT and Jaffrey NH: an employer shared across two
+states; MEYERS, THOMAS of FL and MN), and 115 of the 192 cite no page: the owner reads each before it joins.
+
+| Report | Verdict | Cases | Row written |
+| --- | --- | --- | --- |
+| `identity_proposals.csv` | one person | 192 | 177 new `merge_keys` rows, `proposed`; the 15 rows already `proposed` stay so, their source gains Fable's reading |
+| | two people | 58 | none: the verdict waits in the decisions file for the owner |
+| | unsure | 192 | none |
+| `name_forms.csv` | the full name | 38 | `donor_name` row with that name (DONNY to DONALD, VIC to VICTOR) |
+| | the shown name | 161 | `donor_name` row with the name as shown |
+| | unsure | 2 | none (FUTROVSKY, TARR) |
+| `occupations.csv` rows not read by a person | kept | 334 | the source gains "read and kept by a model (Fable)" |
+| | unsure | 4 | none |
+| `foreign` rows of `address_rules.csv` | kept | 12 | the source gains the same note |
+| `new_occupations.csv` | a category | 1 | MANAGING MEMBER/CO-FOUNDER, EXECUTIVE / C-SUITE |
+| | unsure | 3 | none |
+| `address_review.csv`, `two_streets` | one house | 70 | 111 `fix` rows, one per filing (`match_sub_id`), for 66 houses; 4 not written (below) |
+| | two places | 4 | a `left_as_filed` row |
+| | unsure | 15 | none |
+
+Open for the owner: CLAUDE.md says a model "never reads a name or an address". The 199 `donor_name` rows (38 of
+them change a shown name), the 111 address `fix` rows and the rewritten earlier row for 143 BEAR'S CLUB DR
+(2026-10-02, now 143 W BEARS CLUB DR) are a model's reading of names and addresses, written as reviewed rows on the
+owner's instruction of 2026-12-16. They need his confirmation in his own words before a merge, and CLAUDE.md must
+then say what holds; until then they can be deleted without touching anything else.
+
+A ZIP slip (the same street under two ZIPs) is written as a `fix` row that writes the ZIP Fable named; the city
+then follows the house in the pass by donor. Four houses were not written: 249 HOMEWOOD RD (Fable's own reason leaves
+the right ZIP in doubt); FRANKEL, DOVID (seven filings carry the valid Manhattan ZIP+4 10022-1620, so moving them to
+WEST HEMPSTEAD 11552 is a doubt); 7241 ARCADIA CT (TANSMAN, AVI) and 1400 POST OAK BLVD (FEIN, MARTIN), where the
+slipped ZIP is the one proof that joins the donor's other address, so the row would split a donor. They stay in
+`address_review.csv` for the owner.
+
+Measured against the commit before (433183f), on the whole file: no donor key and no identity status changes (0
+joins, 0 splits; `donor_keys.csv` unchanged). 38 donors show another name (559 filings), all by the name rows. 115
+filings of 66 donors take another street, unit, city or ZIP: 111 by their own row, 4 that follow their house in the
+pass by donor (IZOWER's unit PH 3 as UNIT PH-3, MENDELL's 143 W BEARS CLUB DR); no filing loses its map point, 16
+gain one and 86 take the point of their new spelling. One filing takes a category (MANAGING MEMBER/CO-FOUNDER).
+No employer, previous employer, employer status or office changes. Reports: `identity_proposals.csv` 442 to 442
+(`proposed_merge` 15 to 192; `no_shared_proof` 402 to 238, `proof_refused` 23 to 11, `proof_not_joined` 2 to 1),
+`name_forms.csv` 201 to 2, `address_review.csv` 120 to 49 (`two_streets` 89 to 19, `no_map` 31 to 30),
+`new_occupations.csv` 4 to 3, `employer_spellings.csv` 46 to 46. `changes.py` against 433183f and against `main`
+exits 0.
+
+
+## Review of the Fable rows, branch 27 (2026-12-16)
+
+The reviewer read the whole diff of branch `fable-review-rows` against 433183f and ran every check again: `ruff`,
+242 tests, `clean.py` with the key cache of `main`, `geocode.py --cache-only` (the output came out byte for byte as
+the engineer left it), `changes.py` against 433183f and against `main` (both exit 0).
+
+What was read against `data/raw/contributions.csv`:
+
+| Kind of change | Read | Found |
+| --- | --- | --- |
+| Donor key, identity status | all 228,031 rows | none changes; the 234 `proposed` rows join nobody |
+| Shown name | all 38 donors | each new first name is one the donor filed (VIC 66, VICTOR 16; FRANK 18, FRANKLIN 1) |
+| Street, unit, city, ZIP | all 115 filings, the filed addresses of 23 donors in full | each takes the form the donor files most at that house; none changes a donor key |
+| Map point | 102 filings | 16 gain a point, 86 take the point of the new spelling, none loses one |
+| Category | 1 filing | AUSPITZ, REUBEN, MANAGING MEMBER/CO-FOUNDER, as the reviewed rows of the same words |
+| Old rows of `data/rules/` | every cell | only `source` changes (334 occupations, 12 `foreign` rows, 15 `merge_keys` rows), and the street of the 143 BEAR'S CLUB DR row |
+
+Where the branch leaves the spec, on purpose: a model never merges or separates donors, so the 192 "one person"
+verdicts are `proposed` rows, not `verified_*`, and the 58 "two people" verdicts write no `separate` row. Four of
+the 70 houses are not written (reasons in the section above).
+
+Left for the owner:
+
+1. The 199 `donor_name` rows and the 111 address `fix` rows carry `verified_fec` or `verified_web` because the
+   file allows no other status for them, but a model read them, not a person; their source says so. CLAUDE.md says
+   a model "never reads a name or an address". They wait for the owner's word, and can be deleted alone.
+2. `name_forms.csv` (201 to 2) and `address_review.csv` (120 to 49) no longer list what Fable decided: the
+   verdicts are in `docs/fable_reviews_2026-12-16.csv`.
+3. Some single filings moved to the donor's usual street had a valid ZIP+4 of their own (36 TILLOU CT, 9300 SW
+   63RD CT, 40 COVE RD, 143 BEARS CLUB DR): Fable read each as a slip between filings of the usual street.
+4. CLAUDE.md was not edited on this branch. It still says 73 proposed `merge_keys` rows (there are 234, of which
+   192 are listed as `proposed_merge`) and 201 donors in `name_forms.csv` (now 2).
+5. The 192 proposed joins, the 58 "two people" verdicts and the 4 houses, each to be read.
