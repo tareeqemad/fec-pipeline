@@ -5256,3 +5256,13 @@ Measured: `fec/` 5,257 lines before, 5,218 after (39 fewer); 243 tests pass; ruf
 key cache of `main`, `clean.py` and `geocode.py --cache-only` write byte-identical `contributions_cleaned.csv`,
 `employer_offices_cleaned.csv`, `donor_keys.csv`, `geocode_cache.json` and reports; `changes.py --base 8a3ee68`
 says "No change.": 0 cells changed.
+
+## Identity proved from the FEC's filings to every committee (2026-12-16)
+
+With the owner's FEC key, the filings of every name in the 307 open pairs were read from the FEC API, to every
+committee, 2020 to 2026 (331 queries, 33,162 filings). Fable decided each pair from them, and a skeptical second
+reading kept a join only where the filings prove one person: one gift reported under both addresses (the conduit
+and the receiving committee), the same employer at both addresses, or one record that moves from one address to
+the other. 171 pairs are one person (`merge_keys`, `verified_fec`, with the FEC link), 17 are two people
+(`separate`), 119 stay open. Against main: 161 earlier donors joined (2,071 filings, $4.44M), no split, and
+`changes.py --base main` exits 0. Every verdict, with its reason and link, is in `docs/fec_proof_2026-12-16.csv`.
