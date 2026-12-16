@@ -4931,3 +4931,12 @@ Left for the owner: the database no longer says which donors are held, so the we
 state, county or committee; only `data/output/contributions_cleaned.csv` tells them apart. No schema v1.3 file is in
 the repository: the schema follows the list of the plan, so `fetched_at` allows NULL (the loader fills every row); say
 if v1.3 has it NOT NULL. The search "also filed as" has no table now.
+
+## Leadership not linked to donors (2026-12-16)
+
+The owner asked for the `leadership` table exactly as in his schema v1.3: no `donor_id`. He does not need the
+donations to show who is a leader or a key accomplice. `donor_key` left `data/reference/leadership.csv`, the
+`donor_id` column left the table, and the loader no longer maps keys or stops on a key the cleaned file lacks.
+The cleaned file does not change; the database differs only in that column (168 rows, the same people,
+committees, texts and images).
+

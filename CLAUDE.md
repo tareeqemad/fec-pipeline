@@ -304,9 +304,9 @@ official pages.
   else NO OCCUPATION, never OTHER (2026-12-14, 2026-12-16): OTHER is a job that fits no category.
 - Leaders and key accomplices are one file, `data/reference/leadership.csv`, and one table, `leadership`
   (2026-12-16): one row per person and committee, `is_leader` and `is_key_accomplice`, the person's name, card text
-  and image. A person who files is named by `donor_key` and loaded with that `donor_id`; one with no filing has an
-  empty key and `donor_id` NULL: no donor row is made for them. `clean.py` does not read the file. The loader stops,
-  naming the person, on a key the cleaned file lacks (after a key changes, write the new one in the file).
+  and image, exactly as in the owner's schema v1.3: not linked to donors (no `donor_key` in the file, no `donor_id`
+  in the table; the owner, 2026-12-16: the donations need not show who is a leader). No donor row is made for a
+  roster person, and `clean.py` does not read the file.
 - Addresses are aligned once, after matching, by donor key (2026-12-16, `align_donor_addresses` in
   `fec/clean/addresses.py`). Before matching each filing's address is read alone
   (`clean_addresses`: standard form, ZIP5, the address rules, a ZIP of another state): nothing there compares two
@@ -357,8 +357,7 @@ official pages.
 - The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
   A company is inserted with its office, after the addresses.
-- The database is the owner's schema v1.3 (2026-12-16) apart from two things he chose: `leadership.donor_id` (he
-  approved it) and `zcta_county_rel` (it stays). No `donor_name_forms` table, no `previous_self_employed`
+- The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database: the cleaned file keeps `identity_status`, and the held filings are
   loaded as their own donors (22 keys on 2026-12-16, none shared with a confirmed donor), so they count toward no
   one else. `zip_centroids.fetched_at` is the load time. `docs/decisions.md`, "Schema v1.3 (2026-12-16)".

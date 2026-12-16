@@ -167,7 +167,7 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
     committee_ids = load_lookups(cur, df)
 
     logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
-    donor_ids = load_donors(cur, df)
+    load_donors(cur, df)
     companies = set(employer_names(df))
     offices = [office for office in offices if office["employer_name"] in companies]
     address_ids = load_addresses(cur, df, offices)
@@ -177,7 +177,7 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
 
     logger.info("[4/5] Loading reference data and leadership")
     load_reference_tables(cur)
-    load_leadership(cur, donor_ids, committee_ids)
+    load_leadership(cur, committee_ids)
 
     logger.info("[5/5] Casing names, updating views and read access")
     case_stored_text(cur)

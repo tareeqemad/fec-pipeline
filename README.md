@@ -187,7 +187,7 @@ donor's other filings never give a filing a job or a category: the job a donor f
 | `data/rules/` | Reviewed decisions, every row with its `source`: names, companies, addresses, occupation categories, who is the same donor |
 | `data/config/` | Spelling tables and `words.csv`, the one vocabulary file the code reads (`list`, `word`, `means`, `note`) |
 | `data/reference/` | Committees, company offices, leaders and key accomplices (`leadership.csv`), states, ZIP centres and ZIP counties |
-| `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors take new keys (the same people, joined the same way), and `leadership.csv`, which names a donor by key, stops the load |
+| `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors take new keys (the same people, joined the same way) |
 | `fec/` | The code, one module per stage: `pull.py`, `clean/` (with `match/`), `categorize.py`, `geocode.py`, `changes.py`, `database/`; `common.py` and `rules.py` are shared |
 
 Each stage's main module (`pull.py`, `clean/pipeline.py`, `categorize.py`, `geocode.py`, `changes.py`, `database/pipeline.py`) lists its steps in order at the top; start reading there.

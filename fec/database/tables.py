@@ -211,7 +211,7 @@ def load_reference_tables(cur: Any) -> None:
     )
 
 
-def load_leadership(cur: Any, donor_ids: dict, committee_ids: dict) -> None:
+def load_leadership(cur: Any, committee_ids: dict) -> None:
     """Load leadership.csv, one row per person and committee."""
     people = read_text_csv(REFERENCE_DIR / "leadership.csv")
     names = people["first_name"] + " " + people["last_name"]
@@ -225,21 +225,14 @@ def load_leadership(cur: Any, donor_ids: dict, committee_ids: dict) -> None:
         raise ValueError(
             f"leadership.csv has a row that is neither leader nor key accomplice, for {names[no_role].tolist()}"
         )
-    unknown_keys = people[people["donor_key"].ne("") & ~people["donor_key"].isin(donor_ids)]
-    if len(unknown_keys):
-        raise ValueError(
-            f"leadership.csv names donor keys the cleaned file lacks, for {names[unknown_keys.index].tolist()}; "
-            "update donor_key"
-        )
     unknown_committees = sorted(set(people["committee"]) - set(committee_ids) - {""})
     if unknown_committees:
         raise ValueError(f"leadership.csv names unknown committees {unknown_committees}")
     rows = people.replace("", None).assign(
-        donor_id=people["donor_key"].map(donor_ids).astype("Int64"),
         committee_id=people["committee"].map(committee_ids).astype("Int64"),
         is_leader=people["is_leader"].eq("true"),
         is_key_accomplice=people["is_key_accomplice"].eq("true"),
         display_order=pd.to_numeric(people["display_order"]).astype("Int64"),
     )
-    columns = ["donor_id", "committee_id", "is_leader", "is_key_accomplice", "first_name", "last_name"]
+    columns = ["committee_id", "is_leader", "is_key_accomplice", "first_name", "last_name"]
     insert_rows(cur, "leadership", rows[[*columns, "sign", "subtitle", "body_text", "image_path", "display_order"]])

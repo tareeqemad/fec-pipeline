@@ -1,4 +1,4 @@
--- FEC database, schema v1.3 (2026-12-16) with leadership.donor_id and zcta_county_rel
+-- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
 -- PostgreSQL 18+; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -298,7 +298,6 @@ CREATE TABLE zcta_state_rel (
 -- Leaders and key accomplices: one row per person and committee
 CREATE TABLE leadership (
     leadership_id       SERIAL      PRIMARY KEY,
-    donor_id            INTEGER     REFERENCES donors(donor_id),
     committee_id        INTEGER     REFERENCES committees(committee_id),
     is_leader           BOOLEAN     NOT NULL,
     is_key_accomplice   BOOLEAN     NOT NULL,
@@ -321,7 +320,7 @@ COMMENT ON TABLE employers             IS 'Companies and their default addresses
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';
 COMMENT ON TABLE donor_employments     IS 'Donor employment details.';
 COMMENT ON TABLE contributions         IS 'Contribution records linked to donors, committees, addresses and employment.';
-COMMENT ON TABLE leadership            IS 'Leaders and key accomplices from leadership.csv, one row per person and committee; donor_id is NULL for a person with no filing.';
+COMMENT ON TABLE leadership            IS 'Leaders and key accomplices from leadership.csv, one row per person and committee, not linked to donors.';
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
 COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and the state FIPS code of their county (from zcta_county_rel).';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
