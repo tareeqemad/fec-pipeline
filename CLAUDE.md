@@ -119,7 +119,7 @@ review. This file keeps only what holds today.
 
 ## Word lists, in short
 
-Every word list is a list of `data/config/word_lists.csv`, read with `words()` or `ordered_words()`. A list name
+Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `words()`, `ordered_words()`, `word_map()` or `word_rows()` of `fec/common.py`. A list name
 the file lacks stops the run. A word of `missing_values` is written in no other list (a test checks it; a reader
 that needs those words reads `MISSING_VALUES` beside its own list). Lists that look alike are
 kept apart for a measured reason (GARTNER once became no employer when two were merged): read the word-list
@@ -128,7 +128,7 @@ section of `docs/decisions.md` before merging or moving words between lists.
 ## Donor matching, what is measured
 
 A row about one donor names a filing of theirs (`sub_id_a` and `sub_id_b` of a `merge_keys` row, `anchor_sub_id`
-of a `donor_name` row or of a house pair in `addresses_left_as_filed.csv`), never a donor key or a name prefix
+of a `donor_name` row, or of a house pair in a `left_as_filed` row of `address_rules.csv`), never a donor key or a name prefix
 (2026-12-15): a key is a name the run gives, a filing stays itself (`pull.py` moves the anchor when the FEC
 re-issues it). Matching joins the two filings of a `merge_keys` row before keys are named, so the key cache only
 names groups. `docs/decisions.md`, "Branch 9: per-donor rows name filings".
@@ -192,7 +192,7 @@ the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting
    2025-09-09) came back as MORRIS, ELLEN alone; the owner decided the FEC's version stands and it counts for
    Ellen. A pipeline stop on a separation pair after a pull means the same: read the amended filing, then decide.
 3. New filings bring new texts. After `clean.py`, read `data/reports/new_occupations.csv` (occupations not yet in
-   `data/rules/occupation_categories.csv`) and the warnings listed in the README.
+   `data/rules/occupations.csv`) and the warnings listed in the README.
 4. `geocode.py` looks up only addresses not in the cache; the public Nominatim server allows one request per
    15 seconds, so many new addresses take long. The cache holds paid lookups: never delete it.
 5. The README asks for Python 3.12 and PostgreSQL 18; this work was run with Python 3.13 and PostgreSQL 16. The
@@ -204,7 +204,7 @@ the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting
 53 filings are held and 2 are unresolved (counted 2026-11-30; the September pull brought four more joint MEYERS
 filings), on purpose. Since 2026-12-07 there are 86 held: seven HABER filings (2026-12-06) and 26 joint-name
 filings of ten households that had stood as donors of their own. They were researched again on 2026-11-11 and nothing
-proves an owner, so nothing was changed. The rows are in `data/rules/donor_identity_rules.csv` (`hold`).
+proves an owner, so nothing was changed. The rows are in `data/rules/identity_rules.csv` (`hold`).
 Since 2026-12-14 there are 84: the two ISHOFSKY, DAVID AVI filings are one man's (a first and a middle name).
 Since 2026-12-15 there are 86 held and none unresolved: the two SEATTLE POLITICAL NETWORK filings are held by
 `hold` rows, in place of a pattern in the code and the status `unresolved`, which went (the owner's choice).
@@ -222,9 +222,9 @@ official pages.
 
 ## Decisions worth knowing
 
-- Occupation categories: `data/rules/occupation_categories.csv` (3,021 texts; 2,976 read by hand on 2026-11-11, the
-  rest in the September 2026 pull). A text not in it takes the category of its last word listed in
-  `data/config/occupation_category_words.csv`, else OTHER, and is listed in the new-occupations report.
+- Occupation categories: `data/rules/occupations.csv` (2026-12-16; it holds the 3,021 texts read by hand on
+  2026-11-11 and in the September 2026 pull, and the rows `categorize.py` proposed, marked as not read). A text not
+  in it has no category (no guess from its last word, no OTHER) and is listed in the new-occupations report.
 - New occupations get their category from `categorize.py`: one Sonnet call per batch, the reviewed rows as
   examples (2026-12-16). A row it writes gives a category and nothing else, and its source starts with
   `categorize.py` and says the owner has not read it; it applies at the next `clean.py`, is never shown to the
@@ -264,7 +264,7 @@ official pages.
   name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.
 - One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
   or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
-  `donor_name` row of `donor_identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
+  `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
   per donor, named by one of their filings (`anchor_sub_id`), later filings included. A fuller form filed once or twice can be a slip (GLASSEE) or name a
   second person (CARLOS DAVID), so 12 donors keep two forms until someone reads them (`docs/decisions.md`,
   2026-12-14). Held filings keep what they say.
@@ -313,7 +313,7 @@ official pages.
   of that city the donor files at the same house, when it is filed as often or more, and a house number filed
   alone takes the donor's one street at that number in that ZIP.
 - One kind of decision has one file (2026-12-15): a name's reviewed type is the `entity_type` column of
-  `contributor_name_rules.csv`, and a committee the FEC registers under two names is one row there per old name
+  `identity_rules.csv` (a `name_fix` or `entity_type` row), and a committee the FEC registers under two names is one row there per old name
   (no `merge_keys` row names a committee); a text that is a work status is a row of
   `data/rules/occupations.csv` (its `status` column), never a company rename; an address of one filing is a row of
   `address_rules.csv` with `match_sub_id`, so `filing_corrections.csv` holds only the work cells. The FEC's own
@@ -322,8 +322,8 @@ official pages.
 - In the geocode cache, `source` names who placed a point and `lookup_status` says how the last lookup one by one
   ended (`found`, `not_found`, `transient_fail`); an address no lookup found is not asked again, takes a Census
   point when the Census gives one, and is listed in `address_review.csv` until then (2026-12-15).
-- A stored name is shown in capitals only when its word is in `name_acronyms` of `word_lists.csv`; no rule guesses
-  an acronym from its letters. `data/config/name_spellings.csv` changes capitals only (ActBlue), never the words
+- A stored name is shown in capitals only when its word is in `name_acronyms` of `words.csv`; no rule guesses
+  an acronym from its letters. The list `display_names` of `words.csv` changes capitals only (ActBlue), never the words
   (2026-12-15).
 - The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
@@ -349,7 +349,7 @@ official pages.
 - One decision is one row. A row with `anchor_sub_id` holds for that donor in all their filings (the `cycle`
   column and its 114 repeated rows went on 2026-11-29; the same donor writing the same text means the same firm).
   CAPITAL GROUP is one row for every filer: all six donors who file it are at the Capital Group Companies.
-- `employer_name_rules.csv` has three actions (`apart` is described above). `rename` (the older rows) also says the text is a company.
+- `employer_rules.csv` has three actions (`apart` is described above). `rename` (the older rows) also says the text is a company.
   `spelling` (937 rows added 2026-11-13) only joins spellings of one firm that differ by a legal form, spacing,
   punctuation, a short form or a typo (GOOGLE LLC, GOOGLE; NYULANGONE, NYU LANGONE; RAYMKND JAMES, RAYMOND JAMES).
   Names one letter apart that can be two organisations stay apart (AES and ARES MANAGEMENT, STAMFORD and STANFORD). Spelling rows are not evidence that
@@ -372,8 +372,7 @@ official pages.
   neighbour. ZIPs of one building or a post office are in no ZIP area: their county comes from the GeoNames postal
   codes, the source of their centre (`source` column). See the sections of 2026-12-15 in `docs/decisions.md`.
 - Effect on the output, measured against `main`: 6,261 employer and 374 previous-employer values take the joined
-  spelling (11,004 distinct employers become 10,201). 35 occupations of 7 donors change through
-  `fill_occupation_from_donor`, which fills an empty or SELF-EMPLOYED occupation only when the donor has one role at
-  that employer: joined spellings can add or remove that one role. Three organisations whose own name was joined
+  spelling (11,004 distinct employers become 10,201). (`fill_occupation_from_donor`, which then changed 35
+  occupations, went on 2026-12-16: an occupation is what the filing says.) Three organisations whose own name was joined
   get a new donor key. No person was merged or split; OCHSTEIN's two keys, already joined by a reviewed
   `merge_keys` row, are now joined by matching itself.
