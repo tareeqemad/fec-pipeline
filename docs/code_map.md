@@ -38,7 +38,7 @@ and image number of saved filings that lack them (`read_source_fields`), saving 
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS`), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms` |
 
-Matching files: `fec/match/proof.py` (profiles, `share_proof`, `rank_proof`, `may_first_names_match`, the
+Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_proof`, `rank_proof`, `may_first_names_match`, the
 identity proposals), `fec/match/phases.py` (the name phases and the joins), `fec/match/keys.py` (`IdentityRules`,
 held filings, keys, `separate` rows, `validate_donors`), `fec/match/donor_names.py` (one shown name per donor).
 

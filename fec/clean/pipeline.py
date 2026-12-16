@@ -99,7 +99,8 @@ def clean(
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     """Read the sub_id as text, the suffix and the date."""
     df["sub_id"] = df["sub_id"].astype(str)
-    df["_generational_suffix"] = df["contributor_name"].map(proof.extract_generational_suffix)
+    filed_names = common.fill_text(df["contributor_name"])
+    df["_generational_suffix"] = [proof.read_filed_name(name).suffix for name in filed_names]
     repeated = int(df["sub_id"].duplicated().sum())
     if repeated:
         logger.warning("Dropping %s duplicate sub_ids", f"{repeated:,}")

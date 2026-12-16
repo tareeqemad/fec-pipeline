@@ -430,3 +430,26 @@ both files says such a source points to the archive.
 Left for the owner: the "Open" line of each part is the list of what waits for him (the proposed pairs, the 199
 `donor_name` and 111 address rows a model read, SUNPAC, the names cut at 38 characters, held filings in the
 database). Nothing new was opened by this branch.
+
+### Branch 33: one reader of a filed name (2026-12-16)
+
+Matching read a filed name four ways (`extract_generational_suffix`, `get_filed_name_words`, `build_name_key`,
+`extract_middle`, each splitting the name again). One reader, `read_filed_name` (`fec/match/proof.py`), now gives
+the key (LAST|FIRST), the surname, the first and middle name, the generation suffix and the words, each by the rule
+its old reader had: the key and the middle split on spaces and drop the name suffixes, the suffix and the words read
+the letter and digit words. A name with no comma is its own key, with no first name: the variant and
+compound-surname phases skip it, as before. A profile holds the reading (`filed`).
+
+The generation suffix is still read from the name as filed, in `_read_filings`, before `read_name` drops a JR from
+the surname (LEVY JR, EDWARD is filed; LEVY, EDWARD is matched): read from the matched name, 48 filings of 16
+donors lost their suffix and the JR/SR guard with it, though no join changed. The same reader reads both names.
+A profile holds one suffix, the one of the name as filed, inside its reading (`filed.suffix`); the review took out
+a second `suffix` field beside it, which could have differed from it for those 48 filings.
+
+Measured against cbcf60c (the commit before this branch) with its key cache: on the 21,653 distinct names filed or
+matched, the reader gives the old four readers' values for every name; `clean.py`, `geocode.py --cache-only`: the
+cleaned file, the reports and the key cache are the same bytes; `changes.py --base cbcf60c` says "No change.";
+no map point lost. The review ran all of it again, and counted the 48 filings of 16 donors, with the same
+result. `fec/` 5,215 lines to 5,202 (13 fewer): the four readers were short, so the 40 lines planned were not
+there. Nothing waits for the owner from this branch.
+

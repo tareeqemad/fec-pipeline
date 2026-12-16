@@ -1,6 +1,8 @@
 """Donor profiles, what proves one person, and identity proposals."""
 
 from dataclasses import dataclass, field
+from functools import cache
+from typing import NamedTuple
 
 import pandas as pd
 from rapidfuzz.distance import Levenshtein
@@ -61,27 +63,46 @@ class Proof:
     zip5s_with_street: frozenset = frozenset()
 
 
+class FiledName(NamedTuple):
+    """A filed name read once, as matching compares it."""
+
+    key: str
+    last: str
+    first: str
+    middle: str
+    suffix: str
+    words: frozenset
+
+
+@cache
+def read_filed_name(name: str) -> FiledName:
+    """Read a name's key, parts, generation suffix and words."""
+    name = name.strip().upper()
+    words = frozenset(token for token in common.WORD_TOKEN_RE.findall(name) if token not in NAME_SUFFIXES)
+    last, comma, given = name.partition(",")
+    suffixes = set()
+    for part in (last, given):
+        tokens = common.WORD_TOKEN_RE.findall(part)
+        if tokens and tokens[-1] in GENERATION_SUFFIXES:
+            suffixes.add(tokens[-1])
+    suffix = suffixes.pop() if len(suffixes) == 1 else ""
+    if not comma:
+        return FiledName(name, name, "", "", suffix, words)
+    last = " ".join(word for word in last.split() if word not in NAME_SUFFIXES).replace("'", "").strip()
+    given_words = [word for word in given.split() if word not in NAME_SUFFIXES]
+    first = given_words[0] if given_words else ""
+    middle_words = [word for word in given_words if not word.startswith("(")]
+    middle = middle_words[1] if len(middle_words) > 1 else ""
+    return FiledName(f"{last}|{first}", last, first, middle, suffix, words)
+
+
 @dataclass(frozen=True)
 class Profile:
     """One name in one ZIP5 and its proof."""
 
-    name: str
+    filed: FiledName
     places: frozenset = frozenset()
-    name_key: str = ""
-    middle: str = ""
-    suffix: str = ""
     proof: Proof = field(default_factory=lambda: Proof(frozenset(), frozenset(), frozenset()))
-
-
-def extract_generational_suffix(name: str) -> str:
-    """Return a JR/SR/roman suffix from either side of the comma."""
-    last, _, first = str(name or "").strip().upper().partition(",")
-    found = set()
-    for part in (last, first):
-        tokens = common.WORD_TOKEN_RE.findall(part)
-        if tokens and tokens[-1] in GENERATION_SUFFIXES:
-            found.add(tokens[-1])
-    return found.pop() if len(found) == 1 else ""
 
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
@@ -102,16 +123,14 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
     places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset)
-    first_filings = pd.DataFrame({"profile_id": profile_ids, "name": name, "suffix": suffix})[~profile_ids.duplicated()]
+    first_filing = ~profile_ids.duplicated()
     profiles = {}
-    for filing in first_filings.itertuples(index=False):
-        profiles[filing.profile_id] = Profile(
-            name=filing.name,
-            places=places[filing.profile_id],
-            name_key=build_name_key(filing.name),
-            middle=extract_middle(filing.name),
-            suffix=filing.suffix,
-            proof=Proof(**{column: sets[column].get(filing.profile_id, frozenset()) for column in sets}),
+    first_filings = zip(profile_ids[first_filing], name[first_filing], suffix[first_filing], strict=True)
+    for profile_id, filed_name, filed_suffix in first_filings:
+        profiles[profile_id] = Profile(
+            filed=read_filed_name(filed_name)._replace(suffix=filed_suffix),
+            places=places[profile_id],
+            proof=Proof(**{column: sets[column].get(profile_id, frozenset()) for column in sets}),
         )
     return profiles, profile_ids
 
@@ -133,7 +152,7 @@ def _build_proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
             "employers": employers.map(lambda employer: normalize_employer(employer) if employer else ""),
             "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
             "states": common.fill_text(filings["contributor_state"]),
-            "first_names": names.map(lambda name: build_name_key(name).partition("|")[2]),
+            "first_names": names.map(lambda name: read_filed_name(name).first),
             "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
         index=filings.index,
@@ -150,29 +169,6 @@ def _get_street_as_proof(street: str, *, with_type: bool = True) -> str:
 def normalize_employer(employer: str) -> str:
     """Return the employer as matching compares it."""
     return work.make_company_spelling_key(employer.replace("'", ""))
-
-
-def build_name_key(name: str) -> str:
-    """Return a name as LAST|FIRST."""
-    name = name.strip().upper()
-    if "," not in name:
-        return name
-    last, first_raw = name.split(",", 1)
-    last_words = [word for word in last.split() if word not in NAME_SUFFIXES]
-    last = " ".join(last_words).replace("'", "").strip()
-    first_parts = [part for part in first_raw.split() if part not in NAME_SUFFIXES]
-    first = first_parts[0] if first_parts else ""
-    return f"{last}|{first}"
-
-
-def extract_middle(name: str) -> str:
-    """Extract middle name/initial from full name."""
-    name = name.strip().upper()
-    if "," not in name:
-        return ""
-    parts = name.split(",", 1)[1].split()
-    parts = [part for part in parts if part not in NAME_SUFFIXES and not part.startswith("(")]
-    return parts[1] if len(parts) > 1 else ""
 
 
 def may_first_names_match(name_key_a: str, name_key_b: str) -> bool:
@@ -205,12 +201,6 @@ def share_street(proof_a: Proof, proof_b: Proof) -> bool:
     """Say whether two sides share a street."""
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
-
-
-def get_filed_name_words(name: str) -> frozenset:
-    """Return every word of a filed name, initials included."""
-    tokens = common.WORD_TOKEN_RE.findall(name.upper())
-    return frozenset(token for token in tokens if token not in NAME_SUFFIXES)
 
 
 def list_identity_proposals(

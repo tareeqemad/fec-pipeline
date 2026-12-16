@@ -99,7 +99,7 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
     """Return every pair of profiles the name phases find."""
     ids_of_name = defaultdict(list)
     for profile_id, profile in profiles.items():
-        ids_of_name[profile.name_key].append(profile_id)
+        ids_of_name[profile.filed.key].append(profile_id)
     name_pairs = [(name, name, None) for name in ids_of_name]
     name_pairs += _find_variant_name_pairs(ids_of_name)
     name_pairs += _find_compound_surname_pairs(ids_of_name)
@@ -175,8 +175,8 @@ def _find_name_format_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str
     """Pair other formats of one name sharing a place."""
     buckets = defaultdict(set)
     for profile_id, profile in profiles.items():
-        last, _, first = profile.name_key.partition("|")
-        for words in (proof.get_filed_name_words(profile.name), _get_long_tokens(f"{last} {first}")):
+        filed = profile.filed
+        for words in (filed.words, _get_long_tokens(f"{filed.last} {filed.first}")):
             if len(words) >= 2:
                 buckets[words].add(profile_id)
     pairs = set()
@@ -186,19 +186,15 @@ def _find_name_format_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str
             shared_place = (
                 proof.share_street(profile_a.proof, profile_b.proof) or profile_a.proof.zip5s & profile_b.proof.zip5s
             )
-            if profile_a.name_key != profile_b.name_key and shared_place:
+            if profile_a.filed.key != profile_b.filed.key and shared_place:
                 pairs.add((id_a, id_b))
     return pairs
 
 
 def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile) -> bool:
     """Say whether two profiles file two different middle names."""
-    middle_a, middle_b = profile_a.middle, profile_b.middle
-    if (
-        proof.get_filed_name_words(profile_a.name) == proof.get_filed_name_words(profile_b.name)
-        or not middle_a
-        or not middle_b
-    ):
+    middle_a, middle_b = profile_a.filed.middle, profile_b.filed.middle
+    if profile_a.filed.words == profile_b.filed.words or not middle_a or not middle_b:
         return False
     if middle_a[0] == middle_b[0] and (len(middle_a) == 1 or len(middle_b) == 1):
         return False
@@ -218,7 +214,7 @@ class _Matcher:
 
     def _get_suffixes(self, root: str) -> set[str]:
         """Return the generation suffixes of a group."""
-        return {self.profiles[profile_id].suffix for profile_id in self.groups.members[root]} - {""}
+        return {self.profiles[profile_id].filed.suffix for profile_id in self.groups.members[root]} - {""}
 
     def _is_kept_apart(self, root_a: str, root_b: str) -> bool:
         """Say whether a separation names a profile of each group."""

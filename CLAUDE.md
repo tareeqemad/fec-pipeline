@@ -183,10 +183,11 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
 
-The matcher is four files of `fec/match` (2026-12-16): `proof.py` reads names, builds the profiles, says what
-proof is and lists the identity proposals, `phases.py` finds the candidate pairs and joins them (`match_donors`,
-`identify_donors`), `keys.py` reads the identity rows, names the groups, holds filings and runs the JR/SR and
-separation checks (`validate_donors`), `donor_names.py` shows one name per donor
+The matcher is four files of `fec/match` (2026-12-16): `proof.py` reads names (one reader, `read_filed_name`:
+key, last, first, middle, generation suffix and words; a name with no comma is its own key), builds the profiles,
+says what proof is and lists the identity proposals, `phases.py` finds the candidate pairs and joins them
+(`match_donors`, `identify_donors`), `keys.py` reads the identity rows, names the groups, holds filings and runs
+the JR/SR and separation checks (`validate_donors`), `donor_names.py` shows one name per donor
 (`name_donors`, the reviewed `donor_name` rows included).
 
 Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`share_proof` in
