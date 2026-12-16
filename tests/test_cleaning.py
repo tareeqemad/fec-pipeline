@@ -32,7 +32,7 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
     monkeypatch.setattr(common, "read_pipeline_csv", lambda path: cleaned.copy())
     monkeypatch.setattr(paths, "QUALITY_GATES_REPORT", tmp_path / "quality_gates.json")
     monkeypatch.setattr(rules, "read_rules", rule_rows.no_rules)
-    monkeypatch.setattr(pipeline, "clean", lambda df, reviewed_rules, keys: (df, df, []))
+    monkeypatch.setattr(pipeline, "clean", lambda df, reviewed_rules, keys: (df, []))
     monkeypatch.setattr(
         pipeline,
         "run_quality_gates",
@@ -209,7 +209,7 @@ def _read(rows):
     df["contributor_first_name"] = df["contributor_name"].str.split(", ").str[1]
     df["sub_id"] = [str(number) for number in range(len(df))]
     work.read_work(df, _work(), pd.Series(dtype=object))
-    return list(zip(df["contributor_employer"].fillna(""), df["_work_status"], df["contributor_occupation"].fillna("")))
+    return list(zip(df["_company"], df["_work_status"], df["contributor_occupation"].fillna("")))
 
 
 def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
@@ -220,11 +220,13 @@ def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
             "donor_key": ["cooper", "cooper", "someone else"],
             "entity_type": "INDIVIDUAL",
             "identity_status": "confirmed",
-            "contributor_employer": [None, None, None],
+            "_company": "",
             "_employer_text": ["TH", "TH", "TH"],
+            "_work_status": "",
+            "contribution_receipt_date": "2026-01-01",
         }
     )
-    work.apply_donor_company_rows(df, reviewed)
+    work.resolve_employers(df, (), work.WorkRules(reviewed, _work().occupations))
     assert df["contributor_employer"].fillna("").tolist() == ["TEAMHEALTH", "TEAMHEALTH", ""]
     assert _read([("A, B", "TH", "DR")]) == [("", "", "DOCTOR")]
 
@@ -233,13 +235,14 @@ def _donor_employers(filings):
     """Return filings given as (donor key, employer) pairs."""
     df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
     numbers = [str(number) for number in range(len(df))]
-    return df.assign(sub_id=numbers, entity_type="INDIVIDUAL", identity_status="confirmed", _employer_text="")
+    df = df.assign(sub_id=numbers, entity_type="INDIVIDUAL", identity_status="confirmed", _employer_text="")
+    return df.assign(_company=df["contributor_employer"], _work_status="", contribution_receipt_date="2026-01-01")
 
 
 def _employers_after_names(filings, reviewed=None):
     """Return employers after the donor company rows apply."""
     df = _donor_employers(filings)
-    work.apply_donor_company_rows(df, reviewed or rule_rows.company_names())
+    work.resolve_employers(df, (), work.WorkRules(reviewed or rule_rows.company_names(), _work().occupations))
     return df["contributor_employer"].tolist()
 
 
@@ -343,7 +346,8 @@ def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
             "donor_key": ["a", "b", "c", "d", "e", "f"],
             "identity_status": "confirmed",
             "entity_type": "INDIVIDUAL",
-            "contributor_employer": [None, "ACME LLC", "JAMS", None, "ACME LLC", "BETA LLC"],
+            "_company": ["", "ACME LLC", "JAMS", "", "ACME LLC", "BETA LLC"],
+            "_employer_text": "",
             "_work_status": ["SELF-EMPLOYED", "NOT EMPLOYED", "RETIRED", "", "", "SELF-EMPLOYED"],
             "contribution_receipt_date": "2026-01-01",
         }
@@ -486,7 +490,8 @@ def _previous_employers_of(filings, reviewed_rows="", row_order=None):
     if row_order is not None:
         df = df.loc[row_order]
     reviewed = tuple(rule_rows.rule_rows("filing_corrections.csv", *written))
-    return work.find_previous_employers(df, reviewed, rule_rows.work_rules())
+    company = df["contributor_employer"].fillna("")
+    return work.find_previous_employers(df, company, df["employer_status"], reviewed, rule_rows.work_rules())
 
 
 def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one():
@@ -619,7 +624,10 @@ def test_a_reviewed_name_row_gives_the_name_and_the_type_else_the_fec_code():
     types = ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL", "ORGANIZATION", "INDIVIDUAL", "ORGANIZATION"]
     assert df["entity_type"].tolist()[:6] == types
     assert pd.isna(df.at[6, "entity_type"])
-    assert pd.isna(df.at[0, "contributor_employer"]) and df.at[2, "contributor_employer"] == "ACME"
+    assert (
+        pd.isna(df.at[0, "contributor_first_name"])
+        and df.at[0, "contributor_last_name"] == df.at[0, "contributor_name"]
+    )
     assert df.at[2, "contributor_first_name"] == "YEHUDI"
 
 

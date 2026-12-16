@@ -40,6 +40,7 @@ BREAKING = [
     ("every two-year period is a number", {"two_year_transaction_period": "TWENTY"}),
     ("the recipient is a committee of data/reference/committees.csv", {"recipient_committee": "NO SUCH PAC"}),
     ("no name holds ` ; [ ] or @", {"contributor_first_name": "JA[NE"}),
+    ("every ZIP is five digits or empty", {"contributor_zip": "606011234"}),
     ("an employer or previous employer is not a work status or no answer", {"contributor_employer": "N/A"}),
     ("every filing has an entity type, the FEC's code or a reviewed row's", {"entity_type": None}),
 ]

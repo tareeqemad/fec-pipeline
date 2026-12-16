@@ -6,7 +6,6 @@ import os
 import time
 from itertools import combinations
 
-import numpy as np
 import pandas as pd
 
 from fec import common, geocode, paths, rules
@@ -16,7 +15,6 @@ from fec.match import donor_names, phases, proof
 logger = common.get_logger(__name__)
 
 _WORKING_COLUMNS = ("contributor_name", "fec_entity_type", "_generational_suffix")
-_PERSON_COLUMNS = ["contributor_first_name", "contributor_employer", "contributor_occupation"]
 
 REPORT_COLUMNS = [
     "kind",
@@ -49,7 +47,7 @@ def main() -> None:
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     try:
         reviewed_rules = rules.read_rules()
-        matched, output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
+        output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
     except ValueError as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -69,8 +67,8 @@ def main() -> None:
     )
     common.write_csv_atomic(cleaned, paths.CLEANED_FILINGS)
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
-    _save_donor_keys(matched)
-    write_reports(output, matched, unproven, raw, reviewed_rules)
+    _save_donor_keys(output)
+    write_reports(output, unproven, raw, reviewed_rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
@@ -79,10 +77,8 @@ def main() -> None:
     logger.info("Completed in %dm %02ds. Next: python geocode.py", minutes, seconds)
 
 
-def clean(
-    raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict
-) -> tuple[pd.DataFrame, pd.DataFrame, list]:
-    """Return the matched filings, resolved filings and unproven pairs."""
+def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
+    """Return the cleaned filings and the unproven pairs."""
     df = _read_filings(raw.copy())
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
@@ -95,11 +91,10 @@ def clean(
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
-    matched, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
-    _align_donors(matched, reviewed_rules)
-    output = matched.copy()
-    work.resolve_employers(output, reviewed_rules.previous_employers, reviewed_rules.work_rules)
-    return matched, output, unproven
+    df, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
+    _align_donors(df, reviewed_rules)
+    work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
+    return df, unproven
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
@@ -107,24 +102,16 @@ def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     df["sub_id"] = df["sub_id"].astype(str)
     filed_names = common.fill_text(df["contributor_name"])
     df["_generational_suffix"] = [proof.read_filed_name(name).suffix for name in filed_names]
-    repeated = int(df["sub_id"].duplicated().sum())
-    if repeated:
-        logger.warning("Dropping %s duplicate sub_ids", f"{repeated:,}")
-        df = df.drop_duplicates(subset="sub_id")
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     return df
 
 
 def _align_donors(df: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
-    """Give each donor one name, company rows, one house spelling."""
+    """Give each donor one name and one house spelling."""
     held = df["identity_status"].ne("confirmed")
     donors = df["donor_key"].where(~held, df["donor_key"] + "|" + df["sub_id"])
     donor_names.name_donors(df, donors, reviewed_rules.identity.donor_names)
-    work.apply_donor_company_rows(df, reviewed_rules.work_rules.company_names)
     addresses.align_donor_addresses(df, donors)
-    organization = df["entity_type"].ne("INDIVIDUAL")
-    df.loc[organization, _PERSON_COLUMNS] = np.nan
-    df.loc[organization, "contributor_last_name"] = df.loc[organization, "contributor_name"]
 
 
 def _read_earlier_donor_keys() -> dict:
@@ -163,9 +150,7 @@ def _save_donor_keys(matched: pd.DataFrame) -> None:
     common.write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), paths.DONOR_KEYS_CACHE)
 
 
-def write_reports(
-    output: pd.DataFrame, matched: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules
-) -> None:
+def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     """Write each report and log its row count."""
     reports = (
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
@@ -178,10 +163,10 @@ def write_reports(
             paths.IDENTITY_PROPOSALS_REPORT,
             "Donors that may be one person, not joined",
             proof.list_identity_proposals(
-                matched, unproven, geocode.read_geocode_cache(), reviewed_rules.identity.proposed_merges
+                output, unproven, geocode.read_geocode_cache(), reviewed_rules.identity.proposed_merges
             ),
         ),
-        (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(matched)),
+        (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
     )
     for path, what, report in reports:
         common.write_csv_atomic(report, path)
@@ -193,10 +178,13 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     """List occupations without a category row, most money first."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     occupation = common.fill_text(people["contributor_occupation"])
+    shown_otherwise = people["_occupation_text"][people["_occupation_text"].ne(occupation)]
+    read_otherwise = (set(people["_employer_text"]) | set(shown_otherwise)) - {""}
     new = people[occupation.ne("") & common.fill_text(people["occupation_category"]).eq("")]
     report = new.groupby("contributor_occupation").agg(
         filings=("sub_id", "size"), amount=("contribution_receipt_amount", "sum")
     )
+    report["read_otherwise"] = report.index.isin(read_otherwise)
     return report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
 
 
@@ -340,6 +328,7 @@ CHECKS = (
     ("every two-year period is a number", _find_unreadable_period),
     ("the recipient is a committee of data/reference/committees.csv", _find_unknown_committee),
     ("no name holds ` ; [ ] or @", _find_odd_name_characters),
+    ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
     ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
     ("an employer or previous employer is not a work status or no answer", _find_not_an_employer),
 )

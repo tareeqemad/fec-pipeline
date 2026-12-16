@@ -68,8 +68,7 @@ def _collect_separations(rows: list[dict]) -> tuple[frozenset, frozenset]:
 def _separate_place(row: dict, side: str) -> tuple[str, str, str, str]:
     """Return one side's name and place of a separate row."""
     parts = (row[f"name_{side}"], row[f"city_{side}"], row[f"state_{side}"], row[f"zip_{side}"])
-    name, city, state, zip_code = map(common.uppercase_text, parts)
-    return name, city, state, zip_code[:5]
+    return tuple(map(common.uppercase_text, parts))
 
 
 def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
@@ -90,17 +89,20 @@ def _get_held_address(row: dict) -> tuple[str, str, str]:
     return (
         common.uppercase_text(row["name_a"]),
         common.uppercase_text(row["street_a"]),
-        common.uppercase_text(row["zip_a"])[:5],
+        common.uppercase_text(row["zip_a"]),
     )
 
 
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
+    missing = len(set(identity_rules.held_filings) - set(df["sub_id"]))
+    if missing:
+        logger.warning("  %s held filings not in the data", missing)
     places = zip(
         df["contributor_name"].map(common.uppercase_text),
         df["contributor_street_1"].map(common.uppercase_text),
-        df["contributor_zip"].map(common.uppercase_text).str[:5],
+        df["contributor_zip"].map(common.uppercase_text),
         strict=True,
     )
     by_place = pd.Series([identity_rules.held_addresses.get(place, "") for place in places], index=df.index)
@@ -111,7 +113,6 @@ def read_filed_places(filings: pd.DataFrame) -> pd.Series:
     """Return each filing's name, city, state and ZIP5."""
     columns = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
     places = filings[columns].map(common.uppercase_text)
-    places["contributor_zip"] = places["contributor_zip"].str[:5]
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
 
@@ -125,19 +126,14 @@ def build_hold_key(group: str) -> str:
     return build_group_key(f"HOLD|{group}")
 
 
-def apply_donor_key(df: pd.DataFrame, matched_keys: pd.Series) -> None:
-    """Write each matched filing's donor key."""
-    df["donor_key"] = matched_keys
-    others = df["entity_type"].ne("INDIVIDUAL")
-    names = df.loc[others, "contributor_name"].str.upper().str.replace(".", "").str.replace(" ", "")
-    df.loc[others, "donor_key"] = names.map(build_group_key)
+def build_organization_keys(names: pd.Series) -> pd.Series:
+    """Return each organization's key, built from its name."""
+    return names.str.upper().str.replace(".", "").str.replace(" ", "").map(build_group_key)
 
 
-def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[str]:
-    """Give each group its earlier key; return unused keys."""
-    people = df["entity_type"].eq("INDIVIDUAL") & ~skip
-    new_keys = df.loc[people, "donor_key"]
-    old_keys = df.loc[people, "sub_id"].map(earlier)
+def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) -> tuple[pd.Series, list[str]]:
+    """Return each group's earlier key, and the unused keys."""
+    old_keys = sub_ids.map(earlier)
     pairs = pd.DataFrame({"new": new_keys, "old": old_keys}).dropna()
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
     counts = counts.sort_values(["rows", "old", "new"], ascending=[False, True, True])
@@ -149,18 +145,7 @@ def keep_earlier_keys(df: pd.DataFrame, earlier: dict, skip: pd.Series) -> list[
     for new in set(new_keys) - set(rename):
         if new in taken:
             rename[new] = build_group_key(f"split|{new}")
-    df.loc[people, "donor_key"] = new_keys.map(lambda key: rename.get(key, key))
-    return sorted(set(pairs["old"]) - taken)
-
-
-def hold_unproven_filings(df: pd.DataFrame, groups: pd.Series, held_filings: dict[str, str]) -> None:
-    """Give each held group its own key and status held."""
-    held = groups != ""
-    missing = len(set(held_filings) - set(df.loc[held, "sub_id"]))
-    if missing:
-        logger.warning("  %s held filings not in the data", missing)
-    df.loc[held, "donor_key"] = groups[held].map(build_hold_key)
-    df.loc[held, "identity_status"] = "held"
+    return new_keys.map(lambda key: rename.get(key, key)), sorted(set(pairs["old"]) - taken)
 
 
 def find_held_keys(identity_rules: IdentityRules) -> set[str]:

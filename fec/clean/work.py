@@ -234,15 +234,14 @@ def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.S
     last = common.fill_text(df.loc[rows, "contributor_last_name"])
     keys = list(zip(employers, occupations, zip(first, last, strict=True), strict=True))
     read = {key: read_filing_work(*key, work_rules) for key in set(keys)}
-    columns = ["contributor_employer", "contributor_occupation", "occupation_category", "_work_status"]
+    columns = ["_company", "contributor_occupation", "occupation_category", "_work_status"]
     readings = pd.DataFrame([read[key] for key in keys], index=rows, columns=columns)
     reviewed = df.loc[rows, "sub_id"].map(reviewed_categories).dropna()
     readings.loc[reviewed.index, "occupation_category"] = reviewed
-    filed_boxes = ["contributor_employer", "contributor_occupation"]
-    readings[filed_boxes] = readings[filed_boxes].replace("", np.nan)
-    readings["_employer_text"] = employers
-    df[["_work_status", "_employer_text"]] = ""
-    df["occupation_category"] = None
+    readings["contributor_occupation"] = readings["contributor_occupation"].replace("", np.nan)
+    readings["_employer_text"], readings["_occupation_text"] = employers, occupations
+    df[["_company", "_work_status", "_employer_text", "_occupation_text"]] = ""
+    df[["contributor_occupation", "occupation_category"]] = None
     df.loc[rows, readings.columns] = readings
 
 
@@ -362,19 +361,17 @@ def make_company_spelling_key(name: object) -> str:
     return " ".join(parts)
 
 
-def apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> None:
-    """Apply each donor's own company rows."""
+def _apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
+    """Return each filing's company, the donor's own rows applied."""
     scoped = _get_scoped_employer_rules(df, company_names)
     rows = df.index[common.find_confirmed_people(df)]
-    texts = common.fill_text(df.loc[rows, "contributor_employer"])
-    texts = texts.where(texts.ne(""), df.loc[rows, "_employer_text"])
+    texts = df.loc[rows, "_company"].where(df.loc[rows, "_company"].ne(""), df.loc[rows, "_employer_text"])
     donors = df.loc[rows, "donor_key"]
     found = [
         _find_scoped_name(make_employer_rule_key(text), donor, scoped, company_names.aliases) if text else None
         for text, donor in zip(texts, donors, strict=True)
     ]
-    names = pd.Series(found, index=rows, dtype=object).dropna()
-    df.loc[names.index, "contributor_employer"] = names
+    return pd.Series(found, index=rows, dtype=object).reindex(df.index).fillna(df["_company"])
 
 
 def _get_scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) -> dict:
@@ -431,29 +428,32 @@ def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], st
 
 
 def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> None:
-    """Set employer status, previous and current employer."""
-    df["employer_status"] = df["_work_status"].map(_EMPLOYER_STATUS_OF)
-    df["previous_employer"] = find_previous_employers(df, reviewed_rows, work_rules)
-    not_working = df["employer_status"].isin(["retired", "not_employed"])
-    df["contributor_employer"] = df["contributor_employer"].where(~not_working, np.nan)
+    """Write each filing's employer, status and previous employer."""
+    company = _apply_donor_company_rows(df, work_rules.company_names)
+    status = df["_work_status"].map(_EMPLOYER_STATUS_OF)
+    df["previous_employer"] = find_previous_employers(df, company, status, reviewed_rows, work_rules)
+    df["employer_status"] = status
+    working = ~status.isin(["retired", "not_employed"]) & company.ne("")
+    df["contributor_employer"] = company.where(working, np.nan)
 
 
-def find_previous_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> pd.Series:
+def find_previous_employers(
+    df: pd.DataFrame, company: pd.Series, status: pd.Series, reviewed_rows: tuple[dict, ...], work_rules: WorkRules
+) -> pd.Series:
     """Return the previous employer of each retired filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
-    retired = people & df["employer_status"].eq("retired")
-    own = common.fill_text(df["contributor_employer"]).where(people & df["employer_status"].ne("not_employed"), "")
+    own = company.where(people & status.ne("not_employed"), "")
     earlier = _find_company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
     donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
-    reviewed = _get_reviewed_previous_employers(reviewed_rows, donor_of_filing, work_rules)
-
-    result = pd.Series("", index=df.index, dtype=object)
-    result[retired] = own.where(own.ne(""), earlier)[retired]
-    has_review = retired & df["donor_key"].isin(reviewed.keys())
-    result[has_review] = df.loc[has_review, "donor_key"].map(reviewed)
-    held = retired & df["identity_status"].ne("confirmed")
-    result[held] = own[held]
-    return result
+    reviewed = df["donor_key"].map(_get_reviewed_previous_employers(reviewed_rows, donor_of_filing, work_rules))
+    choices = [
+        (~people | status.ne("retired"), ""),
+        (df["identity_status"].ne("confirmed"), own),
+        (reviewed.notna(), reviewed),
+        (own.ne(""), own),
+    ]
+    chosen = np.select([choice for choice, _ in choices], [value for _, value in choices], default=earlier)
+    return pd.Series(chosen, index=df.index, dtype=object)
 
 
 def _find_company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
@@ -499,7 +499,9 @@ def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames,
     publish = offices["address_trust"].map(_ADDRESS_TRUST).eq("publish")
     published = offices[offices["is_primary"].eq("True") & has_place & publish]
     places = [
-        addresses.standardize_address(row.employer_address, "", row.employer_city, row.employer_state, row.employer_zip)
+        addresses.standardize_office_address(
+            row.employer_address, row.employer_city, row.employer_state, row.employer_zip
+        )
         for row in published.itertuples()
     ]
     address = pd.DataFrame(places, columns=common.OFFICE_ADDRESS_COLUMNS, index=published.index)

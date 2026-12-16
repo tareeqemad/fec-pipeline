@@ -265,6 +265,27 @@ def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
     assert cleaned["contributor_zip"].isna().tolist() == [True, True, False]
 
 
+def test_a_filing_with_no_state_or_a_state_abroad_reads_its_zip5():
+
+    filed = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "contributor_name": ["DOE, JANE", "DOE, JOHN"],
+            "contributor_first_name": ["JANE", "JOHN"],
+            "contributor_last_name": ["DOE", "DOE"],
+            "entity_type": ["INDIVIDUAL"] * 2,
+            "contributor_street_1": ["1 Main Street", "2 Main Street"],
+            "contributor_street_2": [None, None],
+            "contributor_city": ["NEW YORK", "ROCKVILLE"],
+            "contributor_state": [None, "AE"],
+            "contributor_zip": ["100241008", "208503769"],
+        }
+    )
+    cleaned = addresses.clean_addresses(filed.copy(), addresses.build_address_fixes([]), frozenset())
+    assert cleaned["contributor_zip"].tolist() == ["10024", "20850"]
+    assert cleaned["contributor_state"].fillna("").tolist() == ["", "MD"]
+
+
 def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeypatch):
     df = pd.DataFrame(
         {
@@ -379,11 +400,8 @@ def test_a_city_written_in_full_is_a_city_of_its_zip():
 
     assert addresses.is_city_in_zip("MOUNTAIN BROOK", "35213")
     assert not addresses.is_city_in_zip("HOMEWOOD", "35213")
-    df = pd.DataFrame(
-        {"contributor_city": ["MOUNTAIN BROOK"], "contributor_state": ["GA"], "contributor_zip": ["35213"]}
-    )
-    addresses.settle_state_and_zip(df)
-    assert df.loc[0, "contributor_state"] == "AL" and df.loc[0, "contributor_zip"] == "35213"
+    assert addresses.standardize_address("1 MAIN ST", "", "MOUNTAIN BROOK", "GA", "35213")[3:] == ("AL", "35213")
+    assert addresses.standardize_address("1 MAIN ST", "", "ATLANTA", "GA", "35213")[3:] == ("GA", "")
 
 
 def _address_rules(tmp_path, rows):
@@ -420,3 +438,9 @@ def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):
     both = ["12230 HOLLOW RD,UT,84036,12230 BONE RD,,,,,a,,", "12230 HOLLOW RD,UT,84036,12230 X RD,,,,,b,,1"]
     with pytest.raises(ValueError, match=r"address_rules\.csv line 3 writes"):
         addresses.apply_address_rules(df.copy(), _address_rules(tmp_path, both))
+
+
+def test_an_office_abroad_keeps_its_postal_code_and_a_us_office_its_zip5():
+
+    assert addresses.standardize_office_address("1 ST CLAIR AVE W", "TORONTO", "ON", "M4T 1Y5")[3:] == ("ON", "M4T 1Y5")
+    assert addresses.standardize_office_address("1 MAIN ST", "ROCKVILLE", "MD", "208503769")[3:] == ("MD", "20850")

@@ -141,7 +141,7 @@ def describe_keys(df: pd.DataFrame, donor_keys: list[str]) -> str:
 def describe_donor(filings: pd.DataFrame) -> str:
     """Write a donor's names, places and employers."""
     names = sorted(set(filings["contributor_name"]))
-    places = filings["contributor_city"] + " " + filings["contributor_state"] + " " + filings["contributor_zip"].str[:5]
+    places = filings["contributor_city"] + " " + filings["contributor_state"] + " " + filings["contributor_zip"]
     employers = sorted(set(filings["contributor_employer"]) - {""})
     return f"{' / '.join(names)}; {' / '.join(sorted(set(places)))}; {' / '.join(employers) or 'no employer'}"
 

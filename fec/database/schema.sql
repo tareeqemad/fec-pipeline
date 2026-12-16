@@ -225,7 +225,7 @@ SELECT
 FROM donors d
 LEFT JOIN v_donor_stats              s    ON s.donor_id   = d.donor_id
 LEFT JOIN v_donor_current_address    a    ON a.donor_id   = d.donor_id
-LEFT JOIN zip_centroids              zc   ON zc.zip       = left(a.zip_code, 5)
+LEFT JOIN zip_centroids              zc   ON zc.zip       = a.zip_code
 LEFT JOIN v_donor_current_employment e    ON e.donor_id   = d.donor_id
 LEFT JOIN employers                  emp  ON emp.employer_id           = e.employer_id
 LEFT JOIN occupation_categories      oc   ON oc.occupation_category_id = e.occupation_category_id
@@ -280,7 +280,7 @@ LEFT JOIN donor_employments     de ON de.donor_employment_id = c.donor_employmen
 LEFT JOIN employers             e  ON e.employer_id  = de.employer_id
 LEFT JOIN employers             pe ON pe.employer_id = de.previous_employer_id
 LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id
-LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = left(a.zip_code, 5);
+LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = a.zip_code;
 
 -- Reference tables
 CREATE TABLE us_states (

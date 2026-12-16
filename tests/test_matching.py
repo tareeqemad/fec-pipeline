@@ -24,6 +24,7 @@ def _row(sub_id, name, first, last, city, state, zip5, street, employer="ACME LL
         "contributor_state": state,
         "contributor_zip": zip5,
         "contributor_employer": employer,
+        "_company": employer,
         "contributor_occupation": occupation,
         "occupation_category": "LEGAL",
         "committee_type": None,
@@ -61,8 +62,8 @@ def test_keys_stay_with_their_filings_across_runs():
         }
     )
     earlier = {"1": "old-a", "2": "old-a", "3": "old-x", "4": "old-b", "5": "old-a"}
-    lost = keys.keep_earlier_keys(df, earlier, skip=pd.Series(False, index=df.index))
-    assert df["donor_key"].tolist() == ["old-a", "old-a", "old-a", "old-b", "old-b", "new-c"]
+    kept, lost = keys.keep_earlier_keys(df["donor_key"], df["sub_id"], earlier)
+    assert kept.tolist() == ["old-a", "old-a", "old-a", "old-b", "old-b", "new-c"]
     assert lost == ["old-x"]
 
 
@@ -122,7 +123,7 @@ def _names(filed):
 
     firsts, lasts = [first for first, _ in filed], [last for _, last in filed]
     surname, given, _ = donor_names.choose_donor_name(lasts, firsts)
-    return surname, sorted({given_name or "" for given_name in given})
+    return surname, [given or ""]
 
 
 def test_a_donor_gets_one_surname_and_the_first_name_filed_most():
@@ -186,15 +187,12 @@ def test_the_middle_and_surname_rules_stay():
     assert _names([("HANNA-ESTHER", "BEGOUN"), ("HANNA ESTHER", "BEGOUN")]) == ("BEGOUN", ["HANNA-ESTHER"])
     assert _names([("P R", "ZITELMAN")] * 2 + [("P RICHARD", "ZITELMAN")]) == ("ZITELMAN", ["P RICHARD"])
     assert _names([("PAMELA", "WAGONER")] * 4 + [("PAMELA KAUFMAN", "WAGONER")] * 3) == ("WAGONER", ["PAMELA KAUFMAN"])
-    assert _names([("CARLOS", "MICHAN")] * 19 + [("CARLOS DAVID", "MICHAN")] * 2) == (
-        "MICHAN",
-        ["CARLOS", "CARLOS DAVID"],
-    )
+    assert _names([("CARLOS", "MICHAN")] * 19 + [("CARLOS DAVID", "MICHAN")] * 2) == ("MICHAN", ["CARLOS"])
     filed = [("EILEEN", "WESLEY")] * 2 + [("EILEEN GLASSEE", "WESLEY")] * 3 + [("EILEEN GLASSER", "WESLEY")] * 3
-    assert _names(filed) == ("WESLEY", ["EILEEN", "EILEEN GLASSEE", "EILEEN GLASSER"])
-    assert _names([("JOHN M", "STONE")] * 4 + [("JOHN PAUL", "STONE")] * 3) == ("STONE", ["JOHN M", "JOHN PAUL"])
+    assert _names(filed) == ("WESLEY", ["EILEEN GLASSEE"])
+    assert _names([("JOHN M", "STONE")] * 4 + [("JOHN PAUL", "STONE")] * 3) == ("STONE", ["JOHN M"])
     filed = [("MARGERY", "GOTTESMAN")] * 2 + [("MARGERY ARCHIE", "GOTTESMAN")] * 3 + [("ARCHIE", "GOTTESMAN")]
-    assert _names(filed) == ("GOTTESMAN", ["ARCHIE", "MARGERY", "MARGERY ARCHIE"])
+    assert _names(filed) == ("GOTTESMAN", ["MARGERY ARCHIE"])
 
 
 def test_a_strangers_filings_change_no_donors_name():

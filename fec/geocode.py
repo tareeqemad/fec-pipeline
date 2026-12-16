@@ -8,7 +8,6 @@ import re
 import time
 from itertools import combinations
 
-import numpy as np
 import pandas as pd
 import requests
 
@@ -33,6 +32,8 @@ _PLACE_CATEGORIES = common.get_words("nominatim_place_categories")
 _HOUSE_TYPES = common.get_words("nominatim_house_types")
 _HOUSE_ADDRESS_TYPES = common.get_words("nominatim_house_address_types")
 _HOUSE_NUMBER_RE = re.compile(r"^\s*(\d+[A-Z]?(?:[-/]\d+[A-Z]?)?(?:\s+\d/\d)?)\b", re.IGNORECASE)
+# A PO box or punctuation before a number: no house.
+_NO_HOUSE_RE = re.compile(r"^(?:P ?O ?BOX\b|[^A-Z0-9\s]+\d)")
 _last_nominatim_request = float("-inf")
 
 STREET_LEVEL_SOURCES = common.get_words("street_level_geocode_sources")
@@ -136,11 +137,8 @@ def geocode_addresses(df: pd.DataFrame, cache: dict, cache_only: bool = False) -
 def can_have_point(key: str) -> bool:
     """Say whether a map can place this cache key."""
     street, _, state, _ = key.split("|")
-    street = street.strip()
-    is_po_box = re.match(r"^P[.\s]*O[.\s]*BOX\b", street, re.IGNORECASE)
-    starts_with_punctuation = re.match(r"^[^A-Z0-9\s]+\d", street, re.IGNORECASE)
-    is_street = bool(street) and not street.isdigit() and not is_po_box and not starts_with_punctuation
-    return is_street and state.strip().upper() in common.US_STATES
+    is_street = bool(street) and not street.isdigit() and not _NO_HOUSE_RE.match(street)
+    return is_street and state in common.US_STATES
 
 
 def check_with_census(address_keys: list[str], cache: dict) -> None:
@@ -231,7 +229,7 @@ def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, o
         first_word = street.split(maxsplit=1)[0].upper() if street.strip() else ""
         same_number = not any(char.isdigit() for char in first_word) or first_word == number
     same_state = not (state and found_state) or found_state.removeprefix("US-") == state.strip().upper()
-    same_zip = not (zipcode and found_zip) or found_zip[:5] == zipcode.strip()[:5]
+    same_zip = not (zipcode and found_zip) or found_zip[:5] == zipcode
     return same_number and same_state and same_zip
 
 
@@ -329,12 +327,11 @@ def apply_coordinates(df: pd.DataFrame, cache: dict) -> None:
     address_keys = common.make_address_keys(df)
     latitudes, longitudes = {}, {}
     for key in address_keys.unique():
-        point = get_accepted_coordinates(key, cache.get(key))
+        point = get_accepted_coordinates(key, cache.get(key)) if can_have_point(key) else None
         if point is not None:
             latitudes[key], longitudes[key] = point
     df["latitude"] = address_keys.map(latitudes).astype(float)
     df["longitude"] = address_keys.map(longitudes).astype(float)
-    df.loc[common.is_abroad(df), ["latitude", "longitude"]] = np.nan
 
 
 def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...], held_keys: set[str]) -> None:

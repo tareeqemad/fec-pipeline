@@ -94,7 +94,9 @@ What holds:
   spellings of one name (`first_name_spellings`), not short forms: read as short forms they would have shown
   STEVEN for a donor filing STEPHEN 93 times. A middle or maiden name joins only when filed three times or more in
   one form with no initial against it: a fuller form filed once named a second person (CARLOS DAVID renamed 19
-  filings of MICHAN, CARLOS). A donor filing two first names no row links is listed in `name_forms.csv`.
+  filings of MICHAN, CARLOS). Forms the code does not join no longer stay two: a donor has one name, the form
+  filed most (2026-12-16, branch 35, below), and the loader stops on a confirmed donor with two. A donor filing
+  two first names no row links is listed in `name_forms.csv`.
   [One form for a name](decisions_archive.md#one-form-for-a-name-2026-12-14),
   [What the cleaned file contradicts itself on](decisions_archive.md#what-the-cleaned-file-contradicts-itself-on-2026-12-14),
   [Branch 22](decisions_archive.md#branch-22-one-style-2026-12-16),
@@ -169,7 +171,8 @@ Also in the archive: [The category fallback written once](decisions_archive.md#t
 What holds:
 
 - Before matching each filing's address is read alone (`clean_addresses`, 2026-12-16): USPS standard form, ZIP5,
-  the address rules, a ZIP of another state settled by the USPS table. Nothing there compares two filings, so an
+  the address rules, a ZIP of another state settled by the USPS table (inside the standard form, before the rules,
+  since branch 35, so a rule has the last word). Nothing there compares two filings, so an
   address spelling never decides who a donor is. Why: the by-name alignment before matching made address steps
   move donors (the trial of 2026-12-12 changed six donors' groups).
   [Redesign, branch 8](decisions_archive.md#redesign-branch-8-one-address-pass-by-donor-after-matching-2026-12-16).
@@ -512,3 +515,90 @@ Left for the owner: the website and the chatbot must read an empty `employer_sta
 company column says whether the donor works somewhere) and no longer find the categories Political Committee and
 Organization; the header of `schema.sql` still says v1.3 although the CHECK of `employer_status` changed; the
 newcomer test waits for a fresh reader; the comparison with `main` shows no identity change.
+
+### Branch 35: each column written once (2026-12-16)
+
+An audit of fd6d1bc found 14 places where a later step repaired, rewrote or re-read what an earlier one decided.
+Each was fixed at its root:
+
+- Names: `read_names` reads every name once by its FEC type (a person through `read_name`, a committee shortened,
+  an organization tidied, one tidy function for all), takes the reviewed row else that reading, names businesses,
+  and writes the name, the two boxes and the entity type once; a non-person gets its name as last name and no first
+  name there, so the wipe at the end of `_align_donors` went. Not done, with its reason: a reviewed person name is
+  still split at its comma in `read_names`. `read_name` takes the first name from the filed box, never from the
+  name, so it cannot split a reviewed name (tried on the 46 reviewed person names: all 46 lose their first name).
+  A reviewed name is written LAST, FIRST, so its comma is the split.
+- Addresses: a street box holding the filer's name or a placeholder is cleared before it is parsed;
+  `standardize_address` returns the ZIP5 (empty when unassigned) and settles the state against the ZIP before the
+  rules; `_clean_zips` and `settle_state_and_zip` went, and so did the cuts to five in `proof.py`, `keys.py`,
+  `changes.py`, `geocode.py` and `schema.sql` (a new gate: every ZIP is five digits or empty). A filing has no state
+  branch: one with no state or a code that is not a US state (AE) still takes its ZIP5, and a non-empty state the
+  ZIP contradicts is settled as before; abroad is only ZZ or a `foreign` row. An office abroad keeps its postal code
+  through its own path, `standardize_office_address` (CORUS ORTHODONTISTS, KIFO, SHOPPERAI; STANHOPE is not
+  published).
+- Rules the new order changed, each with its reason in its source: three rows match the settled state or ZIP
+  (LIDAWER IL, GLASER VT, SIEGEL no ZIP), two write the state they meant (BARG VA, BODZY TX), and the FL row of
+  11112 VALLEY HEIGHTS RD went (the MD row now covers its filing). With them the output is the same as before.
+- Work: `read_work` writes `_company` (read by matching), `_employer_text`, `_occupation_text` and the status;
+  `resolve_employers` alone writes the employer, its status and the previous employer, the previous employer in
+  one choice by priority. A donor's own company row still reads `_employer_text` when `_company` is empty: a text
+  that names no company for anyone else (SCULPTOR, NM) is a company only for that donor, and the donor key exists
+  only after matching, so `read_work` cannot decide it. `categorize.py` reads `read_otherwise` from `new_occupations.csv` instead of replaying
+  clean on the raw file (the same two texts asked on the current data).
+- Matching: the donor key is built per kind (person, organization, held) and written once, with
+  `identity_status`; `join_on_proof` returns each pair it left apart with its reason, which the proposals read (the
+  donor-level proof check and `proof_not_joined` as a catch went; the kind stays for a pair that shares proof and
+  that the guards refused when its group joined: none today). The proposals list the companies matching compared (`_company`), without a donor's own rows.
+- `_read_filings` drops no duplicate sub_id (the gate stops the run); `apply_coordinates` places only an address
+  `can_have_point` accepts, which no longer re-tidies the key; `_strip_asides` drops no period `read_name` removed.
+- One name per donor: the 12 confirmed donors shown under two forms were read against their filings to every
+  committee (FEC schedule A, 2020 to 2026). None shows a second person (no parallel jobs, no two gifts the same
+  day to one committee, no JR/SR or other middle name, no later filing from another address). Proof of one:
+  the earmark record of one gift under both forms (RACHLIN, JOHN KALB: AIPAC and Ken Calvert, 2025-06-08, $2,000;
+  DANIELPOUR, JASMINE JOSEPH: AIPAC and Elaine for Congress, 2022-05-20; SHAMIE, JOSEPH LOUIS: AIPAC and Hudson
+  for Congress, 2024-10-02, $3,300; LIBER, JEFFREY ROBERT: AIPAC 2023-05-15 and Menendez 2023-05-16, $500), the
+  short form filed with the initial at the house (SAKA, CHARLES S., 2021), the same unit and profession or
+  employer (CHRYSTAL: 424 Fisher Park Cir Apt F, radiation oncology MD; MICHAN: Strata Equity Group chairman,
+  also CARLOS D.; ENGLAND: Northeastern University AVP HR Operations; DIAZ, JOSE FELIX: Ballard Partners lawyer,
+  filed at both of the donor's streets), and for three only the house and status with nothing against
+  (NEWMAN, ROBERT ALAN: 357 Eagle Dr, retired; SIMKOVITZ, MARC DANIEL: 281 Mason Ter #1, retired; AMIR,
+  ANGELICA LEA: 4004 Payne Ave, investor in 2024 and engineer in 2026). Each shows the form it files most (a
+  tie, CHRYSTAL, AMIR, ENGLAND: the longer); no row was written and nothing was held (84 held, as before).
+  Links: https://www.fec.gov/data/receipts/individual-contributions/?contributor_name=RACHLIN%2C+JOHN&two_year_transaction_period=2020&two_year_transaction_period=2022&two_year_transaction_period=2024&two_year_transaction_period=2026
+  and the same page for each name. A hold group is still loaded under its latest filing's name: its filings keep
+  what they say, and one donor row stands for the group.
+
+Measured against 27b567c (the commit before this branch) with main's key cache: `clean.py` and
+`geocode.py --cache-only` change 15 cells, all `contributor_first_name` of the 12 donors above; every other cell,
+the key cache, the offices file and the address review are the same bytes, and no map point was lost.
+`identity_proposals.csv`: WEINBERG, BARBARA ANN reads `no_shared_proof` beside a shared ZIP 90024 in its own
+columns. The kind is now the matcher's reason at profile level (the pair it left apart shared no proof; a
+`merge_keys` row later joined the ZIP-sharing side); keeping it true at donor level would compute proof a third
+time, the repeat this branch removed. CLAUDE.md says so where it defines the kind and 10 company cells show what matching compared
+(MIT for TANNENBAUM instead of his own row's MASSACHUSETTS INSTITUTE OF TECHNOLOGY). `new_occupations.csv` gains
+the column `read_otherwise`. `changes.py --base 27b567c` and `--base main` exit 0 (against `main` the same 15 cells
+beside branch 34's `occupation_category` and `employer_status`). `fec/` 5,191 lines to 5,136: 55 fewer, where the
+plan hoped for 80; the office path and the plain steps of the name choice took 10 back, and no feature was cut.
+
+The reviewer's run (2026-12-16), from the base commit in a second checkout: the same 15 cells and nothing else in
+the cleaned file; the offices file, the key cache, `address_review.csv`, `employer_spellings.csv` and
+`name_forms.csv` the same bytes; the two report differences above and no other. Both outputs loaded into two
+empty PostgreSQL 16 databases: donors, addresses, employers, employments, leadership and the `giving` view are
+equal by what each row names, apart from four donors' shown names (SAKA, NEWMAN, ENGLAND, DIAZ: 22 rows of
+`giving`; the base loader showed the latest filing's form). The loader's new check stops on the base output (12
+donors under two names) and passes on this one. `can_have_point` gives the same answer as before on every address
+key of the file and of the cache. The FEC's schedule A was read again for NEWMAN, SIMKOVITZ, AMIR and MICHAN: as
+written above. The reviewer moved the order of the proposal kinds to the top of `proof.py` and noted in the MD row
+of 11112 VALLEY HEIGHTS RD that it now reads the filing its FL row read.
+
+Left for the owner:
+
+- Three of the 12 are one person on the house alone (NEWMAN, SIMKOVITZ, AMIR): the fuller form gives only to
+  AIPAC, from the same house, so the FEC's other committees add nothing. A shared street is this project's proof;
+  to hold the fuller form's 4 filings instead ($6,150) takes `hold` rows.
+- WEINBERG, BARBARA ANN (1094 WILSHIRE BLVD, 90017 and 90024) and WEINBERG, BARBARA ANNE (10940 WILSHIRE BLVD,
+  90024) are kept apart by the `separate` row of 2026-10-28 and still listed in `identity_proposals.csv`, now as
+  `no_shared_proof`. The two streets differ by one digit in one ZIP: the row is worth reading again.
+- Of the 5 address rows this branch rewrote (a sixth went), two (BARG, BODZY) are rows proposed on 2026-12-15
+  that the owner has not read yet.
+- `check_one_name_per_donor` in the loader has no test of its own; branch 36 rewrites the tests.

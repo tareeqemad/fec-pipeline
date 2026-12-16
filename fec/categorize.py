@@ -8,10 +8,8 @@ import json
 from datetime import date
 
 import anthropic
-import pandas as pd
 
 from fec import common, paths, rules
-from fec.clean import work
 
 logger = common.get_logger(__name__)
 
@@ -75,30 +73,13 @@ def read_new_occupations(table: list[dict]) -> list[str]:
     if not paths.NEW_OCCUPATIONS_REPORT.exists():
         logger.error("%s is missing: run python clean.py first.", paths.NEW_OCCUPATIONS_REPORT)
         raise SystemExit(1)
-    listed = {row["contributor_occupation"] for row in common.read_rows(paths.NEW_OCCUPATIONS_REPORT)}
+    listed = common.read_rows(paths.NEW_OCCUPATIONS_REPORT)
     in_table = {row["text"] for row in table}
-    read_otherwise = read_texts_read_otherwise()
-    for text in sorted((listed - in_table) & read_otherwise):
+    new = {row["contributor_occupation"] for row in listed} - in_table - {""}
+    read_otherwise = {row["contributor_occupation"] for row in listed if row["read_otherwise"] == "True"}
+    for text in sorted(new & read_otherwise):
         logger.info("  %-40s no row: a row would read it otherwise; a person reads it", text[:40])
-    return sorted(listed - in_table - read_otherwise - {""})
-
-
-def read_texts_read_otherwise() -> set[str]:
-    """Read the files and return the texts read otherwise."""
-    cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
-    corrections = rules.build_filing_corrections(rules.read_rule_rows("filing_corrections.csv"))
-    return find_texts_read_otherwise(common.read_pipeline_csv(paths.RAW_FILINGS), cleaned, corrections)
-
-
-def find_texts_read_otherwise(raw: pd.DataFrame, cleaned: pd.DataFrame, corrections: pd.DataFrame) -> set[str]:
-    """Return texts a category row would read otherwise."""
-    filed = raw[["sub_id", "contributor_employer", "contributor_occupation"]]
-    rules.apply_filing_corrections(filed, corrections)
-    in_employer_box = set(filed["contributor_employer"].map(lambda text: work.tidy_box_text(text, employer=True)))
-    occupation_box = filed["contributor_occupation"].map(lambda text: work.tidy_box_text(text, employer=False))
-    shown = filed["sub_id"].map(cleaned.set_index("sub_id")["contributor_occupation"]).fillna("")
-    shown_otherwise = set(occupation_box[occupation_box.ne(shown)])
-    return (in_employer_box | shown_otherwise) - {""}
+    return sorted(new - read_otherwise)
 
 
 def read_person_categories() -> list[tuple[str, str]]:

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from fec import categorize, common, paths, rules
-from fec.clean import work
+from fec.clean import pipeline
 from tests.fixtures import build_golden
 
 CATEGORIES = {"LEGAL", "OTHER", "EDUCATION"}
@@ -98,10 +98,10 @@ def test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise(tmp_pa
     table.write_text(person_rows)
     new_occupations = tmp_path / "new_occupations.csv"
     new_occupations.write_text(
-        "contributor_occupation,rows,amount\nPIANO TEACHER,2,500\nZORBLAT,1,250\nACTUARY,1,100\nACME,1,50\n"
+        "contributor_occupation,rows,amount,read_otherwise\n"
+        "PIANO TEACHER,2,500,False\nZORBLAT,1,250,False\nACTUARY,1,100,False\nACME,1,50,True\n"
     )
     client = _FakeClient({"PIANO TEACHER": "EDUCATION", "ACTUARY": "LEGAL", "ACME": "OTHER"})
-    monkeypatch.setattr(categorize, "read_texts_read_otherwise", lambda: {"ACME"})
     monkeypatch.setattr(paths, "OCCUPATIONS", table)
     monkeypatch.setattr(paths, "NEW_OCCUPATIONS_REPORT", new_occupations)
     monkeypatch.setattr(categorize.anthropic, "Anthropic", lambda: client)
@@ -137,13 +137,9 @@ def test_its_rows_change_only_the_category(tmp_path, monkeypatch):
     raw, earlier_keys = _golden_sample_and_listed_donors()
     reviewed_rules = rules.read_rules()
     before = build_golden.clean_sample(raw, earlier_keys)
-    filed = raw.copy()
-    rules.apply_filing_corrections(filed, reviewed_rules.filing_corrections)
-    boxes = {work.tidy_box_text(text, employer=True) for text in filed["contributor_employer"]}
-    boxes |= {work.tidy_box_text(text, employer=False) for text in filed["contributor_occupation"]}
-    asked = boxes - {row["text"] for row in rules.read_rule_rows("occupations.csv")} - {""}
-    read_otherwise = categorize.find_texts_read_otherwise(raw, before, reviewed_rules.filing_corrections)
-    written = asked - read_otherwise
+    listed = pipeline.list_new_occupations(pipeline.clean(raw, reviewed_rules, earlier_keys)[0])
+    read_otherwise = set(listed.loc[listed["read_otherwise"], "contributor_occupation"])
+    written = set(listed["contributor_occupation"]) - read_otherwise
     assert "PAYUM RYAN BANAFSHE" in read_otherwise
     assert {"ACMIO", "REMD"} <= written
 
