@@ -1,14 +1,4 @@
-"""Build the golden sample for tests/test_golden.py.
-
-Run: python tests/fixtures/build_golden.py           pick the sample and write the expected output
-     python tests/fixtures/build_golden.py --expected rewrite only the expected output, after a change
-                                                      whose differences were read and accepted
-
-The sample is whole donors, never single filings: matching and the choice of one name per donor read a
-donor's other filings. It holds the cases most likely to break: work pairs whose answer depends on the
-donor, held filings, rows touched by reviewed corrections, foreign addresses, retired
-donors, committees and organisations, and a fixed random set of other donors.
-"""
+"""Pick the golden sample and write its expected output."""
 
 import argparse
 import csv
@@ -20,8 +10,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from fec.common.files import read_pipeline_csv
-from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, RULES_DIR
+from fec.common import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, RULE_SUB_ID_COLUMNS, RULES_DIR, read_pipeline_csv
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -30,11 +19,11 @@ EXPECTED = FIXTURES / "golden_expected.csv"
 
 RANDOM_DONORS = 400
 RANDOM_SEED = 7
-# A committee files thousands of times; a donor with more filings than this is left out, to keep the sample small.
 MAX_FILINGS_PER_DONOR = 60
 
 
 def _donors_with_ambiguous_work_pairs(cleaned: pd.DataFrame, raw: pd.DataFrame) -> set:
+    """Return donors whose filed work pair reads two ways."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL")]
     filed = raw.set_index("sub_id").reindex(people["sub_id"])
     pair = filed["contributor_employer"].fillna("").str.upper() + "|" + filed["contributor_occupation"].fillna("")
@@ -46,17 +35,18 @@ def _donors_with_ambiguous_work_pairs(cleaned: pd.DataFrame, raw: pd.DataFrame) 
 
 
 def _sub_ids_named_in_rules() -> set:
+    """Return the sub_ids the rule files name."""
     named = set()
     for path in RULES_DIR.glob("*.csv"):
         rules = pd.read_csv(path, dtype=str, keep_default_na=False)
-        for column in ("sub_id", "anchor_sub_id"):
+        for column in RULE_SUB_ID_COLUMNS:
             if column in rules.columns:
                 named |= set(rules[column]) - {""}
     return named
 
 
 def _copy_rows(source: Path, target: Path, sub_ids: set) -> int:
-    # Through the csv module, line for line: a pandas round trip would write 100.0 for 100.00 and empty N/A.
+    """Copy the rows of these filings from one CSV."""
     with open(source, encoding="utf-8", newline="") as reading, open(target, "w", encoding="utf-8", newline="") as out:
         rows = csv.reader(reading)
         writer = csv.writer(out, lineterminator="\n")
@@ -72,7 +62,7 @@ def _copy_rows(source: Path, target: Path, sub_ids: set) -> int:
 
 
 def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) -> None:
-    # A donor is whole when every filing of its key, in the cleaned file and in the key cache, is in the sample.
+    """Stop when a sampled donor lacks some of its filings."""
     for name, keyed in (("cleaned file", cleaned), ("key cache", keys)):
         sampled_keys = set(keyed.loc[keyed["sub_id"].isin(sub_ids), "donor_key"])
         missing = keyed[keyed["donor_key"].isin(sampled_keys) & ~keyed["sub_id"].isin(sub_ids)]
@@ -84,7 +74,7 @@ def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) 
 
 
 def pick_sample() -> None:
-    """Write the raw rows and the donor keys of the key cache, unchanged, of the chosen donors."""
+    """Write the raw rows and cached keys of chosen donors."""
     raw = read_pipeline_csv(RAW_CSV)
     cleaned = read_pipeline_csv(CLEANED_CSV)
     keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
@@ -108,22 +98,18 @@ def pick_sample() -> None:
 
 
 def read_sample() -> tuple[pd.DataFrame, dict]:
-    """Return the sampled raw filings and their earlier donor keys, {sub_id: donor_key}."""
+    """Return the sampled raw filings and their earlier keys."""
     raw = read_pipeline_csv(SAMPLE_RAW)
     keys = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
     return raw, dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
 
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
-    """Run clean on these filings, in memory: nothing under data/ is written."""
-    from fec.cleaning.pipeline import clean_and_match
-    from fec.cleaning.work.previous_employer import resolve_employers
-    from fec.common.columns import CLEAN_COLUMNS
+    """Run clean on these filings in memory."""
+    from fec.clean.pipeline import clean
     from fec.rules import read_rules
 
-    rules = read_rules()
-    cleaned = clean_and_match(raw, rules, earlier_keys=earlier_keys)
-    resolved = resolve_employers(cleaned, rules.previous_employers, rules.work)[[*CLEAN_COLUMNS, "employer_status"]]
+    _, resolved, _ = clean(raw, read_rules(), earlier_keys)
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 
@@ -133,7 +119,7 @@ def run_sample() -> pd.DataFrame:
 
 
 def as_text(df: pd.DataFrame) -> pd.DataFrame:
-    """Return the frame as the CSV file shows it, so a date or a number compares as written."""
+    """Return the frame as its CSV file shows it."""
     buffer = io.StringIO()
     df.to_csv(buffer, index=False)
     buffer.seek(0)

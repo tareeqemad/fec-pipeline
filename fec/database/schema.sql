@@ -95,11 +95,20 @@ CREATE TABLE contributions (
     election_cycle      INTEGER         NOT NULL
 );
 
+-- Each name a donor's filings give, before the one shown name
+CREATE TABLE donor_name_forms (
+    donor_id    INTEGER NOT NULL REFERENCES donors (donor_id),
+    name_form   TEXT    NOT NULL,
+    filings     INTEGER NOT NULL CHECK (filings > 0),
+    PRIMARY KEY (donor_id, name_form)
+);
+
 -- Indexes
 CREATE INDEX idx_donors_type ON donors (entity_type);
 -- Names are stored as people read them (Haim Saban); searches compare them in capitals.
 CREATE INDEX idx_donors_name ON donors (upper(last_name), upper(first_name));
 CREATE INDEX idx_donors_name_search ON donors USING gin (last_name gin_trgm_ops);
+CREATE INDEX idx_name_forms_search ON donor_name_forms USING gin (name_form gin_trgm_ops);
 
 CREATE INDEX idx_addresses_state ON addresses (state_code);
 CREATE INDEX idx_addresses_zip ON addresses (zip_code);
@@ -139,8 +148,7 @@ CREATE TABLE zcta_county_rel (
     county_name TEXT    NOT NULL
 );
 
--- Latest address of every person: the one filed with their latest contribution.
--- A person who never gave (a listed leader) takes the newest address linked to them.
+-- Latest address of every donor: the one filed with their latest contribution.
 CREATE OR REPLACE VIEW v_donor_current_address AS
 SELECT DISTINCT ON (da.donor_id)
     da.donor_id,
@@ -308,34 +316,20 @@ CREATE TABLE zcta_state_rel (
     state_fips  TEXT    NOT NULL REFERENCES us_states(state_fips)
 );
 
--- Curated donor cards
-CREATE TABLE key_accomplices (
-    accomplice_id   SERIAL          PRIMARY KEY,
-    donor_id        INTEGER         NOT NULL UNIQUE REFERENCES donors(donor_id),
-    sign            TEXT,
-    subtitle        TEXT,
-    body_text       TEXT,
-    committee_id    INTEGER         REFERENCES committees(committee_id),
-    display_order   INTEGER         NOT NULL DEFAULT 0
-);
-
--- Donor portraits
-CREATE TABLE donor_images (
-    donor_id   INTEGER PRIMARY KEY REFERENCES donors(donor_id) ON DELETE CASCADE,
-    image_path TEXT NOT NULL
-);
-
--- Leaders
-CREATE TABLE leaders (
-    leader_id                   SERIAL              PRIMARY KEY,
-    donor_id                    INTEGER             NOT NULL UNIQUE REFERENCES donors(donor_id)
-);
-
--- Leader committee memberships
-CREATE TABLE leader_committees (
-    leader_id       INTEGER     NOT NULL REFERENCES leaders(leader_id) ON DELETE CASCADE,
-    committee_id    INTEGER     NOT NULL REFERENCES committees(committee_id),
-    PRIMARY KEY (leader_id, committee_id)
+-- Leaders and key accomplices: one row per person and committee
+CREATE TABLE leadership (
+    leadership_id       SERIAL      PRIMARY KEY,
+    donor_id            INTEGER     REFERENCES donors(donor_id),
+    committee_id        INTEGER     REFERENCES committees(committee_id),
+    is_leader           BOOLEAN     NOT NULL,
+    is_key_accomplice   BOOLEAN     NOT NULL,
+    first_name          TEXT,
+    last_name           TEXT        NOT NULL,
+    sign                TEXT,
+    subtitle            TEXT,
+    body_text           TEXT,
+    image_path          TEXT,
+    display_order       INTEGER
 );
 
 
@@ -345,16 +339,15 @@ COMMENT ON COLUMN donors.identity_status IS 'confirmed = no identity flag; held 
 COMMENT ON TABLE occupation_categories IS 'Occupation groups.';
 COMMENT ON TABLE committees            IS 'Committees and related organizations.';
 COMMENT ON TABLE donors                IS 'Donor identities.';
+COMMENT ON TABLE donor_name_forms      IS 'Each name a donor filed under (LAST, FIRST, as filed after reviewed corrections) and its filings, for search: also filed as.';
 COMMENT ON TABLE addresses             IS 'Shared donor and company addresses.';
 COMMENT ON TABLE employers             IS 'Companies and their default addresses.';
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';
 COMMENT ON TABLE donor_employments     IS 'Donor employment details.';
 COMMENT ON TABLE contributions         IS 'Contribution records linked to donors, committees, addresses and employment.';
-COMMENT ON TABLE key_accomplices       IS 'Curated donor card content.';
-COMMENT ON TABLE leaders               IS 'Curated organization leaders.';
-COMMENT ON TABLE leader_committees     IS 'Leader committee memberships.';
+COMMENT ON TABLE leadership            IS 'Leaders and key accomplices from leadership.csv, one row per person and committee; donor_id is NULL for a person with no filing.';
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
-COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and state FIPS codes.';
+COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and the state FIPS code of their county (from zcta_county_rel).';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
 COMMENT ON TABLE zcta_county_rel       IS 'ZIP Code Tabulation Areas and the county holding most of their land.';
 COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; the chatbot''s analyses read only this view.';
@@ -365,5 +358,7 @@ COMMENT ON COLUMN donor_employments.previous_employer_id IS 'Previous company fo
 COMMENT ON COLUMN donor_employments.employer_status IS 'Employment status for this record.';
 COMMENT ON COLUMN donor_employments.previous_self_employed IS 'Previous self-employment for retired donors.';
 COMMENT ON COLUMN donors.donor_key IS 'Donor identity key from the matching process.';
-COMMENT ON COLUMN key_accomplices.sign IS 'Card symbol.';
-COMMENT ON COLUMN key_accomplices.display_order IS 'Card display order.';
+COMMENT ON COLUMN leadership.is_leader IS 'The person leads this committee.';
+COMMENT ON COLUMN leadership.is_key_accomplice IS 'The key-accomplice card names this committee (NULL committee: the card names none).';
+COMMENT ON COLUMN leadership.sign IS 'Card symbol.';
+COMMENT ON COLUMN leadership.display_order IS 'Card display order.';

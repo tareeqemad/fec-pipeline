@@ -1,129 +1,170 @@
+"""Tests of categorize.py: answers, rows written, texts not asked."""
+
 import json
+import shutil
 from types import SimpleNamespace
 
-from fec.categorize import pipeline as categorize
-from fec.cleaning.work.occupation_categories import category_of_last_word
+import pandas as pd
 
-TODAY = "2026-12-13"
+from fec import categorize
+from fec.clean.work import tidy_box_text
+from fec.common import DONOR_KEYS_CSV, RAW_CSV, RULES_DIR, read_pipeline_csv
+from fec.rules import apply_filing_corrections, read_rule_rows, read_rules
+from tests.fixtures.build_golden import clean_sample, read_sample
 
-
-def test_two_agreeing_answers_stand():
-    first = {"PIANO TEACHER": "EDUCATION"}
-    decision = categorize.settle_category("PIANO TEACHER", first, dict(first), {}, TODAY)
-    assert (decision.category, decision.how) == ("EDUCATION", "sonnet")
-    assert decision.source.startswith(categorize.SOURCE_MARK)
-
-
-def test_answers_that_differ_are_doubtful():
-    first, second = {"ACCOUNT": "SALES / MARKETING"}, {"ACCOUNT": "MANAGEMENT"}
-    assert categorize.find_doubtful(["ACCOUNT"], first, second) == ["ACCOUNT"]
-
-
-def test_unsure_and_missing_answers_are_doubtful():
-    first = {"GP": categorize.UNSURE}
-    assert categorize.find_doubtful(["GP", "VCIO"], first, dict(first)) == ["GP", "VCIO"]
-
-
-def test_an_answer_against_the_word_rule_is_doubtful():
-    # NURSE is a listed word: an agreed answer that is not its category is checked by Opus.
-    first = {"NIGHT NURSE": "EDUCATION"}
-    assert categorize.find_doubtful(["NIGHT NURSE"], first, dict(first)) == ["NIGHT NURSE"]
-
-
-def test_opus_stands_only_beside_an_earlier_answer():
-    first, second = {"AD EXECUTIVE": "SALES / MARKETING"}, {"AD EXECUTIVE": "EXECUTIVE / C-SUITE"}
-    agreed = categorize.settle_category("AD EXECUTIVE", first, second, {"AD EXECUTIVE": "SALES / MARKETING"}, TODAY)
-    assert (agreed.category, agreed.how) == ("SALES / MARKETING", "opus")
-    other = categorize.settle_category("AD EXECUTIVE", first, second, {"AD EXECUTIVE": "CONSULTING"}, TODAY)
-    assert other.how == "held"
-    assert other.category == category_of_last_word("AD EXECUTIVE")
+CATEGORIES = {"LEGAL", "OTHER", "EDUCATION"}
+REQUEST = {"system": [], "format": {}}
 
 
 def _reply(model, stop_reason, answers):
+    """Return a fake model reply with these answers."""
     text = json.dumps({"answers": answers})
     return SimpleNamespace(model=model, stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
 
 
 def _client(reply):
-    create = lambda **params: reply  # noqa: E731
+    """Return a fake client that always gives this reply."""
+
+    def create(**_params):
+        """Return the fixed reply."""
+        return reply
+
     return SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
 
 
 def test_answers_are_read_by_number():
     reply = _reply(categorize.SONNET, "end_turn", [{"id": 1, "category": "LEGAL"}, {"id": 0, "category": "OTHER"}])
-    answers = categorize.ask_claude(
-        _client(reply), categorize.SONNET, ["LOAFER", "ATTORNEY"], {"system": [], "effort": "low", "format": {}}
-    )
+    answers = categorize.ask_claude(_client(reply), ["LOAFER", "ATTORNEY"], REQUEST, CATEGORIES)
     assert answers == {"LOAFER": "OTHER", "ATTORNEY": "LEGAL"}
+
+
+def test_unsure_or_an_answer_that_is_no_category_gives_no_answer():
+    reply = _reply(
+        categorize.SONNET, "end_turn", [{"id": 0, "category": categorize.UNSURE}, {"id": 1, "category": "PILOT"}]
+    )
+    assert categorize.ask_claude(_client(reply), ["GP", "AVIATOR"], REQUEST, CATEGORIES) == {}
 
 
 def test_a_refusal_or_another_model_gives_no_answer():
     texts = ["ATTORNEY"]
-    prompt = {"system": [], "effort": "low", "format": {}}
     refused = _reply(categorize.SONNET, "refusal", [{"id": 0, "category": "LEGAL"}])
-    assert categorize.ask_claude(_client(refused), categorize.SONNET, texts, prompt) == {}
+    assert categorize.ask_claude(_client(refused), texts, REQUEST, CATEGORIES) == {}
     fallback = _reply("claude-sonnet-5", "end_turn", [{"id": 0, "category": "LEGAL"}])
-    assert categorize.ask_claude(_client(fallback), categorize.SONNET, texts, prompt) == {}
+    assert categorize.ask_claude(_client(fallback), texts, REQUEST, CATEGORIES) == {}
 
 
 def test_rows_are_appended_in_the_file_line_endings(tmp_path, monkeypatch):
-    table = tmp_path / "occupation_categories.csv"
-    table.write_bytes(b"occupation,category,source\r\nACTUARY,INSURANCE,reviewed\r\n")
-    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
-    decision = categorize.Decision("PIANO TEACHER", "EDUCATION", "sonnet", "categorize.py 2026-12-13: x, y")
-    categorize.append_table_rows([decision])
-    assert table.read_bytes().endswith(b'PIANO TEACHER,EDUCATION,"categorize.py 2026-12-13: x, y"\r\n')
+    table = tmp_path / "occupations.csv"
+    table.write_bytes(b"text,occupation,status,category,source\r\nACTUARY,,,INSURANCE,reviewed\r\n")
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
+    categorize.append_table_rows({"PIANO TEACHER": "EDUCATION"}, "categorize.py 2026-12-13: x, y")
+    assert table.read_bytes().endswith(b'PIANO TEACHER,,,EDUCATION,"categorize.py 2026-12-13: x, y"\r\n')
 
 
 def test_rows_it_wrote_are_never_examples(tmp_path, monkeypatch):
-    table = tmp_path / "occupation_categories.csv"
-    table.write_text("occupation,category,source\nACTUARY,INSURANCE,reviewed\nTUTOR,EDUCATION,categorize.py x\n")
-    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
-    assert categorize.read_reviewed_examples() == [("ACTUARY", "INSURANCE")]
+    table = tmp_path / "occupations.csv"
+    table.write_text(
+        "text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nTUTOR,,,EDUCATION,categorize.py x\n"
+        "ATTY,ATTORNEY,,,reviewed\n"
+    )
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
+    assert categorize.read_reviewed_examples(categorize.read_table(), {"INSURANCE", "EDUCATION"}) == [
+        ("ACTUARY", "INSURANCE")
+    ]
+
+
+def test_no_status_is_offered_and_no_example_shows_one(tmp_path, monkeypatch):
+    offered = {name for name, _ in categorize.read_person_categories()}
+    assert "OTHER" in offered
+    assert not offered & categorize.STATUS_WORDS
+    table = tmp_path / "occupations.csv"
+    table.write_text("text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nRETIREE,,,RETIRED,read\n")
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
+    assert categorize.read_reviewed_examples(categorize.read_table(), offered) == [("ACTUARY", "INSURANCE")]
 
 
 class _FakeClient:
-    """Answer each listed text from a fixed table per model, as the API would."""
+    """Answer each listed text from a fixed table."""
 
-    def __init__(self, answers_by_model):
-        self.answers_by_model = answers_by_model
+    def __init__(self, answers):
+        """Keep the answers by text."""
+        self.answers = answers
         self.beta = SimpleNamespace(messages=SimpleNamespace(create=self.create))
 
     def create(self, model, messages, **_params):
+        """Return a reply answering every text in the message."""
         listed = messages[0]["content"].splitlines()[1:]
         answers = []
         for line in listed:
             number, text = line.split(". ", 1)
-            answers.append({"id": int(number), "category": self.answers_by_model[model].get(text, categorize.UNSURE)})
+            answers.append({"id": int(number), "category": self.answers.get(text, categorize.UNSURE)})
         return _reply(model, "end_turn", answers)
 
 
-def test_a_second_run_before_clean_writes_no_row_twice_and_a_held_text_gets_none(tmp_path, monkeypatch):
-    table = tmp_path / "occupation_categories.csv"
-    table.write_text("occupation,category,source\nACTUARY,INSURANCE,reviewed\n")
+def test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise(tmp_path, monkeypatch):
+    table = tmp_path / "occupations.csv"
+    person_rows = (
+        "text,occupation,status,category,source\nACTUARY,,,INSURANCE,reviewed\nRETIERD,RETIRED,RETIRED,,read\n"
+    )
+    table.write_text(person_rows)
     new_occupations = tmp_path / "new_occupations.csv"
     new_occupations.write_text(
-        "contributor_occupation,occupation_category,rows\nPIANO TEACHER,OTHER,2\nZORBLAT,OTHER,1\n"
+        "contributor_occupation,rows,amount\nPIANO TEACHER,2,500\nZORBLAT,1,250\nACTUARY,1,100\nACME,1,50\n"
     )
-    report = tmp_path / "categorized_occupations.csv"
-    client = _FakeClient(
-        {
-            categorize.SONNET: {"PIANO TEACHER": "EDUCATION", "ZORBLAT": categorize.UNSURE},
-            categorize.OPUS: {"ZORBLAT": "LEGAL"},
-        }
-    )
-    monkeypatch.setattr(categorize, "OCCUPATION_CATEGORIES_CSV", table)
+    client = _FakeClient({"PIANO TEACHER": "EDUCATION", "ACTUARY": "LEGAL", "ACME": "OTHER"})
+    monkeypatch.setattr(categorize, "read_texts_read_otherwise", lambda: {"ACME"})
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
     monkeypatch.setattr(categorize, "NEW_OCCUPATIONS_CSV", new_occupations)
-    monkeypatch.setattr(categorize, "CATEGORIZED_OCCUPATIONS_CSV", report)
     monkeypatch.setattr(categorize.anthropic, "Anthropic", lambda: client)
-    monkeypatch.setattr(categorize.env, "load_env", lambda: None)
+    monkeypatch.setattr(categorize, "load_env", lambda: None)
     monkeypatch.setattr("sys.argv", ["categorize.py"])
 
     categorize.main()
     categorize.main()
 
-    rows = table.read_text().splitlines()
-    assert [row.split(",")[0] for row in rows] == ["occupation", "ACTUARY", "PIANO TEACHER"]
-    assert "proposed" in rows[2]
-    # The held text stays in the report of the run that asked it, and is asked again on the next run.
-    assert "ZORBLAT" in report.read_text()
+    text = table.read_text()
+    assert text.startswith(person_rows)
+    added = text[len(person_rows) :].splitlines()
+    assert len(added) == 1
+    assert added[0].startswith("PIANO TEACHER,,,EDUCATION,categorize.py ")
+    assert added[0].endswith("not read by the owner")
+
+
+LISTED_DONORS = {"79a7c28d39be", "57ab617fd7cf", "05483a875863", "71fb97c689b4"}
+
+
+def _golden_sample_and_listed_donors() -> tuple[pd.DataFrame, dict]:
+    """Return the golden sample plus the listed donors' filings."""
+    raw, earlier_keys = read_sample()
+    keys = pd.read_csv(DONOR_KEYS_CSV, dtype=str, keep_default_na=False)
+    listed = dict(keys.loc[keys["donor_key"].isin(LISTED_DONORS), ["sub_id", "donor_key"]].to_numpy())
+    filed = read_pipeline_csv(RAW_CSV)
+    raw = pd.concat([raw, filed[filed["sub_id"].isin(listed)]], ignore_index=True)
+    return raw, {**earlier_keys, **listed}
+
+
+def test_its_rows_change_only_the_category(tmp_path, monkeypatch):
+    """Every text the table lacks, answered OTHER, the worst case."""
+    raw, earlier_keys = _golden_sample_and_listed_donors()
+    rules = read_rules()
+    before = clean_sample(raw, earlier_keys)
+    filed = raw.copy()
+    apply_filing_corrections(filed, rules.filing_corrections)
+    boxes = {tidy_box_text(text, employer=True) for text in filed["contributor_employer"]}
+    boxes |= {tidy_box_text(text, employer=False) for text in filed["contributor_occupation"]}
+    asked = boxes - {row["text"] for row in read_rule_rows("occupations.csv")} - {""}
+    read_otherwise = categorize.texts_read_otherwise(raw, before, rules.filing_corrections)
+    written = asked - read_otherwise
+    assert "PAYUM RYAN BANAFSHE" in read_otherwise
+    assert {"ACMIO", "REMD", "MANAGING MEMBER/CO-FOUNDER"} <= written
+
+    shutil.copytree(RULES_DIR, tmp_path / "rules")
+    monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", tmp_path / "rules" / "occupations.csv")
+    categorize.append_table_rows(dict.fromkeys(sorted(written), "OTHER"), "categorize.py test")
+    monkeypatch.setattr("fec.rules.read_rules", lambda: read_rules(tmp_path / "rules"))
+    after = clean_sample(raw, earlier_keys)
+
+    changed = before.fillna("").ne(after.fillna(""))
+    assert set(before.columns[changed.any()]) == {"occupation_category"}
+    assert set(after.loc[changed["occupation_category"], "contributor_occupation"]) <= written
+    assert set(after.loc[changed["occupation_category"], "occupation_category"]) == {"OTHER"}

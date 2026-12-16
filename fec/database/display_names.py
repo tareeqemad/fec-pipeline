@@ -1,20 +1,19 @@
-"""Store names as people read them: HAIM SABAN is stored as Haim Saban, 251 H ST NW as 251 H St NW.
-
-The FEC files names in capitals. Cleaning, matching and loading keep working on those capitals; the last load
-step rewrites donor names, streets, cities, company names, jobs and job categories in the database, so the
-website and the chatbot show them as they are. Only the capitals change: a job stays the words the donor filed.
-"""
+"""Store names in normal capitals, as people read them."""
 
 import re
-from functools import cache
 from typing import Any
 
 from psycopg2.extras import execute_values
 
-from fec.vocabulary.tables import CONFIG_DIR, read_map, words
+from fec.common import ordered_words, word_map, words
 
-DOTTED_INITIALS = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
-SHORT_CAPITALS = re.compile(r"[A-Z][A-Z&.]{1,4}")
+DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
+ORDINAL_RE = re.compile(r"^(\d+)(" + "|".join(sorted(set(word_map("address_ordinal_ending").values()))) + r")$")
+CASED_PREFIX_RE = re.compile("(" + "|".join(ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
+APOSTROPHE_PREFIX_RE = re.compile(r"^(" + "|".join(ordered_words("apostrophe_name_prefixes")) + r")'([a-z])")
+SPELLINGS = word_map("display_names")
+SMALL_WORDS = words("name_small_words")
+ACRONYMS = words("name_acronyms")
 # Each table, its key and the text columns people read.
 CASED_COLUMNS = {
     "donors": ("donor_id", ("first_name", "last_name")),
@@ -25,14 +24,8 @@ CASED_COLUMNS = {
 }
 
 
-@cache
-def _spellings() -> dict:
-    """Reviewed spellings, like ActBlue and MacArthur, read once."""
-    return read_map(CONFIG_DIR / "name_spellings.csv")
-
-
 def case_stored_text(cur: Any) -> None:
-    """Rewrite stored names, places and work in normal capitals, once every row is linked."""
+    """Rewrite stored names, places and work in normal capitals."""
     for table, (key, columns) in CASED_COLUMNS.items():
         cur.execute(f"SELECT {key}, {', '.join(columns)} FROM {table}")
         rows = [(row[0], *(cased_name(value) for value in row[1:])) for row in cur.fetchall()]
@@ -47,52 +40,36 @@ def case_stored_text(cur: Any) -> None:
 
 
 def cased_name(name: object) -> object:
-    """Write a stored name, place or job in normal capitals; an empty value stays as it is."""
+    """Write a stored name in normal capitals."""
     if not isinstance(name, str) or not name.strip():
         return name
-    # A whole name with a reviewed spelling, like DSCC written out in full.
-    spelling = _spellings().get(name.upper())
-    if spelling:
-        return spelling
-    small_words = words("name_small_words")
     cased = []
     for index, word in enumerate(name.split()):
-        if index and word.lower() in small_words:
+        if index and word.lower() in SMALL_WORDS:
             cased.append(word.lower())
         else:
-            # Each part around a hyphen or slash is cased on its own: Smith-Jones, N/A.
             cased.append("".join(_name_word(part) for part in re.split(r"([-/])", word)))
     return " ".join(cased)
 
 
 def _name_word(word: str) -> str:
-    """One word with its commas and brackets: (VP), CEO, and VP, keep their capitals."""
+    """Write one word with its commas and brackets."""
     head, core, tail = re.fullmatch(r"([(\"]*)(.*?)([,;:)\"]*)", word).groups()
     return head + _cased_word(core) + tail
 
 
 def _cased_word(word: str) -> str:
-    """One word of a name: acronyms kept, ActBlue, McDonald, O'Brien, 31st, 4B; Mac names are spellings."""
+    """Write one word of a name in normal capitals."""
     if word[:1].isdigit():
-        return re.sub(r"^(\d+)(ST|ND|RD|TH)$", lambda match: match[1] + match[2].lower(), word)
-    spelling = _spellings().get(word.upper())
+        return ORDINAL_RE.sub(lambda match: match[1] + match[2].lower(), word)
+    spelling = SPELLINGS.get(word.upper())
     if spelling:
         return spelling
-    if not word or word in words("name_acronyms") or DOTTED_INITIALS.fullmatch(word):
-        return word
-    if _reads_as_acronym(word):
+    if not word or word in ACRONYMS or DOTTED_INITIALS_RE.fullmatch(word):
         return word
     lower = word.lower()
-    if re.match(r"mc[a-z]", lower):
-        return "Mc" + lower[2].upper() + lower[3:]
+    prefix = CASED_PREFIX_RE.match(lower)
+    if prefix:
+        return prefix[1].capitalize() + prefix[2].upper() + lower[prefix.end() :]
     cased = lower[:1].upper() + lower[1:]
-    return re.sub(r"^([ODL])'([a-z])", lambda match: f"{match[1]}'{match[2].upper()}", cased)
-
-
-def _reads_as_acronym(word: str) -> bool:
-    """Short, all capitals and without a vowel, like LLC or MDC; Y counts as a vowel in LYNN."""
-    if word.rstrip(".") in words("name_abbreviations") or not SHORT_CAPITALS.fullmatch(word):
-        return False
-    letters = re.sub(r"[^A-Z]", "", word)
-    vowels = "AEIOUY" if len(letters) > 3 else "AEIOU"
-    return not any(letter in vowels for letter in letters)
+    return APOSTROPHE_PREFIX_RE.sub(lambda match: f"{match[1]}'{match[2].upper()}", cased)

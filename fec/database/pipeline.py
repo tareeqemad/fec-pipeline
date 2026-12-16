@@ -1,20 +1,4 @@
-"""Load the cleaned FEC data into PostgreSQL in one transaction.
-
-Run: python loader.py --reset
-
-Steps, in order (main -> _reload_tables), all in one transaction:
-    1. check_reader_role, verify_extensions
-    2. reset_schema, create_schema (schema.sql), load_occupation_categories, load_committees
-    3. load_donors, load_employers
-    4. load_addresses, load_donor_addresses, load_employments, load_contributions, link_employer_offices
-    5. load_reference_tables, load_roster_tables
-    6. case_stored_text, refresh_donor_profiles, grant_read_access
-
-The people of the rosters are added to the filings as rows without a contribution
-(read_roster_people), so steps 3 and 4 load their donors, addresses and jobs too.
-Each loader of step 2 to 4 adds the IDs it created to these rows as a new column,
-so that the next loader can use them.
-"""
+"""Load the cleaned data into PostgreSQL in one transaction."""
 
 import argparse
 import time
@@ -22,100 +6,204 @@ from typing import Any
 
 import pandas as pd
 import psycopg2
+from psycopg2.extensions import quote_ident
 
-from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV, get_db_config, load_env
+from fec.clean.pipeline import run_quality_gates
+from fec.common import (
+    CLEANED_CSV,
+    DATABASE_OWNER,
+    DATABASE_READER,
+    EMPLOYER_LOCATIONS_CSV,
+    LOADED_COLUMNS,
+    SCHEMA_SQL,
+    check_input,
+    get_db_config,
+    get_logger,
+    load_env,
+    read_pipeline_csv,
+    read_text_csv,
+)
 from fec.database.display_names import case_stored_text
-from fec.database.filing_tables import (
-    link_employer_offices,
+from fec.database.tables import (
+    check_employer_locations,
+    employer_names,
     load_addresses,
     load_contributions,
-    load_donor_addresses,
+    load_donor_links,
     load_donors,
     load_employers,
-    load_employments,
-)
-from fec.database.input_checks import read_load_input
-from fec.database.reference_tables import (
-    committee_ids_by_short_name,
-    load_committees,
-    load_occupation_categories,
+    load_leadership,
+    load_lookups,
+    load_name_forms,
     load_reference_tables,
+    offices_under_reviewed_names,
+    publishable_offices,
 )
-from fec.database.rosters import load_roster_tables, read_roster_people
-from fec.database.schema import (
-    check_reader_role,
-    create_schema,
-    grant_read_access,
-    refresh_donor_profiles,
-    reset_schema,
-    verify_extensions,
-)
-from fec.rules import read_rules
+from fec.rules import Rules, read_rules
 
 logger = get_logger(__name__)
 
+REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
+
+OBJECTS_SQL = """
+    SELECT matviewname, 'MATERIALIZED VIEW', matviewowner
+    FROM pg_matviews WHERE schemaname = 'public'
+    UNION ALL
+    SELECT viewname, 'VIEW', viewowner FROM pg_views WHERE schemaname = 'public'
+    UNION ALL
+    SELECT tablename, 'TABLE', tableowner FROM pg_tables WHERE schemaname = 'public'
+"""
+
+
+def check_reader_role(cur: Any) -> None:
+    """Require a reader login without admin rights or inherited roles."""
+    cur.execute(
+        """
+        SELECT
+            rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls,
+            EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid)
+        FROM pg_roles
+        WHERE rolname = %s
+        """,
+        (DATABASE_READER,),
+    )
+    role = cur.fetchone()
+    if role is None:
+        raise RuntimeError(f"Database role {DATABASE_READER} does not exist")
+    if role[0]:
+        raise RuntimeError(f"{DATABASE_READER} must be unprivileged")
+    if role[1]:
+        raise RuntimeError(f"{DATABASE_READER} must not inherit another role")
+
+
+def verify_extensions(cur: Any) -> None:
+    """Require the extensions the schema uses."""
+    cur.execute("SELECT extname FROM pg_extension")
+    present = {row[0] for row in cur.fetchall()}
+    missing = [extension for extension in REQUIRED_EXTENSIONS if extension not in present]
+    if missing:
+        sql = " ".join(f"CREATE EXTENSION IF NOT EXISTS {extension};" for extension in missing)
+        raise RuntimeError(
+            f"Missing PostgreSQL extensions: {', '.join(missing)}\n"
+            "Run as a PostgreSQL superuser before loader.py --reset:\n"
+            f'  sudo -u postgres psql -d {cur.connection.info.dbname} -c "{sql}"'
+        )
+
+
+def reset_schema(cur: Any) -> None:
+    """Drop every public table and view the loader owns."""
+    cur.execute("SELECT current_user")
+    current_user = cur.fetchone()[0]
+    if current_user != DATABASE_OWNER:
+        raise RuntimeError(f"Loader must run as {DATABASE_OWNER}, not {current_user}. Set PG_USER={DATABASE_OWNER}.")
+
+    cur.execute(OBJECTS_SQL)
+    objects = cur.fetchall()
+    wrongly_owned = [f"{kind} {name} ({owner})" for name, kind, owner in objects if owner != DATABASE_OWNER]
+    if wrongly_owned:
+        raise RuntimeError(f"Ownership check failed. Expected {DATABASE_OWNER}: {', '.join(wrongly_owned[:5])}")
+
+    for name, kind, _ in objects:
+        cur.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cur)} CASCADE")
+
+
+def create_schema(cur: Any) -> None:
+    """Run schema.sql on the emptied database."""
+    cur.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+
+
+def refresh_donor_profiles(cur: Any) -> None:
+    """Update the table statistics and fill the cached donor profiles."""
+    cur.execute("ANALYZE")
+    cur.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
+    cur.execute("ANALYZE mv_donor_profile")
+
+
+def grant_read_access(cur: Any) -> None:
+    """Give the reader login SELECT on every table."""
+    for statement in (
+        "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC",
+        f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_READER}",
+        "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC",
+        f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {DATABASE_READER}",
+        f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {DATABASE_READER}",
+    ):
+        cur.execute(statement)
+
 
 def _require_reset_flag() -> None:
+    """Stop unless the command was given --reset."""
     parser = argparse.ArgumentParser(description="Load FEC data into normalized PostgreSQL")
     parser.add_argument("--reset", action="store_true", help="Drop all objects & reload")
     if not parser.parse_args().reset:
         parser.error("use --reset to reload the database")
 
 
+def read_load_input(rules: Rules) -> tuple[pd.DataFrame, list[dict]]:
+    """Read and check the cleaned filings and company offices."""
+    if not CLEANED_CSV.exists():
+        raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
+    df = read_pipeline_csv(CLEANED_CSV)
+    check_input("loader.py", df.columns, LOADED_COLUMNS)
+    quality = run_quality_gates(df, rules.named_filings)
+    if not quality["passed"]:
+        raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
+    df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"])
+
+    locations = read_text_csv(EMPLOYER_LOCATIONS_CSV)
+    locations = offices_under_reviewed_names(locations, rules.work.company_names)
+    check_employer_locations(locations[locations["employer_name"].isin(employer_names(df))])
+    return df, publishable_offices(locations)
+
+
 def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
-    logger.info("[1/6] Checking database")
+    """Rebuild the schema and load every table."""
+    logger.info("[1/5] Checking database")
     check_reader_role(cur)
     verify_extensions(cur)
 
-    logger.info("[2/6] Resetting schema and loading lookups")
+    logger.info("[2/5] Resetting schema and loading lookups")
     reset_schema(cur)
     create_schema(cur)
-    load_occupation_categories(cur, df)
-    load_committees(cur)
-    df["committee_id"] = df["recipient_committee"].map(committee_ids_by_short_name(cur)).astype("Int64")
+    committee_ids = load_lookups(cur, df)
 
-    logger.info("[3/6] Loading donors and employers")
-    load_donors(cur, df)
-    employer_ids = load_employers(cur, df)
-    offices = [office for office in offices if office["employer_name"] in employer_ids]
-
-    logger.info("[4/6] Loading addresses, employments and contributions")
+    logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
+    donor_ids = load_donors(cur, df)
+    load_name_forms(cur, df)
+    companies = set(employer_names(df))
+    offices = [office for office in offices if office["employer_name"] in companies]
     address_ids = load_addresses(cur, df, offices)
-    load_donor_addresses(cur, df)
-    load_employments(cur, df)
-    load_contributions(cur, df[df["sub_id"].notna()])
-    link_employer_offices(cur, offices, employer_ids, address_ids)
+    load_employers(cur, df, offices, address_ids)
+    load_donor_links(cur, df)
+    load_contributions(cur, df)
 
-    logger.info("[5/6] Loading reference and roster data")
+    logger.info("[4/5] Loading reference data and leadership")
     load_reference_tables(cur)
-    load_roster_tables(cur, df[df["roster"].notna()])
+    load_leadership(cur, donor_ids, committee_ids)
 
-    logger.info("[6/6] Casing names, updating views and read access")
+    logger.info("[5/5] Casing names, updating views and read access")
     case_stored_text(cur)
     refresh_donor_profiles(cur)
     grant_read_access(cur)
 
 
 def main() -> None:
-    """Entry point: reset and reload the database from the cleaned CSV."""
+    """Reset and reload the database from the cleaned CSV."""
     total_start = time.perf_counter()
     _require_reset_flag()
     try:
         rules = read_rules()
         df, offices = read_load_input(rules)
     except (FileNotFoundError, ValueError) as error:
-        raise SystemExit(f"ERROR: {error}") from error
+        logger.error("%s", error)
+        raise SystemExit(1) from error
 
     load_env()
     conn = psycopg2.connect(**get_db_config())
     logger.info("Reading: %s (%s rows)", CLEANED_CSV.name, f"{len(df):,}")
     logger.info("Database: %s", conn.info.dbname)
-    # One transaction from the drop to the grants: `with conn` commits at the end, and rolls back on a failure,
-    # which keeps the old database.
     with conn:
-        roster_people = read_roster_people(df, rules.identity.key_merges, rules.work.categories)
-        _reload_tables(conn.cursor(), pd.concat([df, roster_people], ignore_index=True), offices)
+        _reload_tables(conn.cursor(), df, offices)
     conn.close()
 
     minutes, seconds = divmod(round(time.perf_counter() - total_start), 60)

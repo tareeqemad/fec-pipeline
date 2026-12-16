@@ -1,7 +1,4 @@
-"""Reviewed rows a test writes itself: no code test reads data/rules, so a reviewed row never turns one red.
-
-Each helper writes the rows to a CSV in a folder of its own and reads them with the reader the commands use.
-"""
+"""Reviewed rule rows a test writes and reads itself."""
 
 import csv
 import tempfile
@@ -9,76 +6,25 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec.cleaning.addresses.address_rules import read_address_rules
-from fec.cleaning.contributor_names import read_contributor_name_rules
-from fec.cleaning.filing_corrections import read_filing_corrections
-from fec.cleaning.work.company_evidence import WorkRules, work_rules
-from fec.cleaning.work.company_names import CompanyNames, read_company_names
-from fec.matching.identity_rules import IdentityRules, read_identity_rules
-from fec.rules import Rules
-
-# The header of each rules file, as in data/rules.
-EMPLOYER_NAME_COLUMNS = ["variant", "canonical", "source", "action", "anchor_sub_id"]
-IDENTITY_COLUMNS = [
-    "action",
-    "group",
-    "donor_key_a",
-    "donor_key_b",
-    "name_a",
-    "name_b",
-    "city_a",
-    "state_a",
-    "zip_a",
-    "city_b",
-    "state_b",
-    "zip_b",
-    "review_status",
-    "reviewed_at",
-    "source",
-    "sub_id",
-    "street_a",
-    "canonical_name",
-]
-ADDRESS_COLUMNS = [
-    "match_street",
-    "match_state",
-    "match_zip",
-    "street",
-    "unit",
-    "city",
-    "state",
-    "zip",
-    "source",
-    "match_unit",
-    "match_sub_id",
-]
-FILING_CORRECTION_COLUMNS = [
-    "sub_id",
-    "contributor_employer",
-    "contributor_occupation",
-    "contributor_city",
-    "note",
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_zip",
-    "source",
-    "occupation_category",
-]
-CONTRIBUTOR_NAME_COLUMNS = ["rule_type", "sub_id", "raw_value", "corrected_value", "source"]
+from fec.clean.addresses import build_address_fixes
+from fec.clean.names import build_name_rules
+from fec.clean.work import CompanyNames, Occupations, WorkRules, build_company_names, build_occupations
+from fec.match.keys import IdentityRules, build_identity_rules
+from fec.rules import RULE_FILES, Rules, build_filing_corrections, read_rule_rows
 
 
-def _read_written(reader, columns: list[str], rows: list[dict]):
+def rule_rows(name: str, *rows: dict) -> list[dict]:
+    """Write rows to a rule file and read them back."""
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "rules.csv"
-        with open(path, "w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=columns)
+        with open(Path(folder) / name, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=RULE_FILES[name][0].split())
             writer.writeheader()
             writer.writerows(rows)
-        return reader(path)
+        return read_rule_rows(name, Path(folder))
 
 
 def company_names(*rows: tuple[str, ...]) -> CompanyNames:
-    """Read employer name rules given as (variant, canonical[, action[, anchor_sub_id]]); a rename by default."""
+    """Read employer rules given as tuples; rename by default."""
     written = []
     for variant, canonical, *rest in rows:
         action = rest[0] if rest else "rename"
@@ -86,38 +32,58 @@ def company_names(*rows: tuple[str, ...]) -> CompanyNames:
         written.append(
             {"variant": variant, "canonical": canonical, "action": action, "anchor_sub_id": anchor, "source": "test"}
         )
-    return _read_written(read_company_names, EMPLOYER_NAME_COLUMNS, written)
+    return build_company_names(rule_rows("employer_rules.csv", *written))
 
 
-def work(*company_rows: tuple[str, ...], categories: dict[str, str] | None = None) -> WorkRules:
-    """Return the work rules of these company name rows and occupation categories (none by default)."""
-    return work_rules(company_names(*company_rows), categories or {})
+def occupations(*rows: dict) -> Occupations:
+    """Read rows of occupations.csv given as dicts."""
+    return build_occupations(rule_rows("occupations.csv", *({"source": "test"} | row for row in rows)))
+
+
+def work(
+    *company_rows: tuple[str, ...], categories: dict[str, str] | None = None, occupation_rows: tuple = ()
+) -> WorkRules:
+    """Return the work rules of these rows."""
+    category_rows = [{"text": text, "category": category} for text, category in (categories or {}).items()]
+    return WorkRules(company_names(*company_rows), occupations(*category_rows, *occupation_rows))
+
+
+def _identity_rows(*rows: dict) -> list[dict]:
+    """Read identity rows given as dicts."""
+    reviewed = {"review_status": "verified_fec", "reviewed_at": "2026-01-01", "source": "test"}
+    filled = [row if row["action"] in ("name_fix", "entity_type") else reviewed | row for row in rows]
+    return rule_rows("identity_rules.csv", *({"source": "test"} | row for row in filled))
 
 
 def identity_rules(*rows: dict) -> IdentityRules:
-    """Read donor identity rules: each row gives its action and fields; the review columns are filled in."""
-    reviewed = {"review_status": "verified_fec", "reviewed_at": "2026-01-01", "source": "test"}
-    return _read_written(read_identity_rules, IDENTITY_COLUMNS, [reviewed | row for row in rows])
+    """Read donor identity rules given as dicts."""
+    return build_identity_rules(_identity_rows(*rows))
 
 
-def filing_corrections(*rows: dict, company_rows: tuple = ()) -> pd.DataFrame:
-    """Read filing corrections, each row a dict of the cells it fills."""
-    names = company_names(*company_rows)
-    return _read_written(lambda path: read_filing_corrections(names, path), FILING_CORRECTION_COLUMNS, list(rows))
+def name_rules(*rows: dict) -> dict:
+    """Read name_fix and entity_type rows given as dicts."""
+    return build_name_rules(_identity_rows(*rows))
+
+
+def address_fixes(*rows: dict) -> pd.DataFrame:
+    """Read address fix rows given as dicts."""
+    return build_address_fixes(rule_rows("address_rules.csv", *({"action": "fix", "source": "test"} | r for r in rows)))
+
+
+def filing_corrections(*rows: dict) -> pd.DataFrame:
+    """Read filing correction rows given as dicts."""
+    written = ({"source": "test"} | row for row in rows)
+    return build_filing_corrections(rule_rows("filing_corrections.csv", *written))
 
 
 def no_rules() -> Rules:
     """Return rules with no reviewed row at all."""
-    work_of_none = work()
     return Rules(
         identity=IdentityRules(),
-        contributor_names=_read_written(read_contributor_name_rules, CONTRIBUTOR_NAME_COLUMNS, []),
-        entity_overrides={},
-        address_rules=_read_written(read_address_rules, ADDRESS_COLUMNS, []),
+        contributor_names=name_rules(),
+        address_rules=address_fixes(),
         foreign_filings=frozenset(),
-        work=work_of_none,
-        filing_corrections=_read_written(
-            lambda path: read_filing_corrections(work_of_none.company_names, path), FILING_CORRECTION_COLUMNS, []
-        ),
+        work=work(),
+        filing_corrections=filing_corrections(),
         previous_employers=(),
     )

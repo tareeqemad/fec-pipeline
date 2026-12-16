@@ -1,15 +1,16 @@
-"""Tests of the cleaning stage.
+"""Tests of names, entity types, work fields and corrections."""
 
-Names, entity types, work fields, categories and filing corrections.
-"""
+import csv
+import io
 
 import pandas as pd
 import pytest
 
-from fec.cleaning import pipeline as cleaning_pipeline
-from fec.cleaning.work.company_names import canonicalize_current_employers
-from fec.common.columns import CLEAN_COLUMNS
-from tests.rule_rows import FILING_CORRECTION_COLUMNS, company_names, filing_corrections, no_rules, work
+from fec.clean import pipeline as cleaning_pipeline
+from fec.clean.work import apply_donor_company_rows
+from fec.common import CLEAN_COLUMNS
+from fec.rules import RULE_FILES
+from tests.rule_rows import company_names, filing_corrections, name_rules, no_rules, rule_rows, work
 
 
 def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypatch):
@@ -25,19 +26,17 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
             "contributor_state": ["IL"],
             "contributor_street_1": ["1 MAIN ST"],
             "contributor_street_2": [""],
-            # The working column clean_and_match leaves for resolve_employers.
-            "_work_status": [""],
         }
     )
     monkeypatch.setattr(cleaning_pipeline, "CLEANED_CSV", output)
     monkeypatch.setattr(cleaning_pipeline, "read_pipeline_csv", lambda path: cleaned.copy())
     monkeypatch.setattr(cleaning_pipeline, "QUALITY_GATES_JSON", tmp_path / "quality_gates.json")
     monkeypatch.setattr(cleaning_pipeline, "read_rules", no_rules)
-    monkeypatch.setattr(cleaning_pipeline, "clean_and_match", lambda df, rules, **_dirs: df)
+    monkeypatch.setattr(cleaning_pipeline, "clean", lambda df, rules, keys: (df, df, []))
     monkeypatch.setattr(
         cleaning_pipeline,
         "run_quality_gates",
-        lambda df, rules: {"passed": False, "checks": {}, "issues": ["1 rows with a missing amount"]},
+        lambda df, named: {"passed": False, "checks": {}, "issues": ["1 rows with a missing amount"]},
     )
 
     with pytest.raises(SystemExit):
@@ -48,24 +47,15 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
 
 
 def test_reviewed_company_names_rewrite_short_and_misspelt_employers():
-    df = pd.DataFrame(
-        {
-            "entity_type": ["INDIVIDUAL"] * 6,
-            "contributor_employer": ["SPGI", "NMRK", "JPMC", "C21 STORES", "ABINITIO SOFTWARE", "SOFTERWARE"],
-            "sub_id": [str(number) for number in range(6)],
-            "donor_key": [str(number) for number in range(6)],
-            "identity_status": ["confirmed"] * 6,
-            "two_year_transaction_period": ["2026"] * 6,
-            "_short_employer": [None] * 6,
-        }
-    )
-    reviewed = company_names(
+    from fec.clean.work import read_box
+
+    reviewed = work(
         ("SPGI", "S&P GLOBAL"),
         ("C21 STORES", "CENTURY 21 STORES"),
         ("ABINITIO SOFTWARE", "AB INITIO SOFTWARE"),
     )
-    canonicalize_current_employers(df, reviewed)
-    assert df["contributor_employer"].tolist() == [
+    filed = ["SPGI", "NMRK", "JPMC", "C21 STORES", "ABINITIO SOFTWARE", "SOFTERWARE"]
+    assert [read_box(text, True, reviewed).company for text in filed] == [
         "S&P GLOBAL",
         "NMRK",
         "JPMC",
@@ -76,19 +66,17 @@ def test_reviewed_company_names_rewrite_short_and_misspelt_employers():
 
 
 def test_employer_names_write_and_for_ampersand():
-    from fec.cleaning.work.company_names import reviewed_employer_name
+    from fec.clean.work import reviewed_employer_name
 
     reviewed = company_names(
         ("SPGI", "S&P GLOBAL"),
         ("GREENBERG TRAURIG PA", "GREENBERG TRAURIG", "spelling"),
         ("GOLDMAN SACHS & CO", "GOLDMAN SACHS", "spelling"),
     )
-    # A filed & becomes AND; a reviewed name keeps a glued & (S&P GLOBAL).
     assert reviewed_employer_name("ZORVAL & TARQUIN", reviewed) == "ZORVAL AND TARQUIN"
     assert reviewed_employer_name("Latham & Watkins", reviewed) == "LATHAM AND WATKINS"
     assert reviewed_employer_name("AT&T", reviewed) == "AT AND T"
     assert reviewed_employer_name("SPGI", reviewed) == "S&P GLOBAL"
-    # A reviewed legal-form-only rule joins spellings of one firm.
     assert reviewed_employer_name("GREENBERG TRAURIG, P.A.", reviewed) == "GREENBERG TRAURIG"
     assert reviewed_employer_name("GOLDMAN, SACHS & CO", reviewed) == "GOLDMAN SACHS"
 
@@ -96,19 +84,18 @@ def test_employer_names_write_and_for_ampersand():
 def test_word_lists_are_well_formed():
     import csv
 
-    from fec.vocabulary.tables import CONFIG_DIR
+    from fec.common import WORDS_CSV
 
-    with open(CONFIG_DIR / "word_lists.csv", encoding="utf-8", newline="") as handle:
+    with open(WORDS_CSV, encoding="utf-8", newline="") as handle:
         rows = list(csv.reader(handle))
-    assert rows[0] == ["list", "word", "note"]
-    # A note with a comma must be quoted, or the reader loses its second half.
-    assert all(len(row) == 3 for row in rows)
-    listed = [(name, word) for name, word, _note in rows[1:]]
+    assert rows[0] == ["list", "word", "means", "note"]
+    assert all(len(row) == 4 for row in rows)
+    listed = [(name, word, means) for name, word, means, _note in rows[1:]]
     assert len(listed) == len(set(listed)), "a word is written twice in one list"
 
 
 def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
-    from fec.vocabulary.tables import ordered_words, words
+    from fec.common import ordered_words, words
 
     assert "RETIRED" in words("status_words")
     with pytest.raises(KeyError, match="no list named retierd_words"):
@@ -116,91 +103,32 @@ def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
 
 
 def test_each_legal_form_is_written_once_with_its_source():
-    from fec.vocabulary.legal_forms import FIRM_WORDS, LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE
-    from fec.vocabulary.tables import CONFIG_DIR, read_rows
+    from fec.common import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, word_rows
 
-    rows = [row for row in read_rows(CONFIG_DIR / "word_lists.csv") if row["list"] == "legal_forms"]
+    rows = word_rows("legal_forms")
     assert {row["word"] for row in rows} == set(LEGAL_FORMS)
     assert all(row["note"] for row in rows), "a legal form without its source"
-    # Every other list of legal forms is built from this one.
-    assert set(LEGAL_FORMS) <= FIRM_WORDS
     assert {"LLC", "INC"} <= LEGAL_FORMS_NEVER_WORDS
     assert not {"CO", "PA"} & LEGAL_FORMS_NEVER_WORDS
     assert LEGAL_SUFFIX_RE.sub("", "ACME, L.L.C.") == "ACME"
     assert LEGAL_SUFFIX_RE.sub("", "ACME PAC, INC.") == "ACME PAC"
-    # CO stays: a name the FEC cut short often ends in it. Dotted letters are not split.
     assert LEGAL_SUFFIX_RE.sub("", "CHAMBER OF CO") == "CHAMBER OF CO"
     assert LEGAL_SUFFIX_RE.sub("", "A.L.P.") == "A.L.P."
 
 
 def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
-    from fec.cleaning.work.company_names import company_spelling_key
+    from fec.clean.work import company_spelling_key
 
     assert company_spelling_key("The Viterbi Group, LLC") == company_spelling_key("VITERBI GROUP") == "VITERBI GROUP"
     assert company_spelling_key("ADVOCATE BROKERAGE CORP") == company_spelling_key("ADVOCATE BROKERAGE INC.")
-    # A legal form alone is a name, and other words keep names apart.
     assert company_spelling_key("LLC") == "LLC"
     assert company_spelling_key("VITERBI GROUP") != company_spelling_key("VITERBI CAPITAL GROUP")
-    # A legal form inside a word is part of the word.
     assert company_spelling_key("HOTELS UNLIMITED") == "HOTELS UNLIMITED"
     assert company_spelling_key("CITY AND COUNTY OF SAN FRANCISCO") == "CITY AND COUNTY OF SAN FRANCISCO"
 
 
-def test_company_evidence_levels():
-    from fec.cleaning.work.company_evidence import Filings, company_evidence_level
-
-    values = pd.Series(
-        [
-            "ACME, L.L.C.",
-            "KIRKLAND & ELLIS LLP",
-            "BROWN & BROWN",
-            "REAL ESTATE",
-            "INVESTMENT PORTFOLIO MANAGER",
-            "VENTURE CAPITALIST",
-            "CHAIRMAN AND CEO",
-            "DIRECTOR OF POLICY",
-            "CRESCENT REALTY ADVISORS",
-            "ZORVAL CAPITAL",
-            "ZORVAL & TARQUIN",
-            "WEALTH MANAGEMENT",
-            "MEDSTAR HEALTH",
-            "MATTEL",
-            "",
-        ]
-    )
-    # A rename row proves BROWN AND BROWN is a company; the occupation table says what is a job.
-    rules = work(("BROWN + BROWN", "BROWN AND BROWN"), categories=WORK_CATEGORIES)
-    assert values.map(lambda text: company_evidence_level(text, rules)).tolist() == [
-        "legal_form",
-        "legal_form",
-        "reviewed",
-        "job",
-        "job",
-        "job",
-        "job",
-        "job",
-        "named_org",
-        "named_org",
-        "named_org",
-        "job",
-        "named_org",
-        "unknown",
-        "",
-    ]
-
-    # Other donors filing the value as their employer lifts an unknown name.
-    employers = pd.Series(["MATTEL", "MATTEL", "MATTEL", "REAL ESTATE MANAGEMENT", "REAL ESTATE MANAGEMENT", "ME"])
-    filers = pd.Series(["A", "B", "C", "D", "E", "F"])
-    filings = Filings(filers, employers)
-    assert [filings.level(text, 2, rules) for text in ("MATTEL", "REAL ESTATE MANAGEMENT", "ME")] == [
-        "frequent",
-        "job",
-        "unknown",
-    ]
-
-
 def test_entity_type_from_committee_signal_and_company_evidence():
-    from fec.cleaning.entity_types import classify_entities, is_committee_name
+    from fec.clean.names import is_committee_name, read_names
 
     names = [
         "BANK, ELLYN",
@@ -211,7 +139,6 @@ def test_entity_type_from_committee_signal_and_company_evidence():
         "KRAFT GROUP LLC",
         "CLEVELAND BUILDING AND CONSTRUCTION TRADES COUNCIL",
         "SMITH, JOHN",
-        # The filer's own flag keeps a person whose name box holds an organisation word.
         "KLAIMAN OFFICE, ALLAN",
         "BELLFORMISSOURI, WESLEY MR",
     ]
@@ -271,10 +198,9 @@ def test_entity_type_from_committee_signal_and_company_evidence():
             "is_individual": [False, False, False, True, False, True, False, False, True, True],
         }
     )
-    # No FEC type for these filings: the type is read from the name and the employer.
     df["fec_entity_type"] = None
 
-    classify_entities(df, work(categories=WORK_CATEGORIES))
+    read_names(df, name_rules(), company_names())
 
     assert df["entity_type"].tolist() == [
         "INDIVIDUAL",
@@ -292,103 +218,40 @@ def test_entity_type_from_committee_signal_and_company_evidence():
     assert not is_committee_name("BANK OF AMERICA") and not is_committee_name("SMITH, JOHN")
 
 
-def test_split_retired_reads_every_spelling():
-    from fec.cleaning.work.retired import split_retired
+def test_an_occupation_with_no_row_has_no_category():
+    from fec.clean.work import read_filing_work
 
-    assert split_retired("RETIRED") == (True, "")
-    assert split_retired("TETIRED") == (True, "")
-    assert split_retired("SEMI-RETIRED") == (True, "")
-    assert split_retired("RETIRED FROM DAIICHI SANKYO") == (True, "DAIICHI SANKYO")
-    assert split_retired("RETIRED - ORACLE") == (True, "ORACLE")
-    assert split_retired("UCLA RETIRED") == (True, "UCLA")
-    assert split_retired("PHYSICIAN, RETIRED") == (True, "PHYSICIAN")
-    assert split_retired("RETIRED ATTORNEY") == (True, "ATTORNEY")
-    assert split_retired("I'M RETIRED") == (True, "I'M")
-    assert split_retired("RETIREDPHYSICIAN") == (True, "PHYSICIAN")
-    # RETIRED inside one part qualifies that part only: the role before it is current.
-    assert split_retired("OFFICE MANAGER, RETIRED NURSE") == (False, "OFFICE MANAGER")
-    assert split_retired("VOLUNTEER (RETIRED ATTORNEY)") == (False, "VOLUNTEER")
-    assert split_retired("ARBITRATOR/RETIRED JUDGE") == (False, "ARBITRATOR")
-    assert split_retired("HOMEMAKER/WIFE OF RETIRED MILITARY MEM") == (False, "HOMEMAKER")
-    assert split_retired("SELF, RETIRED TEACHER") == (True, "SELF, TEACHER")
-    assert split_retired("TEACHER NOW RETIRED CONSULTANT") == (True, "TEACHER NOW CONSULTANT")
-    assert split_retired("RETIREMENT PLANNER") == (False, "RETIREMENT PLANNER")
-    assert split_retired("BOARD OF RETIRED") == (False, "BOARD OF RETIRED")
-    assert split_retired("ACME LLC") == (False, "ACME LLC")
+    rules = work(categories={"ATTORNEY": "LEGAL", "RETIRED": "RETIRED"})
+    assert read_filing_work("", "ATTORNEY", ("", ""), rules)[1:3] == ("ATTORNEY", "LEGAL")
+    assert read_filing_work("", "PEDIATRIC CARDIAC SURGEON", ("", ""), rules)[1:3] == ("PEDIATRIC CARDIAC SURGEON", "")
+    assert read_filing_work("", "", ("", ""), rules)[1:3] == ("", "NO OCCUPATION")
+    assert read_filing_work("RETIRED", "", ("", ""), rules)[1:] == ("", "RETIRED", "RETIRED")
 
 
-def test_read_retired_keeps_job_and_company():
-    from fec.cleaning.work.retired import read_retired
+def test_occupations_csv_reads_a_text_once_and_gives_one_job_one_category():
+    from tests.rule_rows import occupations
 
-    rules = work(categories=WORK_CATEGORIES)
-    # (employer, occupation) -> (employer, occupation, former company, said retired)
-    assert read_retired("RETIRED FROM DAIICHI SANKYO", "RETIRED", rules) == (
-        "RETIRED",
-        "RETIRED",
-        "DAIICHI SANKYO",
-        True,
-    )
-    assert read_retired("RETIRE", "SOCIAL WORKER", rules) == ("RETIRED", "SOCIAL WORKER", "", True)
-    assert read_retired("RETIRED TEACHER", "RETIRED", rules) == ("RETIRED", "TEACHER", "", True)
-    assert read_retired("I'M RETIRED", "RETIRED", rules) == ("RETIRED", "RETIRED", "", True)
-    assert read_retired("RETIRED", "RETIRED ATTORNEY", rules) == ("RETIRED", "ATTORNEY", "", True)
-    assert read_retired("ACME LLC", "ENGINEER", rules) == ("ACME LLC", "ENGINEER", "", False)
-    # a current role before a retired one: still working
-    assert read_retired("STEVEN TENNENBAUM", "OFFICE MANAGER, RETIRED NURSE", rules) == (
-        "STEVEN TENNENBAUM",
-        "OFFICE MANAGER",
-        "",
-        False,
-    )
-    assert read_retired("", "VOLUNTEER (RETIRED ATTORNEY)", rules) == ("", "VOLUNTEER", "", False)
-    # JAMS stays here; the donor step moves a retiree's company to previous_employer.
-    assert read_retired("JAMS", "RETIRED JUDGE MEDIATOR", rules) == ("JAMS", "JUDGE MEDIATOR", "", True)
-
-
-def test_split_self_marker_and_previous_employer():
-    from fec.cleaning.work.work_fields import company_named, split_self_marker
-
-    assert split_self_marker("SELF - ACME LLC") == (True, "ACME LLC")
-    assert split_self_marker("SELF; JACK A FRYDRYCH APLC") == (True, "JACK A FRYDRYCH APLC")
-    assert split_self_marker("SELF EMPLOYED AND TOTAL REALTY") == (True, "TOTAL REALTY")
-    assert split_self_marker("CONSULTANT (SELF-EMPLOYED)") == (True, "CONSULTANT")
-    assert split_self_marker("SELF") == (True, "")
-    assert split_self_marker("ACME LLC") == (False, "")
-    rules = work(categories=WORK_CATEGORIES)
-    assert company_named("SELF; JACK A FRYDRYCH APLC", rules) == "JACK A FRYDRYCH APLC"
-    assert company_named("SELF - ROUND ROCK PERIODONTICS", rules) == "ROUND ROCK PERIODONTICS"
-    assert company_named("SELF EMPLOYED; DENTIST", rules) == ""  # a trade, no company
-
-
-def test_an_unlisted_occupation_takes_the_category_of_its_last_listed_word():
-    from fec.cleaning.work.occupation_categories import categorize_occupations, category_of
-
-    table = {"ATTORNEY": "LEGAL"}
-    assert category_of("ATTORNEY", table) == "LEGAL"  # in the table
-    assert category_of("PEDIATRIC CARDIAC SURGEON", table) == "MEDICAL / HEALTHCARE"  # SURGEON
-    assert category_of("QUANTUM TOPOLOGIST", table) == "OTHER"  # no listed word
-    assert category_of("", table) == "NO OCCUPATION"  # no occupation filed is not a job that fits no category
-    found = categorize_occupations(pd.Series([" attorney", "QUANTUM TOPOLOGIST"]), table)
-    assert found.tolist() == ["LEGAL", "OTHER"]
-
-
-def test_every_category_of_the_word_table_is_a_known_category():
-    from fec.vocabulary.work_words import OCCUPATION_CATEGORY_WORDS, VALID_CATEGORIES
-
-    assert set(OCCUPATION_CATEGORY_WORDS.values()) <= VALID_CATEGORIES
+    read = occupations(*WORK_OCCUPATION_ROWS)
+    assert read.readings["ATTY"] == "ATTORNEY" and read.readings["PRIVATE"] == ""
+    assert read.statuses["SSELF"] == "SELF-EMPLOYED" and read.statuses["RETIRED TEACHER"] == "RETIRED"
+    with pytest.raises(ValueError, match="read again"):
+        occupations({"text": "ATTY", "occupation": "ATTORNEY"}, {"text": "ATTORNEY", "occupation": "ATTORNEY AT LAW"})
+    with pytest.raises(ValueError, match="two categories"):
+        occupations(
+            {"text": "ATTY", "occupation": "ATTORNEY", "category": "OTHER"}, {"text": "ATTORNEY", "category": "LEGAL"}
+        )
 
 
 def test_status_word_reads_a_slip_and_leaves_other_words():
-    from fec.cleaning.work.status_spellings import status_word
-    from fec.cleaning.work.work_fields import clean_box_text
+    from fec.clean.work import read_box, status_word, tidy_box_text
 
     assert status_word("RETIERD") == "RETIRED"
-    assert status_word("RETRIED") == "RETIRED"  # transposition
-    assert status_word("SE;F EMPLOYED") == "SELF-EMPLOYED"  # a wrong key
-    assert status_word("SELF-EMPLO") == "SELF-EMPLOYED"  # truncated
+    assert status_word("RETRIED") == "RETIRED"
+    assert status_word("SE;F EMPLOYED") == "SELF-EMPLOYED"
+    assert status_word("SELF-EMPLO") == "SELF-EMPLOYED"
     assert status_word("NOT EMOLOYED") == "NOT EMPLOYED"
     assert status_word("HOUSE WIFE") == "HOUSEWIFE"
-    assert status_word("RETIRED") == "RETIRED"  # itself
+    assert status_word("RETIRED") == "RETIRED"
     for word in (
         "PRESIDENT",
         "RESIDENT",
@@ -400,14 +263,12 @@ def test_status_word_reads_a_slip_and_leaves_other_words():
         "RETIREMENT PLANNER",
     ):
         assert status_word(word) is None, word
-    # The slip is read where a work box is cleaned, in the form the tables use.
-    employers = clean_box_text(pd.Series(["Self Employeed", "ACME LLC"]), employer=True)
-    occupations = clean_box_text(pd.Series(["UN EMPLOYED", "RETIRED"]), employer=False)
-    assert employers.tolist() == ["SELF-EMPLOYED", "ACME LLC"]
-    assert occupations.tolist() == ["NOT EMPLOYED", "RETIRED"]
+    rules = _work()
+    assert read_box(tidy_box_text("Self Employeed", True), True, rules).status == "SELF-EMPLOYED"
+    assert read_box("ACME LLC", True, rules).company == "ACME LLC"
+    assert read_box("UN EMPLOYED", False, rules).status == "NOT EMPLOYED"
 
 
-# Occupations the work tests read as listed in the occupation table, each with its category.
 WORK_CATEGORIES = {
     "ATTORNEY": "LEGAL",
     "LAW": "LEGAL",
@@ -417,73 +278,87 @@ WORK_CATEGORIES = {
     "VENTURE CAPITALIST": "FINANCE / INVESTMENT",
     "VOLUNTEER": "NONPROFIT / PHILANTHROPY",
     "WEALTH MANAGEMENT": "FINANCE / INVESTMENT",
+    "PARTNER": "MANAGEMENT",
+    "ENGINEER": "TECHNOLOGY",
+    "TEACHER": "EDUCATION",
+    "INDEPENDENT CONTRACTOR": "SELF-EMPLOYED",
+    "RETIRED": "RETIRED",
+    "HOMEMAKER": "HOMEMAKER",
 }
-# Company names the work tests read as reviewed: a company name, and a second spelling of one.
-WORK_COMPANY_ROWS = (("WOLF, RIFKIN", "WOLF RIFKIN"), ("SKY MANAGEMENT CORPORATION", "SKY MANAGEMENT", "spelling"))
+WORK_OCCUPATION_ROWS = (
+    {"text": "SELF", "occupation": "SELF-EMPLOYED", "status": "SELF-EMPLOYED"},
+    {"text": "SSELF", "occupation": "SELF-EMPLOYED", "status": "SELF-EMPLOYED"},
+    {"text": "UNEMPLOYED", "occupation": "NOT EMPLOYED", "status": "NOT EMPLOYED"},
+    {"text": "ATTY", "occupation": "ATTORNEY", "category": "LEGAL"},
+    {"text": "DR", "occupation": "DOCTOR"},
+    {"text": "PRIVATE", "occupation": "[CLEAR]"},
+    {"text": "COMPANY", "occupation": "[CLEAR]"},
+    {"text": "NOT PROVIDING", "occupation": "[CLEAR]"},
+    {"text": "RETIRED TEACHER", "occupation": "TEACHER", "status": "RETIRED", "category": "EDUCATION"},
+    {"text": "UCLA RETIRED", "occupation": "RETIRED", "status": "RETIRED", "category": "RETIRED"},
+    {"text": "HOUSEWIFE", "occupation": "HOMEMAKER", "status": "HOMEMAKER", "category": "HOMEMAKER"},
+)
+WORK_COMPANY_ROWS = (
+    ("WOLF, RIFKIN", "WOLF RIFKIN"),
+    ("SKY MANAGEMENT CORPORATION", "SKY MANAGEMENT"),
+    ("ACME CO", "ACME COMPANY", "spelling"),
+    ("UCLA RETIRED", "UCLA"),
+)
+
+
+def _work():
+    """Return the work rules the work tests read."""
+    return work(*WORK_COMPANY_ROWS, categories=WORK_CATEGORIES, occupation_rows=WORK_OCCUPATION_ROWS)
 
 
 def _read(rows):
-    """(employer, occupation) as read for filings.
-
-    Each filing is given as (name, filed employer, filed occupation).
-    """
-    from fec.cleaning.work.work_fields import read_work
+    """Return each filing's company, status and occupation as read."""
+    from fec.clean.work import read_work
 
     df = pd.DataFrame(rows, columns=["contributor_name", "contributor_employer", "contributor_occupation"])
     df["entity_type"] = "INDIVIDUAL"
     df["contributor_last_name"] = df["contributor_name"].str.split(", ").str[0]
     df["contributor_first_name"] = df["contributor_name"].str.split(", ").str[1]
-    read_work(df, work(*WORK_COMPANY_ROWS, categories=WORK_CATEGORIES))
-    # What the employer box reads: the company, or the work status read_work took out of it.
-    employer = df["contributor_employer"].fillna("").where(df["_work_status"].eq(""), df["_work_status"])
-    return list(zip(employer, df["contributor_occupation"].fillna("")))
+    df["sub_id"] = [str(number) for number in range(len(df))]
+    read_work(df, _work(), pd.Series(dtype=object))
+    return list(zip(df["contributor_employer"].fillna(""), df["_work_status"], df["contributor_occupation"].fillna("")))
 
 
 def test_wrong_results_the_audit_of_2026_11_29_found():
     cases = {
-        # a field in the employer box and the company in the occupation box are swapped back
-        ("A, B", "REAL ESTATE MANAGEMENT", "SKY MANAGEMENT CORPORATION"): ("SKY MANAGEMENT", "REAL ESTATE MANAGEMENT"),
-        # the same field in both boxes is the occupation, not lost
-        ("A, B", "MEDICAL", "MEDICAL"): ("", "MEDICAL"),
-        ("A, B", "REAL ESTATE", "REAL ESTATE"): ("", "REAL ESTATE"),
-        # the same company in both boxes stays the employer
-        ("A, B", "PLANNED ENERGY PARTNERS", "PLANNED ENERGY PARTNERS"): ("PLANNED ENERGY PARTNERS", ""),
-        # the donor's own name in the text says self-employed only as a whole word
-        ("LEE, AL", "ALLENCOMM", "ALLENCOMM"): ("ALLENCOMM", ""),
-        ("MESSER, HAL", "MESSER VENTURES", "MESSER VENTURES"): ("MESSER VENTURES", "SELF-EMPLOYED"),
-        # a refusal in other words names no employer, and leaves no occupation
-        ("A, B", "NOT PROVIDING", "NOT PROVIDING"): ("", ""),
-        ("A, B", "NOT SAYING", "ENGINEER"): ("", "ENGINEER"),
-        ("A, B", "ACME LLC", "PRIVATE"): ("ACME LLC", ""),
+        ("A, B", "REAL ESTATE MANAGEMENT", "SKY MANAGEMENT CORPORATION"): (
+            "SKY MANAGEMENT",
+            "",
+            "REAL ESTATE MANAGEMENT",
+        ),
+        ("A, B", "MEDICAL", "MEDICAL"): ("", "", "MEDICAL"),
+        ("A, B", "REAL ESTATE", "REAL ESTATE"): ("", "", "REAL ESTATE"),
+        ("A, B", "NOT PROVIDING", "NOT PROVIDING"): ("", "", ""),
+        ("A, B", "NOT PROVIDING", "ENGINEER"): ("", "", "ENGINEER"),
+        ("A, B", "ACME LLC", "PRIVATE"): ("ACME LLC", "", ""),
     }
     assert dict(zip(cases, _read(list(cases)), strict=True)) == cases
 
 
 def test_a_company_one_letter_from_a_job_noun_is_still_an_employer():
-    from fec.cleaning.work.employer_status import is_real_employer
-
-    # No slip of a job title is guessed: GARTNER is one letter from PARTNER and names a company.
-    assert is_real_employer("GARTNER")
-    assert not is_real_employer("PARTNER")
-    assert not is_real_employer("NOT PROVIDING")
+    assert _read([("A, B", "GARTNER", "ANALYST"), ("A, B", "PARTNER", "")]) == [
+        ("GARTNER", "", "ANALYST"),
+        ("", "", "PARTNER"),
+    ]
 
 
 def test_a_field_is_kept_as_filed_not_written_out_as_a_job():
-    from fec.cleaning.work.occupation_categories import category_of
+    from fec.clean.work import read_box
 
-    # LAW was rewritten to LAWYER and MED to MEDICAL DOCTOR: jobs the filings do not name.
     assert _read([("A, B", "ACME LLC", "LAW"), ("A, B", "SELF", "MED")]) == [
-        ("ACME LLC", "LAW"),
-        ("SELF-EMPLOYED", "MED"),
+        ("ACME LLC", "", "LAW"),
+        ("", "SELF-EMPLOYED", "MED"),
     ]
-    assert category_of("LAW", WORK_CATEGORIES) == "LEGAL"
-    assert category_of("MED", WORK_CATEGORIES) == "OTHER"
+    assert read_box("LAW", False, _work()).category == "LEGAL"
+    assert read_box("MED", False, _work()).category == ""
 
 
 def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
-    from fec.cleaning.work.company_names import canonicalize_current_employers
-
-    # TH is TEAMHEALTH for the donor of filing 4072420241978925735 only.
     reviewed = company_names(("TH", "TEAMHEALTH", "spelling", "4072420241978925735"))
     df = pd.DataFrame(
         {
@@ -492,40 +367,38 @@ def test_a_short_employer_is_named_only_by_a_rule_of_its_donor():
             "entity_type": "INDIVIDUAL",
             "identity_status": "confirmed",
             "contributor_employer": [None, None, None],
-            "_short_employer": ["TH", "TH", "TH"],
+            "_employer_text": ["TH", "TH", "TH"],
         }
     )
-    canonicalize_current_employers(df, reviewed)
+    apply_donor_company_rows(df, reviewed)
     assert df["contributor_employer"].fillna("").tolist() == ["TEAMHEALTH", "TEAMHEALTH", ""]
-    # Read alone, two letters name nothing.
-    assert _read([("A, B", "TH", "DR")]) == [("", "DOCTOR")]
+    assert _read([("A, B", "TH", "DR")]) == [("", "", "DOCTOR")]
 
 
 def _employers_after_names(filings, reviewed=None):
-    from fec.cleaning.work.company_names import canonicalize_current_employers
-
+    """Return employers after the donor company rows apply."""
     df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
     df = df.assign(
         sub_id=[str(number) for number in range(len(df))],
         entity_type="INDIVIDUAL",
         identity_status="confirmed",
-        _short_employer=None,
+        _employer_text="",
     )
-    canonicalize_current_employers(df, reviewed or company_names())
+    apply_donor_company_rows(df, reviewed or company_names())
     return df["contributor_employer"].tolist()
 
 
 def test_donor_matching_compares_employers_by_whole_words():
-    from fec.matching.name_compare import normalize_employer
+    from fec.match.proof import normalize_employer
 
     assert normalize_employer("The Acme Co.") == normalize_employer("ACME CORP") == "ACME"
-    # " CO" and " INC" inside a word are letters of that word, not a legal form.
     assert normalize_employer("COHEN CONSULTING") == "COHEN CONSULTING"
     assert normalize_employer("FIRST INCOME FUND") == "FIRST INCOME FUND"
 
 
 def _pairs_to_read(filings, reviewed=None):
-    from fec.cleaning.work.company_names import own_spelling_pairs
+    """Return one donor's employer name pairs left to read."""
+    from fec.clean.work import own_spelling_pairs
 
     df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
     df = df.assign(
@@ -536,7 +409,6 @@ def _pairs_to_read(filings, reviewed=None):
 
 
 def test_code_never_chooses_between_two_names_of_one_donor():
-    # A slip, a legal form, a shorter name: each stays as filed, however often the donor files the other.
     filings = [("a", "ACUITY CAPITAL LLC")] * 3 + [("a", "ACUTIY CAPITAL LLC"), ("a", "ACUITY CAPITAL")]
     filings += [("b", "ARDEA")] * 5 + [("b", "ARDEA PARTNERS")]
     assert _employers_after_names(filings) == [name for _donor, name in filings]
@@ -547,10 +419,8 @@ def test_two_names_of_one_donor_that_may_be_one_company_are_listed_for_a_reviewe
     assert _pairs_to_read(filings) == [("ACUITY CAPITAL LLC", "ACUTIY CAPITAL LLC", "slip")]
     filings = [("a", "JASPER RIVER LLC")] * 2 + [("a", "JASPER RIVER"), ("b", "JASPER RIVER")]
     assert _pairs_to_read(filings) == [("JASPER RIVER", "JASPER RIVER LLC", "legal form")]
-    # One name starts with every word of the other: a short form, a unit, a renamed firm or another firm.
     filings = [("a", "THE ARDEA LLC")] * 2 + [("a", "ARDEA PARTNERS LP"), ("a", "ARDEAN")]
     assert _pairs_to_read(filings) == [("ARDEA PARTNERS LP", "THE ARDEA LLC", "shorter name")]
-    # A number is never a slip, a short name is too little to go on, and two donors prove nothing.
     filings = [("a", "STORE 12 OUTLET")] * 2 + [("a", "STORE 13 OUTLET")] + [("a", "TKB CO")] * 2 + [("a", "TK CO")]
     filings += [("b", "DELTA"), ("c", "DELTA GALIL")]
     assert _pairs_to_read(filings) == []
@@ -563,28 +433,24 @@ def test_a_pair_a_person_kept_apart_leaves_the_list():
 
 
 def test_a_pair_kept_apart_for_one_donor_leaves_the_list_for_that_donor_only():
-    # The row is anchored on filing 0, donor a: donor b's same pair is still listed.
     filings = [("a", "WELLS FARGO"), ("a", "WELLS FARGO ADVISORS"), ("b", "WELLS FARGO"), ("b", "WELLS FARGO ADVISORS")]
     reviewed = company_names(("WELLS FARGO", "WELLS FARGO ADVISORS", "apart", "0"))
     assert _pairs_to_read(filings, reviewed) == [("WELLS FARGO", "WELLS FARGO ADVISORS", "shorter name")]
 
 
 def test_rules_that_contradict_each_other_stop_the_run():
-    # A global row joins what another row keeps apart.
     with pytest.raises(ValueError, match="both join and keep apart"):
-        company_names(("GOOGLE LLC", "GOOGLE", "spelling"), ("GOOGLE LLC", "GOOGLE", "apart"))
-    # A donor's row joins what a row keeps apart.
+        company_names(("GOOGLE LLC", "GOOGLE", "spelling"), ("GOOGLE, LLC", "GOOGLE", "apart"))
     reviewed = company_names(("DELTA", "DELTA GALIL", "apart"), ("DELTA", "DELTA GALIL", "spelling", "0"))
     with pytest.raises(ValueError, match="joins names kept apart"):
         _employers_after_names([("a", "DELTA")], reviewed)
-    # A donor's row leads to another row of that donor instead of naming the last name.
     reviewed = company_names(("YS YECH", "YS TECH", "spelling", "0"), ("YS TECH", "YS TECH USA", "spelling", "0"))
     with pytest.raises(ValueError, match="leads to another row"):
         _employers_after_names([("a", "YS YECH"), ("a", "YS TECH")], reviewed)
 
 
 def test_an_apart_row_joins_nothing():
-    from fec.cleaning.work.company_names import reviewed_employer_name
+    from fec.clean.work import reviewed_employer_name
 
     reviewed = company_names(("COMPASS", "COMPASS INC", "apart"))
     assert frozenset(("COMPASS", "COMPASS INC")) in reviewed.apart_for_everyone
@@ -593,7 +459,7 @@ def test_an_apart_row_joins_nothing():
 
 
 def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
-    from fec.cleaning.work.previous_employer import resolve_employers
+    from fec.clean.work import resolve_employers
 
     df = pd.DataFrame(
         {
@@ -601,113 +467,66 @@ def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
             "donor_key": ["a", "b", "c", "d", "e", "f"],
             "identity_status": "confirmed",
             "entity_type": "INDIVIDUAL",
-            "contributor_employer": [None, None, None, None, "ACME LLC", None],
-            "_work_status": ["SELF-EMPLOYED", "", "RETIRED", "", "", "SELF-EMPLOYED"],
-            "contributor_occupation": ["HOMEMAKER", "HOMEMAKER", "LAWYER", "RETIRED", "ATTORNEY", "ATTORNEY"],
-            "occupation_category": ["HOMEMAKER", "HOMEMAKER", "LEGAL", "RETIRED", "LEGAL", "LEGAL"],
+            "contributor_employer": [None, "ACME LLC", "JAMS", None, "ACME LLC", "BETA LLC"],
+            "_work_status": ["SELF-EMPLOYED", "NOT EMPLOYED", "RETIRED", "", "", "SELF-EMPLOYED"],
             "contribution_receipt_date": "2026-01-01",
-            "previous_employer": "",
         }
     )
-    resolve_employers(df, (), work(categories=WORK_CATEGORIES))
-    # RETIRED beside LAWYER and RETIRED as the occupation are both retired; no status stays in the employer box.
+    resolve_employers(df, (), _work())
     assert df["employer_status"].tolist() == [
-        "not_employed",
+        "self_employed",
         "not_employed",
         "retired",
-        "retired",
+        "missing",
         "active",
         "self_employed",
     ]
-    assert df["contributor_employer"].fillna("").tolist() == ["", "", "", "", "ACME LLC", ""]
+    assert df["contributor_employer"].fillna("").tolist() == ["", "", "", "", "ACME LLC", "BETA LLC"]
+    assert df["previous_employer"].tolist() == ["", "", "JAMS", "", "", ""]
 
 
 def test_work_fields_are_read_from_the_filed_pair():
     cases = {
-        # each field on its own
-        ("A, B", "SELF", "ATTORNEY"): ("SELF-EMPLOYED", "ATTORNEY"),
-        ("A, B", "ACME LLC", "ATTY"): ("ACME LLC", "ATTORNEY"),
-        ("A, B", "ACME LLC", "XXX"): ("ACME LLC", ""),
-        ("A, B", "", "RETIRED TEACHER"): ("RETIRED", "TEACHER"),
-        ("A, B", "UCLA RETIRED", "PROFESSOR"): ("RETIRED", "PROFESSOR"),
-        # a status in one box fills the other
-        ("A, B", "HOUSEWIFE", ""): ("NOT EMPLOYED", "HOMEMAKER"),
-        # No status is written as the employer: HOMEMAKER gives the status (classify_employer_status).
-        ("A, B", "NONE", "HOMEMAKER"): ("", "HOMEMAKER"),
-        ("A, B", "SELF EMPLOYEED", ""): ("SELF-EMPLOYED", ""),
-        # an employer that names none
-        ("A, B", "NOTYOURBUSINESS", "NOTYOURBUSINESS"): ("", ""),
-        ("A, B", "VOLUNTEER", "VOLUNTEER"): ("", "VOLUNTEER"),
-        ("A, B", "43209876", "LIBRARIAN"): ("", "LIBRARIAN"),
-        ("A, B", "A@B.COM", "ENGINEER"): ("", "ENGINEER"),
-        ("A, B", "GE", "ENGINEER"): ("GE", "ENGINEER"),
-        # a job in the employer box: swapped with a company, never a guessed SELF-EMPLOYED
-        ("A, B", "ATTORNEY", "WOLF, RIFKIN"): ("WOLF RIFKIN", "ATTORNEY"),
-        ("A, B", "CARDIOLOGIST", "CARDIOLOGY PC"): ("CARDIOLOGY PC", "CARDIOLOGIST"),
-        ("A, B", "DESIGNER", "SELF-EMPLOYED"): ("SELF-EMPLOYED", "DESIGNER"),
-        ("A, B", "ATTORNEY", ""): ("", "ATTORNEY"),
-        ("A, B", "OWNER", ""): ("SELF-EMPLOYED", "OWNER"),
-        ("A, B", "ATTORNEY", "RETIRED"): ("RETIRED", "ATTORNEY"),
-        ("A, B", "CONSULTANT", "INVESTOR"): ("", "INVESTOR"),
-        ("A, B", "CONSULTANT", "PROJECT MANAGEMENT CONSULTANT"): (
-            "",
-            "PROJECT MANAGEMENT CONSULTANT",
-        ),
-        ("A, B", "ATTORNEY", "ATTORNEY"): ("", "ATTORNEY"),
-        # a company in the occupation box: the role stays, the company moves to an open employer
-        ("A, B", "", "PRESIDENT, RELAY HUMAN CLOUD, INC"): ("RELAY HUMAN CLOUD INC", "PRESIDENT"),
-        ("A, B", "BOXER PROPERTY CORP", "CEO AT ACME LLC"): ("BOXER PROPERTY CORP", "CEO AT ACME LLC"),
-        ("A, B", "", "MD ANDERSON CANCER CENTER INC"): ("MD ANDERSON CANCER CENTER INC", ""),
-        ("A, B", "ACME LLC", "PRESIDENT OF HEALTH TECH COMPANY"): (
-            "ACME LLC",
-            "PRESIDENT OF HEALTH TECH COMPANY",
-        ),
-        ("A, B", "SELF-EMPLOYED", "COMPANY"): ("SELF-EMPLOYED", ""),
-        # the donor's own name is no employer, unless it carries a legal form
-        ("DOE, JANE", "JANE DOE", "WRITER"): ("SELF-EMPLOYED", "WRITER"),
-        ("DOE, JANE", "JANE DOE LLC", "WRITER"): ("JANE DOE LLC", "WRITER"),
-        # the occupation is a name this donor files as their employer elsewhere
-        ("BRUST, RANDY", "SELF-EMPLOYED", "CRESCENT REALTY ADVISORS"): (
-            "CRESCENT REALTY ADVISORS",
-            "",
-        ),
-        ("BRUST, RANDY", "CRESCENT REALTY ADVISORS", "REAL ESTATE"): (
-            "CRESCENT REALTY ADVISORS",
-            "REAL ESTATE",
-        ),
+        ("A, B", "SELF", "ATTORNEY"): ("", "SELF-EMPLOYED", "ATTORNEY"),
+        ("A, B", "ACME LLC", "ATTY"): ("ACME LLC", "", "ATTORNEY"),
+        ("A, B", "ACME LLC", "XXX"): ("ACME LLC", "", "XXX"),
+        ("A, B", "", "RETIRED TEACHER"): ("", "RETIRED", "TEACHER"),
+        ("A, B", "UCLA RETIRED", "PROFESSOR"): ("UCLA", "RETIRED", "PROFESSOR"),
+        ("A, B", "HOUSEWIFE", ""): ("", "NOT EMPLOYED", ""),
+        ("A, B", "NONE", "HOMEMAKER"): ("", "NOT EMPLOYED", "HOMEMAKER"),
+        ("A, B", "SELF EMPLOYEED", ""): ("", "SELF-EMPLOYED", ""),
+        ("A, B", "ACME LLC", "INDEPENDENT CONTRACTOR"): ("ACME LLC", "SELF-EMPLOYED", "INDEPENDENT CONTRACTOR"),
+        ("A, B", "SELF", "RETIRED"): ("", "RETIRED", "RETIRED"),
+        ("A, B", "HOUSEWIFE", "RETIRED"): ("", "RETIRED", "RETIRED"),
+        ("A, B", "VOLUNTEER", "VOLUNTEER"): ("", "", "VOLUNTEER"),
+        ("A, B", "43209876", "LIBRARIAN"): ("", "", "LIBRARIAN"),
+        ("A, B", "A@B.COM", "ENGINEER"): ("", "", "ENGINEER"),
+        ("A, B", "NM", "ENGINEER"): ("", "", "ENGINEER"),
+        ("A, B", "ATTORNEY", "WOLF, RIFKIN"): ("WOLF RIFKIN", "", "ATTORNEY"),
+        ("A, B", "ATTORNEY", ""): ("", "", "ATTORNEY"),
+        ("A, B", "ATTORNEY", "RETIRED"): ("", "RETIRED", "ATTORNEY"),
+        ("A, B", "CONSULTANT", "INVESTOR"): ("CONSULTANT", "", "INVESTOR"),
+        ("A, B", "ATTORNEY", "ATTORNEY"): ("", "", "ATTORNEY"),
+        ("A, B", "", "ACME CO"): ("", "", "ACME CO"),
+        ("A, B", "ACME CO", ""): ("ACME COMPANY", "", ""),
+        ("A, B", "SELF-EMPLOYED", "COMPANY"): ("", "SELF-EMPLOYED", ""),
+        ("DOE, JANE", "JANE DOE", "WRITER"): ("", "SELF-EMPLOYED", "WRITER"),
+        ("DOE, JANE", "JANE DOE LLC", "WRITER"): ("JANE DOE LLC", "", "WRITER"),
     }
-    assert dict(zip(cases, _read(list(cases)))) == cases
+    assert dict(zip(cases, _read(list(cases)), strict=True)) == cases
 
 
-def test_placeholder_employers_are_one_list():
-    from fec.cleaning.work.work_fields import names_no_employer
+def test_a_box_without_a_row_is_a_company_or_a_job_unless_it_names_nothing():
+    from fec.clean.work import read_box
 
-    values = ["43209876", "A@B.COM", "XXX", "NM", "GE", "N A", "PRIVATE", "ACME LLC"]
-    assert [names_no_employer(v) for v in values] == [
-        True,
-        True,
-        True,
-        True,
-        False,
-        True,
-        True,
-        False,
-    ]
-
-
-def test_occupation_corrections_are_one_table():
-    from fec.vocabulary.work_words import OCCUPATION_CORRECTIONS, TEXT_CORRECTIONS
-
-    # No correction leads to another listed form: a filed value is corrected in one step.
-    assert not [
-        k for k, v in OCCUPATION_CORRECTIONS.items() if v in OCCUPATION_CORRECTIONS and OCCUPATION_CORRECTIONS[v] != v
-    ]
-    assert OCCUPATION_CORRECTIONS["ATTY"] == "ATTORNEY" and "ATTY" in TEXT_CORRECTIONS
-    assert OCCUPATION_CORRECTIONS["XXX"] is None and "XXX" not in TEXT_CORRECTIONS
+    rules = work(("GE", "GE"))
+    values = ["43209876", "A@B.COM", "NM", "GE", "ACME LLC"]
+    assert [read_box(value, True, rules).company for value in values] == ["", "", "", "GE", "ACME LLC"]
+    assert [read_box(value, False, rules).job for value in values] == ["", "", "", "", "ACME LLC"]
 
 
 def test_a_name_is_read_once_from_its_three_boxes():
-    from fec.cleaning.contributor_names import read_name
+    from fec.clean.names import read_name
 
     assert read_name("GALICI, SR., DR. VINCENT", "DR. VINCENT", "GALICI, SR.") == (
         "GALICI, VINCENT",
@@ -728,13 +547,13 @@ def test_a_name_is_read_once_from_its_three_boxes():
         "YOUNGMAN, CARL M",
         "CARL M",
         "YOUNGMAN",
-    )  # no period, in the name and in its two boxes alike
+    )
     assert read_name("BERGER, J.R.", "J.R.", "BERGER") == ("BERGER, J R", "J R", "BERGER")
     assert read_name("OSHER, LOREN MARK", "LOREN", "OSHER") == (
         "OSHER, LOREN MARK",
         "LOREN MARK",
         "OSHER",
-    )  # filed given names kept
+    )
     assert read_name("ELLIOTT FELSON, ELLIOTT FELSON", "ELLIOTT FELSON", "ELLIOTT FELSON") == (
         "FELSON, ELLIOTT",
         "ELLIOTT",
@@ -744,7 +563,7 @@ def test_a_name_is_read_once_from_its_three_boxes():
         "MOND, MRS",
         "",
         "MOND",
-    )  # a title is no first name
+    )
     assert read_name("DE TOLEDO, PHILIP", "PHILIP", "DE TOLEDO") == (
         "DE TOLEDO, PHILIP",
         "PHILIP",
@@ -758,33 +577,42 @@ def test_a_name_is_read_once_from_its_three_boxes():
 
 
 def test_reviewed_filing_cells_replace_or_clear():
-    from fec.cleaning.filing_corrections import apply_filing_corrections
+    from fec.rules import apply_filing_corrections
 
-    # A reviewed employer is read as a filed one is: & is AND, a reviewed name wins.
     rows = filing_corrections(
         {"sub_id": "10", "contributor_employer": "Smith & Jones, LLC", "source": "test"},
         {"sub_id": "11", "contributor_employer": "[CLEAR]", "source": "test"},
-        {"sub_id": "12", "contributor_employer": "SPGI", "source": "test"},
-        # A column of the file with no filled cell stops apply_filing_corrections: this row fills every one.
-        dict.fromkeys(FILING_CORRECTION_COLUMNS, "OTHER") | {"sub_id": "13"},
-        company_rows=(("SPGI", "S&P GLOBAL"),),
+        dict.fromkeys(RULE_FILES["filing_corrections.csv"][0].split(), "OTHER") | {"sub_id": "13"},
     )
-    df = pd.DataFrame({"sub_id": ["10", "11", "12", "1"], "contributor_employer": "FILED"})
-    for column in rows.columns.drop("contributor_employer"):
-        df[column] = "FILED"
+    df = pd.DataFrame({"sub_id": ["10", "11", "1"], "contributor_employer": "FILED", "contributor_occupation": "JOB"})
     apply_filing_corrections(df, rows)
-    assert df["contributor_employer"][0] == "SMITH AND JONES LLC"
-    assert pd.isna(df["contributor_employer"][1])
-    assert df["contributor_employer"][2] == "S&P GLOBAL"
-    assert df["contributor_employer"][3] == "FILED"
+    assert df["contributor_employer"].fillna("").tolist() == ["Smith & Jones, LLC", "", "FILED"]
+    assert df["contributor_occupation"].tolist() == ["JOB"] * 3
+
+
+def test_a_corrected_occupation_takes_its_own_category_unless_the_row_gives_one():
+    from fec.clean.work import read_work
+    from fec.rules import apply_filing_corrections, reviewed_categories
+
+    rows = filing_corrections(
+        {"sub_id": "1", "contributor_occupation": "ATTY", "contributor_employer": "ACME LLC"},
+        {"sub_id": "2", "contributor_occupation": "ATTY", "occupation_category": "OTHER"},
+    )
+    df = pd.DataFrame(
+        {"sub_id": ["1", "2", "3"], "contributor_occupation": "FILER", "contributor_employer": "ACME LLC"}
+    )
+    df = df.assign(entity_type="INDIVIDUAL", contributor_first_name="", contributor_last_name="")
+    apply_filing_corrections(df, rows)
+    read_work(df, _work(), reviewed_categories(rows))
+    assert df["contributor_occupation"].tolist() == ["ATTORNEY", "ATTORNEY", "FILER"]
+    assert df["occupation_category"].tolist() == ["LEGAL", "OTHER", ""]
 
 
 def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
-    """Run previous_employers on filings of (donor, date, status, employer, own company, identity)."""
-    from fec.cleaning.work import previous_employer
+    """Run previous_employers on these filings."""
+    from fec.clean import work as previous_employer
 
-    reviewed = tmp_path / "previous_employers.csv"
-    reviewed.write_text("sub_id,name,previous_employer,source,note\n" + reviewed_rows, encoding="utf-8")
+    written = csv.DictReader(io.StringIO("sub_id,name,previous_employer,source,note\n" + reviewed_rows))
     df = pd.DataFrame(
         {
             "sub_id": [str(1000 + number) for number in range(len(filings))],
@@ -797,30 +625,30 @@ def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
         }
     )
     status = pd.Series([filing[2] for filing in filings])
-    if row_order is not None:  # the same filings, with the same sub_ids, in another row order
+    df["contributor_employer"] = df["contributor_employer"].where(status.isin(["active", "self_employed"]), "")
+    df.loc[status.eq("retired"), "contributor_employer"] = df.loc[status.eq("retired"), "previous_employer"]
+    if row_order is not None:
         df, status = df.loc[row_order], status.loc[row_order]
-    reviewed_rows = previous_employer.read_previous_employers(reviewed)
-    return previous_employer.previous_employers(df, status, reviewed_rows, work())
+    reviewed = tuple(rule_rows("filing_corrections.csv", *written))
+    return previous_employer.previous_employers(df, status, reviewed, work())
 
 
 def test_previous_employer_comes_from_an_earlier_filing_never_a_later_one(tmp_path):
     filings = [
-        # MAGIC, then retired, then not employed: the earlier job is the former employer
         ("epstein", "2024-02-10", "active", "MAGIC", "", "confirmed"),
         ("epstein", "2024-05-21", "retired", "RETIRED", "", "confirmed"),
         ("epstein", "2025-09-28", "not_employed", "NOT EMPLOYED", "", "confirmed"),
         ("epstein", "2025-10-01", "retired", "RETIRED", "", "confirmed"),
-        # retired, then a new job: the later job is not written back onto the earlier filing
         ("adler", "2022-03-21", "retired", "RETIRED", "", "confirmed"),
         ("adler", "2023-06-01", "active", "ACME", "", "confirmed"),
         ("adler", "2025-01-10", "retired", "RETIRED", "", "confirmed"),
     ]
     found = _previous_employers_of(filings, tmp_path)
     assert found[1] == "MAGIC"
-    assert found[3] == "MAGIC"  # a NOT EMPLOYED filing between passes it on
+    assert found[3] == "MAGIC"
     assert found[4] == ""
     assert found[6] == "ACME"
-    assert (found[[0, 2, 5]] == "").all()  # only retired filings carry one
+    assert (found[[0, 2, 5]] == "").all()
 
 
 def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later(tmp_path):
@@ -831,8 +659,8 @@ def test_a_retired_filing_keeps_the_company_it_names_when_the_donor_works_later(
         ("shamah", "2024-10-22", "active", "NEW FIRM", "", "confirmed"),
     ]
     found = _previous_employers_of(filings, tmp_path)
-    assert found[1] == "FIT FOR LIFE"  # its own company comes before the earlier job
-    assert found[2] == "FIT FOR LIFE"  # an earlier retired filing's own company is carried on
+    assert found[1] == "FIT FOR LIFE"
+    assert found[2] == "FIT FOR LIFE"
 
 
 def test_a_reviewed_previous_employer_wins_on_every_retired_filing(tmp_path):
@@ -869,13 +697,12 @@ def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order(tmp_path):
     ]
     found = _previous_employers_of(filings, tmp_path)
     reordered = _previous_employers_of(filings, tmp_path, row_order=[2, 1, 0])
-    # on one day the lower sub_id comes first: the job of sub_id 1001 is before the retired 1002
     assert found[2] == "OTHER FIRM"
     assert reordered[2] == "OTHER FIRM"
 
 
 def test_reading_a_cleaned_name_again_changes_nothing():
-    from fec.cleaning.contributor_names import read_name
+    from fec.clean.names import read_name
     from tests.fixtures.build_golden import SAMPLE_RAW
 
     filed = pd.read_csv(SAMPLE_RAW, dtype=str, keep_default_na=False)
@@ -893,7 +720,6 @@ def test_initials_and_a_second_name_after_a_separator_are_listed_as_their_own_ki
     assert _pairs_to_read(filings) == [("BMA", "BRAMAN MANAGEMENT ASSOCIATION", "initials")]
     filings = [("a", "SUMMIT HEALTH")] * 2 + [("a", "SUMMIT HEALTH / VILLAGEMD")]
     assert _pairs_to_read(filings) == [("SUMMIT HEALTH", "SUMMIT HEALTH / VILLAGEMD", "second name after a separator")]
-    # An apostrophe is no difference: the two names are listed.
     filings = [("a", "EDDIES")] * 2 + [("a", "EDDIE'S OF ROLAND PARK")]
     assert _pairs_to_read(filings) == [("EDDIE'S OF ROLAND PARK", "EDDIES", "shorter name")]
 
@@ -905,3 +731,62 @@ def test_a_company_word_written_short_is_its_own_kind_and_a_word_may_mean_two():
     assert _pairs_to_read([("a", "BERMAN ENT"), ("a", "BERMAN ENTERPRISES")])[0][2] == "short word"
     assert _pairs_to_read([("a", "ABRAMS ENT"), ("a", "ABRAMS ENTERTAINMENT")])[0][2] == "short word"
     assert _pairs_to_read([("a", "ATLANTIC ENT"), ("a", "ATLANTIC ENERGY")]) == []
+
+
+def test_a_missing_value_is_written_in_no_other_list():
+    from fec.common import WORDS_CSV, read_rows
+
+    rows = read_rows(WORDS_CSV)
+    missing = {row["word"] for row in rows if row["list"] == "missing_values"}
+    elsewhere = {(row["list"], row["word"]) for row in rows if row["list"] != "missing_values"}
+    assert not {(name, word) for name, word in elsewhere if word in missing}
+
+
+def test_iv_ends_a_surname_only_after_a_comma():
+    from fec.clean.names import read_name
+
+    assert read_name("SMITH, JOHN", "JOHN", "SMITH, IV") == ("SMITH, JOHN", "JOHN", "SMITH")
+    assert read_name("SMITH IV, JOHN", "JOHN", "SMITH IV") == ("SMITH IV, JOHN", "JOHN", "SMITH IV")
+
+
+def test_a_reviewed_name_row_gives_the_name_and_the_type():
+    from fec.clean.names import read_names
+
+    rules = name_rules(
+        {
+            "action": "name_fix",
+            "name_a": "BANK, FIRST CENTRAL",
+            "canonical_name": "FIRST CENTRAL SAVINGS BANK",
+            "entity_type": "ORGANIZATION",
+        },
+        {"action": "name_fix", "name_a": "SCHIFF FOR CONGRESS", "canonical_name": "SCHIFF FOR SENATE"},
+        {"action": "name_fix", "sub_id": "3", "canonical_name": "GAFFEN, YEHUDI"},
+        {"action": "entity_type", "name_a": "HDS HERCULES", "entity_type": "ORGANIZATION"},
+    )
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3", "4"],
+            "contributor_name": ["BANK, FIRST CENTRAL", "SCHIFF FOR CONGRESS", "GAFFEN, YEHDUI", "HDS HERCULES"],
+            "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI", None],
+            "contributor_last_name": ["BANK", None, "GAFFEN", None],
+            "contributor_employer": ["SELF", None, "ACME", None],
+            "contributor_occupation": ["BANKER", None, "CEO", None],
+            "fec_entity_type": ["IND", "PAC", "IND", "PAC"],
+            "is_individual": [True, False, True, False],
+        }
+    )
+    read_names(df, rules, company_names())
+    assert df["contributor_name"].tolist() == [
+        "FIRST CENTRAL SAVINGS BANK",
+        "SCHIFF FOR SENATE",
+        "GAFFEN, YEHUDI",
+        "HDS HERCULES",
+    ]
+    assert df["entity_type"].tolist() == ["ORGANIZATION", "COMMITTEE/PAC", "INDIVIDUAL", "ORGANIZATION"]
+    assert pd.isna(df.at[0, "contributor_employer"]) and df.at[2, "contributor_employer"] == "ACME"
+    assert df.at[2, "contributor_first_name"] == "YEHUDI"
+
+
+def test_a_name_row_cannot_give_a_person_type():
+    with pytest.raises(ValueError, match="line 2 has the unknown entity_type 'INDIVIDUAL'"):
+        name_rules({"action": "name_fix", "name_a": "A", "canonical_name": "B", "entity_type": "INDIVIDUAL"})

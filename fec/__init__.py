@@ -1,1 +1,1 @@
-"""FEC contributions pipeline: pull, clean (with donor matching and employer status), geocode and load."""
+"""FEC pipeline: pull, clean, geocode and load."""

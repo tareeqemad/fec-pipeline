@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""List what the cleaned file changed since the one on main.
+"""List what the cleaned file changed since main."""
 
-Run: python changes.py
-"""
-
-from fec.changes.pipeline import main
+from fec.changes import main
 
 if __name__ == "__main__":
     main()

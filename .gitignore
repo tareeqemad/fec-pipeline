@@ -42,5 +42,5 @@ backup_db/
 # Local agent notes
 AGENTS.md
 
-# Lists and checks each run writes for the owner to read; nothing reads them back
+# Lists and checks each run writes for the owner to read; only categorize.py reads one back (new_occupations.csv)
 data/reports/
