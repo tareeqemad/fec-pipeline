@@ -1,4 +1,4 @@
--- FEC database v1
+-- FEC database, schema v1.3 (2026-12-16) with leadership.donor_id and zcta_county_rel
 -- PostgreSQL 18+; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -25,9 +25,7 @@ CREATE TABLE donors (
     donor_key       TEXT    NOT NULL UNIQUE,
     entity_type     TEXT    NOT NULL CHECK (entity_type IN ('INDIVIDUAL', 'ORGANIZATION', 'COMMITTEE/PAC')),
     first_name      TEXT,
-    last_name       TEXT,
-    identity_status TEXT    NOT NULL DEFAULT 'confirmed'
-                    CHECK (identity_status IN ('confirmed', 'held'))
+    last_name       TEXT
 );
 
 -- Donor and company addresses
@@ -68,18 +66,12 @@ CREATE TABLE donor_employments (
                                                     'not_employed', 'committee',
                                                     'organization', 'missing')),
     previous_employer_id    INT                 REFERENCES employers(employer_id),
-    -- Previous self-employment, for retired donors.
-    previous_self_employed  BOOLEAN             NOT NULL DEFAULT FALSE,
     CONSTRAINT donor_employments_previous_only_retired CHECK (
-        employer_status = 'retired'
-        OR (previous_employer_id IS NULL AND NOT previous_self_employed)
-    ),
-    CONSTRAINT donor_employments_previous_one_kind CHECK (
-        NOT (previous_self_employed AND previous_employer_id IS NOT NULL)
+        employer_status = 'retired' OR previous_employer_id IS NULL
     ),
     -- Keep each filing's employment details separate.
     UNIQUE NULLS NOT DISTINCT (donor_id, employer_id, occupation, employer_status,
-                               previous_employer_id, previous_self_employed, occupation_category_id)
+                               previous_employer_id, occupation_category_id)
 );
 
 -- Contributions
@@ -95,20 +87,11 @@ CREATE TABLE contributions (
     election_cycle      INTEGER         NOT NULL
 );
 
--- Each name a donor's filings give, before the one shown name
-CREATE TABLE donor_name_forms (
-    donor_id    INTEGER NOT NULL REFERENCES donors (donor_id),
-    name_form   TEXT    NOT NULL,
-    filings     INTEGER NOT NULL CHECK (filings > 0),
-    PRIMARY KEY (donor_id, name_form)
-);
-
 -- Indexes
 CREATE INDEX idx_donors_type ON donors (entity_type);
 -- Names are stored as people read them (Haim Saban); searches compare them in capitals.
 CREATE INDEX idx_donors_name ON donors (upper(last_name), upper(first_name));
 CREATE INDEX idx_donors_name_search ON donors USING gin (last_name gin_trgm_ops);
-CREATE INDEX idx_name_forms_search ON donor_name_forms USING gin (name_form gin_trgm_ops);
 
 CREATE INDEX idx_addresses_state ON addresses (state_code);
 CREATE INDEX idx_addresses_zip ON addresses (zip_code);
@@ -138,7 +121,8 @@ CREATE TABLE zip_centroids (
     zip         TEXT                NOT NULL PRIMARY KEY,
     lat         DOUBLE PRECISION    NOT NULL CHECK (lat BETWEEN  -90 AND  90),
     lng         DOUBLE PRECISION    NOT NULL CHECK (lng BETWEEN -180 AND 180),
-    source      TEXT                NOT NULL
+    source      TEXT                NOT NULL,
+    fetched_at  TIMESTAMPTZ         DEFAULT now()
 );
 
 -- The county of each ZIP area; the giving view names it
@@ -184,8 +168,7 @@ SELECT DISTINCT ON (e.donor_id)
     e.occupation,
     e.occupation_category_id,
     e.employer_status,
-    e.previous_employer_id,
-    e.previous_self_employed
+    e.previous_employer_id
 FROM donor_employments e
 LEFT JOIN LATERAL (
     SELECT c.receipt_date, c.sub_id
@@ -221,7 +204,6 @@ SELECT
     d.entity_type,
     d.first_name,
     d.last_name,
-    d.identity_status,
     s.donation_count,
     s.total_amount,
     s.avg_amount,
@@ -240,10 +222,7 @@ SELECT
     e.occupation    AS current_occupation,
     oc.name         AS current_occ_category,
     e.employer_status,
-    COALESCE(
-        prev.name,
-        CASE WHEN e.previous_self_employed THEN 'Self-Employed' END
-    )               AS previous_employer
+    prev.name       AS previous_employer
 FROM donors d
 LEFT JOIN v_donor_stats              s    ON s.donor_id   = d.donor_id
 LEFT JOIN v_donor_current_address    a    ON a.donor_id   = d.donor_id
@@ -334,12 +313,9 @@ CREATE TABLE leadership (
 
 
 -- Database descriptions
-COMMENT ON COLUMN donors.identity_status IS 'confirmed = no identity flag; held = kept separate for review, counted toward nobody. These labels do not prove identity.';
-
 COMMENT ON TABLE occupation_categories IS 'Occupation groups.';
 COMMENT ON TABLE committees            IS 'Committees and related organizations.';
 COMMENT ON TABLE donors                IS 'Donor identities.';
-COMMENT ON TABLE donor_name_forms      IS 'Each name a donor filed under (LAST, FIRST, as filed after reviewed corrections) and its filings, for search: also filed as.';
 COMMENT ON TABLE addresses             IS 'Shared donor and company addresses.';
 COMMENT ON TABLE employers             IS 'Companies and their default addresses.';
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';
@@ -349,6 +325,7 @@ COMMENT ON TABLE leadership            IS 'Leaders and key accomplices from lead
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
 COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and the state FIPS code of their county (from zcta_county_rel).';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
+COMMENT ON COLUMN zip_centroids.fetched_at IS 'When the loader filled the row: zip_centroids.csv carries no date.';
 COMMENT ON TABLE zcta_county_rel       IS 'ZIP Code Tabulation Areas and the county holding most of their land.';
 COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; the chatbot''s analyses read only this view.';
 
@@ -356,7 +333,6 @@ COMMENT ON COLUMN contributions.sub_id IS 'FEC record identifier.';
 COMMENT ON COLUMN committees.committee_id IS 'Internal committee identifier.';
 COMMENT ON COLUMN donor_employments.previous_employer_id IS 'Previous company for a retired donor.';
 COMMENT ON COLUMN donor_employments.employer_status IS 'Employment status for this record.';
-COMMENT ON COLUMN donor_employments.previous_self_employed IS 'Previous self-employment for retired donors.';
 COMMENT ON COLUMN donors.donor_key IS 'Donor identity key from the matching process.';
 COMMENT ON COLUMN leadership.is_leader IS 'The person leads this committee.';
 COMMENT ON COLUMN leadership.is_key_accomplice IS 'The key-accomplice card names this committee (NULL committee: the card names none).';

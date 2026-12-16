@@ -4893,3 +4893,41 @@ MARTY, STAN, DON, VIC, PAM, CLIFF, RUSS, ZACH for ZACHARY), each measured on the
 matching row too; and tell the website it can search `donor_name_forms`. Lines in `fec/`: 5,222 before, 5,284
 after (+62, where the plan hoped for 60 fewer): the slip code went, and the report, the filed-name column, the
 table and the spelling list cost more than it saved. No feature was cut.
+
+## Schema v1.3 (2026-12-16)
+
+The owner's schema v1.3 is the target for `fec/database/schema.sql` and the loader. The database now matches it apart
+from `leadership.donor_id` (the owner approved it) and `zcta_county_rel` (it stays, untouched: the `giving` view reads it for the county).
+
+What changed, and what each part did before:
+
+| Part | Before | Now |
+| --- | --- | --- |
+| `donor_name_forms` | one row per donor and filed name with its filings (21,797 rows), loaded by `load_name_forms`; no view read it | gone, with its index, comment, loader code and test. `contributor_name_filed` stays in the cleaned file and `name_forms.csv` stays a report |
+| `donor_employments.previous_self_employed` | false on every row (nothing filled it); two CHECKs and the UNIQUE named it; `v_donor_current_employment` passed it on and `v_donor_profile` wrote Self-Employed as the previous employer when it was true, which never happened | gone. The CHECK keeps a previous employer on a retired row only; the UNIQUE holds the other six columns |
+| `donors.identity_status` | loaded from the cleaned file (confirmed or held), with a CHECK and a comment. `v_donor_profile`, and `mv_donor_profile` through it, showed the column; no view filtered, counted or joined on it, `giving` never read it, and the grant is SELECT on every table, with no column grant | gone from the database. The cleaned file keeps it: `clean.py`, `geocode.py`, `changes.py` and the quality gates read it |
+| `zip_centroids.fetched_at` | absent | `TIMESTAMPTZ DEFAULT now()`: the time of the load (the transaction's start). `data/reference/zip_centroids.csv` has no date column (zip, lat, lng, source) |
+
+Why the held filings can lose the column (the owner: held filings are a matter between us and are loaded anyway):
+measured on the cleaned file, the 86 held filings have 22 donor keys of their own and none of them is a key of a
+confirmed filing, so in the database each stands as its own donor and adds to no one else's total.
+
+Measured: two loads of the same cleaned file into PostgreSQL 16, before (72b3161) and after, compared relation by
+relation on the columns both have. Every table and view holds the same rows (addresses 27,909, contributions
+228,031, donor_employments 28,517, donors 20,620, giving 228,031, mv_donor_profile 20,620, leadership 168,
+zip_centroids 34,123 and the rest), except the table `donor_name_forms` (gone), the columns `identity_status` (donors,
+v_donor_profile, mv_donor_profile) and `previous_self_employed` (donor_employments, v_donor_current_employment), and
+the new `fetched_at`, the same load time on all 34,123 rows. The cleaned file and the reports are byte-identical:
+`clean.py` was not touched.
+
+The review loaded both versions again into PostgreSQL 16 and found the same: 19 relations equal on their shared
+columns, 0 rows of `donor_employments` joined by the narrower UNIQUE (28,517 both times; `previous_self_employed` was
+true on 0 rows), 22 donors `held` and 20,598 `confirmed` in the earlier `donors` table, 86 held filings ($74,369) under
+22 keys, 0 of them a key of a confirmed filing. Lines in `fec/`: 5,284 before, 5,276 after (-8, where the plan hoped
+for 30: what went was mostly SQL, which is not counted).
+
+Left for the owner: the database no longer says which donors are held, so the website and the chatbot show the 22
+(the joint names, HEALTH, GOOD, POLITICAL NETWORK, SEATTLE) like any donor and count their $74,369 in totals by
+state, county or committee; only `data/output/contributions_cleaned.csv` tells them apart. No schema v1.3 file is in
+the repository: the schema follows the list of the plan, so `fetched_at` allows NULL (the loader fills every row); say
+if v1.3 has it NOT NULL. The search "also filed as" has no table now.

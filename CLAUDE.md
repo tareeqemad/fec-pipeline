@@ -289,8 +289,8 @@ official pages.
   DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 201 donors on
   2026-12-16, a third of them typing slips shown right), most money first, until a `donor_name` row or a
   `nicknames` row decides; a `nicknames` row is a matching row too, measured before it is added. `contributor_name_filed` keeps each
-  filing's name as filed after the reviewed corrections; the loader puts it in `donor_name_forms`, which the
-  website can search ("also filed as").
+  filing's name as filed after the reviewed corrections, in the cleaned file only: the database has no table for
+  it since schema v1.3 (2026-12-16).
 - One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
   or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
   `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
@@ -356,7 +356,12 @@ official pages.
   (2026-12-15).
 - The loader puts every row in through one function, `insert_rows` (`fec/database/tables.py`, 2026-12-16), and
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
-  A company is inserted with its office, after the addresses. `previous_self_employed` is false on every row.
+  A company is inserted with its office, after the addresses.
+- The database is the owner's schema v1.3 (2026-12-16) apart from two things he chose: `leadership.donor_id` (he
+  approved it) and `zcta_county_rel` (it stays). No `donor_name_forms` table, no `previous_self_employed`
+  and no `identity_status` in the database: the cleaned file keeps `identity_status`, and the held filings are
+  loaded as their own donors (22 keys on 2026-12-16, none shared with a confirmed donor), so they count toward no
+  one else. `zip_centroids.fetched_at` is the load time. `docs/decisions.md`, "Schema v1.3 (2026-12-16)".
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

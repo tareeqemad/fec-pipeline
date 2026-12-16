@@ -34,7 +34,6 @@ from fec.database.tables import (
     load_employers,
     load_leadership,
     load_lookups,
-    load_name_forms,
     load_reference_tables,
     offices_under_reviewed_names,
     publishable_offices,
@@ -169,7 +168,6 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: list[dict]) -> None:
 
     logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
     donor_ids = load_donors(cur, df)
-    load_name_forms(cur, df)
     companies = set(employer_names(df))
     offices = [office for office in offices if office["employer_name"] in companies]
     address_ids = load_addresses(cur, df, offices)
