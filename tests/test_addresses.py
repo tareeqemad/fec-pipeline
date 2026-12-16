@@ -277,7 +277,8 @@ def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
     assert standard_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
     assert house_number("2655") == "2655"
     assert not can_have_point("2655|MINNEAPOLIS|MN|55408")
-    filings = pd.DataFrame({"contributor_street_1": ["2655"], "contributor_zip": [""], "contributor_employer": [""]})
+    filing = {"contributor_street_1": ["2655"], "contributor_zip": [""], "contributor_employer": [""]}
+    filings = pd.DataFrame(filing | {"contributor_state": ["MN"], "contributor_name": ["DOE, JANE"]})
     assert proof_of_filings(filings).streets == frozenset()
 
 
@@ -286,7 +287,7 @@ def test_a_street_filed_without_its_type_proves_the_same_street_and_two_types_pr
 
     def proof(street):
         filing = {"contributor_street_1": [street], "contributor_zip": [""], "contributor_employer": [""]}
-        return proof_of_filings(pd.DataFrame(filing))
+        return proof_of_filings(pd.DataFrame(filing | {"contributor_state": ["CA"], "contributor_name": ["DOE, JANE"]}))
 
     # Filed by RABER, SHERRY at 91325 and 91326, and by STROM, CAREY at 90048 and 90049.
     assert share_street(proof("19539 TULSA"), proof("19539 TULSA ST"))

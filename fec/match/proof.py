@@ -2,8 +2,9 @@
 
 A filed name is read as matching compares it, and two first names or surnames may be one (a nickname, a typo).
 What may join two profiles is a shared street, ZIP5 or employer: the owner's rule of 2026-12-14, the same name,
-however rare, never joins on its own. Matching (phases.py), the identity proposals below and changes.py all read
-proof through this file, so it means one thing everywhere (2026-12-15).
+however rare, never joins on its own. Since 2026-12-16 a ZIP5 is no proof when the two sides file two first-name
+forms at two streets in it, and an employer is no proof when the two sides share no state. Matching (phases.py),
+the identity proposals below and changes.py all read proof through this file, so it means one thing everywhere.
 
 identity_proposals lists the donors that may be one person but share no proof (identity_proposals.csv). Four kinds
 of rows, most money first:
@@ -18,10 +19,9 @@ of rows, most money first:
                         apart, or a donor's own company row (anchor_sub_id), applied once donors are known, that
                         makes two employer texts one (LSV, LSV ASSET MANAGEMENT). A reviewed merge_keys row joins
                         them.
-    employer_only_join  two profiles matching joined on a shared employer alone, whose filings name no common
-                        state: one donor now, read so a separate row can part them if they are two people. The row
-                        stays, run after run, until a reviewed merge_keys row naming a filing of each side takes the
-                        pair off the list.
+    proof_refused       two donors of candidate names who share a fact that is not proof (evidence names it): an
+                        employer filed in two states with no state in common, or one ZIP5 where the two sides file
+                        two first-name forms at two streets. A reviewed merge_keys row joins them.
 A pair is listed once: a proposed row takes the place of its pair in the other kinds. A pair a separate row keeps
 apart is not listed: matching does not note it.
 Each row shows both sides as filed: names, cities, ZIPs, streets, employers, first and last date, filings, money,
@@ -114,7 +114,7 @@ def is_surname_variant(last_a: str, last_b: str) -> bool:
     return min(len(last_a), len(last_b)) >= 4 and Levenshtein.distance(last_a, last_b) <= 2
 
 
-_PROOF_FIELDS = ("streets", "zip5s", "employers", "typed_streets_bare")
+_PROOF_FIELDS = ("streets", "zip5s", "employers", "typed_streets_bare", "states", "first_names", "zip5s_with_street")
 
 
 @dataclass(frozen=True)
@@ -126,6 +126,9 @@ class Proof:
     employers: frozenset
     # The streets filed with a type, read without it: 19539 TULSA ST is the street filed as 19539 TULSA.
     typed_streets_bare: frozenset = frozenset()
+    states: frozenset = frozenset()
+    first_names: frozenset = frozenset()
+    zip5s_with_street: frozenset = frozenset()
 
 
 @dataclass(frozen=True)
@@ -158,19 +161,24 @@ def _street_as_proof(street: str, *, with_type: bool = True) -> str:
 
 
 def _proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
-    """Return each filing's street, ZIP5, employer and typed street read bare, as proof compares them ('' for none)."""
+    """Return each filing's facts as proof compares them."""
     streets = upper_text(filings["contributor_street_1"])
     read = {street: _street_as_proof(street) for street in streets.unique()}
     bare = {street: _street_as_proof(street, with_type=False) for street in streets.unique()}
     zip5s = upper_text(filings["contributor_zip"]).str[:5]
+    zip5s = zip5s.where(zip5s.str.len().eq(5), "")
     employers = upper_text(filings["contributor_employer"])
+    names = upper_text(filings["contributor_name"])
     return pd.DataFrame(
         {
             "streets": streets.map(read),
-            "zip5s": zip5s.where(zip5s.str.len().eq(5), ""),
+            "zip5s": zip5s,
             "employers": employers.map(lambda employer: normalize_employer(employer) if employer else ""),
             # Only a street whose type was left out reads otherwise.
             "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
+            "states": upper_text(filings["contributor_state"]),
+            "first_names": names.map(lambda name: normalize_name(name).partition("|")[2]),
+            "zip5s_with_street": zip5s.where(streets.map(read).ne(""), ""),
         },
         index=filings.index,
     )
@@ -188,18 +196,36 @@ def share_street(proof_a: Proof, proof_b: Proof) -> bool:
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
 
+def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
+    """Tell whether a shared ZIP5 proves one person."""
+    shared = proof_a.zip5s & proof_b.zip5s
+    if not shared or proof_a.first_names & proof_b.first_names:
+        return bool(shared)
+    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))
+
+
 def proof_strength(proof_a: Proof, proof_b: Proof) -> int | None:
-    """Rank the strongest proof two sides share: 0 a street, 1 a ZIP5, 2 an employer, None for no proof."""
+    """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
     if share_street(proof_a, proof_b):
         return 0
-    if proof_a.zip5s & proof_b.zip5s:
+    if share_zip5(proof_a, proof_b):
         return 1
-    return 2 if proof_a.employers & proof_b.employers else None
+    share_state = proof_a.states & proof_b.states
+    return 2 if proof_a.employers & proof_b.employers and share_state else None
 
 
 def share_proof(proof_a: Proof, proof_b: Proof) -> bool:
     """Tell whether two sides share a street, a ZIP5 or an employer."""
     return proof_strength(proof_a, proof_b) is not None
+
+
+def refused_proof(proof_a: Proof, proof_b: Proof) -> str:
+    """Name the shared fact that is not proof."""
+    if share_proof(proof_a, proof_b):
+        return ""
+    if proof_a.zip5s & proof_b.zip5s:
+        return "one ZIP5, two first names at two streets"
+    return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
 
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
@@ -281,19 +307,12 @@ def identity_proposals(cleaned: pd.DataFrame, geocode_cache: dict, identity_rule
     unjoined = {tuple(sorted(keys)) for keys in _noted_pairs(people, "_unproven_with", key_of) if keys[0] != keys[1]}
     for key_a, key_b in sorted(unjoined - listed):
         side_a, side_b = by_key[key_a], by_key[key_b]
-        kind = (
-            "proof_not_joined" if share_proof(proof_of_filings(side_a), proof_of_filings(side_b)) else "no_shared_proof"
-        )
-        rows.append(_proposal_row(kind, side_a, side_b, points))
-    by_profile = dict(tuple(people.groupby("_profile_id")))
-    profile_of = dict(zip(people["sub_id"].astype(str), people["_profile_id"], strict=True))
-    reviewed = {frozenset(profile_of.get(sub_id) for sub_id in merge) for merge in identity_rules.merges}
-    for profile_a, profile_b in _noted_pairs(people, "_employer_join_with", profile_of):
-        side_a, side_b = by_profile[profile_a], by_profile[profile_b]
-        # Joined on an employer alone with no common state, until a reviewed row joins the pair.
-        no_common_state = not set(side_a["contributor_state"].dropna()) & set(side_b["contributor_state"].dropna())
-        if frozenset((profile_a, profile_b)) not in reviewed and no_common_state:
-            rows.append(_proposal_row("employer_only_join", side_a, side_b, points))
+        proof_a, proof_b = proof_of_filings(side_a), proof_of_filings(side_b)
+        refused = refused_proof(proof_a, proof_b)
+        kind = "proof_refused" if refused else "no_shared_proof"
+        if share_proof(proof_a, proof_b):
+            kind = "proof_not_joined"
+        rows.append(_proposal_row(kind, side_a, side_b, points, refused))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 

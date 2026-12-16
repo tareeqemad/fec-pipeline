@@ -3010,3 +3010,86 @@ Left for the owner:
 - `fec/clean/pipeline.py` and `fec/categorize.py` read the rosters from `fec/database/rosters.py`, as the target
   shape placed them: the clean stage imports one file of the database folder (it opens no database).
 - Nothing ran on GitHub before the push; the checks run on the pushed branch. The merge waits for "ادمج".
+
+## Branch 19: proof that proves (2026-12-16)
+
+The owner's ruling of 2026-12-16, "fix it from the root", on the five joins the research of the same day
+(`docs/identity_research_2026-12-16.csv`) read as unsure: ROBERTS, BENJAMIN (Bank of America in NY, then NC) and
+ROSEN, DAVID (AMI, IN and IL) joined on an employer alone across states; LEVIN, MICHAEL E joined a retired
+Tequesta FL filer and a working Columbus OH filer through four filings naming Spoke; GREGORY, RONALD (RON at one
+street, RONALD at another) and JACOBS (BILLY at 18, WILLIAM at 17 Heronvue Rd) joined on a ZIP5 alone.
+
+What each proof joined before: a shared street (read by `street_reading`), any shared ZIP5, any shared employer.
+
+The rule now, in `share_proof` (`fec/match/proof.py`), the one definition matching, the proposals and `changes.py`
+read:
+
+- A street is proof, as before.
+- A ZIP5 is proof unless the two sides file two different first-name forms (the first word after the comma) and
+  each files a street in that ZIP5 that the other does not. One name in one ZIP5 is one profile already, so a
+  shared ZIP5 only ever links two spellings; when the first names differ and the houses differ, nothing filed says
+  one person. One first name at two streets of one ZIP5 (JOHN and JOHN A) still joins.
+- An employer is proof only when the two sides also share a state. An employer text is not a person: a large
+  bank or a short name (AMI) is filed by many people, and a firm in two states is two pools of people.
+
+Why both conditions for the ZIP5: "two streets in one ZIP5 are never proof" alone would also part JOHN and JOHN A
+at two houses of one ZIP5, which the earlier reviews joined; "two first names in one ZIP5 are never proof" alone
+would also part a nickname filed with no street. The employer rule is the only one of the shapes tried that refuses ROBERTS, ROSEN
+and LEVIN without a name list or a size of firm: each crosses states, and nothing else they share is proof. No
+name is special-cased.
+
+A pair refused this way is never joined in code. It is listed in `identity_proposals.csv` as `proof_refused`, with
+the refused fact in `evidence`; a `merge_keys` row joins it. The kind `employer_only_join` (a join on an employer
+alone with no common state, listed for review) went: that join no longer happens.
+
+Measured on the whole file against 53b1930 (the commit before this branch), with its key cache: 180 earlier donors
+split, 2,833 filings, $14.05M took a new key; no donor joined. 173 of the 180 were the `employer_only_join` pairs
+the report already listed as joined and waiting for a row (LAUDER, GARY MARK; GELLER, MARTIN; MOELIS, KENNETH D
+first). The other 7 are ZIP5 pairs: GREGORY, JACOBS, ANSTEY (JOSEY, JOSEPH), SHRAIBERG (STEVE, STEPHEN), RADIN
+(LEN, LEONARD), CARSON (BEN, BENJAMIN) and HELLRING (LARRY on S Bayshore Dr, LAWRENCE on Grove Isle Dr, 33133).
+The five unsure joins are all apart, and `changes.py --base main` no longer lists them. The other cells that
+changed follow the splits: the name shown for a donor (20 donors, 68 filings: each split side shows its own
+spelling), the employer (21 filings: a company row anchored on the other side no longer applies, so the filing
+shows the company it filed) and the previous employer (11 filings filed RETIRED that had taken it from the other
+side). No address changed, so no map point was lost.
+
+Five splits are still stopped by `changes.py`, because the two sides share proof read as whole donors, while the
+profiles that would join them are not a candidate pair or are refused one by one:
+
+- HELLRING, LAWRENCE: the research read all 17 filings as one person. Its `merge_keys` row names the PO box filing
+  and a LARRY filing; the Grove Isle filings joined them only through the ZIP5, now refused. A row naming
+  4052320221492927932 and 4011420231698186227 (the research's own pair) would join them.
+- HELLER, J DAVID: the Cleveland filing (1228 Euclid Ave, The NRP Group's office) joined Boca Raton on the
+  employer across states; the Chagrin Falls filing that shares Ohio and NRP is filed as DAVID, not a candidate of
+  J DAVID.
+- STUDNER, JOSEPH BRETT: two JOSEPH BRETT filings at 716 SE 9th St joined the Wayne PA group on the employer
+  across states; the J BRETT filings at that street are joined to it by a row, and J is not a candidate of JOSEPH.
+- GOLDSTEIN, ALBERT: ALBERT and AL at 1900 N Hoyne Ave, Chicago, joined Coral Gables on STOICLANE across states;
+  AL is not a candidate of ALBERT, so the two Chicago filings are two donors at one street.
+- ARONOV, JAKE: the research left the split unsure. The Atlanta filings and the Thomas Ave, Montgomery filing had
+  joined on the employer across GA and AL: refused now, so the earlier donor is three. The Thomas Ave filing and
+  the Montgomery president share Aronov Realty only after the donor's own company row (ARONOV), which is no proof
+  for matching, so they stay listed as `proof_not_joined`.
+
+Lines: `fec/` went from 5,887 to 5,902 (the two refusal rules and the refused kind, less the employer-only list).
+
+### Review of branch 19 (2026-12-16)
+
+The reviewer ran everything again from 53b1930 with that commit's key cache: `clean.py` and
+`geocode.py --cache-only` gave the same cleaned file, key cache and reports, byte for byte, as the engineer's.
+`changes.py --base 53b1930` shows 180 splits (2,833 filings, $14,047,199.76), 20 donors with a new shown name
+(68 filings), 21 employer cells and 11 previous-employer cells, and nothing else; each employer cell is now the
+text of its own filing (TKO, ASE GROUP, CAMBRIDGE INFO GROUP) and each emptied previous employer is on a filing
+filed RETIRED in both boxes. The 24 joins the research read as one person are still joined, the 5 unsure ones are
+apart, and every reviewed `merge_keys` row still joins its two filings. The ZIP5 test now checks the shape that
+must still join (RONALD and RONALD A at two streets of one ZIP5); the comments added inside test functions went.
+
+Left for the owner:
+
+- The five splits `changes.py --base main` stops on (HELLRING, HELLER, STUDNER, GOLDSTEIN ALBERT, ARONOV): a
+  `merge_keys` or a `separate` row each. No row was added here.
+- The 173 `proof_refused` pairs of `identity_proposals.csv` ($13.45M): most are plainly one person who files from
+  two states (LAUDER, MOELIS, BARG in Vienna VA and Washington DC), and each needs a read `merge_keys` row to join.
+- `CLAUDE.md` still describes `employer_only_join` and "a shared street, ZIP5 or employer" without the two new
+  conditions (section "Donor matching, what is measured"). It was not edited: only the owner changes that file.
+- AL and ALBERT, J and JOSEPH, DAVID and J DAVID are not candidate pairs: outside this branch.

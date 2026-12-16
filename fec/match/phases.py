@@ -6,8 +6,7 @@ Steps of identify_donors, in order:
                                     then join them on proof, strongest first; then the reviewed merges join
                                     the donors of their two filings
     3. apply_donor_key              write the key on every matched filing, committee and organisation;
-                                    the pairs left apart go in _unproven_with and the pairs joined on an
-                                    employer alone in _employer_join_with, for
+                                    the pairs left apart go in _unproven_with, for
                                     data/reports/identity_proposals.csv (proof.py)
     4. keep_earlier_keys            reuse last month's keys (data/cache/donor_keys.csv): it names groups only
     5. hold_unproven_filings        filings whose owner is not proven count toward nobody
@@ -55,6 +54,8 @@ from fec.match.proof import (
     first_names_may_match,
     is_surname_variant,
     proof_strength,
+    refused_proof,
+    share_proof,
     share_street,
 )
 
@@ -100,16 +101,15 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd
     """Match donor profiles (one name in one ZIP5) on proof, then join the reviewed merges.
 
     Return each filing's donor_key and _profile_id and, on the first filing of a profile, the sub_ids of the first
-    filings of the profiles it was left apart from (_unproven_with) or joined to on an employer alone
-    (_employer_join_with): the pairs a person should read in identity_proposals.csv.
+    filings of the profiles it was left apart from (_unproven_with): the pairs a person should read in
+    identity_proposals.csv.
     """
     profiles, profile_ids = build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
     candidates = sorted(candidate_pairs(profiles))
     # The pairs to read are those left apart once the proof joins are made, and before the reviewed merges.
-    employer_joins = matcher.join_on_proof(candidates)
+    matcher.join_on_proof(candidates)
     left_apart = matcher.pairs_to_read(candidates)
-    noted = {"_employer_join_with": employer_joins, "_unproven_with": left_apart}
     profile_of_filing = dict(zip(individuals["sub_id"].astype(str), profile_ids, strict=True))
     unmatched = 0
     for sub_id_a, sub_id_b in identity_rules.merges:
@@ -128,11 +128,10 @@ def match_donors(individuals: pd.DataFrame, identity_rules: IdentityRules) -> pd
     first_sub_id = dict(
         zip(profile_ids[first_filing], individuals.loc[first_filing, "sub_id"].astype(str), strict=True)
     )
-    for column, pairs in noted.items():
-        others = defaultdict(list)
-        for profile_id_a, profile_id_b in pairs:
-            others[profile_id_a].append(first_sub_id[profile_id_b])
-        matched[column] = [" ".join(others[profile_id]) for profile_id in profile_ids.where(first_filing, "")]
+    others = defaultdict(list)
+    for profile_id_a, profile_id_b in left_apart:
+        others[profile_id_a].append(first_sub_id[profile_id_b])
+    matched["_unproven_with"] = [" ".join(others[profile_id]) for profile_id in profile_ids.where(first_filing, "")]
     return matched
 
 
@@ -281,8 +280,8 @@ class _Matcher:
             return False
         return not self._kept_apart(root_a, root_b)
 
-    def join_on_proof(self, candidates: list) -> list[tuple[str, str]]:
-        """Join the candidate pairs that share proof, the strongest first; return those joined on an employer alone.
+    def join_on_proof(self, candidates: list) -> None:
+        """Join the candidate pairs that share proof, the strongest first.
 
         The strongest proof is a shared street, then a ZIP5, then an employer, so when proof links a profile to
         both sides of a separate row its street decides (WEINBERG, BARBARA ANNE, 2026-12-16). Pairs of one strength
@@ -295,14 +294,11 @@ class _Matcher:
             strength = proof_strength(profile_a.proof, profile_b.proof)
             if strength is not None and not middle_names_conflict(profile_a, profile_b):
                 by_strength[strength].append((id_a, id_b))
-        employer_joins = []
         find = self.groups.find
-        for strength, same_strength in enumerate(by_strength):
+        for same_strength in by_strength:
             pairs = [pair for pair in same_strength if find(pair[0]) != find(pair[1]) and self.may_join(*pair)]
             for id_a, id_b in self._without_conflict(pairs):
-                if self.groups.union(id_a, id_b) and strength == 2:
-                    employer_joins.append((id_a, id_b))
-        return employer_joins
+                self.groups.union(id_a, id_b)
 
     def _without_conflict(self, pairs: list) -> list:
         """Return the pairs whose joins together make no group holding a separated pair or two generation suffixes."""
@@ -321,7 +317,7 @@ class _Matcher:
         """Return the candidate pairs left in two groups that no guard stops: no proof in one state, or proof refused.
 
         Proof is refused when pairs of one strength together would make a group a separate row or two generation
-        suffixes forbid.
+        suffixes forbid, or when the fact they share is not proof (refused_proof).
         """
         pairs = []
         for id_a, id_b in candidates:
@@ -329,8 +325,8 @@ class _Matcher:
             if self.groups.find(id_a) == self.groups.find(id_b) or middle_names_conflict(profile_a, profile_b):
                 continue
             one_state = {place[2] for place in profile_a.places} & {place[2] for place in profile_b.places} - {""}
-            proof = proof_strength(profile_a.proof, profile_b.proof) is not None
-            if (one_state or proof) and self.may_join(id_a, id_b):
+            shared = share_proof(profile_a.proof, profile_b.proof) or refused_proof(profile_a.proof, profile_b.proof)
+            if (one_state or shared) and self.may_join(id_a, id_b):
                 pairs.append((id_a, id_b))
         return pairs
 

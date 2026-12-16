@@ -387,7 +387,7 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
     assert identity_proposals(df, {}, separate_rules).empty
 
 
-def test_a_join_on_an_employer_alone_across_two_states_is_listed_every_run_until_a_reviewed_row():
+def test_an_employer_in_two_states_with_no_state_in_common_is_no_proof_and_is_listed():
     from fec.match.proof import identity_proposals
 
     rows = [
@@ -396,16 +396,23 @@ def test_a_join_on_an_employer_alone_across_two_states_is_listed_every_run_until
     ]
     df = _identify(rows)
     df["identity_status"] = "confirmed"
-    assert df["donor_key"].nunique() == 1
+    assert df["donor_key"].nunique() == 2
     report = identity_proposals(df, {}, IdentityRules())
-    assert report["kind"].tolist() == ["employer_only_join"]
+    assert report[["kind", "evidence"]].values.tolist() == [["proof_refused", "one employer, no state in common"]]
     merge = identity_rules({"action": "merge_keys", "sub_id_a": "711", "sub_id_b": "712"})
-    assert identity_proposals(df, {}, merge).empty
-    # The next run reads the keys this one gave: the row is still listed.
-    earlier_keys = dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True))
-    df = identify_donors(pd.DataFrame(rows), IdentityRules(), earlier_keys)
-    df["identity_status"] = "confirmed"
-    assert identity_proposals(df, {}, IdentityRules())["kind"].tolist() == ["employer_only_join"]
+    assert _identify(rows, merge)["donor_key"].nunique() == 1
+
+
+def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
+    rows = [
+        _row("751", "GREGORY, RON", "RON", "GREGORY", "PALM DESERT", "CA", "92260", "1 PINYON ST", employer=None),
+        _row("752", "GREGORY, RONALD", "RONALD", "GREGORY", "PALM DESERT", "CA", "92260", "2 ALESSANDRO DR"),
+    ]
+    keys = _keys(_identify(rows))
+    assert keys["751"] != keys["752"]
+    rows[0].update(contributor_name="GREGORY, RONALD A", contributor_first_name="RONALD A")
+    keys = _keys(_identify(rows))
+    assert keys["751"] == keys["752"]
 
 
 def test_two_different_middle_initials_at_one_employer_in_two_states_stay_two_donors():
@@ -491,10 +498,9 @@ def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street()
 def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():
     from fec.match.proof import proof_of_filings, share_proof
 
-    def filings(street, zip_code, employer):
-        return pd.DataFrame(
-            {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
-        )
+    def filings(street, zip_code, employer, state="NY"):
+        filing = {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
+        return pd.DataFrame(filing | {"contributor_state": [state], "contributor_name": ["DOE, JANE"]})
 
     home = filings("1 MAIN ST", "10001", "")
     assert share_proof(proof_of_filings(home), proof_of_filings(filings("1 MAIN ST", "90210", "")))
@@ -504,6 +510,7 @@ def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_com
     # A legal form apart is one employer, as matching compares it.
     acme = filings("2 OAK AVE", "90210", "ACME LLC")
     assert share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME")))
+    assert not share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME", "IL")))
 
 
 def test_l_before_a_vowel_is_part_of_the_surname():
