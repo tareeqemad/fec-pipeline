@@ -4997,3 +4997,51 @@ and `changes.py --base 4cd1cc0`: no change; no address lost its map point.
 Left for the owner: the IDs of this load differ from the last one made with the old code (AIPAC was committee 1 and
 is 2), so anything outside the database that kept an internal ID must be read again by `donor_key`, `sub_id` or the
 committee's short name. GitHub's `load` job runs on the push of this branch. The line count did not go down.
+
+## Branch 26: the loader does not clean (2026-12-16)
+
+The owner: the cleaned file is the last stage of cleaning; a loader that cleans again means the cleaning is not
+finished. Every step of `fec/database` that changed a value was listed and moved, but one.
+
+| Loader step until now | Where it is now |
+| --- | --- |
+| `offices_under_reviewed_names`: company offices under the reviewed spelling, the reviewed name's primary kept | `clean_employer_offices` in `fec/clean/work.py`, run by `clean.py` |
+| `publishable_offices`: the primary office with a place and a publishable trust, in `standard_address` form | the same function; written to `data/output/employer_offices_cleaned.csv` (8,171 companies the filings name) |
+| `check_employer_locations`: one primary office per named company, known trust | the same function: `clean.py` stops before it saves anything |
+| `ADDRESS_TRUST_VALUES`, `PUBLISHABLE_ADDRESS_TRUST`, two word sets in code | list `address_trust` of `words.csv`, `means` `publish` or `withhold` |
+| `load_donors` gave an organization with no last name its whole name | `_align_donors` writes it into `contributor_last_name` where it empties the person boxes of an organization |
+| `load_leadership` lowered and checked the flags and committees | `check_leadership` in the loader's input check, gates style (`LEADERSHIP_CHECKS`), before the database is touched; a flag must be written `true` or `false`, as all 168 rows are |
+
+Left in the loader: the display capitals (`cased_name` at insert). The plan asked to write them into the cleaned
+file, with the readers of that file fixed at their root, or to stop and say why. Stopped: four stages read the
+cleaned file's uppercase text as text, and each would need a second, cased reading of a value it now reads once.
+`geocode.py` keys its cache by the address text: with cased streets and cities, 3 of the 19,308 cached addresses
+would still be found (measured), and the `left_as_filed` rows of `address_rules.csv` and the house-number reading
+of the address review are uppercase. `categorize.py` compares the cleaned occupation with the occupation box as
+filed (114,946 filings would read as "shown otherwise" and never be asked). `changes.py` reads proof on the
+streets with `street_reading`, whose words are uppercase. Re-keying the geocode cache, which holds paid lookups,
+is not a simple change. Capitals are how the website shows a name, not what the name is; the USPS standard form
+the cleaning writes is uppercase.
+
+Measured: `clean.py` with the key cache of `main`, `geocode.py --cache-only`, `changes.py --base d4759d3`: one
+column changed, `contributor_last_name`, in 106,583 filings of 691 committees and organisations (106,287
+COMMITTEE/PAC, 296 ORGANIZATION), each from empty to the filing's `contributor_name`; no other cell, no report, no
+donor key, no map point. Loaded into two empty PostgreSQL 16 databases (the old loader on the old cleaned file,
+the new loader on the new files): every table and view equal by content, IDs resolved to what they name, apart
+from `zip_centroids.fetched_at` (the time of the load). Lines: `fec/database` 531 to 479, `fec/clean` 1,836 to
+1,891, `fec/common.py` 9 more; `fec/` 5,276 to 5,288. The plan hoped for 40 fewer: the code moved rather than
+went, and the leadership checks became one named check per rule.
+
+Review of the same day: the diff was read whole and every check run again (ruff, 242 tests, `clean.py` with the
+key cache of `main`, `geocode.py --cache-only`, `changes.py`, the two loads). The cleaned file and the offices file
+came out byte for byte as the engineer's; all 106,583 changed cells were checked by script (empty before, the
+filing's own `contributor_name` now, no organisation left without one) and twelve read beside the raw file
+(BELLFORMISSOURI, WESLEY MR is BELL FOR MISSOURI by its reviewed name row). The two databases are equal in all 19
+tables and views; `zip_centroids` is equal once the load time is left out.
+
+Left for the owner: (1) the display capitals are the one value the loader still changes. Moving them means writing
+the geocode cache again under cased keys, or keeping the cleaned file uppercase and calling capitals a matter of
+display; the owner chooses. (2) `leadership.csv` flags must now be written `true` or `false` and `is_primary` of
+`employer_locations.csv` `True` or `False`, exactly; every row is today, another spelling stops the run and names
+the row. (3) `data/output/employer_offices_cleaned.csv` is committed with the cleaned file, and GitHub's `full-run`
+job fails when it differs from what `clean.py` writes.

@@ -39,11 +39,17 @@ held until 2026-12-16 are in `docs/decisions.md`, "Short comments (2026-12-16)".
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
+| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv`, the raw and the cleaned file, the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
-| 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
+| 4 | `python loader.py --reset` | `fec/database` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
+
+**The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
+loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
+keys, inserts, checks the totals and commits. A value the database needs in another form is written so by
+`clean.py`; a loader step that changes a value means the cleaning is not finished. The one exception left is the
+display capitals (`cased_name`, at insert), with its reason in `docs/decisions.md`, "Branch 26".
 
 `fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEAN_COLUMNS`
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
@@ -396,10 +402,13 @@ official pages.
   CENTER, COMPASS, BAIN, FORBES, HEALTH FIRST and 50 more). R-PAC and ADVOCATE BROKERAGE have no global row for
   their legal forms: the donor identity review of 2026-10-24 read them as filed. Add a `spelling` row only after
   reading who files each spelling.
-- Offices follow the reviewed names in code (`offices_under_reviewed_names`, at load): when spellings join, their
-  office rows join, one row per address, and the reviewed name's own primary office stays primary. Only the
-  primary office, when publishable, is loaded, in the standard form of the filings (unit in `street_2`).
-  `data/reference/employer_locations.csv` needs no edit for a join.
+- Offices follow the reviewed names in code (`clean_employer_offices` in `fec/clean/work.py`, run by `clean.py`
+  since 2026-12-16): when spellings join, their office rows join, one row per address, and the reviewed name's own
+  primary office stays primary. `data/output/employer_offices_cleaned.csv` holds, for each company the filings
+  name, its primary office when its `address_trust` means `publish` (list `address_trust` of `words.csv`), in the
+  standard form of the filings (unit in `street_2`). `data/reference/employer_locations.csv` needs no edit for a join.
+- An organization or committee keeps its whole name in `contributor_last_name` and no first name (2026-12-16,
+  `_align_donors`); the loader no longer fills it.
 - `data/reference/us_states.csv` is the one list of states: code, name, territory mark and map bounds. The
   database loads its first three columns. It replaced two word lists and `state_bounds.csv` on 2026-11-29, when
   the five territories were added (filings come from PR and VI). Their codes are the Census Bureau's:

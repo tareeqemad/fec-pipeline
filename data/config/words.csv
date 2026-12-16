@@ -1569,3 +1569,7 @@ apostrophe_name_prefixes,D,,
 apostrophe_name_prefixes,L,,
 legal_forms_kept_in_committee_names,CO,,"moved from code, 2026-12-16: a legal form a committee name may end with (… AND CO)"
 glued_letter_patterns,\b[A-Z]+\d,,"moved from code, 2026-12-16: a regular expression, letters glued to a number (W78); the other spelling wins"
+address_trust,verified,publish,"moved from code, 2026-12-16: the address_trust of an office in employer_locations.csv; an office is published when its trust means publish"
+address_trust,grounded,publish,
+address_trust,corroborated,withhold,
+address_trust,uncorroborated,withhold,

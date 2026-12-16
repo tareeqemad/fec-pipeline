@@ -13,19 +13,20 @@ from fec.common import (
     CLEANED_CSV,
     DATABASE_OWNER,
     DATABASE_READER,
-    EMPLOYER_LOCATIONS_CSV,
+    EMPLOYER_OFFICES_CSV,
     LOADED_COLUMNS,
+    OFFICE_COLUMNS,
+    REFERENCE_DIR,
     SCHEMA_SQL,
     check_input,
     get_db_config,
     get_logger,
     load_env,
+    read_committees,
     read_pipeline_csv,
     read_text_csv,
 )
 from fec.database.tables import (
-    check_employer_locations,
-    employer_names,
     load_addresses,
     load_contributions,
     load_donor_links,
@@ -34,8 +35,6 @@ from fec.database.tables import (
     load_leadership,
     load_lookups,
     load_reference_tables,
-    offices_under_reviewed_names,
-    publishable_offices,
     set_id_sequences,
 )
 from fec.rules import Rules, read_rules
@@ -151,24 +150,55 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
-def read_load_input(rules: Rules) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Read and check the cleaned filings and company offices."""
-    if not CLEANED_CSV.exists():
-        raise FileNotFoundError(f"{CLEANED_CSV} not found; run the pipeline first")
+def _known_committee(people: pd.DataFrame) -> pd.Series:
+    """Find rows naming a committee not in committees.csv."""
+    known = {committee["committee_short"] for committee in read_committees()} | {""}
+    return ~people["committee"].isin(known)
+
+
+# What must hold in leadership.csv, and the breaking rows.
+LEADERSHIP_CHECKS = (
+    ("is_leader is true or false", lambda people: ~people["is_leader"].isin(["true", "false"])),
+    ("is_key_accomplice is true or false", lambda people: ~people["is_key_accomplice"].isin(["true", "false"])),
+    (
+        "each person is a leader or a key accomplice",
+        lambda people: people["is_leader"].eq("false") & people["is_key_accomplice"].eq("false"),
+    ),
+    ("the committee is empty or one of data/reference/committees.csv", _known_committee),
+)
+
+
+def check_leadership(people: pd.DataFrame) -> None:
+    """Stop on a leadership.csv row that breaks a check."""
+    names = people["first_name"] + " " + people["last_name"]
+    issues = [
+        f"{must_hold}: not for {names[breaking(people)].tolist()}"
+        for must_hold, breaking in LEADERSHIP_CHECKS
+        if breaking(people).any()
+    ]
+    if issues:
+        raise ValueError("leadership.csv: " + "; ".join(issues))
+
+
+def read_load_input(rules: Rules) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Read and check the cleaned filings, offices and leadership."""
+    for path in (CLEANED_CSV, EMPLOYER_OFFICES_CSV):
+        if not path.exists():
+            raise FileNotFoundError(f"{path} not found; run the pipeline first")
     df = read_pipeline_csv(CLEANED_CSV)
     check_input("loader.py", df.columns, LOADED_COLUMNS)
     quality = run_quality_gates(df, rules.named_filings)
     if not quality["passed"]:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
     df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"])
+    offices = read_text_csv(EMPLOYER_OFFICES_CSV).replace("", None)
+    check_input("loader.py", offices.columns, OFFICE_COLUMNS)
+    people = read_text_csv(REFERENCE_DIR / "leadership.csv")
+    check_leadership(people)
+    return df, offices, people
 
-    locations = read_text_csv(EMPLOYER_LOCATIONS_CSV)
-    locations = offices_under_reviewed_names(locations, rules.work.company_names)
-    check_employer_locations(locations[locations["employer_name"].isin(employer_names(df))])
-    return df, publishable_offices(locations)
 
-
-def _reload_tables(cur: Any, df: pd.DataFrame, offices: pd.DataFrame) -> None:
+def _reload_tables(cur: Any, df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) -> None:
     """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cur)
@@ -181,7 +211,6 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: pd.DataFrame) -> None:
 
     logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
     load_donors(cur, df)
-    offices = offices[offices["employer_name"].isin(employer_names(df))]
     addresses = load_addresses(cur, df, offices)
     load_employers(cur, df, offices, addresses)
     load_donor_links(cur, df)
@@ -189,7 +218,7 @@ def _reload_tables(cur: Any, df: pd.DataFrame, offices: pd.DataFrame) -> None:
 
     logger.info("[4/5] Loading reference data and leadership")
     load_reference_tables(cur)
-    load_leadership(cur, committees)
+    load_leadership(cur, people, committees)
 
     logger.info("[5/5] Checking totals, updating views and read access")
     check_loaded_totals(cur, df)
@@ -204,7 +233,7 @@ def main() -> None:
     _require_reset_flag()
     try:
         rules = read_rules()
-        df, offices = read_load_input(rules)
+        df, offices, people = read_load_input(rules)
     except (FileNotFoundError, ValueError) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -215,7 +244,7 @@ def main() -> None:
     logger.info("Database: %s", conn.info.dbname)
     try:
         with conn:
-            _reload_tables(conn.cursor(), df, offices)
+            _reload_tables(conn.cursor(), df, offices, people)
     except (RuntimeError, ValueError) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error

@@ -10,11 +10,13 @@ import numpy as np
 import pandas as pd
 from rapidfuzz.distance import OSA
 
+from fec.clean.addresses import standard_address
 from fec.common import (
     CLEAR,
     LEGAL_FORMS,
     LEGAL_SUFFIX_RE,
     MISSING_VALUES,
+    OFFICE_COLUMNS,
     STATUS_WORDS,
     allowed_slips,
     confirmed_people,
@@ -37,6 +39,7 @@ _LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
 _PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(ordered_words("web_endings")) + r")\b)")
 _SEPARATORS = words("company_name_separators")
 _SHORT_WORDS = {(row["word"], row["means"]) for row in word_rows("company_short_words")}
+_ADDRESS_TRUST = word_map("address_trust")
 _EMPLOYER_STATUS_OF = {"RETIRED": "retired", "NOT EMPLOYED": "not_employed", "SELF-EMPLOYED": "self_employed"}
 WORKING = ("active", "self_employed")
 # Replaced in file order, before any other entity is dropped.
@@ -564,3 +567,45 @@ def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work: W
     df["employer_status"] = status
     df["previous_employer"] = previous_employers(df, status, reviewed_rows, work)
     df["contributor_employer"] = df["contributor_employer"].where(status.isin(WORKING), np.nan)
+
+
+def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames, employers: list[str]) -> pd.DataFrame:
+    """Return each named company's publishable primary office, standardized."""
+    offices = _offices_under_reviewed_names(locations, company_names)
+    offices = offices[offices["employer_name"].isin(employers)]
+    _check_employer_offices(offices)
+    has_place = stripped_text(offices["employer_address"]).ne("") | stripped_text(offices["employer_city"]).ne("")
+    publish = offices["address_trust"].map(_ADDRESS_TRUST).eq("publish")
+    published = offices[offices["is_primary"].eq("True") & has_place & publish]
+    places = [
+        standard_address(row.employer_address, "", row.employer_city, row.employer_state, row.employer_zip)
+        for row in published.itertuples()
+    ]
+    address = pd.DataFrame(places, columns=OFFICE_COLUMNS[1:6], index=published.index)
+    coordinates = published[["employer_latitude", "employer_longitude"]].set_axis(OFFICE_COLUMNS[6:], axis=1)
+    return pd.concat([published[["employer_name"]], address, coordinates], axis=1)
+
+
+def _offices_under_reviewed_names(locations: pd.DataFrame, company_names: CompanyNames) -> pd.DataFrame:
+    """Put each office under its company's reviewed name."""
+    reviewed = locations["employer_name"].map(lambda name: reviewed_employer_name(name, company_names))
+    offices = locations.assign(employer_name=reviewed, joined=reviewed.ne(locations["employer_name"]))
+    offices = offices.sort_values("joined", kind="stable")
+    address = ["employer_name", "employer_address", "employer_city", "employer_state", "employer_zip"]
+    no_address = offices["employer_address"].str.strip().eq("") & offices["employer_city"].str.strip().eq("")
+    offices = offices[~(offices["joined"] & (no_address | offices.duplicated(address)))]
+    primary = offices["is_primary"].eq("True")
+    first_primary = offices[primary].drop_duplicates("employer_name").index
+    offices.loc[primary & offices["joined"] & ~offices.index.isin(first_primary), "is_primary"] = "False"
+    return offices.drop(columns="joined")
+
+
+def _check_employer_offices(offices: pd.DataFrame) -> None:
+    """Stop on a company without exactly one primary office."""
+    if not offices["is_primary"].isin(["True", "False"]).all():
+        raise ValueError("employer_locations.csv has an is_primary that is not True or False")
+    if not offices["is_primary"].eq("True").groupby(offices["employer_name"]).sum().eq(1).all():
+        raise ValueError("employer_locations.csv: each employer the filings name needs exactly one primary office")
+    has_address = offices["employer_address"].str.strip().ne("")
+    if (has_address & ~offices["address_trust"].str.strip().isin(_ADDRESS_TRUST)).any():
+        raise ValueError("employer_locations.csv has an address_trust that is not a word of address_trust")

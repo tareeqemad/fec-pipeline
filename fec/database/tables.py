@@ -5,20 +5,12 @@ from typing import Any
 import pandas as pd
 from psycopg2.extras import execute_values
 
-from fec.clean.addresses import standard_address
-from fec.clean.work import CompanyNames, reviewed_employer_name
-from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, read_committees, read_text_csv
+from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, employer_names, read_committees
 from fec.database.display_names import CASED_COLUMNS, cased_name
-
-ADDRESS_TRUST_VALUES = frozenset({"verified", "grounded", "corroborated", "uncorroborated"})
-
-PUBLISHABLE_ADDRESS_TRUST = frozenset({"verified", "grounded"})
 
 ROWS_PER_STATEMENT = 5000
 
 ADDRESS_TABLE_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
-
-OFFICE_COLUMNS = ["employer_name", *ADDRESS_TABLE_COLUMNS, "latitude", "longitude"]
 
 EMPLOYMENT_COLUMNS = {
     "donor_id": "donor_id",
@@ -35,57 +27,6 @@ REFERENCE_TABLES = {
     "zip_centroids": ["zip", "lat", "lng", "source"],
     "zcta_county_rel": ["zcta5", "county_fips", "county_name"],
 }
-
-
-def _text_or_none(text: str) -> str | None:
-    """Return the text, or None when it is blank."""
-    return text if text.strip() else None
-
-
-def _coordinate_or_none(text: str) -> float | None:
-    """Return the coordinate as a number, or None."""
-    return float(text) if text.strip() else None
-
-
-def offices_under_reviewed_names(locations: pd.DataFrame, company_names: CompanyNames) -> pd.DataFrame:
-    """Put each office under its company's reviewed name."""
-    reviewed = locations["employer_name"].map(lambda name: reviewed_employer_name(name, company_names))
-    offices = locations.assign(employer_name=reviewed, joined=reviewed.ne(locations["employer_name"]))
-    offices = offices.sort_values("joined", kind="stable")
-    address = ["employer_name", "employer_address", "employer_city", "employer_state", "employer_zip"]
-    no_address = offices["employer_address"].str.strip().eq("") & offices["employer_city"].str.strip().eq("")
-    offices = offices[~(offices["joined"] & (no_address | offices.duplicated(address)))]
-    primary = offices["is_primary"].str.lower().eq("true")
-    first_primary = offices[primary].drop_duplicates("employer_name").index
-    offices.loc[primary & offices["joined"] & ~offices.index.isin(first_primary), "is_primary"] = "False"
-    return offices.drop(columns="joined")
-
-
-def check_employer_locations(locations: pd.DataFrame) -> None:
-    """Stop on a company without exactly one primary office."""
-    is_primary = locations["is_primary"].str.lower()
-    if not is_primary.eq("true").groupby(locations["employer_name"]).sum().eq(1).all():
-        raise ValueError("each employer must have exactly one primary location row")
-    if not is_primary.isin(["true", "false"]).all():
-        raise ValueError("employer_locations.csv contains an invalid is_primary value")
-    has_address = locations["employer_address"].str.strip().ne("")
-    if (has_address & ~locations["address_trust"].str.strip().isin(ADDRESS_TRUST_VALUES)).any():
-        raise ValueError("employer_locations.csv contains an invalid address_trust value")
-
-
-def publishable_offices(locations: pd.DataFrame) -> pd.DataFrame:
-    """Return each company's publishable primary office, standardized."""
-    offices = []
-    for row in locations.to_dict("records"):
-        has_place = bool(row["employer_address"].strip() or row["employer_city"].strip())
-        is_primary = row["is_primary"].lower() == "true"
-        if not (is_primary and has_place and row["address_trust"] in PUBLISHABLE_ADDRESS_TRUST):
-            continue
-        filed = (row["employer_address"], "", row["employer_city"], row["employer_state"], row["employer_zip"])
-        address = [_text_or_none(part) for part in standard_address(*filed)]
-        coordinates = [_coordinate_or_none(row["employer_latitude"]), _coordinate_or_none(row["employer_longitude"])]
-        offices.append([row["employer_name"], *address, *coordinates])
-    return pd.DataFrame(offices, columns=OFFICE_COLUMNS)
 
 
 def to_rows(frame: pd.DataFrame) -> list[tuple]:
@@ -133,17 +74,10 @@ def load_lookups(cur: Any, df: pd.DataFrame) -> pd.DataFrame:
 def load_donors(cur: Any, df: pd.DataFrame) -> None:
     """Load each donor under their latest filing's name."""
     latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
-    unnamed = latest["contributor_last_name"].isna() & latest["entity_type"].ne("INDIVIDUAL")
-    latest.loc[unnamed, "contributor_last_name"] = latest["contributor_name"]
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
     donors = numbered(latest[["donor_key", "entity_type", *names]].rename(columns=names), ["donor_key"], "donor_id")
     insert_rows(cur, "donors", donors)
     df["donor_id"] = ids_of(df[["donor_key"]], donors[["donor_key", "donor_id"]])
-
-
-def employer_names(df: pd.DataFrame) -> list[str]:
-    """Return the companies the filings name."""
-    return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
 
 
 def load_addresses(cur: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
@@ -217,24 +151,9 @@ def load_reference_tables(cur: Any) -> None:
     )
 
 
-def load_leadership(cur: Any, committees: pd.DataFrame) -> None:
+def load_leadership(cur: Any, people: pd.DataFrame, committees: pd.DataFrame) -> None:
     """Load leadership.csv, one row per person and committee."""
     committee_ids = committees.set_index("committee_short")["committee_id"]
-    people = read_text_csv(REFERENCE_DIR / "leadership.csv")
-    names = people["first_name"] + " " + people["last_name"]
-    for flag in ["is_leader", "is_key_accomplice"]:
-        people[flag] = people[flag].str.lower()
-        invalid = ~people[flag].isin(["true", "false"])
-        if invalid.any():
-            raise ValueError(f"leadership.csv has an {flag} that is not true or false, for {names[invalid].tolist()}")
-    no_role = people["is_leader"].eq("false") & people["is_key_accomplice"].eq("false")
-    if no_role.any():
-        raise ValueError(
-            f"leadership.csv has a row that is neither leader nor key accomplice, for {names[no_role].tolist()}"
-        )
-    unknown_committees = sorted(set(people["committee"]) - set(committee_ids.index) - {""})
-    if unknown_committees:
-        raise ValueError(f"leadership.csv names unknown committees {unknown_committees}")
     rows = people.replace("", None).assign(
         committee_id=people["committee"].map(committee_ids).astype("Int64"),
         is_leader=people["is_leader"].eq("true"),

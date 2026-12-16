@@ -14,6 +14,7 @@ from fec.clean.names import read_names
 from fec.clean.work import (
     CompanyNames,
     apply_donor_company_rows,
+    clean_employer_offices,
     company_spelling_key,
     documented_employer_name,
     employer_rule_key,
@@ -25,6 +26,8 @@ from fec.common import (
     CLEAN_COLUMNS,
     CLEANED_CSV,
     DONOR_KEYS_CSV,
+    EMPLOYER_LOCATIONS_CSV,
+    EMPLOYER_OFFICES_CSV,
     EMPLOYER_SPELLINGS_CSV,
     IDENTITY_PROPOSALS_CSV,
     MISSING_VALUES,
@@ -36,6 +39,7 @@ from fec.common import (
     REPORTS_DIR,
     STATUS_WORDS,
     committee_id_to_name,
+    employer_names,
     filled_text,
     get_logger,
     load_env,
@@ -55,7 +59,7 @@ from fec.rules import Rules, apply_filing_corrections, read_rules, reviewed_cate
 logger = get_logger(__name__)
 
 _WORKING_COLUMNS = ("fec_entity_type", "_generational_suffix")
-_PERSON_COLUMNS = ["contributor_first_name", "contributor_last_name", "contributor_employer", "contributor_occupation"]
+_PERSON_COLUMNS = ["contributor_first_name", "contributor_employer", "contributor_occupation"]
 
 REPORT_COLUMNS = [
     "kind",
@@ -120,7 +124,9 @@ def _align_donors(df: pd.DataFrame, rules: Rules) -> None:
     name_donors(df, donors, rules.identity.donor_names)
     apply_donor_company_rows(df, rules.work.company_names)
     align_donor_addresses(df, donors)
-    df.loc[df["entity_type"].ne("INDIVIDUAL"), _PERSON_COLUMNS] = np.nan
+    organization = df["entity_type"].ne("INDIVIDUAL")
+    df.loc[organization, _PERSON_COLUMNS] = np.nan
+    df.loc[organization, "contributor_last_name"] = df.loc[organization, "contributor_name"]
 
 
 def main() -> None:
@@ -139,7 +145,11 @@ def main() -> None:
         for issue in quality["issues"]:
             logger.error("    %s", issue)
         raise SystemExit(1)
+    offices = clean_employer_offices(
+        read_text_csv(EMPLOYER_LOCATIONS_CSV), rules.work.company_names, employer_names(output)
+    )
     write_csv_atomic(output, str(CLEANED_CSV))
+    write_csv_atomic(offices, EMPLOYER_OFFICES_CSV)
     _save_donor_keys(matched)
     write_reports(output, matched, unproven, raw, rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()

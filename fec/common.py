@@ -119,6 +119,7 @@ RAW_CSV = RAW_DIR / "contributions.csv"
 REPLACED_FILINGS_CSV = RAW_DIR / "replaced_filings.csv"
 
 CLEANED_CSV = DATA_DIR / "output" / "contributions_cleaned.csv"
+EMPLOYER_OFFICES_CSV = DATA_DIR / "output" / "employer_offices_cleaned.csv"
 
 COMMITTEES_CSV = REFERENCE_DIR / "committees.csv"
 EMPLOYER_LOCATIONS_CSV = REFERENCE_DIR / "employer_locations.csv"
@@ -365,6 +366,9 @@ DONOR_COORDINATES = ("latitude", "longitude")
 
 LOADED_COLUMNS = (*CLEAN_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
 
+# What clean.py writes for each company office.
+OFFICE_COLUMNS = ["employer_name", "street_1", "street_2", "city", "state_code", "zip_code", "latitude", "longitude"]
+
 
 class ContractError(ValueError):
     """A file does not hold the columns its stage reads."""
@@ -414,6 +418,11 @@ def address_keys(df: pd.DataFrame) -> pd.Series:
     """Return each filing's geocode cache key."""
     address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
     return address.fillna("").astype(str).agg("|".join, axis=1)
+
+
+def employer_names(df: pd.DataFrame) -> list[str]:
+    """Return the companies the filings name."""
+    return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
 
 
 def distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
