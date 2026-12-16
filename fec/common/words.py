@@ -56,5 +56,3 @@ LEGAL_FORMS_NEVER_WORDS = frozenset(LEGAL_FORMS) - words("legal_forms_also_words
 # the FEC cut short often ends in CO (CHAMBER OF CO), and CO is also Colorado.
 _WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form != "CO"]
 LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)
-# A word that makes the text beside a SELF marker a firm: a legal form, or a word such as ASSOCIATES.
-FIRM_WORDS = frozenset(LEGAL_FORMS) | words("firm_words")

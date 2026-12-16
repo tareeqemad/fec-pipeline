@@ -26,7 +26,6 @@ from scourgify.address_constants import (
 from fec.cleaning.addresses.foreign_addresses import ADDRESS_FIELDS, foreign_address_mask
 from fec.common.text import upper_text
 from fec.common.words import ordered_words, word_map, words
-from fec.vocabulary.work_words import MISSING_VALUES
 
 # The ending of a number written as an ordinal, by its last two digits (11TH), else its last digit (21ST).
 ORDINAL_ENDINGS = word_map("address_ordinal_ending")
@@ -44,6 +43,7 @@ _ORDINALS = word_map("address_ordinal")
 # USPS Publication 28: these designators stand without an id
 _NEEDS_NO_ID = words("needs_no_id")
 # Placeholders written in the street box: a box that holds no answer (N/A, NONE), or HOME.
+MISSING_VALUES = words("missing_values")
 _NOT_A_STREET = MISSING_VALUES | words("not_a_street")
 # A number after one of these road types is the road (HIGHWAY 101), not a unit.
 _NUMBERED_ROAD_TYPES = words("numbered_road_types")

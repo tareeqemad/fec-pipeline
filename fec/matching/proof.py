@@ -11,7 +11,6 @@ import pandas as pd
 
 from fec.common.text import upper_text
 from fec.matching.name_compare import normalize_employer
-from fec.vocabulary.work_words import SKIP_EMPLOYERS
 
 
 @dataclass(frozen=True)
@@ -24,10 +23,8 @@ class Proof:
 
 
 def employers_as_proof(employers: pd.Series) -> pd.Series:
-    """Return each employer as matching compares it, or empty when it names none (RETIRED, SELF-EMPLOYED)."""
-    upper = upper_text(employers)
-    real = upper.ne("") & ~upper.isin(SKIP_EMPLOYERS)
-    return upper.where(real, "").map(lambda employer: normalize_employer(employer) if employer else "")
+    """Return each employer as matching compares it; the work reader leaves only companies in the column."""
+    return upper_text(employers).map(lambda employer: normalize_employer(employer) if employer else "")
 
 
 def streets_as_proof(streets: pd.Series) -> pd.Series:

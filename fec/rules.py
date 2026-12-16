@@ -22,12 +22,15 @@ import pandas as pd
 from fec.cleaning.addresses.address_rules import build_address_fixes
 from fec.cleaning.contributor_names import NameRule, build_name_rules
 from fec.cleaning.filing_corrections import build_filing_corrections
-from fec.cleaning.work.company_evidence import WorkRules, work_rules
 from fec.cleaning.work.company_names import build_company_names
 from fec.cleaning.work.occupations import build_occupations
+from fec.cleaning.work.work_fields import STATUS_WORDS, WorkRules
 from fec.common.settings import RULES_DIR
+from fec.common.words import words
 from fec.matching.identity_rules import IdentityRules, build_identity_rules
-from fec.vocabulary.work_words import STATUS_WORDS, VALID_CATEGORIES
+
+# Every category an occupation can take.
+VALID_CATEGORIES = words("category_names")
 
 
 @dataclass(frozen=True)
@@ -170,13 +173,13 @@ def read_rules(folder: Path = RULES_DIR) -> Rules:
     addresses = read_rule_rows("address_rules.csv", folder)
     corrections = read_rule_rows("filing_corrections.csv", folder)
     occupations = build_occupations(read_rule_rows("occupations.csv", folder))
-    work = work_rules(build_company_names(read_rule_rows("employer_rules.csv", folder)), occupations)
+    work = WorkRules(build_company_names(read_rule_rows("employer_rules.csv", folder)), occupations)
     return Rules(
         identity=build_identity_rules(identity),
         contributor_names=build_name_rules(identity),
         address_rules=build_address_fixes(rows_of(addresses, "fix")),
         foreign_filings=filings_abroad(addresses),
         work=work,
-        filing_corrections=build_filing_corrections(corrections, work),
+        filing_corrections=build_filing_corrections(corrections),
         previous_employers=tuple(row for row in corrections if row["previous_employer"]),
     )

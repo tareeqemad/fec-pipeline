@@ -1,26 +1,27 @@
 """Each filing's employer status, and the previous employer on each retired filing, as of that filing.
 
-Every retired filing of a person takes, in this order:
+read_work leaves in contributor_employer the company each filing names, whatever its status, so that matching
+reads it as proof. Once donors are known, resolve_employers writes the status and moves the company where it
+belongs: a working filing keeps it, a retired filing names it as its previous employer, a filing of a donor with no
+work names none. Every retired filing of a person takes, in this order:
 1. the reviewed answer for the donor (the previous_employer of a row of data/rules/filing_corrections.csv, read from
    their filings to other committees), on all the donor's retired filings; [CLEAR] means none;
-2. the company the retired filing itself names (RETIRED FROM ACME);
-3. else the company named by the donor's most recent earlier filing: the employer of a working filing (active
-   or self-employed), or the company an earlier retired filing names. Earlier means before this filing in the
-   order (contribution_receipt_date, sub_id), so a tie on the date is settled the same way on every run.
+2. the company the retired filing itself names (RETIRED FROM ACME, or ACME beside RETIRED);
+3. else the company named by the donor's most recent earlier filing, working or retired. Earlier means before this
+   filing in the order (contribution_receipt_date, sub_id), so a tie on the date is settled the same way on every run.
 
-A filing's value never depends on a later filing. A filing that names no company (NOT EMPLOYED, a blank
-employer) passes the last named company on. A donor whose identity is not confirmed keeps only what their own
-filing names. Only retired filings carry a previous employer.
+A filing's value never depends on a later filing. A donor whose identity is not confirmed keeps only what their own
+filing names.
 """
 
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.work.company_evidence import WorkRules
-from fec.cleaning.work.employer_status import classify_employer_statuses, current_employer_name, is_real_employer
-from fec.cleaning.work.work_fields import company_named
+from fec.cleaning.work.employer_status import WORKING, employer_statuses
+from fec.cleaning.work.work_fields import WorkRules, read_box, tidy_box_text
 from fec.common.files import CLEAR
 from fec.common.log import get_logger
+from fec.common.text import stripped_text
 
 logger = get_logger(__name__)
 
@@ -28,35 +29,16 @@ logger = get_logger(__name__)
 def _reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, work: WorkRules) -> dict:
     found, missing = {}, []
     for row in reviewed_rows:
-        value = (row.get("previous_employer") or "").strip()
-        donor = donors.get(row["sub_id"].strip())
+        value = row["previous_employer"]
+        donor = donors.get(row["sub_id"])
         if not donor:
             missing.append(row["sub_id"])
-        elif value:
-            found[donor] = "" if value.upper() == CLEAR else company_named(value, work)
+        else:
+            # The text the donor filed elsewhere, read as an employer box is.
+            found[donor] = "" if value.upper() == CLEAR else read_box(tidy_box_text(value, True), True, work).company
     if missing:
-        logger.warning(
-            "WARNING: %s previous employer rules found no filing: %s",
-            len(missing),
-            ", ".join(missing[:5]),
-        )
+        logger.warning("WARNING: %s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))
     return found
-
-
-def _company_named_by_each_filing(df: pd.DataFrame, status: pd.Series) -> pd.Series:
-    """Return the company each filing names: a working filing's employer, a retired filing's own company."""
-    named = pd.Series("", index=df.index, dtype=object)
-    # A self-employed filing counts when its employer box names a company (NJ MANAGEMENT CORP).
-    working = status.isin(["active", "self_employed"])
-    named[working] = _company_or_nothing(df.loc[working, "contributor_employer"])
-    retired = status.eq("retired")
-    named[retired] = _company_or_nothing(df.loc[retired, "previous_employer"])
-    return named
-
-
-def _company_or_nothing(texts: pd.Series) -> pd.Series:
-    # The cleaned boxes were read once by read_work: a text that names a company stays as it is.
-    return texts.map(lambda text: str(text).strip() if is_real_employer(text) else "")
 
 
 def _company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
@@ -82,15 +64,14 @@ def previous_employers(
     """Return the previous employer on each retired filing of a person, as of that filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
     retired = people & status.eq("retired")
-    named = _company_named_by_each_filing(df[people], status[people])
-    earlier = _company_named_earlier(df[people], named)
-    own = named.reindex(df.index, fill_value="")
-    own_or_earlier = own.where(own.ne(""), earlier.reindex(df.index, fill_value=""))
+    # The company each filing names that counts for later ones: a working or a retired filing's.
+    own = stripped_text(df["contributor_employer"]).where(people & status.isin([*WORKING, "retired"]), "")
+    earlier = _company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
     donor_of_filing = dict(zip(df["sub_id"].astype(str), df["donor_key"], strict=True))
     reviewed = _reviewed_previous_employers(reviewed_rows, donor_of_filing, work)
 
     result = pd.Series("", index=df.index, dtype=object)
-    result[retired] = own_or_earlier[retired]
+    result[retired] = own.where(own.ne(""), earlier)[retired]
     has_review = retired & df["donor_key"].isin(reviewed.keys())
     result[has_review] = df.loc[has_review, "donor_key"].map(reviewed)
     # A donor whose identity is not confirmed keeps only what their own filing names.
@@ -100,19 +81,12 @@ def previous_employers(
 
 
 def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work: WorkRules) -> pd.DataFrame:
-    """Set each filing's employer status and the previous employer of each retired filing.
+    """Set each filing's employer status, the previous employer of each retired filing, and the current employer.
 
-    reviewed_rows are the rows of filing_corrections.csv that give a previous employer. Then the employer box keeps the
-    company alone: a status the filing gave there (RETIRED, SELF-EMPLOYED) is in employer_status, and a company the
-    status does not let it work at now (a retired filing's) is not a current employer (2026-12-15).
+    reviewed_rows are the rows of filing_corrections.csv that give a previous employer.
     """
-    status = classify_employer_statuses(df)
-    status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
-    status[df["entity_type"].eq("ORGANIZATION")] = "organization"
+    status = employer_statuses(df)
     df["employer_status"] = status
     df["previous_employer"] = previous_employers(df, status, reviewed_rows, work)
-    companies = [
-        current_employer_name(each, employer) for each, employer in zip(status, df["contributor_employer"], strict=True)
-    ]
-    df["contributor_employer"] = pd.Series(companies, index=df.index, dtype=object).replace("", np.nan)
+    df["contributor_employer"] = df["contributor_employer"].where(status.isin(WORKING), np.nan)
     return df

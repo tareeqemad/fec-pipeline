@@ -42,7 +42,7 @@ BREAKING = {
     "the employer box names a company only on an active or self-employed filing": {"employer_status": "not_employed"},
     "an active filing names its company": {"contributor_employer": ""},
     "only a retired filing has a previous employer": {"previous_employer": "ACME CORP"},
-    "an employer or previous employer names an employer": {"contributor_employer": "N/A"},
+    "an employer or previous employer is not a work status or no answer": {"contributor_employer": "N/A"},
     "sub_id is a number": {"sub_id": "10O2"},
     "sub_id is unique": {"sub_id": "1001"},
     "transaction_id is unique": {"transaction_id": "T1001"},

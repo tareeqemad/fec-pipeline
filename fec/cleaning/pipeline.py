@@ -7,13 +7,15 @@ Steps, in the order main runs them:
     2. clean_and_match              the filed foreign addresses are kept aside, then put back at the end
        a. clean_records             one record at a time:
           _prepare_records          drop duplicate IDs, read dates and the FEC's person flag
+          apply_filing_corrections  the reviewed work boxes of single filings, on the filed cells
           _clean_people             name punctuation, entity types (classify_entities), every person's name
                                     (clean_names), the reviewed names and types
           clean_addresses           USPS form and reviewed address rules (cleaning/addresses)
           recipient_committee       committee names; only the cleaned and working columns stay
-          read_work                 business names, then the work fields of each person and their category
+          read_work                 business names, then each person's company, occupation, category and work
+                                    status, read from the two boxes of the filing alone
        b. identify_donors           one donor key per person (fec/matching)
-       c. standardize_donors        one name, job and address spelling per donor (fec/matching)
+       c. standardize_donors        one name, the donor's own company rows and one address spelling per donor
     3. resolve_employers            each filing's employer status, the previous employer of each retired filing
     4. _save_if_gates_pass          the quality checks (a known committee among them), then
                                     data/output/contributions_cleaned.csv
@@ -33,6 +35,7 @@ from fec.cleaning.addresses.foreign_addresses import restore_foreign_addresses, 
 from fec.cleaning.addresses.pipeline import clean_addresses
 from fec.cleaning.contributor_names import apply_name_corrections, clean_names, preclean_name_punctuation
 from fec.cleaning.entity_types import classify_entities, normalize_business_names
+from fec.cleaning.filing_corrections import apply_filing_corrections, reviewed_categories
 from fec.cleaning.quality_gates import run_quality_gates
 from fec.cleaning.reports import write_employer_spellings, write_identity_proposals, write_new_occupations
 from fec.cleaning.rosters import new_donor_rows, read_rosters
@@ -71,6 +74,7 @@ def clean_records(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     """Clean names, entity types and addresses, then read the work fields, one record at a time."""
     logger.info("[1/5] Cleaning names")
     df = _prepare_records(df)
+    apply_filing_corrections(df, rules.filing_corrections)
     df = _clean_people(df, rules)
     logger.info("[2/5] Cleaning addresses")
     df = clean_addresses(df, rules.address_rules, rules.foreign_filings)
@@ -79,7 +83,7 @@ def clean_records(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     df = df[[column for column in df.columns if column in CLEAN_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[3/5] Reading the work fields")
     normalize_business_names(df, rules.work.company_names)
-    read_work(df, rules.work)
+    read_work(df, rules.work, reviewed_categories(rules.filing_corrections))
     return df
 
 
@@ -106,7 +110,7 @@ def _prepare_records(df: pd.DataFrame) -> pd.DataFrame:
 def _clean_people(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     preclean_name_punctuation(df)
     # The type is read from the name and the employer as filed; the work fields are read once the type is known.
-    classify_entities(df, rules.work)
+    classify_entities(df, rules.work.company_names)
     clean_names(df)
     # A reviewed name can name an organisation (BANK, FIRST CENTRAL is FIRST CENTRAL SAVINGS BANK): its row gives
     # the type too, so it is matched as an organisation, not as a person.

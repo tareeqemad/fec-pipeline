@@ -9,10 +9,8 @@ read like a filing's: the reviewed company name, the category of the occupation,
 import pandas as pd
 
 from fec.cleaning.addresses.standard_form import standard_address
-from fec.cleaning.work.company_evidence import WorkRules
-from fec.cleaning.work.company_names import reviewed_employer_name
-from fec.cleaning.work.employer_status import classify_employer_status, current_employer_name
-from fec.cleaning.work.occupations import categorize_occupations
+from fec.cleaning.work.employer_status import WORKING, employer_status
+from fec.cleaning.work.work_fields import WorkRules, read_filing_work, tidy_box_text
 from fec.common.columns import ADDRESS_COLUMNS
 from fec.common.log import get_logger
 from fec.common.settings import REFERENCE_DIR
@@ -81,10 +79,18 @@ def new_donor_rows(people: pd.DataFrame, filed_keys: set[str], work: WorkRules) 
     first = new["first_name"].where(new["first_name"].ne("") | comma.eq(""), first_part)
     last = new["last_name"].where(new["last_name"].ne("") | comma.eq(""), last_part)
 
-    category = categorize_occupations(new["occupation"], work.occupations.categories)
-    status = [classify_employer_status(*job) for job in zip(new["employer"], new["occupation"], category, strict=True)]
-    company = [current_employer_name(*job) for job in zip(status, new["employer"], strict=True)]
-    employer = [reviewed_employer_name(name, work.company_names) if name else "" for name in company]
+    # Read like a filing: the two boxes alone.
+    boxes = zip(new["employer"], new["occupation"], first, last, strict=True)
+    read = pd.DataFrame(
+        [
+            read_filing_work(tidy_box_text(employer, True), tidy_box_text(occupation, False), (first, last), work)
+            for employer, occupation, first, last in boxes
+        ],
+        index=new.index,
+        columns=["company", "occupation", "category", "work_status"],
+    )
+    status = [employer_status(*each) for each in zip(read["work_status"], read["company"], strict=True)]
+    employer = read["company"].where(pd.Series(status, index=new.index, dtype=object).isin(WORKING), "")
     rows = new[["donor_key", "name", *FILING_COLUMNS]].rename(columns=FILING_COLUMNS)
     rows = rows.rename(columns={"name": "contributor_name"}).assign(
         entity_type="INDIVIDUAL",
@@ -92,8 +98,8 @@ def new_donor_rows(people: pd.DataFrame, filed_keys: set[str], work: WorkRules) 
         contributor_first_name=first.str.upper(),
         contributor_last_name=last.str.upper(),
         contributor_employer=employer,
-        contributor_occupation=new["occupation"],
-        occupation_category=category,
+        contributor_occupation=read["occupation"],
+        occupation_category=read["category"],
         employer_status=status,
     )
     # The roster's address in the standard form of the filings (777 THIRD AVE is 777 3RD AVE): one address row each.

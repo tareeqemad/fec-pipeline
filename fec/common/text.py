@@ -14,11 +14,6 @@ def upper_single_spaced(value: Any) -> str:
     return " ".join(str(value or "").upper().split())
 
 
-def upper_dots_as_spaces(value: object) -> str:
-    """Uppercase text with dots read as spaces and single spaces; '' for anything but text."""
-    return " ".join(value.upper().replace(".", " ").split()) if isinstance(value, str) else ""
-
-
 def name_words_without_initials(*parts: Any) -> frozenset[str]:
     """Word set of a personal name, ignoring order, punctuation and initials."""
     text = " ".join(str(part) for part in parts if isinstance(part, str))

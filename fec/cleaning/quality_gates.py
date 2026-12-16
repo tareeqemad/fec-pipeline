@@ -11,15 +11,16 @@ from pathlib import Path
 import pandas as pd
 
 from fec.cleaning.addresses.standard_form import zip_place
-from fec.cleaning.work.employer_status import is_real_employer
+from fec.cleaning.work.work_fields import MISSING_VALUES, STATUS_WORDS
 from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.committees import read_committees
 from fec.common.settings import RULES_DIR
 from fec.common.text import stripped_text
-from fec.rules import Rules
-from fec.vocabulary.work_words import VALID_CATEGORIES
+from fec.rules import VALID_CATEGORIES, Rules
 
 IDENTITY_STATUSES = ("confirmed", "held")
+# The status text whose category an empty occupation takes.
+_STATUS_TEXTS = {"retired": "RETIRED", "not_employed": "NOT EMPLOYED", "self_employed": "SELF-EMPLOYED"}
 
 
 def _find_people(df: pd.DataFrame) -> pd.Series:
@@ -43,11 +44,15 @@ def _find_unknown_category(df: pd.DataFrame) -> pd.Series:
 
 def _find_category_not_the_table(df: pd.DataFrame, rules: Rules) -> pd.Series:
     # Read from the reviewed files alone: a filing with a reviewed category has it; an occupation has the category
-    # of its row of occupations.csv, none without a row, and an empty one NO OCCUPATION.
+    # of the rows of occupations.csv that show it, none without a row; an empty one the category of the status.
     reviewed = rules.filing_corrections["occupation_category"]
     reviewed = stripped_text(df["sub_id"]).map(reviewed[reviewed.ne("")])
+    occupations = rules.work.occupations
+    of_wording = {occupations.readings.get(text, text): category for text, category in occupations.categories.items()}
     occupation = stripped_text(df["contributor_occupation"])
-    from_table = occupation.map(rules.work.occupations.categories).fillna("").where(occupation.ne(""), "NO OCCUPATION")
+    status = stripped_text(df["employer_status"]).map(_STATUS_TEXTS).fillna("")
+    of_status = status.map(occupations.categories).fillna("NO OCCUPATION")
+    from_table = occupation.map(of_wording).fillna("").where(occupation.ne(""), of_status)
     expected = reviewed.fillna(from_table)
     category = stripped_text(df["occupation_category"])
     return _find_people(df) & category.ne(expected)
@@ -69,14 +74,9 @@ def _find_previous_employer_not_retired(df: pd.DataFrame) -> pd.Series:
 
 
 def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
-    status = stripped_text(df["employer_status"])
+    no_company = (STATUS_WORDS | MISSING_VALUES) - {""}
     current, previous = stripped_text(df["contributor_employer"]), stripped_text(df["previous_employer"])
-    working = _find_people(df) & current.ne("")
-    retired = _find_people(df) & status.eq("retired") & previous.ne("")
-    real = {name: is_real_employer(name) for name in set(current[working]) | set(previous[retired])}
-    current_is_real = current.map(real).fillna(True).astype(bool)
-    previous_is_real = previous.map(real).fillna(True).astype(bool)
-    return (working & ~current_is_real) | (retired & ~previous_is_real)
+    return _find_people(df) & (current.isin(no_company) | previous.isin(no_company))
 
 
 def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
@@ -137,7 +137,7 @@ def _checks(rules: Rules) -> tuple:
         ),
         ("an active filing names its company", _find_active_without_company, 0),
         ("only a retired filing has a previous employer", _find_previous_employer_not_retired, 0),
-        ("an employer or previous employer names an employer", _find_not_an_employer, 0),
+        ("an employer or previous employer is not a work status or no answer", _find_not_an_employer, 0),
         ("sub_id is a number", lambda df: ~stripped_text(df["sub_id"]).str.fullmatch(r"\d+"), 0),
         ("sub_id is unique", lambda df: df["sub_id"].duplicated(), 0),
         ("transaction_id is unique", lambda df: df["transaction_id"].duplicated(), 0),

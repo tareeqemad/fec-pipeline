@@ -7,10 +7,7 @@ data/reports/new_occupations.csv for a person (or categorize.py) to give it a ro
 from collections import defaultdict
 from dataclasses import dataclass
 
-import pandas as pd
-
 from fec.common.files import CLEAR
-from fec.common.text import upper_text
 
 
 @dataclass(frozen=True)
@@ -49,25 +46,3 @@ def build_occupations(rows: list[dict]) -> Occupations:
         statuses={row["text"]: row["status"] for row in rows if row["status"]},
         categories={row["text"]: row["category"] for row in rows if row["category"]},
     )
-
-
-def read_occupation(text: str, occupations: Occupations) -> str:
-    """Return the wording shown for an occupation text: its row's, else the text as filed."""
-    return occupations.readings.get(text, text)
-
-
-def category_of(occupation: str, categories: dict[str, str]) -> str:
-    """Return the category of an occupation; '' for a text with no row, NO OCCUPATION for an empty one.
-
-    OTHER is a job that fits no category, so a text no person has read yet takes no category, not OTHER.
-    """
-    if not occupation:
-        return "NO OCCUPATION"
-    return categories.get(occupation, "")
-
-
-def categorize_occupations(occupation_series: pd.Series, categories: dict[str, str]) -> pd.Series:
-    """Return the category of each cleaned occupation; an empty one is read as the text ''."""
-    occupations = upper_text(occupation_series)
-    found = {text: category_of(text, categories) for text in occupations.unique()}
-    return occupations.map(found).astype(object)

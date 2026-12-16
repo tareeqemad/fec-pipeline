@@ -16,19 +16,17 @@ Steps, in the order the code runs them:
     standardize_donors
         1. canonicalize_donor_names     one surname and given name per donor
            apply_reviewed_donor_names   the reviewed name of a donor who files two forms of it, by a filing
-        2. canonicalize_current_employers   the reviewed company names, a rule of the donor first
+        2. apply_donor_company_rows     the reviewed company rows of one donor (those for everyone were read with
+                                        the filing)
         3. align_houses, fill_number_only_streets, unify_units   one spelling of one house and its units
-        4. settle_retired_employer      (donor_work.py)
-        5. apply_filing_corrections, once: no later step writes over a reviewed cell
-        6. the person columns of a committee or an organisation are emptied
+        4. the person columns of a committee or an organisation are emptied
 """
 
 import numpy as np
 import pandas as pd
 
 from fec.cleaning.addresses.donor_addresses import align_houses, fill_number_only_streets, unify_units
-from fec.cleaning.filing_corrections import apply_filing_corrections
-from fec.cleaning.work.company_names import canonicalize_current_employers
+from fec.cleaning.work.company_names import apply_donor_company_rows
 from fec.common.log import get_logger
 from fec.matching.donor_keys import (
     apply_donor_key,
@@ -37,7 +35,6 @@ from fec.matching.donor_keys import (
     validate_separations,
 )
 from fec.matching.donor_names import apply_reviewed_donor_names, canonicalize_donor_names
-from fec.matching.donor_work import settle_retired_employer
 from fec.matching.identity_rules import IdentityRules, held_groups
 from fec.matching.matcher import match_donors
 from fec.rules import Rules
@@ -95,15 +92,12 @@ def standardize_donors(df_clean: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 
     canonicalize_donor_names(df)
     apply_reviewed_donor_names(df, rules.identity.donor_names)
-    canonicalize_current_employers(df, rules.work.company_names)
+    apply_donor_company_rows(df, rules.work.company_names)
     # After matching, so a street spelling never changes who a donor is; before the units, which key on the street.
     align_houses(df)
     # A house number filed alone takes the donor's one street at that number, before the units key on the street.
     fill_number_only_streets(df)
     unify_units(df, donor="donor_key")
-    settle_retired_employer(df)
-    # The reviewed cells, once and after every automatic step: a correction never changes who the donor is.
-    apply_filing_corrections(df, rules.filing_corrections, rules.work.occupations.categories)
 
     df.loc[df["entity_type"].ne("INDIVIDUAL"), _PERSON_COLUMNS] = np.nan
     df.loc[matched_keys.index, "donor_key"] = matched_keys

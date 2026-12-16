@@ -134,8 +134,12 @@ class CompanyNames:
     # Two names a person read and found not to be one company: for every donor, and for the donor of one filing.
     apart_for_everyone: frozenset[frozenset[str]] = frozenset()
     apart_for_one_donor: tuple[tuple[str, frozenset[str]], ...] = ()
-    # The names a "rename" row writes or reads, for every donor or for one: each names a company.
-    renamed: frozenset[str] = frozenset()
+    # The texts a "rename" row for every donor writes or reads, as employer_rule_key writes them: each names a company
+    # wherever it is filed.
+    companies: frozenset[str] = frozenset()
+    # The texts any row joining names writes or reads, for every donor or for one: filed as an employer, each is the
+    # name of a company to someone, so it is read as one there.
+    employer_names: frozenset[str] = frozenset()
 
 
 def build_company_names(rows: list[dict]) -> CompanyNames:
@@ -146,15 +150,17 @@ def build_company_names(rows: list[dict]) -> CompanyNames:
     aliases = _build_aliases(synonyms)
     apart_for_everyone, apart_for_one_donor = _read_names_kept_apart(rows)
     _check_names_kept_apart(aliases, apart_for_everyone)
-    renames, scoped_renames = _read_name_rules(rows, with_spellings=False)
-    renamed = set(renames) | set(renames.values())
-    renamed |= {name for _anchor, variant, canonical in scoped_renames for name in (variant, canonical)}
+    renames, _scoped_renames = _read_name_rules(rows, with_spellings=False)
+    companies = {employer_rule_key(name) for name in (*renames, *renames.values())}
+    employer_names = set(aliases) | {key for _anchor, key, _name in scoped}
+    employer_names |= {employer_rule_key(name) for _anchor, _key, name in scoped}
     return CompanyNames(
         aliases=aliases,
         scoped=tuple(scoped),
         apart_for_everyone=frozenset(apart_for_everyone),
         apart_for_one_donor=tuple(apart_for_one_donor),
-        renamed=frozenset(renamed),
+        companies=frozenset(companies),
+        employer_names=frozenset(employer_names),
     )
 
 
@@ -212,51 +218,32 @@ def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], st
     return None
 
 
-def reviewed_employer_name(
-    name: object, company_names: CompanyNames, donor_key: str = "", scoped: dict | None = None
-) -> str:
-    """Return the reviewed spelling of an employer name; a rule for this donor wins."""
+def reviewed_employer_name(name: object, company_names: CompanyNames) -> str:
+    """Return the reviewed spelling of an employer name for every donor, else the name with its punctuation tidied."""
     if not isinstance(name, str):
         return ""
     key = employer_rule_key(name)
-    if scoped:
-        target = _find_scoped_name(key, donor_key, scoped, company_names.aliases)
-        if target:
-            return target
     if key in company_names.aliases:
         return company_names.aliases[key]
     return _tidy_employer_name(name)
 
 
-def canonicalize_current_employers(df: pd.DataFrame, company_names: CompanyNames) -> None:
-    """Apply the reviewed names to the current employer; never fill a missing one, never choose between two names."""
+def apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> None:
+    """Apply the reviewed company rows of one donor (anchor_sub_id), once donors are known.
+
+    A row names the company a donor's filings mean by a text: the company read_work found, or, when it found none,
+    the text of the employer box (SCULPTOR, NM: a word or two letters that name no company for anyone else).
+    """
     scoped = _scoped_employer_rules(df, company_names)
-    values = df.loc[df["entity_type"].eq("INDIVIDUAL") & df["contributor_employer"].notna(), "contributor_employer"]
-    rows = values.index
-    donors = filled_text(df.loc[rows, "donor_key"])
-    confirmed = df.loc[rows, "identity_status"].eq("confirmed")
-    filings = zip(values, donors, confirmed, strict=True)
-    names = [
-        reviewed_employer_name(text, company_names, donor, scoped if known else None) for text, donor, known in filings
+    rows = df.index[df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")]
+    texts = filled_text(df.loc[rows, "contributor_employer"])
+    texts = texts.where(texts.ne(""), df.loc[rows, "_employer_text"])
+    donors = df.loc[rows, "donor_key"].astype(str)
+    found = [
+        _find_scoped_name(employer_rule_key(text), donor, scoped, company_names.aliases) if text else None
+        for text, donor in zip(texts, donors, strict=True)
     ]
-    names = pd.Series(names, index=rows, dtype=object)
-    different = names.ne(values)
-    df.loc[rows[different], "contributor_employer"] = names[different]
-    _name_short_employers(df, scoped)
-
-
-def _name_short_employers(df: pd.DataFrame, scoped: dict) -> None:
-    """Give a short employer kept aside (NM) the name a reviewed rule of this donor gives it; the others stay empty."""
-    aside = df["_short_employer"].dropna()
-    aside = aside[
-        df.loc[aside.index, "contributor_employer"].isna() & df.loc[aside.index, "identity_status"].eq("confirmed")
-    ]
-    donors = df.loc[aside.index, "donor_key"].astype(str)
-    names = pd.Series(
-        [scoped.get((donor, employer_rule_key(text))) for text, donor in zip(aside, donors, strict=True)],
-        index=aside.index,
-        dtype=object,
-    ).dropna()
+    names = pd.Series(found, index=rows, dtype=object).dropna()
     df.loc[names.index, "contributor_employer"] = names
 
 

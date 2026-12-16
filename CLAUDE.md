@@ -11,7 +11,7 @@ The owner writes in Arabic. Read this file before changing anything.
 - **Never merge two people unless it is proven.** A wrong merge is worse than an open filing. When the owner of a
   filing is in doubt, the filing is held (`identity_status` `held`) and counts toward nobody.
 - **Never change the job a donor filed.** The occupation is given a category. A reviewed row in
-  `data/config/occupation_corrections.csv` may fix its spelling, write out an abbreviation, or give one wording to
+  `data/rules/occupations.csv` may fix its spelling, write out an abbreviation, or give one wording to
   the same job (REAL ESTATE INVESTMENTS, REAL ESTATE INVESTOR). No row may guess a job the filing does not name.
 - Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column. A link to
   the FEC's individual-contributions page names its periods (`two_year_transaction_period`, 2020 to 2026 for all
@@ -198,30 +198,30 @@ official pages.
   more exact (PACKAGE HANDLER is TRANSPORTATION), 3 the table, and 15 either (a rank or a field). Rows it writes
   start their source with `categorize.py` and are never shown to the model as examples; a row a person writes
   over one of them wins, as any reviewed row.
-- Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: the filing
-  corrections ran three times; once, after the donor steps, gives the same output, so they run once (the
-  `after_matching` column went: no correction changes who a donor is). Needed, and kept: the name corrections before matching (30 donor
-  keys change; since 2026-12-15 a name row also gives the reviewed entity type, in its `entity_type` column, and the second pass after matching,
-  which only repaired four organisations matched as people, went), units by name and by donor key (38 filings), and the occupation categories
-  before matching (287 filings). A third categorizing, before `settle_retired_employer`, changed nothing and
-  went; the reviewed company names inside `read_work` are needed (129 filings, 20 donor keys without them).
-- Occupation typos are reviewed rows of `data/config/occupation_corrections.csv` (2026-11-15), read when the text
-  is first read and again after the style step (2026-12-15), so a plural, spacing or compound of a listed text needs
-  no row of its own; the code no longer
-  learns them from the filings, because one new listed text could silently switch off another text's fix. A new
-  misspelling shows in the new-occupations report: add it there as a row with the note `typo`.
+- Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: needed, and kept, the
+  name corrections before matching (30 donor keys change; a name row also gives the reviewed entity type, in its
+  `entity_type` column) and units by name and by donor key (38 filings). The reviewed filing corrections are written
+  once, first, on the filed boxes, and read as filed text (2026-12-16): a corrected employer is proof for matching
+  (it joined GOLDSTEIN, PHIL and VERON, JANE on 2026-12-16), and no later step writes over it.
+- What a work text means is one table, `data/rules/occupations.csv` (text, occupation, status, category, source),
+  read for both boxes; which texts name a company is `data/rules/employer_rules.csv`. `read_work` reads each filing
+  from its own two boxes by lookup (2026-12-16, `fec/cleaning/work/work_fields.py`): an employer text with a row of
+  `occupations.csv` is a job, a status or nothing, unless a row of `employer_rules.csv` names it (in the employer
+  box any joining row, a donor's own too; in the occupation box a `rename` row); a text with no row is a company
+  in the employer box and a job, as filed, in the occupation box; one or two characters, no letter or an email
+  name nothing; the filer's own name says self-employed; a status filed with a slip (RETIERD) is read by
+  `status_word`. The status is the first the boxes state of retired, not employed, self-employed (a row's status,
+  or a wording or category that is one); else active with a company, else missing. The occupation is the
+  occupation box's job, else the employer box's. A text with no row has no category and is listed in
+  `new_occupations.csv`. A new spelling that should read otherwise (RETIRED FROM ACME, SELF - ACME LLC, a company
+  filed as the occupation) is a row: no pattern in code reads it.
 - A category is a field (REAL ESTATE, LEGAL) or a rank (EXECUTIVE / C-SUITE, MANAGEMENT), read from the text of
   each filing. One person can file CEO one month and REAL ESTATE the next: both are kept, neither is an error.
-  Only an occupation that names no field (`fieldless_occupations` in `word_lists.csv`: BROKER, AGENT, ADVISOR,
-  ADVISER, ANALYST, ASSOCIATE) takes the field of the donor's other filings at the same employer, when they name
-  exactly one (`categorize_from_donor`; 161 filings of 29 donors on 2026-11-15). The quality gate reads the
-  category table and the reviewed filings itself, and leaves these field-less occupations out.
-- The work fields are read once, after the entity type is known.
-- `contributor_employer` holds a company only, inside the cleaning and in the output; the work status a filing
-  gave in either box (RETIRED beside LAWYER, SELF-EMPLOYED, NOT EMPLOYED) is `employer_status` (2026-12-15).
-  `read_work` takes a status out of the employer box into the working column `_work_status`,
-  `settle_retired_employer` and a reviewed correction set it, and `classify_employer_status` reads it. No status
-  is written into the box from the occupation (`employer_from_occupation.csv` went).
+- `contributor_employer` holds, until donors are known, the company each filing names whatever its status, so
+  matching reads a retired filing's company as proof; `_work_status` holds the status. A donor's own company rows
+  (`anchor_sub_id`) apply once donors are known (`apply_donor_company_rows`), also to an employer text that names
+  no company for anyone else (SCULPTOR, NM). Then `resolve_employers` writes `employer_status`, moves a retired
+  filing's company to `previous_employer` and keeps a company only on an active or self-employed filing.
 - A person's name holds no period, in the name and in its two boxes (`read_name`, 2026-12-14): PHILIP H. and
   PHILIP H are one spelling. A reviewed name in `data/rules/` is written the same way, and a reviewed committee
   name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.
@@ -234,7 +234,8 @@ official pages.
 - The committee that receives an earmarked gift reports it too, under the name it holds for the donor, with the
   same day and amount and an earmark memo. That record settled DENNIS and ISHOFSKY on 2026-12-14: read it
   before holding a filing as a joint name.
-- An empty occupation has the category NO OCCUPATION, not OTHER (2026-12-14): OTHER is a job that fits no category.
+- An empty occupation has the category of the status the filing states (RETIRED, SELF-EMPLOYED, NOT EMPLOYED),
+  else NO OCCUPATION, never OTHER (2026-12-14, 2026-12-16): OTHER is a job that fits no category.
 - Roster people (`leaders.csv`, `key_accomplices.csv`, read by `fec/cleaning/rosters.py`): one the filings know is
   that donor, and the roster adds only an image, committees and card text (`create_if_missing=false`). One the
   filings do not know is read as a row shaped like a filing, the employer under its reviewed name and the
@@ -265,7 +266,7 @@ official pages.
 - One kind of decision has one file (2026-12-15): a name's reviewed type is the `entity_type` column of
   `contributor_name_rules.csv`, and a committee the FEC registers under two names is one row there per old name
   (no `merge_keys` row names a committee); a text that is a work status is a row of
-  `data/config/status_spellings.csv`, never a company rename; an address of one filing is a row of
+  `data/rules/occupations.csv` (its `status` column), never a company rename; an address of one filing is a row of
   `address_rules.csv` with `match_sub_id`, so `filing_corrections.csv` holds only the work cells. The FEC's own
   entity type, contributor ID and image number are columns of `data/raw/contributions.csv`; the database's
   `zcta_state_rel` table is filled from `zcta_county_rel.csv` (a county's FIPS code starts with its state's).

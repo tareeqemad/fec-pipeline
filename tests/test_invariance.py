@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from fec.cleaning import pipeline as cleaning_pipeline
-from fec.cleaning.work.employer_status import is_real_employer
+from fec.cleaning.filing_corrections import reviewed_categories
 from fec.cleaning.work.work_fields import read_work
 from fec.rules import read_rules
 from tests.fixtures.build_golden import as_text, clean_sample, read_expected, read_sample
@@ -90,7 +90,7 @@ class StoppedBeforeReadWorkError(Exception):
 def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataFrame:
     received = []
 
-    def keep_and_stop(df, _work):
+    def keep_and_stop(df, _work, _categories):
         received.append(df.copy())
         raise StoppedBeforeReadWorkError
 
@@ -101,24 +101,25 @@ def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataF
 
 
 def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
-    # read_work sees the other filings only through the count of filers who name one employer text, so the
-    # donors read alone are those who file a real employer text another donor of the sample also files.
+    # read_work reads each filing from its own two boxes: a donor who files an employer text another donor files
+    # too is read alone as among the others.
     rules = read_rules()
+    categories = reviewed_categories(rules.filing_corrections)
     raw, _ = read_sample()
     expected = read_expected()
     before = _frame_read_work_receives(monkeypatch, raw, rules)
     donor = before["sub_id"].map(dict(zip(expected["sub_id"], expected["donor_key"], strict=True)))
     employer = before["contributor_employer"].fillna("").str.upper().str.strip()
     donors_per_text = donor[employer.ne("")].groupby(employer[employer.ne("")]).nunique()
-    shared = [text for text in donors_per_text[donors_per_text > 1].index if is_real_employer(text)]
+    shared = list(donors_per_text[donors_per_text > 1].index)
     assert shared
 
     whole = before.copy()
-    read_work(whole, rules.work)
+    read_work(whole, rules.work, categories)
     differs = []
     for key in sorted(set(donor[employer.isin(shared)])):
         alone = before[donor.eq(key)].copy()
-        read_work(alone, rules.work)
+        read_work(alone, rules.work, categories)
         among = whole.loc[alone.index, alone.columns]
         if not alone.fillna("").astype(str).equals(among.fillna("").astype(str)):
             differs.append(key)

@@ -2089,3 +2089,86 @@ Left for the owner:
 
 Code in `fec/`: 8,238 lines before, 8,136 after (102 removed; the plan counted 240, which assumed the work reader's
 own style checks went too: they are branch 5's).
+
+## Redesign, branch 5: the two work boxes read by lookup (2026-12-16)
+
+What a filing's employer and occupation say comes from that filing alone. Each box text is tidied (capitals,
+entities, spaces, end punctuation; digits after a word in an occupation) and looked up: `employer_rules.csv` says
+which texts name a company, `occupations.csv` what a text means as a job, a status or nothing, for both boxes. A
+text with no row is a company in the employer box and a job, as filed, in the occupation box; one or two
+characters, no letter or an email name nothing; the filer's own name says self-employed; the slip reader
+(`status_word`, 39 lines) stays. One precedence decides the status: retired, then not employed, then
+self-employed (a row's status, or a wording or category that is one), then active with a company, else missing.
+The occupation is the occupation box's job, else the employer box's; an empty occupation takes the category of the
+status, else NO OCCUPATION. The reviewed filing corrections are written first, on the filed boxes. The company a
+retired filing names stays in the employer box through matching (proof reads it) and `resolve_employers` moves it
+to `previous_employer`; a donor's own company rows apply once donors are known, also to an employer text that names
+no company for anyone else (SCULPTOR, NM, TO). Global company rows apply once, at the read.
+
+Gone: `company_evidence.py` (evidence levels, the count of filers over the file), `retired.py`, the SELF marker,
+swap, same-text and own-name-in-firm rules of `work_fields.py`, `settle_retired_employer` (`donor_work.py`),
+`work_words.py`, `is_real_employer`, `classify_employer_status`, the second reading of global company rows after
+matching and the short-employer side column, and 22 word lists (587 words). The entity classifier, kept until the
+FEC entity type is backfilled, now reads a legal form, a reviewed company name, a name a person files as an
+employer, and the organisation words; it gives every filing the same type as before.
+
+The readings the code made of single texts became rows, each with its source ("how the work code read this text
+alone until 2026-12 ...; checked by Claude against the filings that name it, not read by the owner", or "read by
+Claude from the filings that name it, not read by the owner"): 137 rows of `occupations.csv` (RETIRED in any
+place, SELF beside a firm, placeholders and refusals, a few jobs), 101 rename rows of `employer_rules.csv` (the
+lists `known_company_occupations` and `ok_short_employers`, companies filed in the occupation box, the firm beside
+SELF or RETIRED) and 6 spelling rows turned rename (the text names a company). Moved: INDEPENDENT CONTRACTOR SATAUS
+(a status, from employer_rules to occupations), BORN AND BROWN (a company, the other way), the OMNINET occupation
+row (a company already named). No row is keyed by a pair of boxes and none is frozen from one filing's output. Two
+reviewed filing corrections changed with the order: the CIBC row now gives the company filed in the occupation box
+it replaces, and the GOOD HEALTH row went (it repeated the donor's own company row, and written first it broke the
+proof that joins SAMUEL, STEPHEN).
+
+Measured against 11f91ce (`changes.py --base 11f91ce`, the key cache of that commit kept: main's cache is older
+than branches 1 to 4 and moves 209 keys by itself): 215 filings change a work cell, 8 filings of 2 donors join.
+
+| What changed | Filings |
+| --- | --- |
+| An empty occupation takes the category of the status (SELF beside NA: SELF-EMPLOYED, not NO OCCUPATION) | 80 |
+| A status is no longer written as the occupation (RETIRED beside NONE: occupation empty, category RETIRED) | 68 |
+| Active to self-employed: SELF beside a firm (SELF, TANTUM REAL ESTATE 12, LANGDON STREET 3, ...), a doctor's own name with M.D. | 28 |
+| Missing to not employed: HOME (a reviewed HOMEMAKER row) beside a job (RIMOKH, JASON CEO 6, MILLER, ROBERT 3, MERIDY 1) | 10 |
+| Active to missing: an employer text the table reads as a job or nothing (ABC 4, CFP, MEDIATOR, RIA, TECH, REAL ESTATE INVESTMENT, SOME) | 10 |
+| Self-employed to missing: OWNER, BUSINESS OWNER, CONTRACTOR in the employer box (rows say a job; a status would change 1,146 occupation filings) | 6 |
+| Self-employed to active: a firm in both boxes holding the filer's name (SHERMAN RESIDENTIAL, PAYUM RYAN BANAFSHE) | 2 |
+| Other: a job in the employer box beside RETIRED is the occupation (DR, RD, RE), a company filed as the occupation moves (SHARPE VENTURE GROUP, MIA REAL HOLDINGS, LIV AND PRECIOUS, WAXIE INDUSTRIES), previous employers REWIRED and WAXIE INDUSTRIES | 11 |
+
+Joined, each on proof a reviewed correction gives now that corrections come first: GOLDSTEIN, PHIL (3 keys, TRUST
+DEED INVESTMENTS INC, the row cites the California DRE license) and VERON, JANE (2 keys, TAP). `changes.py` exits
+1 on both until a person writes a `merge_keys` row. No donor split; STEIN, ALAN (UNIVERSITY OF CONNECTICUT, the
+case of 2026-12-14) stays one donor. No address changed and no map point was lost. A second run is byte-identical.
+
+Code in `fec/`: 8,136 lines before, 7,396 after (740 removed; the plan counted 820: the entity classifier stays
+until the FEC type is backfilled, and the review report of company names stays).
+
+The table above gives each filing one line. Counted by status alone, 90 filings change it: active to
+self-employed 58 (the filing says SELF beside a firm), missing to not employed 10, active to missing 10,
+self-employed to active 6 (a firm in both boxes that holds part of the filer's name: MESSER 3, SHERMAN, HALPERT,
+BANAFSHE), self-employed to missing 6.
+
+Review of the branch (2026-12-16): the whole diff was read, the checks were run again (ruff, 233 tests, the full
+run twice with the same bytes, `changes.py`), and every one of the 215 filings was read beside its two raw boxes.
+`loader.py --reset` loaded the new output into an empty PostgreSQL 16 (228,031 contributions, 10,022 employers).
+Both joins are also in the raw file: all six GOLDSTEIN, PHIL filings name TRUST DEED INVESTMENTS and both
+VERON, JANE filings say CEO and TAP.
+
+Left for the owner:
+
+- The 238 rows above, marked not read.
+- Two joins wait for a `merge_keys` row or a `separate` row (GOLDSTEIN, PHIL; VERON, JANE). `changes.py` and
+  GitHub's `full-run` job stay red until then; a model writes no such row.
+- One table for both boxes gives four readings a person should decide, each fixed by a row, not by code:
+  HOME in the employer box beside a job reads not employed by the reviewed HOME = HOMEMAKER row (10 filings:
+  RIMOKH, JASON CEO 6, MILLER, ROBERT 3, MERIDY, AARON 1; they may work from home); OWNER, BUSINESS OWNER and
+  CONTRACTOR in the employer box are a job, not self-employment (6 filings go to missing; a status on those rows
+  would change 1,146 occupation-box filings); NON beside SDSDS reads NONPROFIT by the reviewed NON row (1 filing,
+  KANDERS, ALLISON); DR, RD and RE in the employer box beside RETIRED become the occupation DOCTOR, RESEARCH &
+  DEVELOPMENT and REAL ESTATE (4 filings).
+- BANAFSHE, PAYUM filed PAYUM RYAN BANAFSHE in both boxes: the text has no row, so it shows as his employer and as
+  his occupation, with no category (1 filing, listed in `new_occupations.csv`).
+- ABC is a placeholder by its reviewed row (4 filings go from active to missing).

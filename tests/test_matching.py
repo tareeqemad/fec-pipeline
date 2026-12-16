@@ -60,7 +60,7 @@ def test_same_donor_gets_one_key():
 
 
 def test_same_name_retirees_need_real_shared_evidence():
-    retired = {"employer": "RETIRED", "occupation": "RETIRED"}
+    retired = {"employer": None, "occupation": "RETIRED"}
     rows = [
         _row("501", "PORTER, DAVID", "DAVID", "PORTER", "PRAIRIE VILLAGE", "KS", "66208", "PO BOX 8770", **retired),
         _row(
@@ -251,8 +251,9 @@ def test_a_donor_name_rule_needs_one_row_per_filing_and_a_name_with_one_comma():
 
 
 # No join without proof (the owner, 2026-12-14): a shared street, ZIP5 or employer, else a proposal for review.
-def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b="RETIRED"):
-    retired = {"employer": "RETIRED", "occupation": "RETIRED"}
+def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b=None):
+    # A retired filer: the work reader leaves no company in the employer box.
+    retired = {"employer": None, "occupation": "RETIRED"}
     rows = [
         _row("601", "QUILLBERG, ROCHELLE", "ROCHELLE", "QUILLBERG", "ENCINO", "CA", "91316", "1 ELM ST", **retired),
         _row(
@@ -265,7 +266,7 @@ def _two_cities(street_b="2 OAK ST", zip_b="91436", employer_b="RETIRED"):
             zip_b,
             street_b,
             employer=employer_b,
-            occupation="RETIRED" if employer_b == "RETIRED" else "ATTORNEY",
+            occupation="RETIRED" if employer_b is None else "ATTORNEY",
         ),
     ]
     for row in rows:
@@ -387,11 +388,11 @@ def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_com
             {"contributor_street_1": [street], "contributor_zip": [zip_code], "contributor_employer": [employer]}
         )
 
-    home = filings("1 MAIN ST", "10001", "SELF-EMPLOYED")
+    home = filings("1 MAIN ST", "10001", "")
     assert share_proof(proof_of_filings(home), proof_of_filings(filings("1 MAIN ST", "90210", "")))
     assert share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "10001", "")))
-    # SELF-EMPLOYED names no company: it proves nothing.
-    assert not share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "90210", "SELF-EMPLOYED")))
+    # No company (the work reader leaves none for SELF-EMPLOYED or RETIRED) proves nothing.
+    assert not share_proof(proof_of_filings(home), proof_of_filings(filings("2 OAK AVE", "90210", "")))
     # A legal form apart is one employer, as matching compares it.
     acme = filings("2 OAK AVE", "90210", "ACME LLC")
     assert share_proof(proof_of_filings(acme), proof_of_filings(filings("3 ELM RD", "60601", "ACME")))
