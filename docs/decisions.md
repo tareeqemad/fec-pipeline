@@ -382,8 +382,9 @@ What holds:
   [Branch 12: the clean pipeline and its gates](decisions_archive.md#branch-12-the-clean-pipeline-and-its-gates-2026-12-16).
 - The checks of a change: ruff, pytest, the golden sample (10,166 filings of 1,122 whole donors, copied line for
   line), the invariance tests, the full run compared with `changes.py`, every changed cell read against the raw
-  file. The same output proves nothing changed, not that it is right (the owner, 2026-11-29). Tests: each case once
-  (310 tests on 2026-12-16), the golden test the only guard of a few cases.
+  file. The same output proves nothing changed, not that it is right (the owner, 2026-11-29). Tests: about 800
+  lines since branch 36 (2026-12-16): the golden sample, the invariance tests, the rule files, the style checks and
+  one test per hard rule the sample may not hold; what the cut left unguarded is listed there.
   [Branch 31: each test once](decisions_archive.md#branch-31-each-test-once-2026-12-16).
 - Line count: about 3,600 lines in `fec/` wanted (the plan's rulings); 5,215 on 2026-12-16. Every branch reports
   its count, and no feature is cut to reach a number.
@@ -602,3 +603,65 @@ Left for the owner:
 - Of the 5 address rows this branch rewrote (a sixth went), two (BARG, BODZY) are rows proposed on 2026-12-15
   that the owner has not read yet.
 - `check_one_name_per_donor` in the loader has no test of its own; branch 36 rewrites the tests.
+
+### Branch 36: tests to about 800 lines (2026-12-16)
+
+The owner: the code is stable, so the tests should be about 800 lines (3,695 before). Kept whole: `test_golden.py`
+(every cell of the 10,166-filing sample), `test_invariance.py` (row order, key cache, strangers, `read_work` alone),
+`test_rule_files.py` (each rule file reads, its columns, actions, needed cells, no case decided twice, FEC links
+name their period), `test_short_comments.py`, `test_imports.py` (CLAUDE.md names it) and
+`tests/fixtures/build_golden.py`. New, `test_hard_rules.py`, one short test per hard rule the sample may not hold:
+one name in one state without proof stays two donors and is listed; a shared street, ZIP5 or employer joins; an
+employer with no state in common is refused proof until a reviewed `merge_keys` row joins it, and a proposed row
+joins nobody; one ZIP5 with two first names at two streets is no proof; two different middle initials stay apart;
+a `separate` row holds in either row order; a held filing has its own key and the status `held`; `changes.py`
+stops on a join or split of earlier donors until reviewed rows say why; the loader stops when its totals differ
+from the cleaned file and when a donor is shown under two names (`check_one_name_per_donor`, untested until now);
+`pull.py` replaces an amended filing and moves the rule and key-cache anchors. `tests/rule_rows.py` keeps only the
+two readers these use. Lines: 3,695 to 805; tests: 313 to 35, in about 20 seconds instead of 47.
+
+Dropped, and what catches each now (each checked by an early `return` put in the code it covered, the golden and
+hard-rule tests run against it):
+
+| Dropped | Covered | Caught now by |
+| --- | --- | --- |
+| `test_addresses.py` | USPS form, the city of a ZIP, the pass by donor, address rules, abroad | golden (`is_city_in_zip`, `_align_streets`, `_settle_zip_by_city` each fail it); the two-streets and two-ZIPs lines of `address_review.csv`: nothing |
+| `test_cleaning.py` | work boxes, statuses, previous employers, names, reviewed cells, word lists | golden (`read_status_word`, `_names_the_filer`, `_find_company_named_earlier`, `_drop_periods` each fail it); `employer_spellings.csv` (`_is_slip`): nothing |
+| `test_matching.py` | proof, guards, separations, holds, shown names | `test_hard_rules.py` for the hard rules; golden for keys kept from the cache, the compound surname, the shown first name; `name_forms.csv`: nothing |
+| `test_changes.py` | every kind of row of `changes.csv` | the stop on joins and splits (`test_hard_rules.py`); the other kinds (removed, renamed, new filings): nothing |
+| `test_quality_gates.py` | each gate fails on the filing that breaks it | nothing: a gate that never fires passes every test and the CI `load` job |
+| `test_common.py` | a stage refuses a file missing a column | the CI jobs run the stages on the real files; a check that refuses nothing: nothing |
+| `test_database.py` | employments, offices, leadership checks, capitals of names | the CI `load` job loads the whole output (a crash or a failed check stops it); a wrong value: nothing (`case_name`) |
+| `test_geocoding.py` | which addresses are asked, accepting a point, the Census batch, Nominatim | the CI `full-run` (`--cache-only`) for points of cached addresses; lookups and the wait between requests: nothing |
+| `test_pull.py` | retries, paging, the raw row, new filings | the amended filing (`test_hard_rules.py`); retries, paging and `build_raw_row`: nothing |
+| `test_categorize.py` | answers read by number, refusals, rows appended, no status offered | nothing |
+
+Coverage of `fec/` (coverage.py, statements run by `pytest tests`): 91% before, 71% after. By file, before and
+after: `categorize.py` 91% to 0%, `pull.py` 99% to 75%, `geocode.py` 92% to 21%, `changes.py` 94% to 71%,
+`clean/pipeline.py` 65% to 34%, `clean/work.py` 97% to 79%, `common.py` 90% to 76%, `database/tables.py` 74% to
+26%, `database/display_names.py` 100% to 36%, `database/load.py` 28% to 27%, `rules.py` 98% to 97%,
+`match/proof.py` 100% to 99%; `clean/addresses.py` 97%, `clean/names.py` 94%, `match/phases.py` 97%,
+`match/keys.py` 94%, `match/donor_names.py` 95% stay near where they were. The cost is mostly the commands
+outside `clean.py` (`pull.py`, `categorize.py`, `geocode.py`, the loader) and the reports, which no whole-output
+test reads. No code changed: the cleaned file, the key cache and every report are the same bytes, `changes.py
+--base b4e5583` says no change.
+
+The review (2026-12-16) ran it all again: ruff and 35 tests pass, 805 lines of tests, `fec/` 5,136 lines before
+and after, coverage 71% (3,157 statements), and the full run (`clean.py`, `geocode.py --cache-only`) leaves every
+file under `data/` the same bytes, so no cell changed and no address lost a map point. 18 more early returns were
+put in the code of the hard rules. The hard-rule tests fail for `name_refused_proof`, `has_middle_name_conflict`,
+`_move_anchors`, `drop_replaced`, `check_loaded_totals`, `check_one_name_per_donor` and `stop_on_unreviewed`; they
+and the golden test both fail for `share_zip5`, `rank_proof`, `_is_kept_apart`, `are_places_kept_apart`,
+`find_held_groups` and `_collect_separations`.
+
+Found by the review, not caused by this branch: the JR beside SR guard has no test. With `_get_suffixes` returning
+nothing, or `validate_donors` doing nothing, the 35 tests pass, and so did the 313 tests before the cut.
+
+Left for the owner:
+
+- One short test for the JR beside SR guard (a father and a son at one street stay two donors), the one guard
+  against a wrong merge that no test holds. Branch 37 can add it.
+- The table above is the cost of the cut: the quality gates, `categorize.py`, the lookups of `geocode.py`, the
+  loader's values and the reports other than `identity_proposals.csv` are read by no test. Say which, if any,
+  should get a test back.
+- The checks of GitHub were not seen before this commit; a red check on `tests-800` means it is not ready.
