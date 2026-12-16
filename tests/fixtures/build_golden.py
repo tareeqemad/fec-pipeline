@@ -117,14 +117,10 @@ def read_sample() -> tuple[pd.DataFrame, dict]:
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
     """Run clean on these filings, in memory: nothing under data/ is written."""
-    from fec.cleaning.pipeline import clean_and_match
-    from fec.cleaning.work.previous_employer import resolve_employers
-    from fec.common.columns import CLEAN_COLUMNS
+    from fec.cleaning.pipeline import clean
     from fec.rules import read_rules
 
-    rules = read_rules()
-    cleaned = clean_and_match(raw, rules, earlier_keys=earlier_keys)
-    resolved = resolve_employers(cleaned, rules.previous_employers, rules.work)[list(CLEAN_COLUMNS)]
+    _, resolved = clean(raw, read_rules(), earlier_keys)
     return resolved.sort_values("sub_id").reset_index(drop=True)
 
 

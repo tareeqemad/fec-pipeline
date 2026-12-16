@@ -38,8 +38,16 @@ order, in its docstring: start reading there.
 | 3b | `python changes.py` | `fec/changes` | the cleaned file, the one on `main` (`git show`), `data/rules/donor_identity_rules.csv` | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row |
 | 4 | `python loader.py --reset` | `fec/database` | the cleaned file, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
-`fec/cleaning/reports.py` writes the reports of step 2. `CLEAN_COLUMNS` (`fec/common/columns.py`) is what `clean.py`
-writes, `employer_status` included; no stage spells the columns by hand (2026-12-15).
+`fec/cleaning/reports.py` writes the reports of step 2, through one writer (`write_reports`). `CLEAN_COLUMNS`
+(`fec/common/columns.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
+(2026-12-15).
+
+The steps of `clean.py` are listed once, in `fec/cleaning/pipeline.py` (2026-12-16): read, corrections, names,
+addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
+(`read_names`, `fec/cleaning/names.py`): a reviewed row wins, else the FEC's code, else the name classifier. The
+quality gates (`fec/cleaning/quality_gates.py`, the same list in `clean.py` and in the loader's input check) hold
+only what a new filing, a reviewed row or a reference table can break; a value a step sets by construction is not
+checked again.
 
 `resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
 employers itself (`resolve_employers` in `fec/cleaning/work/previous_employer.py`) and runs the checks once.

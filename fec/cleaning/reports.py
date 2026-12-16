@@ -1,15 +1,15 @@
-"""The reports clean.py writes after the cleaned file: what is still to be read by a person.
+"""The reports clean.py writes after the cleaned file: what is still to be read by a person (write_reports).
 
-Written in this order by main in fec/cleaning/pipeline.py:
-write_new_occupations        data/reports/new_occupations.csv, occupations with no category yet, rosters too
-write_employer_spellings     data/reports/employer_spellings.csv, company names that may be one company
-write_identity_proposals     data/reports/identity_proposals.csv, donors that may be one person, not joined
+new_occupations.csv      occupations with no category yet, of the rosters too
+employer_spellings.csv   company names that may be one company
+identity_proposals.csv   donors that may be one person, not joined (fec/matching/proposals.py)
 """
 
 from itertools import combinations
 
 import pandas as pd
 
+from fec.cleaning.rosters import new_donor_rows, read_rosters
 from fec.cleaning.work.company_names import (
     CompanyNames,
     company_spelling_key,
@@ -22,13 +22,32 @@ from fec.common.log import get_logger
 from fec.common.settings import EMPLOYER_SPELLINGS_CSV, IDENTITY_PROPOSALS_CSV, NEW_OCCUPATIONS_CSV
 from fec.common.text import filled_text
 from fec.geocoding.pipeline import read_geocode_cache
-from fec.matching.identity_rules import IdentityRules
 from fec.matching.proposals import identity_proposals
+from fec.rules import Rules
 
 logger = get_logger(__name__)
 
 
-def write_new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame) -> None:
+def write_reports(output: pd.DataFrame, matched: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> None:
+    """Write each report and say how many rows wait in it; matched holds the working columns of the matcher."""
+    filed_keys = set(output["donor_key"])
+    roster_donors = new_donor_rows(read_rosters(filed_keys), filed_keys, rules.work)
+    reports = (
+        (NEW_OCCUPATIONS_CSV, "New occupations", new_occupations(output, roster_donors)),
+        (EMPLOYER_SPELLINGS_CSV, "Company names that may be one company", employer_spellings(output, raw, rules)),
+        (
+            IDENTITY_PROPOSALS_CSV,
+            "Donors that may be one person, not joined",
+            identity_proposals(matched, read_geocode_cache(), rules.identity),
+        ),
+    )
+    for path, what, report in reports:
+        write_csv_atomic(report, path)
+        if len(report):
+            logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
+
+
+def new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame) -> pd.DataFrame:
     """List the occupations no row of occupations.csv gives a category, most money first, with their filings.
 
     The filings and the roster people the filings do not know (new_donor_rows), whose job the loader loads like a
@@ -43,10 +62,7 @@ def write_new_occupations(df: pd.DataFrame, roster_donors: pd.DataFrame) -> None
         .groupby("contributor_occupation")
         .agg(filings=("sub_id", "size"), amount=("amount", "sum"))
     )
-    report = report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
-    write_csv_atomic(report, NEW_OCCUPATIONS_CSV)
-    if len(report):
-        logger.info("New occupations: %s (data/reports/new_occupations.csv)", f"{len(report):,}")
+    return report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
 
 
 REPORT_COLUMNS = [
@@ -100,12 +116,13 @@ def _employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
     return set(output.loc[output["sub_id"].astype(str).isin(long_enough.index), "contributor_employer"].dropna())
 
 
-def write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_names: CompanyNames) -> None:
+def employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     """List pairs of employer names that may be one company, one row per pair; a reviewed row decides.
 
     Code cannot tell whether COMPASS and COMPASS INC are one company: "spelling" joins them, "apart" says a person
     read them as two (for every donor, or with anchor_sub_id for that donor only) and takes them off this list.
     """
+    company_names = rules.work.company_names
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
     everyone = _describe_names(people)
     cut = _employers_cut_at_the_limit(people, raw)
@@ -134,20 +151,4 @@ def write_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_na
             }
         )
     report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
-    report = report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
-    write_csv_atomic(report, EMPLOYER_SPELLINGS_CSV)
-    if len(report):
-        logger.info(
-            "Company names that may be one company: %s pairs (data/reports/employer_spellings.csv)", len(report)
-        )
-
-
-def write_identity_proposals(cleaned: pd.DataFrame, identity_rules: IdentityRules) -> None:
-    """List the donors that may be one person and are not joined (fec/matching/proposals.py).
-
-    identity_rules give the merge_keys rows nobody has read, each listed with its evidence, and the separate rows.
-    """
-    report = identity_proposals(cleaned, read_geocode_cache(), identity_rules)
-    write_csv_atomic(report, IDENTITY_PROPOSALS_CSV)
-    if len(report):
-        logger.info("Donors that may be one person, not joined: %s (data/reports/identity_proposals.csv)", len(report))
+    return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")

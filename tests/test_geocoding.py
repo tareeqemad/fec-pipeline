@@ -366,7 +366,6 @@ def test_cache_only_asks_no_provider_and_leaves_an_uncached_address_without_a_po
     monkeypatch.setattr(geocoding_pipeline, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(geocoding_pipeline, "read_pipeline_csv", lambda _path: df)
     monkeypatch.setattr(geocoding_pipeline, "check_input", lambda *_args: None)
-    monkeypatch.setattr(geocoding_pipeline, "check_output", lambda *_args: None)
     monkeypatch.setattr(geocoding_pipeline, "CLEAN_COLUMNS", tuple(df.columns))
     monkeypatch.setattr(geocoding_pipeline, "LOADED_COLUMNS", [*df.columns, "latitude", "longitude"])
     monkeypatch.setattr(geocoding_pipeline, "write_csv_atomic", lambda frame, _path: saved.update(frame=frame))

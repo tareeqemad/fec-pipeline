@@ -2697,3 +2697,59 @@ Left for the owner:
   name rules (reviewed row, then the form filed three times or more, then the most filed), which changes shown
   names: a measured branch of its own, if he wants it.
 - Nothing else: no output changed.
+
+## Branch 12: the clean pipeline and its gates (2026-12-16)
+
+The same output, with the steps of `clean.py` listed once and the checks reduced to what real input can break:
+
+- `fec/cleaning/pipeline.py` lists every step once, in order: read, filing corrections, names, addresses, work,
+  matching, the by-donor pass (`_align_donors`, which was `standardize_donors` in `fec/matching/pipeline.py`),
+  `resolve_employers`, gates, save, donor keys, reports. `clean` is the one function that runs them, for `main`,
+  the golden sample and the invariance tests alike (`clean_and_match` and `clean_records` went).
+- `contributor_names.py` and `entity_types.py` are one file, `names.py`, with one entry, `read_names`: the filed
+  name's punctuation, the type the name shows (the classifier, over which the FEC's code wins), the person's name
+  read once (`read_name`), the reviewed `name_fix` and `entity_type` rows, whose name and type win, then the
+  organisations' reviewed company names. The entity type is written once, in that order of precedence.
+- The three reports are written by one writer (`write_reports`), each builder returning its table.
+- The quality gates went from 23 to 10. Kept, because a new filing, a reviewed row or a reference table can break
+  them: sub_id a unique number, transaction_id unique, a readable amount, a readable date, no date more than 60
+  days ahead, a two-year period that is a number, a known committee, no `` ` ; [ ] @ `` in a name, no work status or
+  no-answer text as an employer (a company row can name one), every sub_id a rule names is a filing. Dropped,
+  because a step sets the value by construction and the check repeated it: the category is the table's (it
+  re-derived `read_work`), a known category (`read_rule_rows` checks every category), the four employer-status
+  checks (`resolve_employers`), a donor key and an identity status on every filing (`identify_donors`), a ZIP of
+  the state (`settle_state_and_zip`, and the by-donor pass moves a ZIP with its state), no email street
+  (`parse_line`), a RETIRED category on a retired filing, no NAN text and the surname NULL (`read_pipeline_csv`).
+  The 30-day date warning of the reading step went with them: the gate at 60 days says it.
+- One column check for every stage (`check_input`, with the columns that stage reads): the loader's
+  `check_loadable` and geocode's `check_output` (geocode writes the columns it built) went. `read_map`, which no
+  code read, went.
+
+Measured, on the whole file, with the key cache of c64d912: `clean.py` and `geocode.py --cache-only` write the same
+bytes as c64d912, the cleaned file, the key cache and every report; `quality_gates.json` lists the 10 checks, all
+at 0. `changes.py --base c64d912`: no change, exit 0. The golden sample is the same; no xfail changed.
+
+Lines in `fec/`: 6,832 before, 6,619 after (213 removed against 330 planned). The clean pipeline, gates and
+reports are 404 lines against a budget of 240 (the employer-spellings report, kept, is 90 of them), and names 288
+against 200: the name classifier (about 60 lines) goes only after the owner's pull backfills the FEC entity type.
+Nothing was cut to reach a number.
+
+Read again by the reviewer on 2026-12-16, against a separate copy of c64d912 run from scratch: the cleaned file
+(228,031 rows), the key cache and the four reports of `clean.py` and `geocode.py --cache-only` are the same bytes;
+145,917 rows have a map point, 11 addresses are not in the cache, as before, so no address lost its point. The key
+cache used is the one of c64d912, not the one of `main`: the earlier branches of this plan changed keys on
+purpose, and the comparison is with the commit before this branch. Tests: 228 pass (230 before: the `read_map`
+test went, and the gate tests are one breaking row per gate). The dropped gates were probed on the sample with
+broken filings: an email as a street comes out empty, a city or a street left out comes out empty and never as
+the word NAN, a ZIP of another state is settled. `check_input` now reads the file's columns once.
+
+Left for the owner:
+
+- The FEC's code is still given to a name by the code most of its filings carry (`_filed_types`), a count over the
+  file. Reading each filing's own code would change the output, so it waits for a measured branch, after his pull
+  has backfilled `fec_entity_type` (his FEC key, his machine); the name classifier, about 60 lines, goes then.
+- A filing with no contributor name stops `clean.py` with a Python error, on this branch and before it alike (the
+  raw file has none today). No gate ever caught it: if the FEC ever sends one, the stop should say which filing.
+- `geocode.py` still checks that it changed no column `clean.py` wrote: a guard against a code bug, left for the
+  geocode branch.
+- The line count: 6,619 in `fec/`, against about 3,600 wanted at the end of the plan.

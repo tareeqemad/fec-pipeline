@@ -26,7 +26,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input, check_output
+from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input
 from fec.common.files import read_pipeline_csv, write_csv_atomic, write_json_atomic
 from fec.common.log import get_logger
 from fec.common.places import address_keys, is_abroad
@@ -216,7 +216,6 @@ def main() -> None:
     logger.info("[2/2] Checking data and saving")
     # The coordinates go before employer_status, in the order the loader reads.
     df = df[[column for column in LOADED_COLUMNS if column in df.columns]]
-    check_output("geocode.py", df.columns, LOADED_COLUMNS)
     if _clean_columns_as_text(df) != cleaned_as_read:
         raise ContractError(f"geocode.py changed a column clean.py wrote; {csv_name} was left as it was")
     write_csv_atomic(df, CLEANED_CSV)

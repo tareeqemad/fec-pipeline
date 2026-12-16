@@ -20,8 +20,8 @@ from pathlib import Path
 import pandas as pd
 
 from fec.cleaning.addresses.address_rules import build_address_fixes
-from fec.cleaning.contributor_names import NameRule, build_name_rules
 from fec.cleaning.filing_corrections import build_filing_corrections
+from fec.cleaning.names import NameRule, build_name_rules
 from fec.cleaning.work.company_names import build_company_names
 from fec.cleaning.work.occupations import build_occupations
 from fec.cleaning.work.work_fields import STATUS_WORDS, WorkRules

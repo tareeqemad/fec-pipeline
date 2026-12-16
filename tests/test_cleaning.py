@@ -29,19 +29,17 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
             "contributor_state": ["IL"],
             "contributor_street_1": ["1 MAIN ST"],
             "contributor_street_2": [""],
-            # The working column clean_and_match leaves for resolve_employers.
-            "_work_status": [""],
         }
     )
     monkeypatch.setattr(cleaning_pipeline, "CLEANED_CSV", output)
     monkeypatch.setattr(cleaning_pipeline, "read_pipeline_csv", lambda path: cleaned.copy())
     monkeypatch.setattr(cleaning_pipeline, "QUALITY_GATES_JSON", tmp_path / "quality_gates.json")
     monkeypatch.setattr(cleaning_pipeline, "read_rules", no_rules)
-    monkeypatch.setattr(cleaning_pipeline, "clean_and_match", lambda df, rules, **_dirs: df)
+    monkeypatch.setattr(cleaning_pipeline, "clean", lambda df, rules, keys: (df, df))
     monkeypatch.setattr(
         cleaning_pipeline,
         "run_quality_gates",
-        lambda df, rules: {"passed": False, "checks": {}, "issues": ["1 rows with a missing amount"]},
+        lambda df: {"passed": False, "checks": {}, "issues": ["1 rows with a missing amount"]},
     )
 
     with pytest.raises(SystemExit):
@@ -140,7 +138,7 @@ def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
 
 
 def test_entity_type_from_committee_signal_and_company_evidence():
-    from fec.cleaning.entity_types import classify_entities, is_committee_name
+    from fec.cleaning.names import is_committee_name, read_names
 
     names = [
         "BANK, ELLYN",
@@ -214,7 +212,7 @@ def test_entity_type_from_committee_signal_and_company_evidence():
     # No FEC type for these filings: the type is read from the name and the employer.
     df["fec_entity_type"] = None
 
-    classify_entities(df, company_names())
+    read_names(df, name_rules(), company_names())
 
     assert df["entity_type"].tolist() == [
         "INDIVIDUAL",
@@ -575,7 +573,7 @@ def test_a_box_without_a_row_is_a_company_or_a_job_unless_it_names_nothing():
 
 
 def test_a_name_is_read_once_from_its_three_boxes():
-    from fec.cleaning.contributor_names import read_name
+    from fec.cleaning.names import read_name
 
     assert read_name("GALICI, SR., DR. VINCENT", "DR. VINCENT", "GALICI, SR.") == (
         "GALICI, VINCENT",
@@ -757,7 +755,7 @@ def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order(tmp_path):
 
 
 def test_reading_a_cleaned_name_again_changes_nothing():
-    from fec.cleaning.contributor_names import read_name
+    from fec.cleaning.names import read_name
     from tests.fixtures.build_golden import SAMPLE_RAW
 
     filed = pd.read_csv(SAMPLE_RAW, dtype=str, keep_default_na=False)
@@ -800,7 +798,7 @@ def test_a_missing_value_is_written_in_no_other_list():
 
 
 def test_iv_ends_a_surname_only_after_a_comma():
-    from fec.cleaning.contributor_names import read_name
+    from fec.cleaning.names import read_name
 
     # endings_after_a_comma: SMITH, IV is the fourth; SMITH IV may be the name itself.
     assert read_name("SMITH, JOHN", "JOHN", "SMITH, IV") == ("SMITH, JOHN", "JOHN", "SMITH")
@@ -808,7 +806,7 @@ def test_iv_ends_a_surname_only_after_a_comma():
 
 
 def test_a_reviewed_name_row_gives_the_name_and_the_type():
-    from fec.cleaning.contributor_names import apply_name_corrections
+    from fec.cleaning.names import read_names
 
     rules = name_rules(
         {
@@ -827,13 +825,14 @@ def test_a_reviewed_name_row_gives_the_name_and_the_type():
             "contributor_name": ["BANK, FIRST CENTRAL", "SCHIFF FOR CONGRESS", "GAFFEN, YEHDUI", "HDS HERCULES"],
             "contributor_first_name": ["FIRST CENTRAL", None, "YEHDUI", None],
             "contributor_last_name": ["BANK", None, "GAFFEN", None],
-            "entity_type": ["INDIVIDUAL", "COMMITTEE/PAC", "INDIVIDUAL", "COMMITTEE/PAC"],
             "contributor_employer": ["SELF", None, "ACME", None],
             "contributor_occupation": ["BANKER", None, "CEO", None],
-            "occupation_category": [None, None, None, None],
+            # The FEC's codes give the filed types: two people, a committee and one the row says is not.
+            "fec_entity_type": ["IND", "PAC", "IND", "PAC"],
+            "is_individual": [True, False, True, False],
         }
     )
-    apply_name_corrections(df, rules)
+    read_names(df, rules, company_names())
     assert df["contributor_name"].tolist() == [
         "FIRST CENTRAL SAVINGS BANK",
         "SCHIFF FOR SENATE",

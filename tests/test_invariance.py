@@ -87,7 +87,7 @@ def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, rules) -> pd.DataF
 
     monkeypatch.setattr(cleaning_pipeline, "read_work", keep_and_stop)
     with pytest.raises(StoppedBeforeReadWorkError):
-        cleaning_pipeline.clean_records(raw, rules)
+        cleaning_pipeline.clean(raw, rules, {})
     return received[0]
 
 
