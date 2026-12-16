@@ -122,7 +122,7 @@ def standardize_addresses(df: pd.DataFrame) -> None:
     """Rewrite every address in its standard form."""
     if df.empty:
         return
-    filed = df[common.ADDRESS_COLUMNS].apply(common.uppercase_series)
+    filed = df[list(common.ADDRESS_COLUMNS)].apply(common.uppercase_series)
     distinct = filed.drop_duplicates()
     standard = {address: standardize_address(*address) for address in distinct.itertuples(index=False, name=None)}
     after = pd.DataFrame([standard[address] for address in filed.itertuples(index=False, name=None)], index=filed.index)

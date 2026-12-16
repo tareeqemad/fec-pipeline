@@ -502,8 +502,8 @@ def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames,
         )
         for row in published.itertuples()
     ]
-    address = pd.DataFrame(places, columns=common.OFFICE_ADDRESS_COLUMNS, index=published.index)
-    coordinates = published[["employer_latitude", "employer_longitude"]].set_axis(common.OFFICE_POINT_COLUMNS, axis=1)
+    address = pd.DataFrame(places, columns=list(common.ADDRESS_TABLE_COLUMNS), index=published.index)
+    coordinates = published[["employer_latitude", "employer_longitude"]].set_axis(list(common.POINT_COLUMNS), axis=1)
     return pd.concat([published[["employer_name"]], address, coordinates], axis=1)
 
 

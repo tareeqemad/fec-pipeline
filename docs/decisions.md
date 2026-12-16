@@ -57,9 +57,8 @@ What holds:
 - The raw file carries the FEC's entity type, contributor ID and image number for every filing: 203,931 older
   filings were filled by a one-time `pull.py --fill-source-fields` on 2026-12-16, no other cell written
   ([Branch 30](decisions_archive.md#branch-30-the-entity-type-is-the-fecs-code-2026-12-16)); the option went
-  with branch 34 (no filing lacks its entity type; each new filing is written with all three). `is_individual` is
-  written one way, `True` or `False` (2026-12-15,
-  [One form for the FEC's person flag](decisions_archive.md#one-form-for-the-fecs-person-flag-in-the-raw-file-2026-12-15)), and no code reads it now.
+  with branch 34 (no filing lacks its entity type; each new filing is written with all three). `is_individual`, read
+  by no code, went with branch 38 (2026-12-16); the raw file was rewritten once without it.
 - A link to the FEC's individual-contributions page names its periods: with none the page searches every year and
   timed out on 2 of 23 links tried (2026-12-06). All 539 such links of `data/rules/` were given their periods
   that day, and a test checks every link.
@@ -829,3 +828,64 @@ Left for the owner:
   `geocode.py` and `changes.py` were scanned (repeated column writes, readers, exits, settings: none found), not
   read line by line.
 - `fec/` is 5,149 lines, not the 3,600 aimed at; reaching it would take cutting a feature, which he decides.
+
+## Branch 38: five files read line by line (2026-12-16)
+
+The last pass scanned `pull.py`, `categorize.py`, `common.py`, `geocode.py` and `changes.py`; this one read them line
+by line and fixed what it found at its root. The output is the same bytes: the cleaned file, the offices file, the
+key cache and every report of `clean.py` and `geocode.py --cache-only`; the database load is the same rows by content
+(only the load time of `zip_centroids` differs).
+
+- `pull.py`: an amount that is no number stops the pull with `PullError` (no NaN on the way); a raw row is built in
+  one expression; only a filing with a sub_id is counted as listed by the FEC, so nothing is taken out afterwards;
+  the saved IDs and the replaced filings use one filter of a committee's period; the retry wait asks whether there
+  was an answer before reading its header; files are rewritten through `common.write_rows_atomic`. The column
+  `is_individual` went: it was asked of the API, stored and never read. The raw file and the golden sample were
+  rewritten once without it, no other byte changed.
+- `categorize.py`: no server-side fallback is asked for (the code dropped any answer from another model); rows are
+  appended with LF under the columns of `rules.RULE_FILES`; an API error or an answer not in the asked format logs
+  and stops; an UNSURE answer writes no row. The key is read with `get_env`, so a missing `ANTHROPIC_API_KEY` stops
+  with its own message.
+- Rule files are read by their path constant of `fec/paths.py` (`IDENTITY_RULES`, `ADDRESS_RULES`,
+  `EMPLOYER_RULES`, `FILING_CORRECTIONS`, `OCCUPATIONS`), the one way `rules.read_rule_rows` takes.
+- `common.py`: constants and column lists at the top, one name and one type (a tuple) per list (`POINT_COLUMNS`,
+  `ADDRESS_TABLE_COLUMNS`); the legal-suffix pattern is built by a function with its threshold named; the database
+  roles and settings moved to `fec/database/load.py`; `UnionFind` moved here from `phases.py`, as `changes.py` uses
+  it too. A missing word list, a word filed twice, a missing required setting and a file another program holds
+  open now log and stop (`logger.error`, `SystemExit(1)`) where they are found, like `check_input`; `clean.py`
+  stops the same way on a missing raw file, `loader.py` on a failed connection.
+- `geocode.py`: reads the cleaned file as text and writes it back with the two columns, so the columns `clean.py`
+  wrote are written as read: the check that serialised them twice went. The address key is made once; the
+  Nominatim pace lives in `ask_nominatim` and its settings are read once; the house number is
+  `addresses.get_house_number`, the one reader. That changes `_is_same_house` only in a new lookup: a cache-only
+  run, and `address_review.csv`, are unchanged. Measured over the 19,676 addresses of the cache, the two readers
+  differ on 15: 12 half numbers (39 1/2 CROSBY ST is now read 39, so an answer at 39 is taken), 2 numbers with a
+  letter after a hyphen (10026-A S MINGO RD is now read 10026-A, so an answer at 10026 is refused) and one with no
+  effect. Points already in the cache stay. The wait is counted from the last request sent, a retry included, so
+  the public server never gets two requests within its 15 seconds.
+- `changes.py`: a filing of the earlier file is held by the `hold` rows of that revision's own
+  `identity_rules.csv`, so a filing held then and confirmed now shows as `held to confirmed` (against 982cc21, the
+  two GOOD HEALTH INC filings, $3,750, read before as a key rename). `--base-file` reads the earlier file with
+  today's rules. The key maps and the reviewed joins are built once; kinds and verdicts are constants.
+- Proof in `changes.py` (`proof.collect_proof`) reads a retired filing's `previous_employer` as its employer, as
+  matching read that company before `resolve_employers` moved it. The limit: the cleaned file holds the company
+  after a donor's own company rows and the reviewed spellings, not the text matching compared, so an employer that
+  proved a join can read otherwise here; `changes.py` then says `no` and a person reads the pair. Against 6cfef0f
+  and 982cc21 no verdict changed.
+- `fec/` went from 5,149 to 5,200 lines, not down: the earlier rules of `changes.py`, the stops that now log, the
+  amount check and the named constants added more than the cuts removed. No feature was cut.
+
+Measured by the reviewer: `ruff` and the 36 tests pass; `clean.py` and `geocode.py --cache-only` run with the old
+and the new code give the same bytes in `data/output`, the key cache, the geocode cache and the six reports; the
+raw file and the golden sample differ from the earlier ones by the dropped column alone (228,031 and 10,166 rows
+rebuilt from the earlier bytes and compared); `changes.py --base main` says "No change"; the reports of the old and
+the new `changes.py` against 6cfef0f are the same bytes, and against 982cc21 and 64ab8f7 differ by the GOOD HEALTH
+INC row alone; the load into PostgreSQL 16 gives the same 19 tables and views by content.
+
+Left for the owner:
+
+- `categorize.py` and a real pull were not run here (no key): the request now goes without the beta header, and
+  the first run on his machine is the test of that.
+- `changes.py --base` reads the earlier `identity_rules.csv` with today's columns: a base older than the last
+  change of that file's columns stops with the column error, and `--base-file` is the way then.
+- `fec/` is 5,200 lines, not the 3,600 aimed at.

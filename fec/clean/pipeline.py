@@ -43,6 +43,9 @@ def main() -> None:
     """Clean the raw filings, check them and save."""
     start = time.perf_counter()
     common.load_env()
+    if not paths.RAW_FILINGS.exists():
+        logger.error("%s is missing: run python pull.py first.", paths.RAW_FILINGS)
+        raise SystemExit(1)
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     try:

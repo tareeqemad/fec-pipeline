@@ -23,6 +23,76 @@ from fec import paths
 
 _CONFIGURED = False
 
+CLEAR = "[CLEAR]"
+# Keep NULL, NA and n/a as text: real names.
+NA_VALUES = ["", "#N/A", "#NA", "N/A", "#N/A N/A", "NaN", "nan", "None"]
+# Read strings to preserve leading zeros and avoid scientific notation.
+ID_DTYPES = {
+    "sub_id": "string",
+    "transaction_id": "string",
+    "committee_id": "string",
+    "contributor_zip": "string",
+    "fec_contributor_id": "string",
+    "fec_image_number": "string",
+}
+# Allow short Windows file locks to clear.
+REPLACE_ATTEMPTS = 10
+REPLACE_WAIT_SECONDS = 0.5
+# A word this long may hold two slips.
+SHORTEST_WORD_WITH_TWO_SLIPS = 10
+# A text shorter than this is not read as initials.
+SHORTEST_INITIALS = 2
+# A legal form this short may be filed dotted (L.L.C.).
+LONGEST_DOTTED_LEGAL_FORM = 4
+EARTH_RADIUS_KM = 6371.0
+
+# The letter-and-digit words of uppercase text.
+WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
+NOT_A_LETTER_RE = re.compile(r"[^A-Z]")
+NOT_A_LETTER_OR_DIGIT_RE = re.compile(r"[^A-Z0-9]")
+
+RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
+
+# The cleaned columns, in this order: what clean.py writes.
+CLEANED_COLUMNS = (
+    "sub_id",
+    "transaction_id",
+    "two_year_transaction_period",
+    "recipient_committee",
+    # who the donor is, from donor matching
+    "donor_key",
+    "entity_type",
+    "contributor_first_name",
+    "contributor_last_name",
+    "contributor_street_1",
+    "contributor_street_2",
+    "contributor_city",
+    "contributor_state",
+    "contributor_zip",
+    "contributor_employer",
+    "contributor_occupation",
+    "occupation_category",
+    "contribution_receipt_date",
+    "contribution_receipt_amount",
+    "previous_employer",
+    "employer_status",
+)
+ADDRESS_COLUMNS = (
+    "contributor_street_1",
+    "contributor_street_2",
+    "contributor_city",
+    "contributor_state",
+    "contributor_zip",
+)
+POINT_COLUMNS = ("latitude", "longitude")
+# What geocode.py writes: the map point after previous_employer.
+_POINT_AT = CLEANED_COLUMNS.index("previous_employer") + 1
+LOADED_COLUMNS = (*CLEANED_COLUMNS[:_POINT_AT], *POINT_COLUMNS, *CLEANED_COLUMNS[_POINT_AT:])
+# An address as the database holds it.
+ADDRESS_TABLE_COLUMNS = ("street_1", "street_2", "city", "state_code", "zip_code")
+# What clean.py writes for each company office.
+OFFICE_COLUMNS = ("employer_name", *ADDRESS_TABLE_COLUMNS, *POINT_COLUMNS)
+
 
 class _LevelFormatter(logging.Formatter):
     """Write the level before a warning or an error."""
@@ -60,10 +130,6 @@ def get_logger(name: str) -> logging.Logger:
 
 logger = get_logger(__name__)
 
-DATABASE_OWNER = "fec_owner"
-
-DATABASE_READER = "fec_app"
-
 
 def load_env() -> None:
     """Load .env without replacing existing environment variables."""
@@ -88,36 +154,9 @@ def get_env(key: str, default: str | None = None, required: bool = False) -> str
     """Read a setting and report missing required values."""
     value = os.environ.get(key, default)
     if required and not value:
-        raise OSError(f"Required environment variable {key} is not set. Add it to .env or export it.")
+        logger.error("The setting %s is not set: add it to .env or export it.", key)
+        raise SystemExit(1)
     return value
-
-
-def get_db_config() -> dict:
-    """Build PostgreSQL connection settings from the environment."""
-    return {
-        "host": get_env("PG_HOST", "localhost"),
-        "port": int(get_env("PG_PORT", "5432")),
-        "dbname": get_env("PG_DBNAME", "fec_db"),
-        "user": get_env("PG_USER", required=True),
-        "password": get_env("PG_PASSWORD", required=True),
-    }
-
-
-CLEAR = "[CLEAR]"
-
-# Keep NULL, NA and n/a as text: real names.
-NA_VALUES = ["", "#N/A", "#NA", "N/A", "#N/A N/A", "NaN", "nan", "None"]
-
-
-# Read strings to preserve leading zeros and avoid scientific notation.
-ID_DTYPES = {
-    "sub_id": "string",
-    "transaction_id": "string",
-    "committee_id": "string",
-    "contributor_zip": "string",
-    "fec_contributor_id": "string",
-    "fec_image_number": "string",
-}
 
 
 def read_rows(path: Path) -> list[dict]:
@@ -127,19 +166,13 @@ def read_rows(path: Path) -> list[dict]:
 
 
 def read_text_csv(path: str | Path | io.BytesIO) -> pd.DataFrame:
-    """Read a CSV, keeping every cell as text."""
+    """Read a CSV: every cell text, a blank cell ''."""
     return pd.read_csv(path, dtype=str, keep_default_na=False)
 
 
 def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
-    """Read a pipeline CSV, keeping every cell as text."""
+    """Read a filings CSV: IDs text, blanks missing, numbers parsed."""
     return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)
-
-
-# Allow short Windows file locks to clear.
-REPLACE_ATTEMPTS = 10
-
-REPLACE_WAIT_SECONDS = 0.5
 
 
 def replace_file(temp_path: str | Path, path: str | Path) -> None:
@@ -153,10 +186,12 @@ def replace_file(temp_path: str | Path, path: str | Path) -> None:
                 time.sleep(REPLACE_WAIT_SECONDS)
     with contextlib.suppress(OSError):
         os.remove(temp_path)
-    raise PermissionError(
-        f"{path} is open in another program (Excel, an editor, a viewer or a sync tool); "
-        "close it and run the same command again. The file was left as it was."
+    logger.error(
+        "%s is open in another program (Excel, an editor, a viewer or a sync tool); "
+        "close it and run the same command again. The file was left as it was.",
+        path,
     )
+    raise SystemExit(1)
 
 
 def write_json_atomic(path: str | Path, data: Any, **dump_options: Any) -> None:
@@ -178,8 +213,14 @@ def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
     replace_file(temp_path, path)
 
 
-# The letter-and-digit words of uppercase text.
-WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
+def write_rows_atomic(path: Path, columns: list[str], rows: list[dict]) -> None:
+    """Write CSV rows to a temporary file, then replace."""
+    temporary = path.with_name(path.name + ".tmp")
+    with open(temporary, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    replace_file(temporary, path)
 
 
 def uppercase_text(value: Any) -> str:
@@ -189,23 +230,17 @@ def uppercase_text(value: Any) -> str:
 
 def keep_letters(text: str) -> str:
     """Return only the capital letters of a text."""
-    return re.sub(r"[^A-Z]", "", text)
+    return NOT_A_LETTER_RE.sub("", text)
 
 
 def keep_letters_and_digits(text: str) -> str:
     """Return only the capital letters and digits of a text."""
-    return re.sub(r"[^A-Z0-9]", "", text)
+    return NOT_A_LETTER_OR_DIGIT_RE.sub("", text)
 
 
 def get_initials(text: str) -> str:
     """Return the first letter of each word starting with one."""
     return "".join(word[0] for word in text.split() if word[0].isalpha())
-
-
-# A word this long may hold two slips.
-SHORTEST_WORD_WITH_TWO_SLIPS = 10
-# A text shorter than this is not read as initials.
-SHORTEST_INITIALS = 2
 
 
 def count_allowed_slips(length: int) -> int:
@@ -216,7 +251,7 @@ def count_allowed_slips(length: int) -> int:
 def get_name_words_without_initials(*parts: Any) -> frozenset[str]:
     """Return the words of a name, without initials."""
     text = " ".join(str(part) for part in parts if isinstance(part, str))
-    return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
+    return frozenset(word for word in NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
 
 
 def fill_text(values: pd.Series) -> pd.Series:
@@ -247,7 +282,8 @@ def get_word_rows(name: str) -> tuple:
     """Return the rows of one named list."""
     rows = _read_words_by_list().get(name)
     if not rows:
-        raise KeyError(f"words.csv has no list named {name}")
+        logger.error("words.csv has no list named %s", name)
+        raise SystemExit(1)
     return rows
 
 
@@ -266,59 +302,40 @@ def get_word_map(name: str) -> dict:
     found = {}
     for row in get_word_rows(name):
         if row["word"] in found:
-            raise ValueError(f"words.csv list {name} has {row['word']!r} twice: one decision is one row")
+            logger.error("words.csv list %s has %r twice: one decision is one row", name, row["word"])
+            raise SystemExit(1)
         found[row["word"]] = row["means"]
     return found
+
+
+def _build_legal_suffix_re(legal_forms: tuple[str, ...]) -> re.Pattern:
+    """Return the pattern of a legal form ending a name."""
+    kept = get_words("legal_forms_kept_in_committee_names")
+    written = [
+        r"\.?".join(form) if len(form) <= LONGEST_DOTTED_LEGAL_FORM else form
+        for form in legal_forms
+        if form not in kept
+    ]
+    return re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(written) + r")\s*\.?\s*$", re.IGNORECASE)
 
 
 MISSING_VALUES = get_words("missing_values")
 STATUS_WORDS = get_words("status_words")
 LEGAL_FORMS = tuple(sorted(get_ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
-_KEPT_FORMS = get_words("legal_forms_kept_in_committee_names")
-_WRITTEN = [r"\.?".join(form) if len(form) <= 4 else form for form in LEGAL_FORMS if form not in _KEPT_FORMS]
-LEGAL_SUFFIX_RE = re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(_WRITTEN) + r")\s*\.?\s*$", re.IGNORECASE)
+LEGAL_SUFFIX_RE = _build_legal_suffix_re(LEGAL_FORMS)
+FOREIGN_STATE_CODE = get_ordered_words("foreign_state_code")[0]
 
-
-RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
+_STATES = read_rows(paths.STATES)
+US_STATES = frozenset(row["code"] for row in _STATES)
+US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
+# Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
+_BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
+US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
 
 
 def select_action_rows(rows: list[dict], action: str) -> list[dict]:
     """Return the rule rows of one action, in file order."""
     return [row for row in rows if row["action"] == action]
-
-
-# The cleaned columns, in this order: what clean.py writes.
-CLEANED_COLUMNS = (
-    "sub_id",
-    "transaction_id",
-    "two_year_transaction_period",
-    "recipient_committee",
-    # who the donor is, from donor matching
-    "donor_key",
-    "entity_type",
-    "contributor_first_name",
-    "contributor_last_name",
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_city",
-    "contributor_state",
-    "contributor_zip",
-    "contributor_employer",
-    "contributor_occupation",
-    "occupation_category",
-    "contribution_receipt_date",
-    "contribution_receipt_amount",
-    "previous_employer",
-    "employer_status",
-)
-
-ADDRESS_COLUMNS = [
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_city",
-    "contributor_state",
-    "contributor_zip",
-]
 
 
 def find_confirmed_people(df: pd.DataFrame) -> pd.Series:
@@ -330,18 +347,6 @@ def show_names(df: pd.DataFrame) -> pd.Series:
     """Return each filing's name as LAST, FIRST, or LAST alone."""
     first, last = fill_text(df["contributor_first_name"]), fill_text(df["contributor_last_name"])
     return last.where(first.eq(""), last + ", " + first)
-
-
-DONOR_COORDINATES = ("latitude", "longitude")
-
-# What geocode.py writes: the cleaned columns, the coordinates after previous_employer.
-_COORDINATES_AT = CLEANED_COLUMNS.index("previous_employer") + 1
-LOADED_COLUMNS = (*CLEANED_COLUMNS[:_COORDINATES_AT], *DONOR_COORDINATES, *CLEANED_COLUMNS[_COORDINATES_AT:])
-
-# What clean.py writes for each company office.
-OFFICE_ADDRESS_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
-OFFICE_POINT_COLUMNS = ["latitude", "longitude"]
-OFFICE_COLUMNS = ["employer_name", *OFFICE_ADDRESS_COLUMNS, *OFFICE_POINT_COLUMNS]
 
 
 def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEANED_COLUMNS) -> None:
@@ -369,26 +374,20 @@ def map_committee_names() -> dict[str, str]:
     }
 
 
-EARTH_RADIUS_KM = 6371.0
-
-_STATES = read_rows(paths.STATES)
-US_STATES = frozenset(row["code"] for row in _STATES)
-US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
-# Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
-_BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
-US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
-FOREIGN_STATE_CODE = get_ordered_words("foreign_state_code")[0]
-
-
 def is_abroad(df: pd.DataFrame) -> pd.Series:
     """Mark the filings whose state is ZZ."""
     return uppercase_series(df["contributor_state"]).eq(FOREIGN_STATE_CODE)
 
 
+def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:
+    """Return the geocode cache key of one address."""
+    return "|".join((street, city, state, zipcode))
+
+
 def make_address_keys(df: pd.DataFrame) -> pd.Series:
     """Return each filing's geocode cache key."""
-    address = df[["contributor_street_1", "contributor_city", "contributor_state", "contributor_zip"]]
-    return address.fillna("").agg("|".join, axis=1)
+    address = df[list(ADDRESS_COLUMNS)].drop(columns="contributor_street_2").fillna("")
+    return pd.Series([join_address_key(*parts) for parts in address.itertuples(index=False)], index=df.index)
 
 
 def get_employer_names(df: pd.DataFrame) -> list[str]:
@@ -401,3 +400,37 @@ def measure_distance_km(first: tuple[float, float], second: tuple[float, float])
     lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
     half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half))
+
+
+class UnionFind:
+    """Track connected items and the items of each group."""
+
+    def __init__(self) -> None:
+        """Start with no items."""
+        self.parent = {}
+        self.rank = {}
+        self.members = {}
+
+    def find(self, item: str) -> str:
+        """Return the root of an item's group."""
+        if item not in self.parent:
+            self.parent[item] = item
+            self.rank[item] = 0
+            self.members[item] = {item}
+        while self.parent[item] != item:
+            self.parent[item] = self.parent[self.parent[item]]
+            item = self.parent[item]
+        return item
+
+    def join(self, item_a: str, item_b: str) -> bool:
+        """Join two items' groups; False if already one."""
+        root_a, root_b = self.find(item_a), self.find(item_b)
+        if root_a == root_b:
+            return False
+        if self.rank[root_a] < self.rank[root_b]:
+            root_a, root_b = root_b, root_a
+        self.parent[root_b] = root_a
+        self.members[root_a] |= self.members.pop(root_b)
+        if self.rank[root_a] == self.rank[root_b]:
+            self.rank[root_a] += 1
+        return True

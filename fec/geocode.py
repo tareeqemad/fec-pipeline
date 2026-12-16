@@ -6,6 +6,7 @@ import io
 import json
 import re
 import time
+from functools import cache
 from itertools import combinations
 
 import pandas as pd
@@ -19,10 +20,14 @@ logger = common.get_logger(__name__)
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"
-NOMINATIM_SECONDS_BETWEEN_REQUESTS = 15.0
+NOMINATIM_SECONDS_BETWEEN_REQUESTS = 15.0  # the public server's rule
+OTHER_NOMINATIM_SECONDS_BETWEEN_REQUESTS = 1.0  # a server of your own
+NOMINATIM_SOURCE = "nominatim"
+CENSUS_SOURCE = "census"
 CENSUS_BATCH_URL = "https://geocoding.geo.census.gov/geocoder/locations/addressbatch"
 CENSUS_BATCH_SIZE = 2_000
 CENSUS_BATCH_TIMEOUT = 300
+CENSUS_RETRY_SECONDS = 1.0
 TIMEOUT = 10
 RETRIES = 2
 
@@ -31,12 +36,13 @@ _AREA_CATEGORIES = common.get_words("nominatim_area_categories")
 _PLACE_CATEGORIES = common.get_words("nominatim_place_categories")
 _HOUSE_TYPES = common.get_words("nominatim_house_types")
 _HOUSE_ADDRESS_TYPES = common.get_words("nominatim_house_address_types")
-_HOUSE_NUMBER_RE = re.compile(r"^\s*(\d+[A-Z]?(?:[-/]\d+[A-Z]?)?(?:\s+\d/\d)?)\b", re.IGNORECASE)
+STREET_LEVEL_SOURCES = common.get_words("street_level_geocode_sources")
 # A PO box or punctuation before a number: no house.
 _NO_HOUSE_RE = re.compile(r"^(?:P ?O ?BOX\b|[^A-Z0-9\s]+\d)")
+# The digits, spaces and hyphens a street starts with.
+_LEADING_NUMBER_RE = re.compile(r"[\d\s-]*")
+_NOT_A_DIGIT_RE = re.compile(r"\D")
 _last_nominatim_request = float("-inf")
-
-STREET_LEVEL_SOURCES = common.get_words("street_level_geocode_sources")
 
 SAVE_CACHE_EVERY = 50
 CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
@@ -60,41 +66,32 @@ def main() -> None:
         logger.error("No cleaned CSV found. Run python clean.py first.")
         raise SystemExit(1)
     csv_name = paths.CLEANED_FILINGS.relative_to(paths.PROJECT_ROOT)
-    df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
+    df = common.read_text_csv(paths.CLEANED_FILINGS)
     common.check_input("geocode.py", df.columns)
-    cleaned_as_read = _clean_columns_as_text(df)
     logger.info("Reading: %s (%s rows)", csv_name, f"{len(df):,}")
 
     logger.info("[1/2] Finding contributor coordinates")
     cache = read_geocode_cache()
     try:
-        address_rules = rules.read_rule_rows("address_rules.csv")
-        held_keys = keys.find_held_keys(keys.build_identity_rules(rules.read_rule_rows("identity_rules.csv")))
+        address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
+        held_keys = keys.find_held_keys(keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES)))
     except ValueError as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
     left_as_filed = tuple(common.select_action_rows(address_rules, "left_as_filed"))
-    geocode_addresses(df, cache, arguments.cache_only)
-    apply_coordinates(df, cache)
-    write_address_review(df, cache, left_as_filed, held_keys)
+    address_keys = common.make_address_keys(df)
+    geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)
+    apply_coordinates(df, address_keys, cache)
+    write_address_review(df, address_keys, cache, left_as_filed, held_keys)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
-    logger.info("[2/2] Checking data and saving")
-    df = df[[column for column in common.LOADED_COLUMNS if column in df.columns]]
-    if _clean_columns_as_text(df) != cleaned_as_read:
-        logger.error("geocode.py changed a column clean.py wrote; %s was left as it was", csv_name)
-        raise SystemExit(1)
-    common.write_csv_atomic(df, paths.CLEANED_FILINGS)
+    logger.info("[2/2] Saving")
+    common.write_csv_atomic(df[list(common.LOADED_COLUMNS)], paths.CLEANED_FILINGS)
 
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Saved: %s", csv_name)
     logger.info("Completed in %dm %02ds.", minutes, seconds)
     logger.info("Next: python loader.py --reset")
-
-
-def _clean_columns_as_text(df: pd.DataFrame) -> str:
-    """Return the columns clean.py wrote, as CSV text."""
-    return df[list(common.CLEANED_COLUMNS)].to_csv(index=False)
 
 
 def read_geocode_cache() -> dict:
@@ -104,10 +101,9 @@ def read_geocode_cache() -> dict:
     return json.loads(paths.GEOCODE_CACHE.read_text(encoding="utf-8"))
 
 
-def geocode_addresses(df: pd.DataFrame, cache: dict, cache_only: bool = False) -> None:
+def geocode_addresses(home_keys: pd.Series, cache: dict, cache_only: bool) -> None:
     """Look up new addresses: Census first, then OpenStreetMap."""
-    address_keys = common.make_address_keys(df)[~common.is_abroad(df)]
-    address_keys = [key for key in address_keys.unique() if can_have_point(key)]
+    address_keys = [key for key in home_keys.unique() if can_have_point(key)]
     if not cache_only:
         check_with_census(address_keys, cache)
     todo = [key for key in address_keys if _needs_lookup(key, cache.get(key))]
@@ -166,7 +162,9 @@ def ask_census_batch(address_keys: list[str]) -> dict[str, dict]:
         writer.writerow([number, *key.split("|")])
     files = {"addressFile": ("addresses.csv", lines.getvalue(), "text/csv")}
     data = {"benchmark": "Public_AR_Current"}
-    response = _send_request("Census batch", "POST", CENSUS_BATCH_URL, CENSUS_BATCH_TIMEOUT, files=files, data=data)
+    response = _send_request(
+        "Census batch", "POST", CENSUS_BATCH_URL, CENSUS_BATCH_TIMEOUT, CENSUS_RETRY_SECONDS, files=files, data=data
+    )
     results = {}
     for row in csv.reader(io.StringIO(response.text)):
         if len(row) >= 3 and row[0].isdigit():
@@ -174,16 +172,12 @@ def ask_census_batch(address_keys: list[str]) -> dict[str, dict]:
     return results
 
 
-def _send_request(service: str, method: str, url: str, timeout: float, **request: object) -> requests.Response:
+def _send_request(
+    service: str, method: str, url: str, timeout: float, retry_wait: float, **request: object
+) -> requests.Response:
     """Send a request, asking a busy service again twice."""
-    global _last_nominatim_request
     last_error = f"{service} unavailable"
     for attempt in range(1 + RETRIES):
-        if service == "Nominatim":
-            wait = _get_nominatim_delay(url) - (time.monotonic() - _last_nominatim_request)
-            if wait > 0:
-                time.sleep(wait)
-            _last_nominatim_request = time.monotonic()
         try:
             response = requests.request(method, url, timeout=timeout, **request)
             if response.ok:
@@ -194,14 +188,8 @@ def _send_request(service: str, method: str, url: str, timeout: float, **request
         except requests.exceptions.RequestException as error:
             last_error = f"{service} {type(error).__name__}"
         if attempt < RETRIES:
-            time.sleep(2**attempt)
+            time.sleep(retry_wait * 2**attempt)
     raise GeocoderUnavailableError(last_error)
-
-
-def _get_nominatim_delay(url: str) -> float:
-    """Return the wait between two Nominatim requests."""
-    minimum = NOMINATIM_SECONDS_BETWEEN_REQUESTS if "nominatim.openstreetmap.org" in url else 1.0
-    return max(minimum, float(common.get_env("NOMINATIM_DELAY_SECONDS", minimum)))
 
 
 def _read_census_batch_row(row: list[str], key: str) -> dict:
@@ -215,20 +203,21 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
     matched_state, matched_zip = (matched[-2], matched[-1]) if len(matched) >= 4 else ("", "")
     if _is_same_house(street, state, zipcode, (number, matched_state, matched_zip)):
         longitude, latitude = row[5].split(",")
-        check |= {"lat": float(latitude), "lng": float(longitude)}
+        check["lat"] = float(latitude)
+        check["lng"] = float(longitude)
     return check
 
 
 def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, object, object]) -> bool:
     """Say whether an answer names the house asked."""
     number, found_state, found_zip = (str(part or "").strip().upper() for part in found)
-    expected = _HOUSE_NUMBER_RE.match(street)
-    if expected is not None:
-        same_number = expected.group(1).upper() == number
+    expected = addresses.get_house_number(street)
+    if expected:
+        same_number = expected == number
     else:
-        first_word = street.split(maxsplit=1)[0].upper() if street.strip() else ""
+        first_word = street.split(maxsplit=1)[0] if street else ""
         same_number = not any(char.isdigit() for char in first_word) or first_word == number
-    same_state = not (state and found_state) or found_state.removeprefix("US-") == state.strip().upper()
+    same_state = not (state and found_state) or found_state.removeprefix("US-") == state
     same_zip = not (zipcode and found_zip) or found_zip[:5] == zipcode
     return same_number and same_state and same_zip
 
@@ -236,7 +225,7 @@ def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, o
 def _record_census_check(key: str, check: dict, cache: dict) -> None:
     """Record one Census answer in the cache."""
     entry = dict(cache.get(key) or {})
-    point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": "census", "country": "US"}
+    point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": CENSUS_SOURCE, "country": "US"}
     if get_accepted_coordinates(key, entry) is None and get_accepted_coordinates(key, point) is not None:
         entry.update(point)
     entry["census_check"] = check["census_check"]
@@ -249,9 +238,9 @@ def get_accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float
     """Return a cache entry's point when it passes the checks."""
     if not entry or entry.get("lat") is None or entry.get("lng") is None:
         return None
-    if entry.get("source") not in STREET_LEVEL_SOURCES or key.count("|") != 3 or not can_have_point(key):
+    if entry.get("source") not in STREET_LEVEL_SOURCES or not can_have_point(key):
         return None
-    state = key.split("|")[2].strip().upper()
+    state = key.split("|")[2]
     lat, lng = float(entry["lat"]), float(entry["lng"])
     country = (entry.get("country") or "US").upper()
     south, north, west, east = common.US_STATE_BBOX[state]
@@ -278,27 +267,47 @@ def _look_up_and_record(key: str, cache: dict) -> str:
     else:
         entry = entry if get_accepted_coordinates(key, entry) is not None else None
         outcome = "found" if entry else "not_found"
-    cache[key] = {**cache.get(key, {}), **(entry or {}), "lookup_status": outcome}
+    recorded = dict(cache.get(key, {}))
+    recorded.update(entry or {})
+    recorded["lookup_status"] = outcome
+    cache[key] = recorded
     return outcome
 
 
 def ask_nominatim(street: str, city: str, state: str, zipcode: str) -> dict | None:
-    """Look up a US address in OpenStreetMap."""
-    state_code = state.strip().upper()
+    """Look up a US address in OpenStreetMap, at its pace."""
+    global _last_nominatim_request
     params = {
         "q": ", ".join(part for part in (street, city, state, zipcode) if part),
         "format": "jsonv2",
         "limit": 1,
         "addressdetails": 1,
-        "countrycodes": f"us,{state_code.lower()}" if state_code in common.US_TERRITORIES else "us",
+        "countrycodes": f"us,{state.lower()}" if state in common.US_TERRITORIES else "us",
     }
-    url = common.get_env("NOMINATIM_URL", NOMINATIM_URL)
-    headers = {"User-Agent": common.get_env("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT)}
-    response = _send_request("Nominatim", "GET", url, TIMEOUT, params=params, headers=headers)
+    url, user_agent, delay = read_nominatim_settings()
+    wait = delay - (time.monotonic() - _last_nominatim_request)
+    if wait > 0:
+        time.sleep(wait)
+    try:
+        response = _send_request(
+            "Nominatim", "GET", url, TIMEOUT, delay, params=params, headers={"User-Agent": user_agent}
+        )
+    finally:
+        _last_nominatim_request = time.monotonic()
     try:
         return _read_nominatim_answer(response.json(), street, state, zipcode)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise GeocoderUnavailableError("Invalid Nominatim response") from error
+
+
+@cache
+def read_nominatim_settings() -> tuple[str, str, float]:
+    """Return the Nominatim URL, user agent and wait, read once."""
+    url = common.get_env("NOMINATIM_URL", NOMINATIM_URL)
+    public = "nominatim.openstreetmap.org" in url
+    least = NOMINATIM_SECONDS_BETWEEN_REQUESTS if public else OTHER_NOMINATIM_SECONDS_BETWEEN_REQUESTS
+    delay = max(least, float(common.get_env("NOMINATIM_DELAY_SECONDS", least)))
+    return url, common.get_env("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT), delay
 
 
 def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str) -> dict | None:
@@ -319,26 +328,28 @@ def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str)
     if not is_house or not _is_same_house(street, state, zipcode, found):
         return None
     country = str(address.get("country_code") or "").upper() or None
-    return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": "nominatim", "country": country}
+    return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": NOMINATIM_SOURCE, "country": country}
 
 
-def apply_coordinates(df: pd.DataFrame, cache: dict) -> None:
+def apply_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) -> None:
     """Set latitude and longitude from accepted cache entries."""
-    address_keys = common.make_address_keys(df)
     latitudes, longitudes = {}, {}
     for key in address_keys.unique():
-        point = get_accepted_coordinates(key, cache.get(key)) if can_have_point(key) else None
+        point = get_accepted_coordinates(key, cache.get(key))
         if point is not None:
             latitudes[key], longitudes[key] = point
     df["latitude"] = address_keys.map(latitudes).astype(float)
     df["longitude"] = address_keys.map(longitudes).astype(float)
 
 
-def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...], held_keys: set[str]) -> None:
+def write_address_review(
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...], held_keys: set[str]
+) -> None:
     """Write the addresses a person must read."""
+    confirmed = ~df["donor_key"].isin(held_keys)
     rows = [
-        *_find_addresses_no_map_found(df, cache, left_as_filed),
-        *_find_houses_under_two_places(df[~df["donor_key"].isin(held_keys)], cache, left_as_filed),
+        *_find_addresses_no_map_found(df, address_keys, cache, left_as_filed),
+        *_find_houses_under_two_places(df[confirmed], address_keys[confirmed], cache, left_as_filed),
     ]
     blank = dict.fromkeys(REVIEW_COLUMNS, "")
     common.write_csv_atomic(
@@ -348,11 +359,13 @@ def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dic
         logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", paths.ADDRESS_REVIEW_REPORT.name)
 
 
-def _find_addresses_no_map_found(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[dict]:
+def _find_addresses_no_map_found(
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
+) -> list[dict]:
     """List the addresses no map service placed."""
-    address_keys = common.make_address_keys(df)[~common.is_abroad(df)]
+    address_keys = address_keys[~common.is_abroad(df)]
     filings = address_keys.value_counts()
-    read = {"|".join((row["street"], row["city"], row["state"], row["zip"])) for row in left_as_filed}
+    read = {common.join_address_key(row["street"], row["city"], row["state"], row["zip"]) for row in left_as_filed}
     first_sub_id = df.loc[address_keys.index, "sub_id"].groupby(address_keys).first()
     donors_at = df.loc[address_keys.index, "donor_key"].groupby(address_keys)
     donors = donors_at.agg(lambda found: " ".join(sorted(set(found))))
@@ -372,7 +385,9 @@ def _get_census_result(entry: dict) -> dict:
     return {column: entry.get(column, "") for column in ("lookup_status", "census_check", "census_address")}
 
 
-def _find_houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: tuple[dict, ...]) -> list[dict]:
+def _find_houses_under_two_places(
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
+) -> list[dict]:
     """List one donor's house filed under two places."""
     donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
     read = set()
@@ -382,13 +397,12 @@ def _find_houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: 
             read |= {(donor, row["street"], row["zip"], row["other_street"], other_zip)}
             read |= {(donor, row["other_street"], other_zip, row["street"], row["zip"])}
     house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
-    people = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
-    filings = df[people].assign(key=common.make_address_keys(df[people]))
+    has_house = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
+    filings = df[has_house].assign(key=address_keys[has_house])
     rows = []
     for (donor, state), own in filings.groupby(["donor_key", "contributor_state"]):
-        places = sorted(
-            own.groupby(["contributor_street_1", "contributor_zip"]), key=lambda place: (-len(place[1]), place[0])
-        )
+        places = list(own.groupby(["contributor_street_1", "contributor_zip"]))
+        places.sort(key=lambda place: (-len(place[1]), place[0]))
         for (place_a, filed_a), (place_b, filed_b) in combinations(places, 2):
             if not _is_one_house_number(place_a[0], place_b[0]) or (donor, *place_a, *place_b) in read:
                 continue
@@ -417,7 +431,7 @@ def _find_houses_under_two_places(df: pd.DataFrame, cache: dict, left_as_filed: 
 def _is_one_house_number(street_a: str, street_b: str) -> bool:
     """Say whether two streets are filed at one number."""
     numbers = (addresses.get_house_number(street_a), addresses.get_house_number(street_b))
-    digits = [re.sub(r"\D", "", re.match(r"[\d\s-]*", street).group()) for street in (street_a, street_b)]
+    digits = [_NOT_A_DIGIT_RE.sub("", _LEADING_NUMBER_RE.match(street).group()) for street in (street_a, street_b)]
     return all(numbers) and (numbers[0] == numbers[1] or digits[0] == digits[1])
 
 

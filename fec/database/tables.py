@@ -10,8 +10,6 @@ from fec.database import display_names
 
 ROWS_PER_STATEMENT = 5000
 
-ADDRESS_TABLE_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
-
 EMPLOYMENT_COLUMNS = {
     "donor_id": "donor_id",
     "employer_id": "employer_id",
@@ -87,23 +85,21 @@ def load_donors(cursor: Any, df: pd.DataFrame) -> None:
 
 def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
     """Load each donor and office address once; return them."""
-    columns = [*ADDRESS_TABLE_COLUMNS, "latitude", "longitude"]
-    filed = df[[*common.ADDRESS_COLUMNS, "latitude", "longitude"]].set_axis(columns, axis=1)
+    address = list(common.ADDRESS_TABLE_COLUMNS)
+    columns = [*address, *common.POINT_COLUMNS]
+    filed = df[[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]].set_axis(columns, axis=1)
     every = pd.concat([filed, offices[columns]]) if len(offices) else filed
     with_coordinates_first = every.sort_values("latitude", key=lambda latitude: latitude.isna(), kind="stable")
-    addresses = number_rows(
-        with_coordinates_first.drop_duplicates(ADDRESS_TABLE_COLUMNS), ADDRESS_TABLE_COLUMNS, "address_id"
-    )
+    addresses = number_rows(with_coordinates_first.drop_duplicates(address), address, "address_id")
     insert_rows(cursor, "addresses", addresses)
-    df["address_id"] = find_ids(df[common.ADDRESS_COLUMNS], addresses[[*ADDRESS_TABLE_COLUMNS, "address_id"]])
+    df["address_id"] = find_ids(df[list(common.ADDRESS_COLUMNS)], addresses[[*address, "address_id"]])
     return addresses
 
 
 def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address_rows: pd.DataFrame) -> None:
     """Load the companies with their primary office."""
-    offices = offices.assign(
-        address_id=find_ids(offices[ADDRESS_TABLE_COLUMNS], address_rows[[*ADDRESS_TABLE_COLUMNS, "address_id"]])
-    )
+    address = list(common.ADDRESS_TABLE_COLUMNS)
+    offices = offices.assign(address_id=find_ids(offices[address], address_rows[[*address, "address_id"]]))
     employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
     employers["address_id"] = find_ids(employers[["name"]], offices[["employer_name", "address_id"]])
     insert_rows(cursor, "employers", employers)

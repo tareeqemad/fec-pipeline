@@ -14,7 +14,7 @@ FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
 def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row():
     assert sorted(path.name for path in Path(paths.RULES_DIR).glob("*.csv")) == sorted(rules.RULE_FILES)
     for name in rules.RULE_FILES:
-        assert rules.read_rule_rows(name)
+        assert rules.read_rule_rows(paths.RULES_DIR / name)
     reviewed_rules = rules.read_rules()
     assert (
         reviewed_rules.identity.merges
@@ -30,7 +30,7 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
 
 def test_every_link_to_the_fec_individual_contributions_names_its_period():
     for name in rules.RULE_FILES:
-        for row in rules.read_rule_rows(name):
+        for row in rules.read_rule_rows(paths.RULES_DIR / name):
             for link in re.findall(r"https?://\S+", " ".join(row.values())):
                 if FEC_INDIVIDUAL_CONTRIBUTIONS in link:
                     assert "two_year_transaction_period=" in link, f"{name}: {link}"
@@ -107,4 +107,4 @@ def test_an_unknown_action_or_value_stops_the_run():
 def test_a_file_with_other_columns_stops_the_run(tmp_path):
     (tmp_path / "filing_corrections.csv").write_text("sub_id,previous_employer,source\n1,ACME,test\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"filing_corrections\.csv has the columns"):
-        rules.read_rule_rows("filing_corrections.csv", tmp_path)
+        rules.read_rule_rows(tmp_path / "filing_corrections.csv")

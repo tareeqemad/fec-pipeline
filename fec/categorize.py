@@ -17,7 +17,6 @@ SONNET = "claude-sonnet-5-5"
 UNSURE = "UNSURE"
 TEXTS_PER_REQUEST = 120
 MAX_ANSWER_TOKENS = 16000
-API_BETAS = ["server-side-fallback-2026-07-01"]
 SOURCE_MARK = "categorize.py"
 
 INSTRUCTIONS = """You assign a category to the occupation a political donor wrote on a US FEC filing.
@@ -39,7 +38,7 @@ def main() -> None:
     trial = parser.parse_args().texts
     common.load_env()
     try:
-        table = read_table()
+        table = rules.read_rule_rows(paths.OCCUPATIONS)
     except ValueError as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -49,9 +48,16 @@ def main() -> None:
         return
     logger.info("Asking Claude about %s occupations", len(texts))
     categories = read_person_categories()
-    offered = {name for name, _ in categories}
-    request = build_request(categories, read_reviewed_examples(table, offered))
-    answers = ask_claude(anthropic.Anthropic(), texts, request, offered)
+    request = build_request(categories, read_reviewed_examples(table, categories))
+    client = anthropic.Anthropic(api_key=common.get_env("ANTHROPIC_API_KEY", required=True))
+    try:
+        answers = ask_claude(client, texts, request)
+    except anthropic.APIError as error:
+        logger.error("The Claude API refused the request: %s", error)
+        raise SystemExit(1) from error
+    except (KeyError, TypeError, ValueError) as error:
+        logger.error("%s gave an answer that is not the asked format: %s", SONNET, error)
+        raise SystemExit(1) from error
     for text in texts:
         logger.info("  %-40s %s", text[:40], answers.get(text, "no row: unsure or no answer"))
     if trial:
@@ -61,11 +67,6 @@ def main() -> None:
         "Added %s rows to %s; %s texts got none", len(answers), paths.OCCUPATIONS.name, len(texts) - len(answers)
     )
     logger.info("Next: python clean.py")
-
-
-def read_table() -> list[dict]:
-    """Read the rows of occupations.csv."""
-    return rules.read_rule_rows(paths.OCCUPATIONS.name, paths.OCCUPATIONS.parent)
 
 
 def read_new_occupations(table: list[dict]) -> list[str]:
@@ -114,44 +115,42 @@ def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, s
     return {"system": system, "format": {"type": "json_schema", "schema": schema}}
 
 
-def read_reviewed_examples(table: list[dict], categories: set[str]) -> list[tuple[str, str]]:
+def read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """Return reviewed rows shown to the model as examples."""
+    offered = {name for name, _ in categories}
     return sorted(
         (row["text"], row["category"])
         for row in table
-        if row["category"] in categories and not row["source"].startswith(SOURCE_MARK)
+        if row["category"] in offered and not row["source"].startswith(SOURCE_MARK)
     )
 
 
-def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict, categories: set[str]) -> dict[str, str]:
+def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> dict[str, str]:
     """Return the category the model gave each text."""
     answers = {}
     for start in range(0, len(texts), TEXTS_PER_REQUEST):
         batch = texts[start : start + TEXTS_PER_REQUEST]
         listed = "\n".join(f"{number}. {text}" for number, text in enumerate(batch))
-        message = client.beta.messages.create(
+        message = client.messages.create(
             model=SONNET,
             max_tokens=MAX_ANSWER_TOKENS,
             system=request["system"],
             output_config={"effort": "low", "format": request["format"]},
             messages=[{"role": "user", "content": "Categorize each occupation by its number:\n" + listed}],
-            betas=API_BETAS,
-            fallbacks="default",
         )
-        if message.stop_reason != "end_turn" or message.model != SONNET:
+        if message.stop_reason != "end_turn":
             logger.warning("  %s gave no answer for %s texts (%s)", SONNET, len(batch), message.stop_reason)
             continue
-        text = next(block.text for block in message.content if block.type == "text")
+        text = next((block.text for block in message.content if block.type == "text"), "")
         for answer in json.loads(text)["answers"]:
-            if 0 <= answer["id"] < len(batch) and answer["category"] in categories:
+            if 0 <= answer["id"] < len(batch) and answer["category"] != UNSURE:
                 answers[batch[answer["id"]]] = answer["category"]
     return answers
 
 
 def append_table_rows(answers: dict[str, str], source: str) -> None:
     """Append one row per answered text to occupations.csv."""
-    line_end = "\r\n" if b"\r\n" in paths.OCCUPATIONS.read_bytes() else "\n"
+    columns = rules.RULE_FILES[paths.OCCUPATIONS.name][0].split()
     with open(paths.OCCUPATIONS, "a", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle, lineterminator=line_end)
-        for text, category in answers.items():
-            writer.writerow([text, "", "", category, source])
+        writer = csv.DictWriter(handle, fieldnames=columns, restval="", lineterminator="\n")
+        writer.writerows({"text": text, "category": category, "source": source} for text, category in answers.items())
