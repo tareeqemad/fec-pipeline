@@ -5139,3 +5139,15 @@ Left for the owner:
 4. CLAUDE.md was not edited on this branch. It still says 73 proposed `merge_keys` rows (there are 234, of which
    192 are listed as `proposed_merge`) and 201 donors in `name_forms.csv` (now 2).
 5. The 192 proposed joins, the 58 "two people" verdicts and the 4 houses, each to be read.
+
+## The owner's reading of Fable's review (2026-12-16)
+
+The owner asked that a join carry a link to what proves it. Of Fable's 192 "one person" verdicts, 77 cite a page:
+47 a professional, official or news page (`verified_web`) and 30 the FEC's own filings (`verified_fec`). Those now
+join (75 earlier donors, 1,183 filings, $5.51M; two pairs were already one donor). The 115 decided from the filings
+alone stay `proposed` and join nobody until a page proves them (the FEC API, with the owner's key, can give the
+filings to every committee). The 58 "two people" verdicts are `separate` rows. Every source Fable wrote reads
+`reviewed: <reason> <link>` with no date in the text (the `reviewed_at` column holds the day the file requires).
+HEALTH, GOOD is Good Health Inc., a pharmacy licensed at the filings' address (California Board of Pharmacy,
+https://www.pharmacy.ca.gov/enforcement/fy1920/ac196863_rph46795): two `name_fix` rows load it as the organization
+GOOD HEALTH INC and its hold went, so 84 filings are held. `changes.py --base main` exits 0.

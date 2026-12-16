@@ -13,7 +13,10 @@ The owner writes in Arabic. Read this file before changing anything.
 - **Never change the job a donor filed.** The occupation is given a category. A reviewed row in
   `data/rules/occupations.csv` may fix its spelling, write out an abbreviation, or give one wording to
   the same job (REAL ESTATE INVESTMENTS, REAL ESTATE INVESTOR). No row may guess a job the filing does not name.
-- Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column. A link to
+- Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column. A row the owner
+  asked Fable to review for him (2026-12-16: "Fable takes the best decision, as I would; what is in doubt, do not
+  change") reads `reviewed: <reason> <link>`, with no date in the text; a decision that proves something carries its link
+  (a professional or official page, or the FEC page of the filings). A join with no link stays `proposed` and joins nobody. A link to
   the FEC's individual-contributions page names its periods (`two_year_transaction_period`, 2020 to 2026 for all
   the data, and an earlier one when the filing it shows is older): with none the page searches every year and can
   time out (2 of 23 links tried on 2026-12-06 did).
@@ -221,7 +224,7 @@ the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting
 6. Internal database IDs are the same on every load of the same cleaned file (2026-12-16, branch 25), but a new
    file can renumber them. Anything that points at a donor must use `donor_key`, a filing `sub_id`.
 
-## The 86 open filings
+## The 84 open filings
 
 53 filings are held and 2 are unresolved (counted 2026-11-30; the September pull brought four more joint MEYERS
 filings), on purpose. Since 2026-12-07 there are 86 held: seven HABER filings (2026-12-06) and 26 joint-name
@@ -231,11 +234,13 @@ Since 2026-12-14 there are 84: the two ISHOFSKY, DAVID AVI filings are one man's
 Since 2026-12-15 there are 86 held and none unresolved: the two SEATTLE POLITICAL NETWORK filings are held by
 `hold` rows, in place of a pattern in the code and the status `unresolved`, which went (the owner's choice).
 
+Since 2026-12-16 there are 84: HEALTH, GOOD is Good Health Inc., a licensed pharmacy at the filings' address (California
+Board of Pharmacy), loaded as the organization GOOD HEALTH INC by two `name_fix` rows.
+
 | Case | Filings | Why it is open |
 | --- | --- | --- |
 | Joint filings naming two people: MEYERS (14), MORRIS (14), BRAVERMAN, ZELDIN, SPELLMAN, SANDERSON, TAUBER, TISHKOFF | 38 | The filing does not say whose money it is. The full FEC record does not either: these are earmarked gifts and FEC carries no running total for them. Earlier decisions by "first-named person" were withdrawn at the owner's request (commit 316767d) |
 | GOLDSTEIN, RICHARD, retired, 200 SE Mizner Blvd, Boca Raton | 12 | Probably the Nixon Peabody attorney: his Boca filings stop in 2024-01 and these start in 2024-10 in the same ZIP, three of the same candidate committees, and he files as retired from Chevy Chase in 2025. Not proven: the name is common in Boca Raton. The closest case to proof, if the owner wants to restore one |
-| HEALTH, GOOD (Good Health Inc address) | 2 | A company name filed as a person. Eight payments of $1,875 came from that address in 2022 under several names, which suggests one pledge of the CEO, without proof |
 | VIOLIN, JON | 1 | Filed once from the address of Joan and George Violin; maybe a slip for JOAN, not proven |
 | POLITICAL NETWORK, SEATTLE (held as filed, with RYAN SWANSON AND CLEVELAND PLLC, ATTORNEY) | 2 | No public trace of the name was found |
 
