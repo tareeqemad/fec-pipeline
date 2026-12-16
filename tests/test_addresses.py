@@ -8,7 +8,7 @@ HOUSE_FILINGS = Path(__file__).parent / "fixtures" / "house_filings.csv"
 
 
 def test_address_rule_can_clear_the_street(tmp_path):
-    from fec.cleaning.addresses import address_rules
+    from fec.clean import addresses
 
     rules = _address_rules(
         tmp_path,
@@ -28,13 +28,13 @@ def test_address_rule_can_clear_the_street(tmp_path):
         }
     )
 
-    address_rules.apply_address_rules(df, rules)
+    addresses.apply_address_rules(df, rules)
     assert df["contributor_street_1"].isna().tolist() == [True, False]
     assert df["contributor_city"].tolist() == ["GARDENA", "BAY HARBOR ISLANDS"]
 
 
 def test_standard_address_follows_usps_with_no_table_of_ours():
-    from fec.cleaning.addresses.standard_form import standard_address, standardize_addresses
+    from fec.clean.addresses import standard_address, standardize_addresses
 
     def std(street_1, street_2="", city="SAINT LOUIS", zipcode="63141"):
         return standard_address(street_1, street_2, city, "MO", zipcode)[:3]
@@ -100,7 +100,7 @@ def _house_filings():
 
 
 def test_two_spellings_of_one_street_read_the_same():
-    from fec.cleaning.addresses.donor_addresses import street_reading
+    from fec.clean.addresses import street_reading
 
     same = [
         ("6620 24TH ST N", "6620 NORTH 24TH ST"),
@@ -139,7 +139,7 @@ def test_two_spellings_of_one_street_read_the_same():
 
 
 def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
-    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
+    from fec.clean.addresses import align_donor_addresses
 
     df = _house_filings()
     filed = df["contributor_street_1"].copy()
@@ -155,7 +155,7 @@ def test_one_donor_house_takes_one_spelling_and_nothing_else_moves():
 
 
 def _address_review(df, tmp_path, monkeypatch, left_as_filed=()):
-    from fec.geocoding import pipeline
+    from fec import geocode as pipeline
 
     monkeypatch.setattr(pipeline, "ADDRESS_REVIEW_CSV", tmp_path / "address_review.csv")
     pipeline.write_address_review(df, {}, left_as_filed)
@@ -180,7 +180,7 @@ def test_a_house_under_two_streets_is_listed_with_the_distance_of_its_points(tmp
 
 
 def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
-    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
+    from fec.clean.addresses import align_donor_addresses
 
     # Hidden Hills and Calabasas share ZIP 91302: the city filed at a street stays with that street.
     df = pd.DataFrame(
@@ -198,7 +198,7 @@ def test_one_donor_keeps_the_city_filed_at_each_street_of_one_zip():
 
 
 def test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_its_type_takes_it():
-    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
+    from fec.clean.addresses import align_donor_addresses
 
     # Filed by STRICKLAND FOR WASHINGTON: TACOMA 61 times at 98516, a ZIP of OLYMPIA, filed there 26 times.
     df = pd.DataFrame(
@@ -219,8 +219,7 @@ def test_one_house_takes_the_city_usps_gives_its_zip_and_a_street_filed_without_
 
 
 def test_a_foreign_address_keeps_street_and_city_and_takes_zz_and_no_zip():
-    from fec.cleaning.addresses.address_rules import build_address_fixes
-    from fec.cleaning.addresses.pipeline import clean_addresses
+    from fec.clean.addresses import build_address_fixes, clean_addresses
 
     filed = pd.DataFrame(
         {
@@ -270,10 +269,9 @@ def test_a_house_pair_read_and_left_as_filed_leaves_the_report(tmp_path, monkeyp
 
 
 def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
-    from fec.cleaning.addresses.donor_addresses import house_number
-    from fec.cleaning.addresses.standard_form import standard_street
-    from fec.geocoding.pipeline import can_have_point
-    from fec.matching.proof import proof_of_filings
+    from fec.clean.addresses import house_number, standard_street
+    from fec.geocode import can_have_point
+    from fec.match.proof import proof_of_filings
 
     # Kept as the street, not read as a unit; listed by its house number; never sent to a map.
     assert standard_street("2655", "", "MINNEAPOLIS", "MN", "55408") == ("2655", "")
@@ -284,7 +282,7 @@ def test_a_house_number_filed_alone_stays_the_house_and_proves_nothing():
 
 
 def test_a_street_filed_without_its_type_proves_the_same_street_and_two_types_prove_nothing():
-    from fec.matching.proof import proof_of_filings, share_street
+    from fec.match.proof import proof_of_filings, share_street
 
     def proof(street):
         filing = {"contributor_street_1": [street], "contributor_zip": [""], "contributor_employer": [""]}
@@ -331,7 +329,7 @@ def test_one_street_under_two_zips_is_listed_and_a_reviewed_row_takes_it_off(tmp
 
 
 def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
-    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
+    from fec.clean.addresses import align_donor_addresses
 
     # Filed by KHODARI, ALBERT: 90310 is no ZIP of BEVERLY HILLS; the ZIP left blank is filled too.
     df = pd.DataFrame(
@@ -349,7 +347,7 @@ def test_a_zip_no_usps_list_gives_the_city_takes_the_house_s_own_zip():
 
 
 def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number():
-    from fec.cleaning.addresses.donor_addresses import align_donor_addresses
+    from fec.clean.addresses import align_donor_addresses
 
     df = pd.DataFrame(
         {
@@ -371,7 +369,7 @@ def test_a_house_number_filed_alone_takes_the_donor_s_one_street_at_that_number(
 
 
 def test_the_parser_keeps_every_part_of_a_filed_street():
-    from fec.cleaning.addresses.standard_form import standard_street
+    from fec.clean.addresses import standard_street
 
     # Filed by KROUSE, RODGER (12 filings): a floor in Florida is a floor, not the state again.
     floor = standard_street("5200 TOWN CENTER CIR", "FL 4", "BOCA RATON", "FL", "33486")
@@ -392,7 +390,7 @@ def test_the_parser_keeps_every_part_of_a_filed_street():
 
 
 def test_a_second_line_that_repeats_the_place_or_names_the_recipient_is_no_unit():
-    from fec.cleaning.addresses.standard_form import standard_street
+    from fec.clean.addresses import standard_street
 
     # Filed by CANTOR, MARK and KANTER, FRED: a word of the city, a USPS city of the ZIP, cut by the field.
     assert standard_street("12283 OLIVE BLVD", "LOUI MO", "SAINT LOUIS", "MO", "63141")[1] == ""
@@ -408,7 +406,7 @@ def test_a_second_line_that_repeats_the_place_or_names_the_recipient_is_no_unit(
 
 
 def test_a_placeholder_is_cleared_from_both_street_lines():
-    from fec.cleaning.addresses.standard_form import clear_non_street
+    from fec.clean.addresses import clear_non_street
 
     df = pd.DataFrame(
         {
@@ -425,7 +423,7 @@ def test_a_placeholder_is_cleared_from_both_street_lines():
 
 
 def test_a_city_written_in_full_is_a_city_of_its_zip():
-    from fec.cleaning.addresses.standard_form import city_is_in_zip, settle_state_and_zip
+    from fec.clean.addresses import city_is_in_zip, settle_state_and_zip
 
     # USPS lists MOUNTAIN BRK for 35213; standard_city writes MOUNTAIN BROOK.
     assert city_is_in_zip("MOUNTAIN BROOK", "35213")
@@ -441,20 +439,20 @@ def _address_rules(tmp_path, rows):
     """Read fix rows, each written match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,
     match_sub_id.
     """
-    from fec.cleaning.addresses import address_rules
+    from fec.clean import addresses
     from fec.rules import read_rule_rows
 
     header = "action,match_street,match_state,match_zip,street,unit,city,state,zip,source,match_unit,match_sub_id,"
     header += "other_street,other_zip,anchor_sub_id\n"
     lines = "".join(f"fix,{row},,,\n" for row in rows)
     (tmp_path / "address_rules.csv").write_text(header + lines, encoding="utf-8")
-    return address_rules.build_address_fixes(read_rule_rows("address_rules.csv", tmp_path))
+    return addresses.build_address_fixes(read_rule_rows("address_rules.csv", tmp_path))
 
 
 def test_address_rules_read_the_filings_as_they_were_before_any_rule(tmp_path):
     import pytest
 
-    from fec.cleaning.addresses.address_rules import apply_address_rules
+    from fec.clean.addresses import apply_address_rules
 
     df = pd.DataFrame(
         {

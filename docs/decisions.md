@@ -2947,3 +2947,66 @@ Left for the owner:
 - Any request error (`requests.exceptions.RequestException`), not only a timeout or a lost connection, is now
   retried by the same rule.
 - The line budget was not met: 324 lines against 230, 77 removed against 190. No feature was cut to get closer.
+
+## Branch 18: one module per stage (2026-12-16)
+
+The last branch of the redesign's shape: each stage is one module or one small folder, and no file moved
+behaviour. 53 files of `fec/` became 22:
+
+| Module | Was | Lines | Budget |
+| --- | --- | --- | --- |
+| `fec/common.py` | `fec/common/` (settings, log, files, text, words, columns, committees, places) | 394 | 280 with `rules.py` |
+| `fec/rules.py` | `fec/rules.py` and `cleaning/filing_corrections.py` | 210 | (above) |
+| `fec/pull.py` | unchanged | 331 | 230 |
+| `fec/clean/pipeline.py` | `cleaning/pipeline.py`, `quality_gates.py`, `reports.py` | 394 | 240 |
+| `fec/clean/names.py` | `cleaning/names.py` | 281 | 200 (150 after the entity backfill) |
+| `fec/clean/addresses.py` | `cleaning/addresses/` (standard form, address rules, the filing pass, the donor pass) | 741 | 400 |
+| `fec/clean/work.py` | `cleaning/work/` (status slips, occupations, company names, employer status, work fields, previous employer) | 668 | 420 |
+| `fec/match/` | `matching/`: `proof.py` (name reading, proof, proposals), `phases.py` (phases, `identify_donors`), `keys.py` (identity rows, keys), `names.py` | 1,135 | 780 |
+| `fec/geocode.py` | `geocoding/pipeline.py` and `providers.py` | 495 | 300 |
+| `fec/changes.py` | `changes/pipeline.py` | 312 | 170 |
+| `fec/database/` | `pipeline.py` (with `schema.py`), `tables.py` (with `offices.py`), `rosters.py` (from `cleaning/`), `display_names.py` | 702 | 480 |
+| `fec/categorize.py` | `categorize/pipeline.py` | 222 | 100 |
+
+The six root commands are 61 lines (budget 55). `fec/` is 5,887 lines, from 6,041: 154 removed against 230
+planned (code 4,023 to 3,968, the imports between files that became one; docstrings 842 to 792; blank 912 to
+863; comments 264). The docstrings of the files that were merged were kept, folded into the docstring of their new
+module, so each module still says what each part does; that is most of the 76 lines short of the plan. Two names
+that were the same in two merged files were renamed (`_STATUSES` became `_STATUS_LETTERS` in the slip reader and
+`_EMPLOYER_STATUS_OF` in the employer status).
+
+Every module is over its budget, and the total is 5,887 against about 3,600. No feature was cut to get closer:
+the budget assumed cuts in the earlier branches (the work heuristics, the address steps, the score) that were made,
+and rewrites of each module that were made compact without reaching their number (branches 11 to 16 each report
+their own count).
+
+Measured: ruff passes, the 227 tests pass, `clean.py` and `geocode.py --cache-only` give the same bytes as
+de32a1a in `data/output`, `data/reports` and `data/cache` (228,031 filings, no map point lost), and
+`changes.py --base de32a1a` says "No change". The loader was run on the same output with de32a1a's code and with
+this branch's, each into an empty PostgreSQL 16 database: the two data dumps are the same line for line.
+
+Tests: the plan asked them to fall to about 1,500 lines by dropping the unit tests of deleted modules. None is
+left: the branches that deleted a module deleted its tests. The 3,833 lines that remain test code that runs today
+(each a reviewed decision, a rule action or a gate), so they were only pointed at the new module names, and none
+was cut to meet the number. Cutting them is the owner's choice.
+
+The review of the branch, the same day, did not take the report on trust:
+
+- Every top-level function, class and constant of the 53 old files was compared, as parsed code, with the 22 new
+  ones: 493 names, all the same but the two renamed constants, `PROJECT_ROOT` (one folder higher) and two `main` functions that
+  now call `load_env` by its own name. No name is defined twice in one module.
+- Run again: ruff, the 227 tests, `clean.py` and `geocode.py --cache-only` (no file of `data/` differs from
+  de32a1a, so no cell was there to read against the raw file), `changes.py --base de32a1a` ("No change"), and the
+  loader with the old and the new code into two empty PostgreSQL 16 databases (442,490 dumped lines each, the same).
+  The key cache was de32a1a's, not `main`'s: `main` is many branches behind and its keys stop the roster check.
+- One change by the review: in four merged modules (`clean/work.py`, `clean/addresses.py`, `geocode.py`,
+  `database/pipeline.py`) the log was set up in the middle of the file, where the old file had started. It is now
+  under the imports, as everywhere else.
+
+Left for the owner:
+
+- The tests are 3,833 lines, not about 1,500. Cutting them means choosing which protections go; nothing was cut.
+- `fec/` is 5,887 lines against about 3,600. The shape is the plan's; the count is not.
+- `fec/clean/pipeline.py` and `fec/categorize.py` read the rosters from `fec/database/rosters.py`, as the target
+  shape placed them: the clean stage imports one file of the database folder (it opens no database).
+- Nothing ran on GitHub before the push; the checks run on the pushed branch. The merge waits for "ادمج".

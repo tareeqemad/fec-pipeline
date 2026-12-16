@@ -4,12 +4,10 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from fec.categorize import pipeline as categorize
-from fec.cleaning.filing_corrections import apply_filing_corrections
-from fec.cleaning.work.work_fields import tidy_box_text
-from fec.common.files import read_pipeline_csv
-from fec.common.settings import DONOR_KEYS_CSV, RAW_CSV, RULES_DIR
-from fec.rules import read_rule_rows, read_rules
+from fec import categorize
+from fec.clean.work import tidy_box_text
+from fec.common import DONOR_KEYS_CSV, RAW_CSV, RULES_DIR, read_pipeline_csv
+from fec.rules import apply_filing_corrections, read_rule_rows, read_rules
 from tests.fixtures.build_golden import clean_sample, read_sample
 
 CATEGORIES = {"LEGAL", "OTHER", "EDUCATION"}
@@ -107,7 +105,7 @@ def test_a_second_run_writes_no_row_twice_and_asks_no_text_read_otherwise(tmp_pa
     monkeypatch.setattr(categorize, "OCCUPATIONS_CSV", table)
     monkeypatch.setattr(categorize, "NEW_OCCUPATIONS_CSV", new_occupations)
     monkeypatch.setattr(categorize.anthropic, "Anthropic", lambda: client)
-    monkeypatch.setattr(categorize.env, "load_env", lambda: None)
+    monkeypatch.setattr(categorize, "load_env", lambda: None)
     monkeypatch.setattr("sys.argv", ["categorize.py"])
 
     categorize.main()

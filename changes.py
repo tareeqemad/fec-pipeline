@@ -4,7 +4,7 @@
 Run: python changes.py
 """
 
-from fec.changes.pipeline import main
+from fec.changes import main
 
 if __name__ == "__main__":
     main()

@@ -11,7 +11,7 @@ from typing import Any
 
 from psycopg2.extras import execute_values
 
-from fec.common.words import word_map, words
+from fec.common import word_map, words
 
 DOTTED_INITIALS = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
 # Each table, its key and the text columns people read.

@@ -6,11 +6,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fec.common.settings import SCHEMA_SQL
+from fec.common import SCHEMA_SQL
 from fec.database import tables
 from fec.database.display_names import cased_name
-from fec.database.offices import offices_under_reviewed_names, publishable_offices
-from fec.database.tables import load_addresses, load_donor_links, load_employers
+from fec.database.tables import (
+    load_addresses,
+    load_donor_links,
+    load_employers,
+    offices_under_reviewed_names,
+    publishable_offices,
+)
 from tests.rule_rows import company_names, work
 
 
@@ -179,7 +184,7 @@ def test_a_joined_spelling_keeps_its_primary_office_when_the_company_has_none():
 
 
 def test_roster_people_the_filings_do_not_know_are_read_as_rows_shaped_like_filings(tmp_path, monkeypatch):
-    from fec.cleaning import rosters
+    from fec.database import rosters
 
     leaders = "donor_key,create_if_missing,leader_name,leader_street_1,leader_street_2,leader_city,leader_state"
     leaders += ",leader_zip,leader_employer,leader_occupation,committee_ids,address_lat,address_lng,image_path\n"

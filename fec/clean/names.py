@@ -17,15 +17,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from fec.cleaning.work.company_names import (
-    CompanyNames,
-    documented_employer_name,
-    employer_rule_key,
-    reviewed_employer_name,
-)
-from fec.common.places import US_STATES
-from fec.common.text import filled_text, upper_text
-from fec.common.words import LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, word_map, words
+from fec.clean.work import CompanyNames, documented_employer_name, employer_rule_key, reviewed_employer_name
+from fec.common import LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, US_STATES, filled_text, upper_text, word_map, words
 
 # The category of a contributor that is not a person.
 CATEGORY_OF_TYPE = {"ORGANIZATION": "ORGANIZATION", "COMMITTEE/PAC": "POLITICAL COMMITTEE"}

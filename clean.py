@@ -4,7 +4,7 @@
 Run: python clean.py
 """
 
-from fec.cleaning.pipeline import main
+from fec.clean.pipeline import main
 
 if __name__ == "__main__":
     main()

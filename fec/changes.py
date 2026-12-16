@@ -30,12 +30,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec.common.files import write_csv_atomic
-from fec.common.log import get_logger
-from fec.common.settings import CHANGES_CSV, CHANGES_SUMMARY_CSV, CLEANED_CSV, PROJECT_ROOT
-from fec.matching.identity_rules import IdentityRules, build_identity_rules, filings_kept_apart
-from fec.matching.phases import UnionFind
-from fec.matching.proof import proof_of_filings, share_proof
+from fec.common import CHANGES_CSV, CHANGES_SUMMARY_CSV, CLEANED_CSV, PROJECT_ROOT, get_logger, write_csv_atomic
+from fec.match.keys import IdentityRules, build_identity_rules, filings_kept_apart
+from fec.match.phases import UnionFind
+from fec.match.proof import proof_of_filings, share_proof
 from fec.rules import read_rule_rows
 
 logger = get_logger(__name__)

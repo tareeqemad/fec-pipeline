@@ -8,8 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from fec.common.settings import RULES_DIR
-from fec.common.words import word_map
+from fec.common import RULES_DIR, word_map
 from fec.rules import RULE_FILES, read_rule_rows, read_rules
 from tests.rule_rows import rule_rows
 

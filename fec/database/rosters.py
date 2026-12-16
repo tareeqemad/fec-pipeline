@@ -8,12 +8,9 @@ read like a filing's: the reviewed company name, the category of the occupation,
 
 import pandas as pd
 
-from fec.cleaning.addresses.standard_form import standard_address
-from fec.cleaning.work.employer_status import WORKING, employer_status
-from fec.cleaning.work.work_fields import WorkRules, read_filing_work, tidy_box_text
-from fec.common.columns import ADDRESS_COLUMNS
-from fec.common.log import get_logger
-from fec.common.settings import REFERENCE_DIR
+from fec.clean.addresses import standard_address
+from fec.clean.work import WORKING, WorkRules, employer_status, read_filing_work, tidy_box_text
+from fec.common import ADDRESS_COLUMNS, REFERENCE_DIR, get_logger
 
 logger = get_logger(__name__)
 

@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 import requests
 
-from fec.common.columns import ContractError
-from fec.geocoding import pipeline as geocoding_pipeline
-from fec.geocoding import providers
-from fec.geocoding.pipeline import accepted_coordinates
+from fec import geocode as geocoding_pipeline
+from fec import geocode as providers
+from fec.common import ContractError
+from fec.geocode import accepted_coordinates
 
 AUSTIN = "10 MAIN ST|AUSTIN|TX|78701"
 
@@ -302,7 +302,7 @@ def test_the_census_batch_keeps_a_point_only_at_the_same_house_and_place():
 
 
 def test_nominatim_settings_come_from_the_environment(monkeypatch):
-    from fec.geocoding import providers
+    from fec import geocode as providers
 
     sent = []
 

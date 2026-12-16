@@ -2,7 +2,7 @@
 
 import pytest
 
-from fec.common.columns import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input
+from fec.common import CLEAN_COLUMNS, LOADED_COLUMNS, ContractError, check_input
 
 
 def test_each_stage_accepts_the_file_the_stage_before_it_writes():

@@ -33,15 +33,21 @@ from datetime import date
 import anthropic
 import pandas as pd
 
-from fec.cleaning.filing_corrections import apply_filing_corrections, build_filing_corrections
-from fec.cleaning.rosters import read_rosters
-from fec.cleaning.work.work_fields import STATUS_WORDS, tidy_box_text
-from fec.common import settings as env
-from fec.common.files import read_pipeline_csv, read_rows
-from fec.common.log import get_logger
-from fec.common.settings import CLEANED_CSV, NEW_OCCUPATIONS_CSV, OCCUPATIONS_CSV, RAW_CSV
-from fec.common.words import word_rows, words
-from fec.rules import read_rule_rows
+from fec.clean.work import STATUS_WORDS, tidy_box_text
+from fec.common import (
+    CLEANED_CSV,
+    NEW_OCCUPATIONS_CSV,
+    OCCUPATIONS_CSV,
+    RAW_CSV,
+    get_logger,
+    load_env,
+    read_pipeline_csv,
+    read_rows,
+    word_rows,
+    words,
+)
+from fec.database.rosters import read_rosters
+from fec.rules import apply_filing_corrections, build_filing_corrections, read_rule_rows
 
 logger = get_logger(__name__)
 
@@ -197,7 +203,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
-    env.load_env()
+    load_env()
     texts = sorted({" ".join(text.upper().split()) for text in trial}) if trial else read_new_occupations()
     if not texts:
         logger.info("No new occupations: nothing to ask.")

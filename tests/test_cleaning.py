@@ -9,9 +9,9 @@ import io
 import pandas as pd
 import pytest
 
-from fec.cleaning import pipeline as cleaning_pipeline
-from fec.cleaning.work.company_names import apply_donor_company_rows
-from fec.common.columns import CLEAN_COLUMNS
+from fec.clean import pipeline as cleaning_pipeline
+from fec.clean.work import apply_donor_company_rows
+from fec.common import CLEAN_COLUMNS
 from fec.rules import RULE_FILES
 from tests.rule_rows import company_names, filing_corrections, name_rules, no_rules, rule_rows, work
 
@@ -50,7 +50,7 @@ def test_failed_quality_gates_keep_the_previous_cleaned_file(tmp_path, monkeypat
 
 
 def test_reviewed_company_names_rewrite_short_and_misspelt_employers():
-    from fec.cleaning.work.work_fields import read_box
+    from fec.clean.work import read_box
 
     reviewed = work(
         ("SPGI", "S&P GLOBAL"),
@@ -69,7 +69,7 @@ def test_reviewed_company_names_rewrite_short_and_misspelt_employers():
 
 
 def test_employer_names_write_and_for_ampersand():
-    from fec.cleaning.work.company_names import reviewed_employer_name
+    from fec.clean.work import reviewed_employer_name
 
     reviewed = company_names(
         ("SPGI", "S&P GLOBAL"),
@@ -89,7 +89,7 @@ def test_employer_names_write_and_for_ampersand():
 def test_word_lists_are_well_formed():
     import csv
 
-    from fec.common.settings import WORDS_CSV
+    from fec.common import WORDS_CSV
 
     with open(WORDS_CSV, encoding="utf-8", newline="") as handle:
         rows = list(csv.reader(handle))
@@ -101,7 +101,7 @@ def test_word_lists_are_well_formed():
 
 
 def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
-    from fec.common.words import ordered_words, words
+    from fec.common import ordered_words, words
 
     assert "RETIRED" in words("status_words")
     with pytest.raises(KeyError, match="no list named retierd_words"):
@@ -109,7 +109,7 @@ def test_a_mistyped_list_name_is_an_error_not_an_empty_list():
 
 
 def test_each_legal_form_is_written_once_with_its_source():
-    from fec.common.words import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, word_rows
+    from fec.common import LEGAL_FORMS, LEGAL_FORMS_NEVER_WORDS, LEGAL_SUFFIX_RE, word_rows
 
     rows = word_rows("legal_forms")
     assert {row["word"] for row in rows} == set(LEGAL_FORMS)
@@ -125,7 +125,7 @@ def test_each_legal_form_is_written_once_with_its_source():
 
 
 def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
-    from fec.cleaning.work.company_names import company_spelling_key
+    from fec.clean.work import company_spelling_key
 
     assert company_spelling_key("The Viterbi Group, LLC") == company_spelling_key("VITERBI GROUP") == "VITERBI GROUP"
     assert company_spelling_key("ADVOCATE BROKERAGE CORP") == company_spelling_key("ADVOCATE BROKERAGE INC.")
@@ -138,7 +138,7 @@ def test_spellings_apart_only_by_the_or_a_legal_form_share_a_key():
 
 
 def test_entity_type_from_committee_signal_and_company_evidence():
-    from fec.cleaning.names import is_committee_name, read_names
+    from fec.clean.names import is_committee_name, read_names
 
     names = [
         "BANK, ELLYN",
@@ -231,7 +231,7 @@ def test_entity_type_from_committee_signal_and_company_evidence():
 
 
 def test_an_occupation_with_no_row_has_no_category():
-    from fec.cleaning.work.work_fields import read_filing_work
+    from fec.clean.work import read_filing_work
 
     rules = work(categories={"ATTORNEY": "LEGAL", "RETIRED": "RETIRED"})
     assert read_filing_work("", "ATTORNEY", ("", ""), rules)[1:3] == ("ATTORNEY", "LEGAL")  # its row
@@ -259,8 +259,7 @@ def test_occupations_csv_reads_a_text_once_and_gives_one_job_one_category():
 
 
 def test_status_word_reads_a_slip_and_leaves_other_words():
-    from fec.cleaning.work.status_spellings import status_word
-    from fec.cleaning.work.work_fields import read_box, tidy_box_text
+    from fec.clean.work import read_box, status_word, tidy_box_text
 
     assert status_word("RETIERD") == "RETIRED"
     assert status_word("RETRIED") == "RETIRED"  # transposition
@@ -337,7 +336,7 @@ def _read(rows):
 
     Each filing is given as (name, filed employer, filed occupation).
     """
-    from fec.cleaning.work.work_fields import read_work
+    from fec.clean.work import read_work
 
     df = pd.DataFrame(rows, columns=["contributor_name", "contributor_employer", "contributor_occupation"])
     df["entity_type"] = "INDIVIDUAL"
@@ -376,7 +375,7 @@ def test_a_company_one_letter_from_a_job_noun_is_still_an_employer():
 
 
 def test_a_field_is_kept_as_filed_not_written_out_as_a_job():
-    from fec.cleaning.work.work_fields import read_box
+    from fec.clean.work import read_box
 
     # LAW was rewritten to LAWYER and MED to MEDICAL DOCTOR: jobs the filings do not name.
     assert _read([("A, B", "ACME LLC", "LAW"), ("A, B", "SELF", "MED")]) == [
@@ -419,7 +418,7 @@ def _employers_after_names(filings, reviewed=None):
 
 
 def test_donor_matching_compares_employers_by_whole_words():
-    from fec.matching.proof import normalize_employer
+    from fec.match.proof import normalize_employer
 
     assert normalize_employer("The Acme Co.") == normalize_employer("ACME CORP") == "ACME"
     # " CO" and " INC" inside a word are letters of that word, not a legal form.
@@ -428,7 +427,7 @@ def test_donor_matching_compares_employers_by_whole_words():
 
 
 def _pairs_to_read(filings, reviewed=None):
-    from fec.cleaning.work.company_names import own_spelling_pairs
+    from fec.clean.work import own_spelling_pairs
 
     df = pd.DataFrame(filings, columns=["donor_key", "contributor_employer"])
     df = df.assign(
@@ -487,7 +486,7 @@ def test_rules_that_contradict_each_other_stop_the_run():
 
 
 def test_an_apart_row_joins_nothing():
-    from fec.cleaning.work.company_names import reviewed_employer_name
+    from fec.clean.work import reviewed_employer_name
 
     reviewed = company_names(("COMPASS", "COMPASS INC", "apart"))
     assert frozenset(("COMPASS", "COMPASS INC")) in reviewed.apart_for_everyone
@@ -496,7 +495,7 @@ def test_an_apart_row_joins_nothing():
 
 
 def test_the_status_is_read_from_either_box_and_the_box_keeps_a_company_only():
-    from fec.cleaning.work.previous_employer import resolve_employers
+    from fec.clean.work import resolve_employers
 
     df = pd.DataFrame(
         {
@@ -564,7 +563,7 @@ def test_work_fields_are_read_from_the_filed_pair():
 
 
 def test_a_box_without_a_row_is_a_company_or_a_job_unless_it_names_nothing():
-    from fec.cleaning.work.work_fields import read_box
+    from fec.clean.work import read_box
 
     rules = work(("GE", "GE"))
     values = ["43209876", "A@B.COM", "NM", "GE", "ACME LLC"]
@@ -573,7 +572,7 @@ def test_a_box_without_a_row_is_a_company_or_a_job_unless_it_names_nothing():
 
 
 def test_a_name_is_read_once_from_its_three_boxes():
-    from fec.cleaning.names import read_name
+    from fec.clean.names import read_name
 
     assert read_name("GALICI, SR., DR. VINCENT", "DR. VINCENT", "GALICI, SR.") == (
         "GALICI, VINCENT",
@@ -624,7 +623,7 @@ def test_a_name_is_read_once_from_its_three_boxes():
 
 
 def test_reviewed_filing_cells_replace_or_clear():
-    from fec.cleaning.filing_corrections import apply_filing_corrections
+    from fec.rules import apply_filing_corrections
 
     # A reviewed cell is written on the filed box, to be read as a filed one is.
     rows = filing_corrections(
@@ -640,8 +639,8 @@ def test_reviewed_filing_cells_replace_or_clear():
 
 
 def test_a_corrected_occupation_takes_its_own_category_unless_the_row_gives_one():
-    from fec.cleaning.filing_corrections import apply_filing_corrections, reviewed_categories
-    from fec.cleaning.work.work_fields import read_work
+    from fec.clean.work import read_work
+    from fec.rules import apply_filing_corrections, reviewed_categories
 
     rows = filing_corrections(
         {"sub_id": "1", "contributor_occupation": "ATTY", "contributor_employer": "ACME LLC"},
@@ -659,7 +658,7 @@ def test_a_corrected_occupation_takes_its_own_category_unless_the_row_gives_one(
 
 def _previous_employers_of(filings, tmp_path, reviewed_rows="", row_order=None):
     """Run previous_employers on filings of (donor, date, status, employer, own company, identity)."""
-    from fec.cleaning.work import previous_employer
+    from fec.clean import work as previous_employer
 
     written = csv.DictReader(io.StringIO("sub_id,name,previous_employer,source,note\n" + reviewed_rows))
     df = pd.DataFrame(
@@ -755,7 +754,7 @@ def test_two_filings_on_one_day_give_the_same_answer_in_any_row_order(tmp_path):
 
 
 def test_reading_a_cleaned_name_again_changes_nothing():
-    from fec.cleaning.names import read_name
+    from fec.clean.names import read_name
     from tests.fixtures.build_golden import SAMPLE_RAW
 
     filed = pd.read_csv(SAMPLE_RAW, dtype=str, keep_default_na=False)
@@ -788,8 +787,7 @@ def test_a_company_word_written_short_is_its_own_kind_and_a_word_may_mean_two():
 
 
 def test_a_missing_value_is_written_in_no_other_list():
-    from fec.common.files import read_rows
-    from fec.common.settings import WORDS_CSV
+    from fec.common import WORDS_CSV, read_rows
 
     rows = read_rows(WORDS_CSV)
     missing = {row["word"] for row in rows if row["list"] == "missing_values"}
@@ -798,7 +796,7 @@ def test_a_missing_value_is_written_in_no_other_list():
 
 
 def test_iv_ends_a_surname_only_after_a_comma():
-    from fec.cleaning.names import read_name
+    from fec.clean.names import read_name
 
     # endings_after_a_comma: SMITH, IV is the fourth; SMITH IV may be the name itself.
     assert read_name("SMITH, JOHN", "JOHN", "SMITH, IV") == ("SMITH, JOHN", "JOHN", "SMITH")
@@ -806,7 +804,7 @@ def test_iv_ends_a_surname_only_after_a_comma():
 
 
 def test_a_reviewed_name_row_gives_the_name_and_the_type():
-    from fec.cleaning.names import read_names
+    from fec.clean.names import read_names
 
     rules = name_rules(
         {

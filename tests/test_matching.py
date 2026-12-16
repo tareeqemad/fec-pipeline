@@ -3,8 +3,8 @@
 import pandas as pd
 import pytest
 
-from fec.matching.identity_rules import IdentityRules
-from fec.matching.pipeline import identify_donors
+from fec.match.keys import IdentityRules
+from fec.match.phases import identify_donors
 from tests.rule_rows import identity_rules
 
 
@@ -74,7 +74,7 @@ def test_same_name_retirees_need_real_shared_evidence():
 
 
 def test_keys_stay_with_their_filings_across_runs():
-    from fec.matching.donor_keys import keep_earlier_keys
+    from fec.match.keys import keep_earlier_keys
 
     df = pd.DataFrame(
         {
@@ -148,7 +148,7 @@ def test_held_filing_takes_no_part_in_matching():
 def test_a_donor_gets_one_surname_and_the_fullest_given_name():
     from collections import Counter
 
-    from fec.matching.donor_names import donor_names
+    from fec.match.names import donor_names
 
     def names(filed, rare=frozenset()):
         firsts, lasts = [f for f, _ in filed], [last for _, last in filed]
@@ -224,7 +224,7 @@ def test_a_reviewed_merge_joins_the_donors_of_its_two_filings_only():
 
 
 def test_a_reviewed_donor_name_is_shown_on_all_the_filings_of_its_donor():
-    from fec.matching import donor_names
+    from fec.match import names as donor_names
 
     df = pd.DataFrame(
         {
@@ -310,7 +310,7 @@ def test_a_reviewed_merge_keys_row_joins_a_pair_without_proof():
 
 
 def test_a_proposed_merge_keys_row_joins_nobody_and_is_listed_with_its_evidence():
-    from fec.matching.proposals import identity_proposals
+    from fec.match.proof import identity_proposals
 
     proposal = {
         "action": "merge_keys",
@@ -337,7 +337,7 @@ def test_only_a_merge_keys_row_can_be_proposed():
 
 
 def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
-    from fec.matching.proposals import identity_proposals
+    from fec.match.proof import identity_proposals
 
     df = _identify(_two_cities())
     df["identity_status"] = "confirmed"
@@ -355,7 +355,7 @@ def test_identity_proposals_list_both_sides_and_the_distance_between_homes():
 
 
 def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_listed():
-    from fec.matching.proposals import identity_proposals
+    from fec.match.proof import identity_proposals
 
     rows = [
         _row("701", "SMITH, JOHN", "JOHN", "SMITH", "NEW YORK", "NY", "10017", "535 5TH AVE", employer="LM ZARNOW CO"),
@@ -388,7 +388,7 @@ def test_one_name_in_one_city_in_two_zips_without_proof_is_two_donors_and_is_lis
 
 
 def test_a_join_on_an_employer_alone_across_two_states_is_listed_every_run_until_a_reviewed_row():
-    from fec.matching.proposals import identity_proposals
+    from fec.match.proof import identity_proposals
 
     rows = [
         _row("711", "ROSEN, DAVID", "DAVID", "ROSEN", "CARMEL", "IN", "46032", "1 ELM ST", employer="AMI"),
@@ -489,7 +489,7 @@ def test_a_hyphenated_surname_that_extends_another_joins_it_on_the_same_street()
 
 
 def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_company():
-    from fec.matching.proof import proof_of_filings, share_proof
+    from fec.match.proof import proof_of_filings, share_proof
 
     def filings(street, zip_code, employer):
         return pd.DataFrame(
@@ -507,7 +507,7 @@ def test_proof_is_one_definition_a_street_a_zip5_or_an_employer_that_names_a_com
 
 
 def test_l_before_a_vowel_is_part_of_the_surname():
-    from fec.matching.donor_names import _choose_surname
+    from fec.match.names import _choose_surname
 
     # surname_prefix_initials_before_a_vowel: L ESPERANCE is one surname; L SMITH is an initial and SMITH.
     assert _choose_surname(["L ESPERANCE"], ["JOHN"]) == ("L ESPERANCE", "")

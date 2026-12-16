@@ -187,9 +187,9 @@ donor's other filings never give a filing a job or a category: the job a donor f
 | `data/config/` | Spelling tables and `words.csv`, the one vocabulary file the code reads (`list`, `word`, `means`, `note`) |
 | `data/reference/` | Committees, company offices, leaders, states, ZIP centres and ZIP counties |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it: the map points save lookups, and without `donor_keys.csv` donors take new keys (the same people, joined the same way), and the roster files, which name a donor by key, stop the run |
-| `fec/` | The code, one folder per command: `pull`, `cleaning` (with `matching`), `categorize`, `geocoding`, `changes`, `database` |
+| `fec/` | The code, one module per stage: `pull.py`, `clean/` (with `match/`), `categorize.py`, `geocode.py`, `changes.py`, `database/`; `common.py` and `rules.py` are shared |
 
-Each folder's `pipeline.py` lists its steps in order at the top; start reading there.
+Each stage's main module (`pull.py`, `clean/pipeline.py`, `categorize.py`, `geocode.py`, `changes.py`, `database/pipeline.py`) lists its steps in order at the top; start reading there.
 
 ## 8. Optional settings
 

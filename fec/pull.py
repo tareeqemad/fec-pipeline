@@ -27,11 +27,18 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec.common.columns import RULE_SUB_ID_COLUMNS
-from fec.common.committees import committee_id_to_name
-from fec.common.files import read_rows, replace_file
-from fec.common.log import get_logger
-from fec.common.settings import DONOR_KEYS_CSV, RAW_CSV, REPLACED_FILINGS_CSV, RULES_DIR, load_env
+from fec.common import (
+    DONOR_KEYS_CSV,
+    RAW_CSV,
+    REPLACED_FILINGS_CSV,
+    RULE_SUB_ID_COLUMNS,
+    RULES_DIR,
+    committee_id_to_name,
+    get_logger,
+    load_env,
+    read_rows,
+    replace_file,
+)
 from fec.rules import rule_paths
 
 logger = get_logger(__name__)

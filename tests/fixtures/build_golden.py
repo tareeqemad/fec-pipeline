@@ -20,9 +20,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from fec.common.columns import RULE_SUB_ID_COLUMNS
-from fec.common.files import read_pipeline_csv
-from fec.common.settings import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, RULES_DIR
+from fec.common import CLEANED_CSV, DONOR_KEYS_CSV, RAW_CSV, RULE_SUB_ID_COLUMNS, RULES_DIR, read_pipeline_csv
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -117,7 +115,7 @@ def read_sample() -> tuple[pd.DataFrame, dict]:
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
     """Run clean on these filings, in memory: nothing under data/ is written."""
-    from fec.cleaning.pipeline import clean
+    from fec.clean.pipeline import clean
     from fec.rules import read_rules
 
     _, resolved = clean(raw, read_rules(), earlier_keys)

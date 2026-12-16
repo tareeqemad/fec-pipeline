@@ -10,6 +10,12 @@ occupations.csv          what an occupation text means: its wording, the status 
 A row names a filing by its sub_id, a donor by a filing of theirs (anchor_sub_id), or a text as it reads. No
 module reads a file of data/rules when it is imported: clean.py and loader.py call read_rules, changes.py and
 geocode.py read the one file they need. A test gives a step its own rows, so a reviewed row changes no code test.
+
+filing_corrections.csv is applied first, on the filed cells, before anything reads the boxes
+(apply_filing_corrections): a corrected employer or occupation is then read as a filed one is, and nothing later
+writes over it. A filled cell replaces the filed text and [CLEAR] empties it. A row's occupation_category is the
+category of that filing (read_work), and its previous_employer the previous employer of the donor of that filing
+(resolve_employers). An address is corrected by a row of address_rules.csv.
 """
 
 import csv
@@ -19,15 +25,34 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec.cleaning.addresses.address_rules import build_address_fixes
-from fec.cleaning.filing_corrections import build_filing_corrections
-from fec.cleaning.names import NameRule, build_name_rules
-from fec.cleaning.work.company_names import build_company_names
-from fec.cleaning.work.occupations import build_occupations
-from fec.cleaning.work.work_fields import STATUS_WORDS, WorkRules
-from fec.common.settings import RULES_DIR
-from fec.common.words import words
-from fec.matching.identity_rules import IdentityRules, build_identity_rules
+from fec.clean.addresses import build_address_fixes
+from fec.clean.names import NameRule, build_name_rules
+from fec.clean.work import STATUS_WORDS, WorkRules, build_company_names, build_occupations
+from fec.common import CLEAR, RULES_DIR, words
+from fec.match.keys import IdentityRules, build_identity_rules
+
+_FILED_BOXES = ["contributor_employer", "contributor_occupation"]
+
+
+def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
+    """Read the rows of filing_corrections.csv by sub_id."""
+    columns = ["sub_id", *_FILED_BOXES, "occupation_category"]
+    return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
+
+
+def reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
+    """Return the category a row gives its filing, by sub_id."""
+    return corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]
+
+
+def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
+    """Write the reviewed employer and occupation box of each filing a row names, as if it had been filed so."""
+    sub_ids = df["sub_id"].astype(str).str.strip()
+    for column in _FILED_BOXES:
+        cells = corrections.loc[corrections[column].ne(""), column]
+        found = sub_ids[sub_ids.isin(cells.index)].map(cells)
+        df.loc[found.index, column] = found.where(found.str.upper().ne(CLEAR), pd.NA)
+
 
 # Every category an occupation can take.
 VALID_CATEGORIES = words("category_names")

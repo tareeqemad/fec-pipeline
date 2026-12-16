@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from fec.cleaning.quality_gates import run_quality_gates
+from fec.clean.pipeline import run_quality_gates
 
 GOOD_FILING = {
     "sub_id": "1001",

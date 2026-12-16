@@ -8,10 +8,9 @@ written for a donor. A property that does not hold today is marked xfail, strict
 import pandas as pd
 import pytest
 
-from fec.cleaning import pipeline as cleaning_pipeline
-from fec.cleaning.filing_corrections import reviewed_categories
-from fec.cleaning.work.work_fields import read_work
-from fec.rules import read_rules
+from fec.clean import pipeline as cleaning_pipeline
+from fec.clean.work import read_work
+from fec.rules import read_rules, reviewed_categories
 from tests.fixtures.build_golden import as_text, clean_sample, read_expected, read_sample
 
 # One stranger for each of this many surnames of the sample.

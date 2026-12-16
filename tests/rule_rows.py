@@ -10,14 +10,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec.cleaning.addresses.address_rules import build_address_fixes
-from fec.cleaning.filing_corrections import build_filing_corrections
-from fec.cleaning.names import build_name_rules
-from fec.cleaning.work.company_names import CompanyNames, build_company_names
-from fec.cleaning.work.occupations import Occupations, build_occupations
-from fec.cleaning.work.work_fields import WorkRules
-from fec.matching.identity_rules import IdentityRules, build_identity_rules
-from fec.rules import RULE_FILES, Rules, read_rule_rows
+from fec.clean.addresses import build_address_fixes
+from fec.clean.names import build_name_rules
+from fec.clean.work import CompanyNames, Occupations, WorkRules, build_company_names, build_occupations
+from fec.match.keys import IdentityRules, build_identity_rules
+from fec.rules import RULE_FILES, Rules, build_filing_corrections, read_rule_rows
 
 
 def rule_rows(name: str, *rows: dict) -> list[dict]:

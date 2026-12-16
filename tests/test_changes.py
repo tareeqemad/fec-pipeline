@@ -5,9 +5,9 @@ import sys
 import pandas as pd
 import pytest
 
-from fec.changes import pipeline as changes_pipeline
-from fec.changes.pipeline import build_report, stop_on_unreviewed
-from fec.matching.identity_rules import IdentityRules
+from fec import changes as changes_pipeline
+from fec.changes import build_report, stop_on_unreviewed
+from fec.match.keys import IdentityRules
 from tests.rule_rows import identity_rules
 
 
