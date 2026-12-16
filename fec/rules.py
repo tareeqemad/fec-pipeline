@@ -99,6 +99,11 @@ _KNOWN_VALUES = {
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+def rule_paths(folder: Path = RULES_DIR) -> list[Path]:
+    """Return the path of each rule file in folder that exists, in the order of RULE_FILES."""
+    return [folder / name for name in RULE_FILES if (folder / name).exists()]
+
+
 def read_rule_rows(name: str, folder: Path = RULES_DIR) -> list[dict]:
     """Read one file of data/rules, each cell stripped; stop on a row that is not a known, whole, single decision.
 

@@ -2899,3 +2899,51 @@ Left for the owner:
   but the loaders pair rows with their IDs by the capital text, so it was left for a branch of its own.
 - A cleaned file edited by hand (a company on a retired filing) is now loaded as it reads. GitHub's `full-run`
   job fails when the committed file is not what `clean.py` writes.
+
+## Branch 16: pull.py, compact (2026-12-16)
+
+`fec/pull/` (four files, 407 lines) is one module, `fec/pull.py` (324 lines). What it does is the same: every
+page of the committee's period, the filings not saved yet appended through the csv module, and, after a scan
+that saw every filing the FEC counts, the saved filings it no longer lists dropped, recorded in
+`replaced_filings.csv`, with the rows that named them moved to their successor.
+
+- **One retry rule.** Before, a temporary failure had two counters: six attempts for no answer or a server error
+  (500, 502, 503, 504), and 65 minutes of waiting for the rate limit (429 or `OVER_RATE_LIMIT`). Now every one of
+  them waits the server's `Retry-After` when it sent a readable one, else 1, 2, 4 ... up to 120 seconds by the
+  number of the attempt, and the pull stops once the waits for one page would pass 65 minutes. The smallest wait
+  is 1 second, a `Retry-After` of 0 or less included (the old rate-limit branch had the same floor): without it a
+  server answering `Retry-After: 0` adds nothing to the waits and is asked for ever (a review measured 5,000
+  requests with no stop). So the pull gives up once its retry waits for one page add up to 65 minutes: at worst
+  3,900 one-second waits, and since the request spacing (4 seconds at `FEC_RPM` 15) is not counted as a wait,
+  about 4 hours and 20 minutes of asking. A server that is down is now asked for up to 65 minutes, not about 30 seconds: the pull
+  runs unattended, and the hourly rate limit needs that long anyway. A test answers 503 and 429 with
+  `Retry-After: 0` and expects the stop.
+- The `[DONE]` log line keeps its counts: new, skipped (already saved), no_sub_id (a result with no ID, counted,
+  not saved) and pages.
+- **The rules followed through the files `fec/rules.py` knows** (`rule_paths`, the order of `RULE_FILES`), not
+  every CSV in `data/rules`; the quality gate that stops on a row naming no filing reads the same list. The five
+  files are the only ones there, so nothing read changes.
+- The column check of the raw file and the reading of its saved IDs are one read.
+
+Not changed: the raw file's columns and bytes (a test runs a pull with no new filing and compares the bytes), the
+replaced-filings record, the request spacing (`FEC_RPM`). `clean.py`, `geocode.py --cache-only` and
+`changes.py --base f878885`: no change.
+
+Lines in `fec/`: 6,118 before, 6,041 after (77 removed against 190 planned). The module is 324 lines against a
+budget of 230: the 20 column names are one per line (Ruff refuses a split string and the formatter puts each
+name of a long list on its own line), and nothing more was cut.
+
+Review of the branch (2026-12-16): the diff was read whole and every check run again. Ruff passes, 227 tests pass
+(19 of the pull), and the full run gives the same bytes as f878885 (228,031 filings, no cell, donor or key
+changed; no map point lost). The raw file, the donor key cache and the five rule files were each read and written
+back the way `drop_replaced` and `_move_anchors` do it: every one came back byte for byte.
+
+Left for the owner:
+
+- No real pull was run here (it needs the FEC key and the owner's machine). The first real pull is the proof of
+  the retry rule against the FEC itself.
+- A server that is down now keeps the pull waiting up to 65 minutes before it stops (before: six attempts, about
+  30 seconds). If a quick stop is wanted for a dead server, say so: it is one constant.
+- Any request error (`requests.exceptions.RequestException`), not only a timeout or a lost connection, is now
+  retried by the same rule.
+- The line budget was not met: 324 lines against 230, 77 removed against 190. No feature was cut to get closer.

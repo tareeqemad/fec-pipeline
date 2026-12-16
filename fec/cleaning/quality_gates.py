@@ -15,6 +15,7 @@ from fec.common.columns import RULE_SUB_ID_COLUMNS
 from fec.common.committees import read_committees
 from fec.common.settings import RULES_DIR
 from fec.common.text import stripped_text
+from fec.rules import rule_paths
 
 
 def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
@@ -73,7 +74,7 @@ def rule_rows_naming_no_filing(sub_ids: pd.Series, rules_dir: Path = RULES_DIR) 
     """Return the place of each rule row whose sub_id (a column of RULE_SUB_ID_COLUMNS) names none of these filings."""
     filed = set(stripped_text(sub_ids))
     places = []
-    for path in sorted(rules_dir.glob("*.csv")):
+    for path in rule_paths(rules_dir):
         with open(path, encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
             for row in reader:
