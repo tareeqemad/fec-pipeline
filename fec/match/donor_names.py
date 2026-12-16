@@ -18,8 +18,7 @@ _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
 
 
 def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
-    """Keep the filed name; give each donor one name."""
-    df["contributor_name_filed"] = df["contributor_name"]
+    """Give each donor one name, shown on all their filings."""
     df["_first_name_forms"] = ""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor_of_filing = dict(zip(people["sub_id"], donors[people.index], strict=True))
@@ -35,39 +34,36 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
         lasts = [filed_lasts[position] for position in positions]
         if donor_key in reviewed:
             surname, _, given = reviewed[donor_key].partition(",")
-            shown = [(surname.strip(), given.strip(), reviewed[donor_key], "")] * len(positions)
+            shown = (surname.strip(), given.strip(), reviewed[donor_key], "")
         elif any(lasts):
             surname, given, forms = choose_donor_name(lasts, [filed_firsts[position] for position in positions])
-            shown = [(surname, name, f"{surname}, {name}" if name else surname, forms) for name in given]
+            shown = (surname, given, f"{surname}, {given}" if given else surname, forms)
         else:
             continue
-        for position, names in zip(positions, shown, strict=True):
-            for column, name in zip(columns, names, strict=True):
-                new[column][position] = name
+        for column, name in zip(columns, shown, strict=True):
+            new[column][positions] = name
     for column in columns:
         df.loc[people.index, column] = new[column]
 
 
-def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, list, str]:
-    """Return the surname, given names and unlinked first names."""
+def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | None, str]:
+    """Return the surname, given name and unlinked first names."""
     surname, initial = _choose_surname(lasts, firsts)
     surname_words = surname.split()
     own = {token for last in lasts for token in _split_tokens(last)} | set(surname_words)
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
     given = [" ".join(word for word in first.split() if word not in surname_words) for first in firsts]
     groups = _group_given_names(given, own, asides)
-    everyone = _choose_fullest_spelling([name for name in given if name], asides)
-    shown = [everyone] * len(given)
     if len(groups) > 1:
+        filed = Counter()
         for positions in groups.values():
-            name = _choose_fullest_spelling([given[position] for position in positions], asides)
-            for position in positions:
-                shown[position] = name
-    if initial:
-        shown = [
-            name if name and initial[0] in _split_tokens(name) else f"{name or ''} {initial}".strip() for name in shown
-        ]
-    return surname, shown, list_unlinked_first_names([_get_first_word(name) for name in given])
+            filed[_choose_fullest_spelling([given[position] for position in positions], asides)] += len(positions)
+        shown_name = _choose_most_filed(filed, filed)
+    else:
+        shown_name = _choose_fullest_spelling([name for name in given if name], asides)
+    if initial and not (shown_name and initial[0] in _split_tokens(shown_name)):
+        shown_name = f"{shown_name or ''} {initial}".strip()
+    return surname, shown_name, list_unlinked_first_names([_get_first_word(name) for name in given])
 
 
 def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
@@ -208,8 +204,7 @@ def _get_first_word(spelling: str) -> str:
 
 def _strip_asides(first: str) -> str:
     """Drop the bracketed asides of a given name."""
-    text = " ".join(_ASIDE_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
-    return re.sub(r"(?<=[A-Z]{3})\.+$", "", text)
+    return " ".join(_ASIDE_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
 
 
 def _replace_first_word(spelling: str, first: str) -> str:

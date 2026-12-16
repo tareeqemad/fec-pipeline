@@ -55,8 +55,9 @@ What holds:
   pull runs unattended, and the FEC's hourly limit needs that long; a server that answers `Retry-After: 0` is no
   longer asked for ever. [Branch 16: pull.py, compact](decisions_archive.md#branch-16-pullpy-compact-2026-12-16).
 - The raw file carries the FEC's entity type, contributor ID and image number for every filing: 203,931 older
-  filings were filled by `pull.py --fill-source-fields` on 2026-12-16, no other cell written
-  ([Branch 30](decisions_archive.md#branch-30-the-entity-type-is-the-fecs-code-2026-12-16)). `is_individual` is
+  filings were filled by a one-time `pull.py --fill-source-fields` on 2026-12-16, no other cell written
+  ([Branch 30](decisions_archive.md#branch-30-the-entity-type-is-the-fecs-code-2026-12-16)); the option went
+  with branch 34 (no filing lacks its entity type; each new filing is written with all three). `is_individual` is
   written one way, `True` or `False` (2026-12-15,
   [One form for the FEC's person flag](decisions_archive.md#one-form-for-the-fecs-person-flag-in-the-raw-file-2026-12-15)), and no code reads it now.
 - A link to the FEC's individual-contributions page names its periods: with none the page searches every year and
@@ -67,8 +68,7 @@ What holds:
   filing before it is taken as the donor's (2026-12-07).
   [The rule gaps closed on 2026-12-07](decisions_archive.md#the-rule-gaps-closed-on-2026-12-07).
 
-Open: no real pull has run since the retry rule; `fill_source_fields` (47 lines) has done its work and stays so
-the fill can be repeated (the owner's choice).
+Open: no real pull has run since the retry rule.
 
 ## Names
 
@@ -94,13 +94,16 @@ What holds:
   spellings of one name (`first_name_spellings`), not short forms: read as short forms they would have shown
   STEVEN for a donor filing STEPHEN 93 times. A middle or maiden name joins only when filed three times or more in
   one form with no initial against it: a fuller form filed once named a second person (CARLOS DAVID renamed 19
-  filings of MICHAN, CARLOS). A donor filing two first names no row links is listed in `name_forms.csv`.
+  filings of MICHAN, CARLOS). Forms the code does not join no longer stay two: a donor has one name, the form
+  filed most (2026-12-16, branch 35, below), and the loader stops on a confirmed donor with two. A donor filing
+  two first names no row links is listed in `name_forms.csv`.
   [One form for a name](decisions_archive.md#one-form-for-a-name-2026-12-14),
   [What the cleaned file contradicts itself on](decisions_archive.md#what-the-cleaned-file-contradicts-itself-on-2026-12-14),
   [Branch 22](decisions_archive.md#branch-22-one-style-2026-12-16),
   [Branch 23](decisions_archive.md#branch-23-the-shown-first-name-from-the-donors-own-filings-2026-12-16).
-- `contributor_name_filed` keeps each filing's name as filed after the reviewed corrections (2026-12-16); the
-  database has no table of name forms since schema v1.3.
+- The name each filing filed stays in `data/raw/contributions.csv` by `sub_id`; the cleaned file has no
+  `contributor_name_filed` and no `contributor_name` since branch 34 (2026-12-16): the database has no table of
+  name forms since schema v1.3, and the full name is the two name boxes (`common.show_names`).
 - No row corrects the spelling of a person's name without a source (KOSINSKI, JUDI DEOBRAH stays as filed).
 - The earmark record settles a name: the committee that receives an earmarked gift reports it under the name it
   holds, same day and amount, with an earmark memo (DENNIS and ISHOFSKY, 2026-12-14).
@@ -120,8 +123,8 @@ What holds:
   `occupations.csv` is a job, a status or nothing unless `employer_rules.csv` names it a company; a text with no
   row is a company in the employer box and a job, as filed, in the occupation box; one or two characters, no
   letter or an email name nothing; the filer's own name says self-employed; a status slip is read by
-  `read_status_word`. The status is the first the boxes state of retired, not employed, self-employed, else active
-  with a company, else missing. Why: the evidence levels and counts over the file let other filers decide what one
+  `read_status_word`. The status is the first the boxes state of retired, not employed, self-employed, else none
+  (branch 34; it was active with a company, else missing). Why: the evidence levels and counts over the file let other filers decide what one
   filing says, and `read_work` on the whole file must equal `read_work` per donor. 215 filings changed, each read
   against its two raw boxes.
   [Redesign, branch 5](decisions_archive.md#redesign-branch-5-the-two-work-boxes-read-by-lookup-2026-12-16).
@@ -134,8 +137,9 @@ What holds:
   (2026-12-14, 2026-12-16): OTHER is a job that fits no category (908 filings had it for an empty box).
 - The reviewed filing corrections are written first, on the filed boxes (2026-12-16), so matching reads a
   corrected employer as proof and no later step writes over it.
-- The employer box holds a company only (2026-12-15): a status lives in `_work_status`, then `employer_status`.
-  `resolve_employers` keeps a company only on an active or self-employed filing and moves a retired filing's
+- The employer box holds a company only (2026-12-15): a status lives in `_work_status`, then `employer_status`,
+  which holds only what the filing states (branch 34). `resolve_employers` keeps no company on a retired or
+  not-employed filing and moves a retired filing's
   company to `previous_employer`. A retired filing's company stays in the box through matching because matching
   reads it as proof (run before matching, the step split one donor).
   [The employer box holds a company only](decisions_archive.md#the-employer-box-holds-a-company-only-2026-12-15),
@@ -167,7 +171,8 @@ Also in the archive: [The category fallback written once](decisions_archive.md#t
 What holds:
 
 - Before matching each filing's address is read alone (`clean_addresses`, 2026-12-16): USPS standard form, ZIP5,
-  the address rules, a ZIP of another state settled by the USPS table. Nothing there compares two filings, so an
+  the address rules, a ZIP of another state settled by the USPS table (inside the standard form, before the rules,
+  since branch 35, so a rule has the last word). Nothing there compares two filings, so an
   address spelling never decides who a donor is. Why: the by-name alignment before matching made address steps
   move donors (the trial of 2026-12-12 changed six donors' groups).
   [Redesign, branch 8](decisions_archive.md#redesign-branch-8-one-address-pass-by-donor-after-matching-2026-12-16).
@@ -332,8 +337,9 @@ What holds:
   [Branch 25: a simpler load](decisions_archive.md#branch-25-a-simpler-load-2026-12-16),
   [Branch 15: the loader, one insert](decisions_archive.md#branch-15-the-loader-one-insert-2026-12-16).
 - The schema is the owner's v1.3 (2026-12-16) apart from `zcta_county_rel`: no `donor_name_forms`, no
-  `previous_self_employed`, no `identity_status`. The 84 held filings load under keys of their own, none shared
-  with a confirmed donor, so they add to no one else's total.
+  `previous_self_employed`, no `identity_status` (and none in the cleaned file since branch 34). The 84 held
+  filings load under keys of their own, none shared with a confirmed donor, so they add to no one else's total.
+  `employer_status` holds `retired`, `self_employed`, `not_employed` or NULL (branch 34).
   [Schema v1.3](decisions_archive.md#schema-v13-2026-12-16).
 - `leadership` is one table and one file, one row per person and committee, not linked to donors (the owner,
   2026-12-16); people with no filing are no donor rows.
@@ -376,8 +382,9 @@ What holds:
   [Branch 12: the clean pipeline and its gates](decisions_archive.md#branch-12-the-clean-pipeline-and-its-gates-2026-12-16).
 - The checks of a change: ruff, pytest, the golden sample (10,166 filings of 1,122 whole donors, copied line for
   line), the invariance tests, the full run compared with `changes.py`, every changed cell read against the raw
-  file. The same output proves nothing changed, not that it is right (the owner, 2026-11-29). Tests: each case once
-  (310 tests on 2026-12-16), the golden test the only guard of a few cases.
+  file. The same output proves nothing changed, not that it is right (the owner, 2026-11-29). Tests: about 800
+  lines since branch 36 (2026-12-16): the golden sample, the invariance tests, the rule files, the style checks and
+  one test per hard rule the sample may not hold; what the cut left unguarded is listed there.
   [Branch 31: each test once](decisions_archive.md#branch-31-each-test-once-2026-12-16).
 - Line count: about 3,600 lines in `fec/` wanted (the plan's rulings); 5,215 on 2026-12-16. Every branch reports
   its count, and no feature is cut to reach a number.
@@ -457,3 +464,368 @@ there. Nothing waits for the owner from this branch.
   every name in the 307 open pairs were read to all committees: 171 pairs proved one person (one gift under both
   addresses, one employer at both, or one record that moves), 17 two people, 119 stay open. 161 earlier donors
   joined (2,071 filings, $4.44M). Verdicts and links: `docs/fec_proof_2026-12-16.csv`; details in the archive.
+
+### Branch 34: what a newcomer found unclear (2026-12-16)
+
+A reader who knew only the code and `docs/code_map.md` answered 12 questions; what confused them was fixed.
+
+- **Three columns out of the cleaned file.** Every column left maps to a column of schema v1.3. `identity_status`
+  and the full name `contributor_name` stay working columns inside `clean.py` (held filings are held there as
+  before, each with its own key); `contributor_name_filed` went (the filed name is in the raw file, by `sub_id`).
+  A report or `changes.py` writes a name from the two name boxes (`common.show_names`): measured on the whole
+  file, it gives the old `contributor_name` for all 228,031 filings. `geocode.py` and `changes.py` know a held
+  filing by its key (`keys.find_held_keys`, from the `hold` and `hold_address` rows): the 84 filings the old column
+  held, no more, no fewer. In `changes.py` the status of both files comes from today's rules, so "held to
+  confirmed" still shows a filing that left a hold group that stays; a filing whose whole hold group left the
+  rules now shows as a `joined` row, which asks for the same `merge_keys` row.
+- **`employer_status` says only what the filing states**: `retired`, `not_employed` or `self_employed`, else
+  empty, and empty for a committee or an organization. `active` (a company filed) and `missing` (neither) were the
+  employer column again; `committee` and `organization` were `entity_type` again. Committees and organizations
+  carry no occupation category either: POLITICAL COMMITTEE and ORGANIZATION left `category_names` and
+  `categories_not_for_a_job` of `words.csv`. The schema CHECK allows the three values or NULL, and the rule that a
+  previous employer needs a retired filing reads NULL as not retired (`IS NOT DISTINCT FROM`).
+- `LOADED_COLUMNS` names the coordinates' place (after `previous_employer`) instead of slicing off the last column.
+- One way to stop: `ContractError` went; `check_input` and `geocode.py` log and exit 1, and each `main` catches
+  the `ValueError` of a bad rule row. `PullError` stays: a deep step of the pull raises it and `pull.main` stops on
+  it.
+- No parameter is named like a module (`work_rules`, `address_rules`, `identity_rules`, `donor_rules`; the
+  `Rules` field `work` is `work_rules`); the log numbers clean's six steps in their real order (the corrections
+  are step 1); `share_zip5` sits beside `share_street`.
+
+Measured against f405279 (the commit before this branch) with main's key cache: `clean.py` and
+`geocode.py --cache-only` change only `employer_status` (171,001 filings: 62,678 active, 1,738 missing, 106,286
+committee, 299 organization to empty) and `occupation_category` (106,585 filings of committees and organizations
+to empty); every other cell, the key cache, the offices file and every report are the same bytes, and no map point
+was lost. `changes.py --base f405279` and `--base main` exit 0. Loaded into PostgreSQL 16 beside the base, the two
+databases are equal by what each row names apart from `employer_status` (the employments of 64,416 filings, 62,678 active and
+1,738 missing filings to NULL) and the two category names gone; committees and organizations had no employment
+row before either. `fec/` 5,202 lines to 5,191 (11 fewer). The newcomer test was not run again in this session.
+
+Review (2026-12-16). The whole run was repeated by the reviewer, and the base commit was run beside it in a second
+checkout: the same figures, cell by cell. Read against the raw file, by kind: an `active` filing names a company in
+its employer box (MELAND BUDWICK, P.A.; TOWNSQUARE), a `missing` one names none (NONE, NA, an empty box), a
+`committee` or `organization` one is filed by the FEC as CCM, PAC or ORG. The three statuses left: 31,980 retired,
+14,735 self_employed, 10,315 not_employed; no previous employer sits on a filing that is not retired. The `giving`
+view of the two databases, read by receipt, is the same on every column but `employer_status` (62,678 active and
+1,738 missing to NULL); 28,294 employment rows on both sides, so no two rows fell into one. Two things the review
+changed, with no effect on the output: the locals named `keys` in `geocode.py` became `address_keys` (the file now
+imports the module `keys`, so they shadowed it), and the key of a hold group is written once (`keys.build_hold_key`,
+read by `hold_unproven_filings` and `find_held_keys`).
+
+Left for the owner: the website and the chatbot must read an empty `employer_status` as "no status stated" (the
+company column says whether the donor works somewhere) and no longer find the categories Political Committee and
+Organization; the header of `schema.sql` still says v1.3 although the CHECK of `employer_status` changed; the
+newcomer test waits for a fresh reader; the comparison with `main` shows no identity change.
+
+### Branch 35: each column written once (2026-12-16)
+
+An audit of fd6d1bc found 14 places where a later step repaired, rewrote or re-read what an earlier one decided.
+Each was fixed at its root:
+
+- Names: `read_names` reads every name once by its FEC type (a person through `read_name`, a committee shortened,
+  an organization tidied, one tidy function for all), takes the reviewed row else that reading, names businesses,
+  and writes the name, the two boxes and the entity type once; a non-person gets its name as last name and no first
+  name there, so the wipe at the end of `_align_donors` went. Not done, with its reason: a reviewed person name is
+  still split at its comma in `read_names`. `read_name` takes the first name from the filed box, never from the
+  name, so it cannot split a reviewed name (tried on the 46 reviewed person names: all 46 lose their first name).
+  A reviewed name is written LAST, FIRST, so its comma is the split.
+- Addresses: a street box holding the filer's name or a placeholder is cleared before it is parsed;
+  `standardize_address` returns the ZIP5 (empty when unassigned) and settles the state against the ZIP before the
+  rules; `_clean_zips` and `settle_state_and_zip` went, and so did the cuts to five in `proof.py`, `keys.py`,
+  `changes.py`, `geocode.py` and `schema.sql` (a new gate: every ZIP is five digits or empty). A filing has no state
+  branch: one with no state or a code that is not a US state (AE) still takes its ZIP5, and a non-empty state the
+  ZIP contradicts is settled as before; abroad is only ZZ or a `foreign` row. An office abroad keeps its postal code
+  through its own path, `standardize_office_address` (CORUS ORTHODONTISTS, KIFO, SHOPPERAI; STANHOPE is not
+  published).
+- Rules the new order changed, each with its reason in its source: three rows match the settled state or ZIP
+  (LIDAWER IL, GLASER VT, SIEGEL no ZIP), two write the state they meant (BARG VA, BODZY TX), and the FL row of
+  11112 VALLEY HEIGHTS RD went (the MD row now covers its filing). With them the output is the same as before.
+- Work: `read_work` writes `_company` (read by matching), `_employer_text`, `_occupation_text` and the status;
+  `resolve_employers` alone writes the employer, its status and the previous employer, the previous employer in
+  one choice by priority. A donor's own company row still reads `_employer_text` when `_company` is empty: a text
+  that names no company for anyone else (SCULPTOR, NM) is a company only for that donor, and the donor key exists
+  only after matching, so `read_work` cannot decide it. `categorize.py` reads `read_otherwise` from `new_occupations.csv` instead of replaying
+  clean on the raw file (the same two texts asked on the current data).
+- Matching: the donor key is built per kind (person, organization, held) and written once, with
+  `identity_status`; `join_on_proof` returns each pair it left apart with its reason, which the proposals read (the
+  donor-level proof check and `proof_not_joined` as a catch went; the kind stays for a pair that shares proof and
+  that the guards refused when its group joined: none today). The proposals list the companies matching compared (`_company`), without a donor's own rows.
+- `_read_filings` drops no duplicate sub_id (the gate stops the run); `apply_coordinates` places only an address
+  `can_have_point` accepts, which no longer re-tidies the key; `_strip_asides` drops no period `read_name` removed.
+- One name per donor: the 12 confirmed donors shown under two forms were read against their filings to every
+  committee (FEC schedule A, 2020 to 2026). None shows a second person (no parallel jobs, no two gifts the same
+  day to one committee, no JR/SR or other middle name, no later filing from another address). Proof of one:
+  the earmark record of one gift under both forms (RACHLIN, JOHN KALB: AIPAC and Ken Calvert, 2025-06-08, $2,000;
+  DANIELPOUR, JASMINE JOSEPH: AIPAC and Elaine for Congress, 2022-05-20; SHAMIE, JOSEPH LOUIS: AIPAC and Hudson
+  for Congress, 2024-10-02, $3,300; LIBER, JEFFREY ROBERT: AIPAC 2023-05-15 and Menendez 2023-05-16, $500), the
+  short form filed with the initial at the house (SAKA, CHARLES S., 2021), the same unit and profession or
+  employer (CHRYSTAL: 424 Fisher Park Cir Apt F, radiation oncology MD; MICHAN: Strata Equity Group chairman,
+  also CARLOS D.; ENGLAND: Northeastern University AVP HR Operations; DIAZ, JOSE FELIX: Ballard Partners lawyer,
+  filed at both of the donor's streets), and for three only the house and status with nothing against
+  (NEWMAN, ROBERT ALAN: 357 Eagle Dr, retired; SIMKOVITZ, MARC DANIEL: 281 Mason Ter #1, retired; AMIR,
+  ANGELICA LEA: 4004 Payne Ave, investor in 2024 and engineer in 2026). Each shows the form it files most (a
+  tie, CHRYSTAL, AMIR, ENGLAND: the longer); no row was written and nothing was held (84 held, as before).
+  Links: https://www.fec.gov/data/receipts/individual-contributions/?contributor_name=RACHLIN%2C+JOHN&two_year_transaction_period=2020&two_year_transaction_period=2022&two_year_transaction_period=2024&two_year_transaction_period=2026
+  and the same page for each name. A hold group is still loaded under its latest filing's name: its filings keep
+  what they say, and one donor row stands for the group.
+
+Measured against 27b567c (the commit before this branch) with main's key cache: `clean.py` and
+`geocode.py --cache-only` change 15 cells, all `contributor_first_name` of the 12 donors above; every other cell,
+the key cache, the offices file and the address review are the same bytes, and no map point was lost.
+`identity_proposals.csv`: WEINBERG, BARBARA ANN reads `no_shared_proof` beside a shared ZIP 90024 in its own
+columns. The kind is now the matcher's reason at profile level (the pair it left apart shared no proof; a
+`merge_keys` row later joined the ZIP-sharing side); keeping it true at donor level would compute proof a third
+time, the repeat this branch removed. CLAUDE.md says so where it defines the kind and 10 company cells show what matching compared
+(MIT for TANNENBAUM instead of his own row's MASSACHUSETTS INSTITUTE OF TECHNOLOGY). `new_occupations.csv` gains
+the column `read_otherwise`. `changes.py --base 27b567c` and `--base main` exit 0 (against `main` the same 15 cells
+beside branch 34's `occupation_category` and `employer_status`). `fec/` 5,191 lines to 5,136: 55 fewer, where the
+plan hoped for 80; the office path and the plain steps of the name choice took 10 back, and no feature was cut.
+
+The reviewer's run (2026-12-16), from the base commit in a second checkout: the same 15 cells and nothing else in
+the cleaned file; the offices file, the key cache, `address_review.csv`, `employer_spellings.csv` and
+`name_forms.csv` the same bytes; the two report differences above and no other. Both outputs loaded into two
+empty PostgreSQL 16 databases: donors, addresses, employers, employments, leadership and the `giving` view are
+equal by what each row names, apart from four donors' shown names (SAKA, NEWMAN, ENGLAND, DIAZ: 22 rows of
+`giving`; the base loader showed the latest filing's form). The loader's new check stops on the base output (12
+donors under two names) and passes on this one. `can_have_point` gives the same answer as before on every address
+key of the file and of the cache. The FEC's schedule A was read again for NEWMAN, SIMKOVITZ, AMIR and MICHAN: as
+written above. The reviewer moved the order of the proposal kinds to the top of `proof.py` and noted in the MD row
+of 11112 VALLEY HEIGHTS RD that it now reads the filing its FL row read.
+
+Left for the owner:
+
+- Three of the 12 are one person on the house alone (NEWMAN, SIMKOVITZ, AMIR): the fuller form gives only to
+  AIPAC, from the same house, so the FEC's other committees add nothing. A shared street is this project's proof;
+  to hold the fuller form's 4 filings instead ($6,150) takes `hold` rows.
+- WEINBERG, BARBARA ANN (1094 WILSHIRE BLVD, 90017 and 90024) and WEINBERG, BARBARA ANNE (10940 WILSHIRE BLVD,
+  90024) are kept apart by the `separate` row of 2026-10-28 and still listed in `identity_proposals.csv`, now as
+  `no_shared_proof`. The two streets differ by one digit in one ZIP: the row is worth reading again.
+- Of the 5 address rows this branch rewrote (a sixth went), two (BARG, BODZY) are rows proposed on 2026-12-15
+  that the owner has not read yet.
+- `check_one_name_per_donor` in the loader has no test of its own; branch 36 rewrites the tests.
+
+### Branch 36: tests to about 800 lines (2026-12-16)
+
+The owner: the code is stable, so the tests should be about 800 lines (3,695 before). Kept whole: `test_golden.py`
+(every cell of the 10,166-filing sample), `test_invariance.py` (row order, key cache, strangers, `read_work` alone),
+`test_rule_files.py` (each rule file reads, its columns, actions, needed cells, no case decided twice, FEC links
+name their period), `test_short_comments.py`, `test_imports.py` (CLAUDE.md names it) and
+`tests/fixtures/build_golden.py`. New, `test_hard_rules.py`, one short test per hard rule the sample may not hold:
+one name in one state without proof stays two donors and is listed; a shared street, ZIP5 or employer joins; an
+employer with no state in common is refused proof until a reviewed `merge_keys` row joins it, and a proposed row
+joins nobody; one ZIP5 with two first names at two streets is no proof; two different middle initials stay apart;
+a `separate` row holds in either row order; a held filing has its own key and the status `held`; `changes.py`
+stops on a join or split of earlier donors until reviewed rows say why; the loader stops when its totals differ
+from the cleaned file and when a donor is shown under two names (`check_one_name_per_donor`, untested until now);
+`pull.py` replaces an amended filing and moves the rule and key-cache anchors. `tests/rule_rows.py` keeps only the
+two readers these use. Lines: 3,695 to 805; tests: 313 to 35, in about 20 seconds instead of 47.
+
+Dropped, and what catches each now (each checked by an early `return` put in the code it covered, the golden and
+hard-rule tests run against it):
+
+| Dropped | Covered | Caught now by |
+| --- | --- | --- |
+| `test_addresses.py` | USPS form, the city of a ZIP, the pass by donor, address rules, abroad | golden (`is_city_in_zip`, `_align_streets`, `_settle_zip_by_city` each fail it); the two-streets and two-ZIPs lines of `address_review.csv`: nothing |
+| `test_cleaning.py` | work boxes, statuses, previous employers, names, reviewed cells, word lists | golden (`read_status_word`, `_names_the_filer`, `_find_company_named_earlier`, `_drop_periods` each fail it); `employer_spellings.csv` (`_is_slip`): nothing |
+| `test_matching.py` | proof, guards, separations, holds, shown names | `test_hard_rules.py` for the hard rules; golden for keys kept from the cache, the compound surname, the shown first name; `name_forms.csv`: nothing |
+| `test_changes.py` | every kind of row of `changes.csv` | the stop on joins and splits (`test_hard_rules.py`); the other kinds (removed, renamed, new filings): nothing |
+| `test_quality_gates.py` | each gate fails on the filing that breaks it | nothing: a gate that never fires passes every test and the CI `load` job |
+| `test_common.py` | a stage refuses a file missing a column | the CI jobs run the stages on the real files; a check that refuses nothing: nothing |
+| `test_database.py` | employments, offices, leadership checks, capitals of names | the CI `load` job loads the whole output (a crash or a failed check stops it); a wrong value: nothing (`case_name`) |
+| `test_geocoding.py` | which addresses are asked, accepting a point, the Census batch, Nominatim | the CI `full-run` (`--cache-only`) for points of cached addresses; lookups and the wait between requests: nothing |
+| `test_pull.py` | retries, paging, the raw row, new filings | the amended filing (`test_hard_rules.py`); retries, paging and `build_raw_row`: nothing |
+| `test_categorize.py` | answers read by number, refusals, rows appended, no status offered | nothing |
+
+Coverage of `fec/` (coverage.py, statements run by `pytest tests`): 91% before, 71% after. By file, before and
+after: `categorize.py` 91% to 0%, `pull.py` 99% to 75%, `geocode.py` 92% to 21%, `changes.py` 94% to 71%,
+`clean/pipeline.py` 65% to 34%, `clean/work.py` 97% to 79%, `common.py` 90% to 76%, `database/tables.py` 74% to
+26%, `database/display_names.py` 100% to 36%, `database/load.py` 28% to 27%, `rules.py` 98% to 97%,
+`match/proof.py` 100% to 99%; `clean/addresses.py` 97%, `clean/names.py` 94%, `match/phases.py` 97%,
+`match/keys.py` 94%, `match/donor_names.py` 95% stay near where they were. The cost is mostly the commands
+outside `clean.py` (`pull.py`, `categorize.py`, `geocode.py`, the loader) and the reports, which no whole-output
+test reads. No code changed: the cleaned file, the key cache and every report are the same bytes, `changes.py
+--base b4e5583` says no change.
+
+The review (2026-12-16) ran it all again: ruff and 35 tests pass, 805 lines of tests, `fec/` 5,136 lines before
+and after, coverage 71% (3,157 statements), and the full run (`clean.py`, `geocode.py --cache-only`) leaves every
+file under `data/` the same bytes, so no cell changed and no address lost a map point. 18 more early returns were
+put in the code of the hard rules. The hard-rule tests fail for `name_refused_proof`, `has_middle_name_conflict`,
+`_move_anchors`, `drop_replaced`, `check_loaded_totals`, `check_one_name_per_donor` and `stop_on_unreviewed`; they
+and the golden test both fail for `share_zip5`, `rank_proof`, `_is_kept_apart`, `are_places_kept_apart`,
+`find_held_groups` and `_collect_separations`.
+
+Found by the review, not caused by this branch: the JR beside SR guard has no test. With `_get_suffixes` returning
+nothing, or `validate_donors` doing nothing, the 35 tests pass, and so did the 313 tests before the cut.
+
+Left for the owner:
+
+- One short test for the JR beside SR guard (a father and a son at one street stay two donors), the one guard
+  against a wrong merge that no test holds. Branch 37 can add it.
+- The table above is the cost of the cut: the quality gates, `categorize.py`, the lookups of `geocode.py`, the
+  loader's values and the reports other than `identity_proposals.csv` are read by no test. Say which, if any,
+  should get a test back.
+- The checks of GitHub were not seen before this commit; a red check on `tests-800` means it is not ready.
+
+
+## Final quality pass (2026-12-16)
+
+Branch 37, the last pass before delivery. Measured against the commit before it (dce9a38) and against `main`;
+`changes.py` exits 0 on both.
+
+Reviewed company names (`employer_rules.csv`), each source `reviewed: <reason> <link>`: five spellings for every
+filer (FULCRUM PROPERTY GROUP is FULCRUM PROPERTY, the name on its own site, in place of the proposed row that
+sent FRIEDMAN, MARK the other way; GARSON AND ASSOCIATES LPA; ROBINSON FINANCIAL; STANBERY DEVELOPMENT, whose
+proposed row for one donor now holds for both MEYERs; UROLOGY CENTER WINTER PARK), three for one donor (CORPAC,
+CROMWELL, OPPENHEIMER) and nine pairs kept apart (ADLER, COLUMBIA, EAR NOSE THROAT CENTER, FORBES, GELLER AND
+COMPANY, METROPOLITAN REALTY, REGENT, SLS, STONY BROOK). Left unsure, with no page that settles them: HEALTH
+QUALITY MANAGEMENT, BAIN for LANCRY, GREYSTONE, HAWK. Effect: 18 `contributor_employer` cells of 9 donors
+($29,800), each the filed text under its reviewed name; 7 employer names leave the database; the offices of
+ROBINSON FINANCIAL and STANBERY DEVELOPMENT follow their reviewed names.
+
+66 company offices were added to `data/reference/employer_locations.csv` (primary, trust as read). 10 points come
+from the geocode cache and 49 from the Census one-line lookup of those addresses alone; 7 have no point: no Census
+match (ENCOMPASS HEALTH, GIBBONS PC, DELL TECHNOLOGIES, UCSD, OPTUM HEALTHCARE) or a match on another street
+(JLL: 200 E RANDOLPH ST for DR; MONTLICK AND ASSOCIATES: EXECUTIVE PARK W for DR). The file has no source column,
+so the sources are here:
+
+- CEDARS-SINAI: https://hcai.ca.gov/facility/cedars-sinai-medical-center/
+- STIFEL: https://www.stifel.com/careers/map-to-headquarters
+- HERZL-NER TAMID CONSERVATIVE CONGREGATION: https://www.guidestar.org/profile/91-0254210
+- JEWISH CHILDREN AND FAMILY SERVICES: https://jweekly.com/resource/jewish-family-and-childrens-services-of-san-francisco-the-peninsula-marin-and-sonoma-counties-3-2/
+- EQUITABLE ADVISORS: https://www.sec.gov/Archives/edgar/data/1333986/0001333986-24-000009-index.htm
+- HOGAN LOVELLS US LLP: https://www.hlc.com/en/locations/new-york
+- MULTNOMAH COUNTY: https://multco.us/info/visiting-and-parking-multnomah-building
+- CHILDRENS HOSPITAL LA: https://chla.org/locations-and-directions
+- WESTPAC WEALTH PARTNERS: https://superpages.com/san-diego-ca/bpp/westpac-wealth-partners-564933253
+- MESIROW: https://www.mesirow.com/locations
+- BROWN AND BROWN: https://www.sec.gov/Archives/edgar/data/79282/0001193125-23-076803-index.htm
+- ENCOMPASS HEALTH: https://investor.encompasshealth.com/resources/investor-contacts/default.aspx
+- OCHSNER HEALTH SYSTEM: https://www.ochsner.org/locations/ochsner-medical-center/
+- NYU LANGONE: https://nyulangone.org/contact-us
+- GIBBONS PC: https://fbtgibbons.com/about/locations/
+- LAPIN AND LANDA LLP: https://lawyers.findlaw.com/profile/view/2601900_1
+- MWE: https://www.legal500.com/firms/50652-mcdermott-will-schulte/c-united-states/contact
+- EVERSHEDS-SUTHELRAND LLP (US): https://chambers.com/law-firm/eversheds-sutherland-usa-5:3664
+- PERGAMENT PROPERTIES: https://www.pei-privaterealestate.com/institution-profiles/pergament-properties.html
+- DELL TECHNOLOGIES: https://www.sec.gov/Archives/edgar/data/1571996/0001959173-24-001988-index.htm
+- MORGAN STANLEY INVESTMENT MANAGEMENT: https://www.morganstanley.com/im/en-us/financial-advisor/contact-us.html
+- DENTONS US LLP: https://chambers.com/law-firm/dentons-us-llp-usa-5:111
+- MEDSTAR: https://www.medstarhealth.org/contact-us
+- BARUCH COLLEGE: https://baruch.cuny.edu/contact
+- AMERICAN CENTURY INVESTMENTS: https://www.sec.gov/Archives/edgar/data/908186/000090818617000261/accppwp3012018485a.htm
+- HSF KRAMER: https://www.hsfkramer.com/locations/united-states
+- WEIL: https://chambers.com/office/weil-gotshal-manges-llp-new-york-usa-5:3667
+- UNIVERSITY OF KANSAS HEALTH SYSTEM: https://www.kansashealthsystem.com/locations/The-University-of-Kansas-Hospital-Kansas-City-KS
+- UNIVERSITY OF KANSAS HOSPITAL: https://www.kansashealthsystem.com/locations/The-University-of-Kansas-Hospital-Kansas-City-KS
+- CLEVELAND CLINIC FLORIDA: https://my.clevelandclinic.org/florida/locations/weston-hospital/about
+- MARSH: https://www.marsh.com/content/mmc-web/mmc-v2/en/contact.html
+- UCSD: https://ucsd.edu/about/contact.html
+- DEPT OF STATE: https://www.state.gov/contact-us/
+- DAVIS + GILBERT LLP: https://www.dglaw.com/office/directions
+- NYU LANGONE HUNTINGTON MEDICAL GROUP: https://nyulangone.org/locations/nyu-langone-huntington-medical-group
+- CBIZ MARKS PANETH: https://cbiz.com/locations/company-details/cbiz-marks-paneth---new-york
+- JEFFERIES: https://www.sec.gov/Archives/edgar/data/96223/0001140361-23-059911-index.htm
+- LURIE LLP: https://eisneramper.com/about-us/locations/minneapolis-mn
+- NYU GROSSMAN SCHOOL OF MEDICINE: https://nyulangone.org/contact-us
+- IOWA STATE UNIVERSITY: https://www.iastate.edu/contact
+- OPTUM HEALTHCARE: https://www.optum.com/business/federal-government/about-optum-serve/locations.
+- JLL: https://www.jll.com/en-us/about-jll
+- OAKTREE CAPITAL MANAGEMENT: https://www.oaktreecapital.com/contact-us
+- MOUNT SINAI: https://www.mountsinai.org/nondiscrimination-notice
+- BOFA: https://www.bankofamerica.com/help/facts/
+- US STATE DEPARTMENT: https://www.stateoig.gov/node/79413
+- NMRK: https://en.wikipedia.org/wiki/Newmark_Group
+- BODMAN PLC: https://www.bodmanlaw.com/offices/
+- WEILL MEDICAL COLLEGE: https://weill.cornell.edu/our-story/maps-and-directions
+- MONTLICK AND ASSOCIATES: https://www.montlick.com/locations/atlanta-ga-office
+- SCHOOL OF LAW OF BOSTON UNIVERSITY: https://www.bu.edu/law/
+- INTERFAITH MINISTRIES FOR GREATER HOUS: https://imgh.org/contact-us
+- INC VLG OF LAKE GROVE: https://lakegroveny.gov/contact/
+- MCGUIREWOODS CONSULTING: https://www.mcguirewoods.com/locations/raleigh/
+- JPMORGAN: https://www.jpmorganchase.com/newsroom/press-releases/2025/grand-opening-270-park
+- DENTONS SIROTE: https://www.lawyers.com/birmingham/alabama/dentons-sirote-pc-25505-f/
+- NYU SCHOOL OF MEDICINE: https://nyulangone.org/contact-us
+- PWC US TAX LLP: https://pwc.com/gx/en/about/office-locations.html
+- MONTEFIORE MEDICAL CENTER: https://montefioreeinstein.org/moses-campus
+- SCOR GLOBAL LIFE AMERICAS REINSURANCE: https://insurance.mo.gov/insurance-company/scor-global-life-americas-reinsurance-company
+- ALPHA EPSILON PI: https://aepi.org/?p=5506
+- ADAT ARI EL: https://www.jewishla.org/jeceli-la/jeceli-la-participating-institutions/
+- AKIN GUMP: https://www.akingump.com/en/locations/los-angeles-century-city.html
+- ST PETERS UNIVERSITY HOSPITAL: https://saintpetershcs.com/Locations/Saint-Peter-s-University-Hospital
+- KANE AND KOLTUN: https://www.floridabar.org/mybarprofile/866751
+- WARNER NORCROSS + JUDD LLP: https://www.wnj.com/offices/grand-rapids/
+
+Found and fixed:
+
+- The JR beside SR guard had no test. `test_a_father_and_son_of_one_name_at_one_house_stay_two_donors` holds it
+  both ways: the matcher keeps them apart, and a `merge_keys` row joining them stops the run. It fails when
+  `_get_suffixes` returns nothing and when `validate_donors` does nothing.
+- `_name_businesses` (`fec/clean/names.py`) wrote a business name three times, each layer over the last (the
+  organization's spelling, the committee without its legal form, then the reviewed name over both). One function
+  now chooses once, in order: the reviewed name, the organization's spelling, the committee's name, the filed name.
+- `choose_donor_name` computed the shown first name, then replaced it when the donor files two groups of names. It
+  now computes it once, for one group or for several.
+- `_map_anchor_donors` ran twice for one step (`fec/clean/work.py`); the anchors are read once and passed on.
+- The committee name is read with the other filed values (`_read_filings`), not between the address and work
+  steps.
+- `load_reference_tables` read its CSV its own way; it now uses `common.read_text_csv`, the one reader of a text
+  CSV. A long wrapped line of `clean_employer_offices` is two clear ones.
+
+The code changes leave the cleaned file, the offices and every report the same bytes (run with and without
+them). The load of both commits into PostgreSQL 16, compared by content: 18 `giving` rows and 7 donor profiles
+take the reviewed employer, 2 employment rows join (GARSON, FLEISCH), 66 offices and 30 addresses are added;
+`zip_centroids` differs only by its load time.
+
+Left, with the reason:
+
+- `mark_foreign` turns the ZIP column into plain text (`astype("str")`): read as pandas `string`, a missing ZIP is
+  `pd.NA`, which the later steps cannot test as true or false. Removing the conversion stops `clean.py`.
+- `read_names` writes a reviewed name's two boxes over those read from the filing, and `read_work` writes a
+  reviewed category over the one read: a reviewed row wins over the reading. That is the order of the rules, not a
+  repair of an earlier step.
+- Checks that repeat what a step sets: the loader checks one name per donor and runs the quality gates on its
+  input, and `geocode.py` checks it changed no column `clean.py` wrote. They guard a file edited between commands;
+  kept.
+- `fec/` holds 5,149 lines (5,136 before: the shorter code was offset by the one-function business name). The
+  3,600 the owner aims at is not reached by this pass, which removed no feature.
+
+## Review of the final quality pass (2026-12-16)
+
+The reviewer of branch 37 read the whole diff and ran every check again, from the commit before it (dce9a38).
+
+What changed: 17 reviewed rows of `employer_rules.csv` (8 spellings, 9 `apart`) and the FULCRUM and STANBERY rows
+rewritten; 66 offices in `employer_locations.csv`; one test of the JR beside SR guard; five small code fixes that
+write a value once (`_name_business`, `choose_donor_name`, the anchors of `_get_scoped_employer_rules`, the
+committee name in `_read_filings`, the one text CSV reader in `load_reference_tables`).
+
+What was measured:
+
+- `ruff check`, `ruff format --check`, 36 tests pass. The new test fails when `_get_suffixes` returns nothing.
+- The code alone changes nothing: the commit before, run with the new rows, writes the same bytes as this branch
+  (the cleaned file, the offices file, every report, the key cache, which equals `main`'s).
+- `changes.py --base dce9a38` and `--base main` exit 0. 18 `contributor_employer` cells of 9 donors ($29,800)
+  changed and no other column; no key changed. Each cell was read beside `data/raw/contributions.csv`: MEYER, JON
+  6 (STANBERY DEVELOPMENT, the name PAUL MEYER files in full), FRIEDMAN, MARK 4 (3 of them go back to FULCRUM
+  PROPERTY as he filed it), KLAIMAN 2, the two ROBINSONs 1 each, WOLDENBERG, JONATHAN 1, FLEISCH 1, ROSIN 1,
+  GARSON 1 (filed GARSON & ASSOCIATES LPA). The nine `apart` pairs are each filed by two different donors in two
+  places, as their sources say.
+- The 66 offices are the 66 of the decided list, each an employer of the cleaned file, none a second primary
+  office; 56 of the 59 map points lie within 3.2 miles of the centre of their ZIP (3 ZIPs have no centre in
+  `zip_centroids.csv`). `employer_spellings.csv` holds 49
+  pairs.
+- `load_reference_tables` reads the three reference tables into the same frames as before.
+
+Not measured by the reviewer: the load into PostgreSQL (no password for the local database in this session); the
+engineer's comparison by content stands above, and GitHub's job `load` runs it on the push.
+
+Left for the owner:
+
+- The 17 rows carry the source `reviewed:` as the plan asked; a model read them, the owner has not. HEALTH QUALITY
+  MANAGEMENT, BAIN for LANCRY, GREYSTONE and HAWK stay undecided.
+- 7 new offices have no map point (ENCOMPASS HEALTH, GIBBONS PC, DELL TECHNOLOGIES, UCSD, OPTUM HEALTHCARE, JLL,
+  MONTLICK AND ASSOCIATES): a lookup on his machine, or a point by hand. GIBBONS PC is written ONE GATEWAY CENTER
+  beside the older 1 GATEWAY CTR rows.
+- No second reader ran the newcomer test, and `pull.py`, `categorize.py`, most of `common.py` and the ends of
+  `geocode.py` and `changes.py` were scanned (repeated column writes, readers, exits, settings: none found), not
+  read line by line.
+- `fec/` is 5,149 lines, not the 3,600 aimed at; reaching it would take cutting a feature, which he decides.

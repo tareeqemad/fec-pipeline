@@ -11,6 +11,7 @@ from psycopg2.extensions import quote_ident
 from fec import common, paths, rules
 from fec.clean import pipeline
 from fec.database import tables
+from fec.match import keys
 
 logger = common.get_logger(__name__)
 
@@ -31,13 +32,18 @@ def main() -> None:
     total_start = time.perf_counter()
     _require_reset_flag()
     try:
-        df, offices, people = read_load_input(rules.read_rules().named_filings)
+        df, offices, people = read_load_input(rules.read_rules())
     except (FileNotFoundError, ValueError) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
 
     common.load_env()
-    connection = psycopg2.connect(**common.get_db_config())
+    try:
+        settings = common.get_db_config()
+    except OSError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
+    connection = psycopg2.connect(**settings)
     logger.info("Reading: %s (%s rows)", paths.CLEANED_FILINGS.name, f"{len(df):,}")
     logger.info("Database: %s", connection.info.dbname)
     try:
@@ -63,21 +69,30 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
-def read_load_input(named_filings: tuple[tuple[str, str], ...]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Read and check the cleaned filings, offices and leadership."""
     for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES):
         if not path.exists():
             raise FileNotFoundError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
-    quality = pipeline.run_quality_gates(df, named_filings)
+    quality = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
     if not quality["passed"]:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
+    check_one_name_per_donor(df, keys.find_held_keys(reviewed_rules.identity))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
     return df, offices, people
+
+
+def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
+    """Stop on a donor shown under two names."""
+    shown = df[["donor_key", "contributor_first_name", "contributor_last_name"]].drop_duplicates()
+    two = sorted(set(shown.loc[shown["donor_key"].duplicated() & ~shown["donor_key"].isin(held_keys), "donor_key"]))
+    if two:
+        raise ValueError(f"{len(two)} donors are shown under two names, the first {', '.join(two[:5])}")
 
 
 def check_leadership(people: pd.DataFrame) -> None:

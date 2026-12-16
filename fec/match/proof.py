@@ -27,6 +27,8 @@ for _spelling, _other_spelling in _SPELLING_PAIRS:
 # First names: shortest compared, letters a short form drops.
 SHORTEST_FIRST_NAME_COMPARED = 3
 SHORT_FORM_LETTERS_LESS = 2
+# Proposal kinds, the one listed first.
+_KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
 # Surnames: shortest compared, edits allowed between two spellings.
 SHORTEST_SURNAME_COMPARED = 4
 SURNAME_EDITS_ALLOWED = 2
@@ -37,7 +39,7 @@ _LISTED = {
     "cities": "contributor_city",
     "zips": "contributor_zip",
     "streets": "contributor_street_1",
-    "employers": "contributor_employer",
+    "employers": "_company",
 }
 _SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
 PROPOSAL_COLUMNS = [
@@ -107,7 +109,7 @@ class Profile:
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
     """Build profiles by name, ZIP5 and generation suffix."""
-    proof = _build_proof_columns(individuals)
+    proof = _build_proof_columns(individuals, individuals["_company"])
     name = common.fill_text(individuals["contributor_name"])
     suffix = individuals["_generational_suffix"]
     place = "@" + proof["zip5s"]
@@ -135,15 +137,14 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     return profiles, profile_ids
 
 
-def _build_proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
+def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
     """Return each filing's facts as proof compares them."""
     streets = common.fill_text(filings["contributor_street_1"])
     read = {street: _get_street_as_proof(street) for street in streets.unique()}
     bare = {street: _get_street_as_proof(street, with_type=False) for street in streets.unique()}
-    zip5s = common.fill_text(filings["contributor_zip"]).str[:5]
-    zip5s = zip5s.where(zip5s.str.len().eq(5), "")
+    zip5s = common.fill_text(filings["contributor_zip"])
     proof_streets = streets.map(read)
-    employers = common.fill_text(filings["contributor_employer"])
+    employers = common.fill_text(employers)
     names = common.fill_text(filings["contributor_name"])
     return pd.DataFrame(
         {
@@ -203,8 +204,19 @@ def share_street(proof_a: Proof, proof_b: Proof) -> bool:
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
 
+def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
+    """Tell whether a shared ZIP5 proves one person."""
+    shared = proof_a.zip5s & proof_b.zip5s
+    if not shared or proof_a.first_names & proof_b.first_names:
+        return bool(shared)
+    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))
+
+
 def list_identity_proposals(
-    cleaned: pd.DataFrame, unproven: list[tuple[str, str]], geocode_cache: dict, proposed_merges: tuple[dict, ...]
+    cleaned: pd.DataFrame,
+    unproven: list[tuple[str, str, str, str]],
+    geocode_cache: dict,
+    proposed_merges: tuple[dict, ...],
 ) -> pd.DataFrame:
     """Return the rows of identity_proposals.csv."""
     people = cleaned[common.find_confirmed_people(cleaned)]
@@ -221,19 +233,14 @@ def list_identity_proposals(
             listed.add(tuple(sorted((key_a, key_b))))
             sides = (by_key[key_a], by_key[key_b])
             rows.append(_build_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
-    unjoined = {
-        tuple(sorted((key_of[sub_id_a], key_of[sub_id_b])))
-        for sub_id_a, sub_id_b in unproven
-        if key_of.get(sub_id_a) and key_of.get(sub_id_b) and key_of[sub_id_a] != key_of[sub_id_b]
-    }
-    for key_a, key_b in sorted(unjoined - listed):
-        side_a, side_b = by_key[key_a], by_key[key_b]
-        proof_a, proof_b = collect_proof(side_a), collect_proof(side_b)
-        refused = name_refused_proof(proof_a, proof_b)
-        kind = "proof_refused" if refused else "no_shared_proof"
-        if share_proof(proof_a, proof_b):
-            kind = "proof_not_joined"
-        rows.append(_build_proposal_row(kind, side_a, side_b, points, refused))
+    unjoined = {}
+    for sub_id_a, sub_id_b, kind, evidence in sorted(unproven, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
+        key_a, key_b = key_of.get(sub_id_a), key_of.get(sub_id_b)
+        if key_a and key_b and key_a != key_b:
+            unjoined.setdefault(tuple(sorted((key_a, key_b))), (kind, evidence))
+    for (key_a, key_b), (kind, evidence) in sorted(unjoined.items()):
+        if (key_a, key_b) not in listed:
+            rows.append(_build_proposal_row(kind, by_key[key_a], by_key[key_b], points, evidence))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
@@ -247,7 +254,7 @@ def _build_proposal_row(
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
         for column, filed in _LISTED.items():
             texts = filings[filed].dropna()
-            row[f"{column}_{side}"] = _join_listed(texts.str[:5] if column == "zips" else texts)
+            row[f"{column}_{side}"] = _join_listed(texts)
         days = pd.to_datetime(filings["contribution_receipt_date"], errors="coerce").dropna()
         row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
         row[f"filings_{side}"] = len(filings)
@@ -271,14 +278,12 @@ def _join_listed(texts: pd.Series) -> str:
 
 def collect_proof(filings: pd.DataFrame) -> Proof:
     """Return the streets, ZIP5s and employers of some filings."""
-    columns = _build_proof_columns(filings)
+    columns = _build_proof_columns(filings, filings["contributor_employer"])
     return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in columns})
 
 
 def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
     """Name the shared fact that is not proof."""
-    if share_proof(proof_a, proof_b):
-        return ""
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
@@ -297,11 +302,3 @@ def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
         return 1
     share_state = proof_a.states & proof_b.states
     return 2 if proof_a.employers & proof_b.employers and share_state else None
-
-
-def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether a shared ZIP5 proves one person."""
-    shared = proof_a.zip5s & proof_b.zip5s
-    if not shared or proof_a.first_names & proof_b.first_names:
-        return bool(shared)
-    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))

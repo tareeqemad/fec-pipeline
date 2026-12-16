@@ -28,7 +28,12 @@ def main() -> None:
     after = read_cleaned(arguments.file)
     rows_after, rows_before = f"{len(after):,}", f"{len(before):,}"
     logger.info("Comparing %s (%s rows) with %s (%s rows)", arguments.file.name, rows_after, earlier_name, rows_before)
-    report = build_report(before, after, keys.build_identity_rules(rules.read_rule_rows("identity_rules.csv")))
+    try:
+        identity_rules = keys.build_identity_rules(rules.read_rule_rows("identity_rules.csv"))
+    except ValueError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
+    report = build_report(before, after, identity_rules)
     waiting = report["reviewed"].eq("no shared proof").sum()
     if waiting:
         logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)
@@ -68,6 +73,8 @@ def read_cleaned_from_git(revision: str) -> pd.DataFrame:
 
 def build_report(before: pd.DataFrame, after: pd.DataFrame, identity_rules: keys.IdentityRules) -> pd.DataFrame:
     """Compare two cleaned files and return the report rows."""
+    held_keys = keys.find_held_keys(identity_rules)
+    before, after = (add_status_and_name(frame, held_keys) for frame in (before, after))
     rows = [
         *list_joins(before, after, identity_rules.merges),
         *list_splits(before, after, identity_rules),
@@ -84,6 +91,12 @@ def build_report(before: pd.DataFrame, after: pd.DataFrame, identity_rules: keys
     report["filings"] = report["filings"].fillna(0).astype(int)
     report["money"] = report["money"].fillna(0.0).round(2)
     return report
+
+
+def add_status_and_name(cleaned: pd.DataFrame, held_keys: set[str]) -> pd.DataFrame:
+    """Add each filing's status, from the hold rows, and name."""
+    status = cleaned["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
+    return cleaned.assign(identity_status=status, contributor_name=common.show_names(cleaned))
 
 
 def list_joins(before: pd.DataFrame, after: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> list[dict]:
@@ -128,7 +141,7 @@ def describe_keys(df: pd.DataFrame, donor_keys: list[str]) -> str:
 def describe_donor(filings: pd.DataFrame) -> str:
     """Write a donor's names, places and employers."""
     names = sorted(set(filings["contributor_name"]))
-    places = filings["contributor_city"] + " " + filings["contributor_state"] + " " + filings["contributor_zip"].str[:5]
+    places = filings["contributor_city"] + " " + filings["contributor_state"] + " " + filings["contributor_zip"]
     employers = sorted(set(filings["contributor_employer"]) - {""})
     return f"{' / '.join(names)}; {' / '.join(sorted(set(places)))}; {' / '.join(employers) or 'no employer'}"
 
@@ -276,7 +289,7 @@ def list_changed_cells(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
     """List the old filings whose cells changed."""
     old = before.index.intersection(after.index)
     columns = [column for column in before.columns if column in after.columns]
-    columns = [column for column in columns if column not in ("donor_key", "identity_status")]
+    columns = [column for column in columns if column not in ("donor_key", "identity_status", "contributor_name")]
     amounts = read_money(after.loc[old])
     cells = []
     for column in columns:

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fec import common, paths, rules
 from fec.clean import pipeline
+from fec.match import keys
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -78,11 +79,11 @@ def pick_sample() -> None:
     """Write the raw rows and cached keys of chosen donors."""
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
-    keys = pd.read_csv(paths.DONOR_KEYS_CACHE, dtype=str, keep_default_na=False)
+    key_cache = pd.read_csv(paths.DONOR_KEYS_CACHE, dtype=str, keep_default_na=False)
     filings_per_donor = cleaned["donor_key"].value_counts()
     small = set(filings_per_donor[filings_per_donor <= MAX_FILINGS_PER_DONOR].index)
     donors = _donors_with_ambiguous_work_pairs(cleaned, raw)
-    donors |= set(cleaned.loc[cleaned["identity_status"].ne("confirmed"), "donor_key"])
+    donors |= set(cleaned["donor_key"]) & keys.find_held_keys(rules.read_rules().identity)
     donors |= set(cleaned.loc[cleaned["sub_id"].isin(_sub_ids_named_in_rules()), "donor_key"].head(300))
     donors |= set(cleaned.loc[cleaned["previous_employer"].fillna("").ne(""), "donor_key"].drop_duplicates().head(80))
     donors |= set(cleaned.loc[cleaned["contributor_state"].isna(), "donor_key"].drop_duplicates().head(40))
@@ -92,7 +93,7 @@ def pick_sample() -> None:
     others = cleaned.loc[~cleaned["donor_key"].isin(donors) & cleaned["donor_key"].isin(small), "donor_key"]
     donors |= set(others.drop_duplicates().sample(RANDOM_DONORS, random_state=RANDOM_SEED))
     sub_ids = set(cleaned.loc[cleaned["donor_key"].isin(donors), "sub_id"])
-    _stop_unless_whole(sub_ids, cleaned, keys)
+    _stop_unless_whole(sub_ids, cleaned, key_cache)
     filings = _copy_rows(paths.RAW_FILINGS, SAMPLE_RAW, sub_ids)
     _copy_rows(paths.DONOR_KEYS_CACHE, SAMPLE_KEYS, sub_ids)
     print(f"Sample: {filings:,} filings of {len(donors):,} donors")
@@ -101,15 +102,14 @@ def pick_sample() -> None:
 def read_sample() -> tuple[pd.DataFrame, dict]:
     """Return the sampled raw filings and their earlier keys."""
     raw = common.read_pipeline_csv(SAMPLE_RAW)
-    keys = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
-    return raw, dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
+    key_cache = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
+    return raw, dict(zip(key_cache["sub_id"], key_cache["donor_key"], strict=True))
 
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
-    """Run clean on these filings in memory."""
-
-    _, resolved, _ = pipeline.clean(raw, rules.read_rules(), earlier_keys)
-    return resolved.sort_values("sub_id").reset_index(drop=True)
+    """Run clean on these filings; return the written columns."""
+    resolved, _ = pipeline.clean(raw, rules.read_rules(), earlier_keys)
+    return resolved[list(common.CLEANED_COLUMNS)].sort_values("sub_id").reset_index(drop=True)
 
 
 def run_sample() -> pd.DataFrame:

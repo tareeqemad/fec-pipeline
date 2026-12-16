@@ -22,7 +22,6 @@ _SEPARATORS = common.get_words("company_name_separators")
 _SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
 _ADDRESS_TRUST = common.get_word_map("address_trust")
 _EMPLOYER_STATUS_OF = {"RETIRED": "retired", "NOT EMPLOYED": "not_employed", "SELF-EMPLOYED": "self_employed"}
-WORKING = ("active", "self_employed")
 # Replaced in file order, before any other entity is dropped.
 _HTML_ENTITIES = common.get_word_map("html_entities")
 # A web form's unchosen menu left before the text.
@@ -226,7 +225,7 @@ def get_documented_employer_name(name: object, company_names: CompanyNames) -> s
     return company_names.aliases.get(make_employer_rule_key(name))
 
 
-def read_work(df: pd.DataFrame, work: WorkRules, reviewed_categories: pd.Series) -> None:
+def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.Series) -> None:
     """Set every person's company, occupation, category and status."""
     rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
     employers = df.loc[rows, "contributor_employer"].map(lambda text: tidy_box_text(text, employer=True))
@@ -234,15 +233,15 @@ def read_work(df: pd.DataFrame, work: WorkRules, reviewed_categories: pd.Series)
     first = common.fill_text(df.loc[rows, "contributor_first_name"])
     last = common.fill_text(df.loc[rows, "contributor_last_name"])
     keys = list(zip(employers, occupations, zip(first, last, strict=True), strict=True))
-    read = {key: read_filing_work(*key, work) for key in set(keys)}
-    columns = ["contributor_employer", "contributor_occupation", "occupation_category", "_work_status"]
+    read = {key: read_filing_work(*key, work_rules) for key in set(keys)}
+    columns = ["_company", "contributor_occupation", "occupation_category", "_work_status"]
     readings = pd.DataFrame([read[key] for key in keys], index=rows, columns=columns)
     reviewed = df.loc[rows, "sub_id"].map(reviewed_categories).dropna()
     readings.loc[reviewed.index, "occupation_category"] = reviewed
-    filed_boxes = ["contributor_employer", "contributor_occupation"]
-    readings[filed_boxes] = readings[filed_boxes].replace("", np.nan)
-    readings["_employer_text"] = employers
-    df[["_work_status", "_employer_text"]] = ""
+    readings["contributor_occupation"] = readings["contributor_occupation"].replace("", np.nan)
+    readings["_employer_text"], readings["_occupation_text"] = employers, occupations
+    df[["_company", "_work_status", "_employer_text", "_occupation_text"]] = ""
+    df[["contributor_occupation", "occupation_category"]] = None
     df.loc[rows, readings.columns] = readings
 
 
@@ -264,10 +263,10 @@ def tidy_box_text(text: object, employer: bool) -> str:
     return "" if tidy in common.MISSING_VALUES or tidy.replace(".", "") in common.MISSING_VALUES else tidy
 
 
-def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], work: WorkRules) -> tuple:
+def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], work_rules: WorkRules) -> tuple:
     """Return one filing's company, occupation, category and status."""
-    in_employer = read_box(employer, True, work, filer)
-    in_occupation = read_box(occupation, False, work, filer)
+    in_employer = read_box(employer, True, work_rules, filer)
+    in_occupation = read_box(occupation, False, work_rules, filer)
     status = _choose_status({in_employer.status, in_occupation.status})
     company = in_employer.company or in_occupation.company
     shown = in_occupation
@@ -275,21 +274,21 @@ def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], wor
         shown = in_employer
     if shown.job:
         return company, shown.job, shown.category, status
-    return company, "", work.occupations.categories.get(status, "NO OCCUPATION"), status
+    return company, "", work_rules.occupations.categories.get(status, "NO OCCUPATION"), status
 
 
-def read_box(text: str, employer: bool, work: WorkRules, filer: tuple[str, str] = ("", "")) -> BoxReading:
+def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str, str] = ("", "")) -> BoxReading:
     """Read one tidied box text by lookup."""
     if not text:
         return BoxReading()
     key = make_employer_rule_key(text)
     names_nothing = len(text) <= _LONGEST_TEXT_NAMING_NOTHING or not re.search(r"[A-Z]", text) or "@" in text
     company = ""
-    if key in work.company_names.companies or (
-        employer and not names_nothing and key in work.company_names.employer_names
+    if key in work_rules.company_names.companies or (
+        employer and not names_nothing and key in work_rules.company_names.employer_names
     ):
-        company = get_reviewed_employer_name(text, work.company_names)
-    occupations = work.occupations
+        company = get_reviewed_employer_name(text, work_rules.company_names)
+    occupations = work_rules.occupations
     if text in occupations.readings or text in occupations.statuses or text in occupations.categories:
         job = occupations.readings.get(text, "" if company else text)
         category = occupations.categories.get(text, "")
@@ -306,7 +305,7 @@ def read_box(text: str, employer: bool, work: WorkRules, filer: tuple[str, str] 
     if _names_the_filer(text, *filer):
         return BoxReading(status="SELF-EMPLOYED")
     if employer:
-        return BoxReading(get_reviewed_employer_name(text, work.company_names))
+        return BoxReading(get_reviewed_employer_name(text, work_rules.company_names))
     return BoxReading(job=text)
 
 
@@ -362,25 +361,23 @@ def make_company_spelling_key(name: object) -> str:
     return " ".join(parts)
 
 
-def apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> None:
-    """Apply each donor's own company rows."""
+def _apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
+    """Return each filing's company, the donor's own rows applied."""
     scoped = _get_scoped_employer_rules(df, company_names)
     rows = df.index[common.find_confirmed_people(df)]
-    texts = common.fill_text(df.loc[rows, "contributor_employer"])
-    texts = texts.where(texts.ne(""), df.loc[rows, "_employer_text"])
+    texts = df.loc[rows, "_company"].where(df.loc[rows, "_company"].ne(""), df.loc[rows, "_employer_text"])
     donors = df.loc[rows, "donor_key"]
     found = [
         _find_scoped_name(make_employer_rule_key(text), donor, scoped, company_names.aliases) if text else None
         for text, donor in zip(texts, donors, strict=True)
     ]
-    names = pd.Series(found, index=rows, dtype=object).dropna()
-    df.loc[names.index, "contributor_employer"] = names
+    return pd.Series(found, index=rows, dtype=object).reindex(df.index).fillna(df["_company"])
 
 
 def _get_scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) -> dict:
     """Return each donor's own employer rules."""
     anchors = _map_anchor_donors(df)
-    rules, missing = {}, []
+    donor_rules, missing = {}, []
     for anchor, variant, canonical in company_names.scoped:
         donor = anchors.get(anchor)
         if not donor:
@@ -388,13 +385,13 @@ def _get_scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) ->
             continue
         name = get_reviewed_employer_name(canonical, company_names)
         key = (donor, variant)
-        if key in rules and rules[key] != name:
+        if key in donor_rules and donor_rules[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
-        rules[key] = name
-    _check_donor_rules(rules, find_names_kept_apart_for_donors(df, company_names), company_names)
+        donor_rules[key] = name
+    _check_donor_rules(donor_rules, _find_names_kept_apart_for_donors(anchors, company_names), company_names)
     if missing:
         logger.warning("%s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
-    return rules
+    return donor_rules
 
 
 def _map_anchor_donors(df: pd.DataFrame) -> dict[str, str]:
@@ -403,19 +400,20 @@ def _map_anchor_donors(df: pd.DataFrame) -> dict[str, str]:
     return dict(zip(df.loc[confirmed, "sub_id"], df.loc[confirmed, "donor_key"], strict=True))
 
 
-def _check_donor_rules(rules: dict[tuple[str, str], str], apart_for_donors: set, company_names: CompanyNames) -> None:
+def _check_donor_rules(
+    donor_rules: dict[tuple[str, str], str], apart_for_donors: set, company_names: CompanyNames
+) -> None:
     """Stop on donor rows that contradict other rows."""
-    for (donor, variant), name in rules.items():
+    for (donor, variant), name in donor_rules.items():
         pair = frozenset((variant, make_employer_rule_key(name)))
         if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
             raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
-        if rules.get((donor, make_employer_rule_key(name)), name) != name:
+        if donor_rules.get((donor, make_employer_rule_key(name)), name) != name:
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
-def find_names_kept_apart_for_donors(df: pd.DataFrame, company_names: CompanyNames) -> set[tuple[str, frozenset[str]]]:
+def _find_names_kept_apart_for_donors(anchors: dict[str, str], company_names: CompanyNames) -> set:
     """Return the apart rows that hold for one donor."""
-    anchors = _map_anchor_donors(df)
     return {(anchors[anchor], pair) for anchor, pair in company_names.apart_for_one_donor if anchor in anchors}
 
 
@@ -428,46 +426,33 @@ def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], st
     return None
 
 
-def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work: WorkRules) -> None:
-    """Set employer status, previous and current employer."""
-    status = read_employer_statuses(df)
+def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> None:
+    """Write each filing's employer, status and previous employer."""
+    company = _apply_donor_company_rows(df, work_rules.company_names)
+    status = df["_work_status"].map(_EMPLOYER_STATUS_OF)
+    df["previous_employer"] = find_previous_employers(df, company, status, reviewed_rows, work_rules)
     df["employer_status"] = status
-    df["previous_employer"] = find_previous_employers(df, status, reviewed_rows, work)
-    df["contributor_employer"] = df["contributor_employer"].where(status.isin(WORKING), np.nan)
-
-
-def read_employer_statuses(df: pd.DataFrame) -> pd.Series:
-    """Return every filing's employer status."""
-    work = zip(df["_work_status"], common.fill_text(df["contributor_employer"]), strict=True)
-    status = pd.Series([read_employer_status(*each) for each in work], index=df.index, dtype=object)
-    status[df["entity_type"].eq("COMMITTEE/PAC")] = "committee"
-    status[df["entity_type"].eq("ORGANIZATION")] = "organization"
-    return status
-
-
-def read_employer_status(work_status: str, company: str) -> str:
-    """Return the employer status the boxes state."""
-    return _EMPLOYER_STATUS_OF.get(work_status) or ("active" if company else "missing")
+    working = ~status.isin(["retired", "not_employed"]) & company.ne("")
+    df["contributor_employer"] = company.where(working, np.nan)
 
 
 def find_previous_employers(
-    df: pd.DataFrame, status: pd.Series, reviewed_rows: tuple[dict, ...], work: WorkRules
+    df: pd.DataFrame, company: pd.Series, status: pd.Series, reviewed_rows: tuple[dict, ...], work_rules: WorkRules
 ) -> pd.Series:
     """Return the previous employer of each retired filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
-    retired = people & status.eq("retired")
-    own = common.fill_text(df["contributor_employer"]).where(people & status.isin([*WORKING, "retired"]), "")
+    own = company.where(people & status.ne("not_employed"), "")
     earlier = _find_company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
     donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
-    reviewed = _get_reviewed_previous_employers(reviewed_rows, donor_of_filing, work)
-
-    result = pd.Series("", index=df.index, dtype=object)
-    result[retired] = own.where(own.ne(""), earlier)[retired]
-    has_review = retired & df["donor_key"].isin(reviewed.keys())
-    result[has_review] = df.loc[has_review, "donor_key"].map(reviewed)
-    held = retired & df["identity_status"].ne("confirmed")
-    result[held] = own[held]
-    return result
+    reviewed = df["donor_key"].map(_get_reviewed_previous_employers(reviewed_rows, donor_of_filing, work_rules))
+    choices = [
+        (~people | status.ne("retired"), ""),
+        (df["identity_status"].ne("confirmed"), own),
+        (reviewed.notna(), reviewed),
+        (own.ne(""), own),
+    ]
+    chosen = np.select([choice for choice, _ in choices], [value for _, value in choices], default=earlier)
+    return pd.Series(chosen, index=df.index, dtype=object)
 
 
 def _find_company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
@@ -485,7 +470,7 @@ def _find_company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series
     return named_before.reindex(df.index).fillna("")
 
 
-def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, work: WorkRules) -> dict:
+def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, work_rules: WorkRules) -> dict:
     """Return the reviewed previous employer of each donor."""
     found, missing = {}, []
     for row in reviewed_rows:
@@ -495,7 +480,7 @@ def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: di
             missing.append(row["sub_id"])
         else:
             found[donor] = (
-                "" if value.upper() == common.CLEAR else read_box(tidy_box_text(value, True), True, work).company
+                "" if value.upper() == common.CLEAR else read_box(tidy_box_text(value, True), True, work_rules).company
             )
     if missing:
         logger.warning("%s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))
@@ -507,13 +492,14 @@ def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames,
     offices = _put_offices_under_reviewed_names(locations, company_names)
     offices = offices[offices["employer_name"].isin(employers)]
     _check_employer_offices(offices)
-    has_place = common.strip_text(offices["employer_address"]).ne("") | common.strip_text(offices["employer_city"]).ne(
-        ""
-    )
+    street, city = common.strip_text(offices["employer_address"]), common.strip_text(offices["employer_city"])
+    has_place = street.ne("") | city.ne("")
     publish = offices["address_trust"].map(_ADDRESS_TRUST).eq("publish")
     published = offices[offices["is_primary"].eq("True") & has_place & publish]
     places = [
-        addresses.standardize_address(row.employer_address, "", row.employer_city, row.employer_state, row.employer_zip)
+        addresses.standardize_office_address(
+            row.employer_address, row.employer_city, row.employer_state, row.employer_zip
+        )
         for row in published.itertuples()
     ]
     address = pd.DataFrame(places, columns=common.OFFICE_ADDRESS_COLUMNS, index=published.index)
@@ -550,7 +536,7 @@ def find_own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> li
     """Find one donor's employer names that may be one."""
     named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
     filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
-    apart_for_donors = find_names_kept_apart_for_donors(df, company_names)
+    apart_for_donors = _find_names_kept_apart_for_donors(_map_anchor_donors(df), company_names)
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         for name, other in combinations(sorted(names), 2):

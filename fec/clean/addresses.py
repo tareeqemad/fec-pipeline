@@ -59,6 +59,8 @@ SHORTEST_PLACE_TEXT = 4
 STREET_WORDS_BEFORE_THE_PLACE = 3
 # A state and these digits start a ZIP.
 SHORTEST_ZIP_START = 3
+# ZIPs below this one are not assigned.
+LOWEST_ZIP = "00501"
 # A street box naming the donor is cleared.
 SHORTEST_NAME_IN_A_STREET_BOX = 3
 
@@ -89,24 +91,22 @@ _BUILDING_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("building
 
 def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
     """Read the fix rows of address_rules.csv."""
-    rules = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source", "where"], dtype=object)
+    fixes = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source", "where"], dtype=object)
     for column in MATCH_TEXT:
-        rules[column] = rules[column].str.upper()
-    invalid = rules["unit"].eq(common.CLEAR) & rules["match_unit"].eq("")
+        fixes[column] = fixes[column].str.upper()
+    invalid = fixes["unit"].eq(common.CLEAR) & fixes["match_unit"].eq("")
     if invalid.any():
-        raise ValueError(f"{', '.join(rules.loc[invalid, 'where'])} clears a unit it does not name")
-    return rules
+        raise ValueError(f"{', '.join(fixes.loc[invalid, 'where'])} clears a unit it does not name")
+    return fixes
 
 
 def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
     """Mark filings abroad, then clean every US address."""
     abroad = mark_foreign(df, foreign_filings)
     home = df.loc[~abroad]
-    standardize_addresses(home)
     clear_non_street(home)
-    _clean_zips(home)
+    standardize_addresses(home)
     apply_address_rules(home, address_rules)
-    settle_state_and_zip(home)
     return pd.concat([home, df.loc[abroad]]).loc[df.index]
 
 
@@ -131,11 +131,24 @@ def standardize_addresses(df: pd.DataFrame) -> None:
 
 
 def standardize_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
-    """Return the standard street, city, state and ZIP."""
-    city = _strip_punctuation(city)
+    """Return the standard street, city, state and ZIP5."""
     five = get_five_digit_zip(zipcode)
-    town = standardize_city(city, five)
-    return (*standardize_street(street_1, street_2, town, state, five), town, state, zipcode)
+    town = standardize_city(_strip_punctuation(city), five)
+    zip_state = look_up_zip(five)[0]
+    if zip_state and state and zip_state != state:
+        if is_city_in_zip(town, five):
+            state = zip_state
+        else:
+            five = ""
+    return (*standardize_street(street_1, street_2, town, state, five), town, state, five)
+
+
+def standardize_office_address(street: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
+    """Return an office's standard address; abroad keeps its postal code."""
+    if state in common.US_STATES:
+        return standardize_address(street, "", city, state, zipcode)
+    town = _spell_out_city(city)
+    return (*standardize_street(street, "", town, state, ""), town, state, zipcode)
 
 
 def _strip_punctuation(text: str) -> str:
@@ -144,11 +157,10 @@ def _strip_punctuation(text: str) -> str:
 
 
 def get_five_digit_zip(zipcode: str) -> str:
-    """Return the first five digits of a filed ZIP."""
+    """Return a filed ZIP's five digits, or empty if unassigned."""
     digits = re.sub(r"\D", "", zipcode)
-    if len(digits) <= 5:
-        return digits.zfill(5)
-    return digits.zfill(9)[:5]
+    five = digits.zfill(5) if len(digits) <= 5 else digits.zfill(9)[:5]
+    return five if five >= LOWEST_ZIP else ""
 
 
 def standardize_city(city: str, zipcode: str) -> str:
@@ -189,9 +201,7 @@ def _spell_out_city(city: str) -> str:
 
 def _find_full_zip_names(zipcode: str) -> list[str]:
     """Return the full city names USPS gives a ZIP."""
-    listed = [
-        _spell_out_city(name) for name in look_up_zip(zipcode[:5])[1] if set(name.split()[-1]) & _CITY_WORD_VOWELS
-    ]
+    listed = [_spell_out_city(name) for name in look_up_zip(zipcode)[1] if set(name.split()[-1]) & _CITY_WORD_VOWELS]
     full_names = (
         name
         for name in listed
@@ -435,7 +445,7 @@ def _read_unnamed_second_line(street_2: str) -> tuple[str, str]:
 
 def clear_non_street(df: pd.DataFrame) -> None:
     """Clear street lines holding only a name or placeholder."""
-    street = common.fill_text(df["contributor_street_1"])
+    street = common.uppercase_series(df["contributor_street_1"]).map(_strip_punctuation)
     first, last = (
         common.uppercase_series(df["contributor_first_name"]),
         common.uppercase_series(df["contributor_last_name"]),
@@ -448,25 +458,18 @@ def clear_non_street(df: pd.DataFrame) -> None:
     )
     df.loc[is_name, "contributor_street_1"] = np.nan
     for line in ("contributor_street_1", "contributor_street_2"):
-        placeholder = common.fill_text(df[line]).isin(_NOT_A_STREET)
+        placeholder = common.uppercase_series(df[line]).map(_strip_punctuation).isin(_NOT_A_STREET)
         df.loc[placeholder, line] = np.nan
 
 
-def _clean_zips(df: pd.DataFrame) -> None:
-    """Keep the five-digit ZIP; clear unassigned ones."""
-    five = df["contributor_zip"].map(get_five_digit_zip, na_action="ignore")
-    five[five < "00501"] = np.nan
-    df["contributor_zip"] = five
-
-
-def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
+def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
     """Apply each address rule to the filings it names."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     sub_ids = df["sub_id"]
     before = df[list(FIXED.values())].fillna("")
     written = pd.DataFrame(False, index=df.index, columns=list(FIXED.values()))
     unused, moved, idle = [], [], []
-    for rule in rules.itertuples(index=False):
+    for rule in address_rules.itertuples(index=False):
         mask = _find_rule_filings(before, rule, sub_ids)
         if not mask.any():
             unused.append(_describe(rule))
@@ -495,33 +498,23 @@ def apply_address_rules(df: pd.DataFrame, rules: pd.DataFrame) -> None:
             logger.warning(message, len(rows), "; ".join(rows[:5]))
 
 
-def _find_rule_filings(addresses: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.Series:
+def _find_rule_filings(standard_addresses: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.Series:
     """Return the filings one address rule names."""
     if rule.match_sub_id:
         return sub_ids.eq(rule.match_sub_id)
     mask = (
-        addresses[FIXED["street"]].eq(rule.match_street)
-        & addresses[FIXED["state"]].eq(rule.match_state)
-        & addresses[FIXED["zip"]].eq(rule.match_zip)
+        standard_addresses[FIXED["street"]].eq(rule.match_street)
+        & standard_addresses[FIXED["state"]].eq(rule.match_state)
+        & standard_addresses[FIXED["zip"]].eq(rule.match_zip)
     )
     if rule.match_unit:
-        mask &= addresses[FIXED["unit"]].eq(rule.match_unit)
+        mask &= standard_addresses[FIXED["unit"]].eq(rule.match_unit)
     return mask
 
 
 def _describe(rule: tuple) -> str:
     """Describe a rule by what it matches, for the log."""
     return f"{rule.match_street} | {rule.match_state} | {rule.match_zip} | {rule.match_sub_id}"
-
-
-def settle_state_and_zip(df: pd.DataFrame) -> None:
-    """Settle a ZIP filed with another state's address."""
-    zips, states, cities = (common.fill_text(df[f"contributor_{field}"]) for field in ("zip", "state", "city"))
-    zip_state = zips.map(lambda zipcode: look_up_zip(zipcode)[0])
-    conflict = zips.ne("") & states.ne("") & zip_state.ne("") & zip_state.ne(states)
-    city_fits = are_cities_in_zips(cities, zips)
-    df.loc[conflict & city_fits, "contributor_state"] = zip_state[conflict & city_fits]
-    df.loc[conflict & ~city_fits, "contributor_zip"] = np.nan
 
 
 def are_cities_in_zips(city: pd.Series, zips: pd.Series) -> pd.Series:

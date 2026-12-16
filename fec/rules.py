@@ -84,7 +84,7 @@ class Rules:
     contributor_names: names.NameRules  # identity_rules.csv: name_fix and entity_type rows
     address_rules: pd.DataFrame  # address_rules.csv: fix rows
     foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
-    work: work.WorkRules  # employer_rules.csv and occupations.csv
+    work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
     previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
     named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
@@ -108,7 +108,7 @@ def read_rules(folder: Path = paths.RULES_DIR) -> Rules:
         contributor_names=names.build_name_rules(identity_rows),
         address_rules=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
         foreign_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
-        work=work_rules,
+        work_rules=work_rules,
         filing_corrections=build_filing_corrections(correction_rows),
         previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
         named_filings=find_named_filings(

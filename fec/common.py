@@ -295,10 +295,7 @@ CLEANED_COLUMNS = (
     "recipient_committee",
     # who the donor is, from donor matching
     "donor_key",
-    "identity_status",
     "entity_type",
-    "contributor_name",
-    "contributor_name_filed",
     "contributor_first_name",
     "contributor_last_name",
     "contributor_street_1",
@@ -329,9 +326,17 @@ def find_confirmed_people(df: pd.DataFrame) -> pd.Series:
     return df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
 
 
+def show_names(df: pd.DataFrame) -> pd.Series:
+    """Return each filing's name as LAST, FIRST, or LAST alone."""
+    first, last = fill_text(df["contributor_first_name"]), fill_text(df["contributor_last_name"])
+    return last.where(first.eq(""), last + ", " + first)
+
+
 DONOR_COORDINATES = ("latitude", "longitude")
 
-LOADED_COLUMNS = (*CLEANED_COLUMNS[:-1], *DONOR_COORDINATES, "employer_status")
+# What geocode.py writes: the cleaned columns, the coordinates after previous_employer.
+_COORDINATES_AT = CLEANED_COLUMNS.index("previous_employer") + 1
+LOADED_COLUMNS = (*CLEANED_COLUMNS[:_COORDINATES_AT], *DONOR_COORDINATES, *CLEANED_COLUMNS[_COORDINATES_AT:])
 
 # What clean.py writes for each company office.
 OFFICE_ADDRESS_COLUMNS = ["street_1", "street_2", "city", "state_code", "zip_code"]
@@ -339,16 +344,13 @@ OFFICE_POINT_COLUMNS = ["latitude", "longitude"]
 OFFICE_COLUMNS = ["employer_name", *OFFICE_ADDRESS_COLUMNS, *OFFICE_POINT_COLUMNS]
 
 
-class ContractError(ValueError):
-    """A file does not hold the columns its stage reads."""
-
-
 def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEANED_COLUMNS) -> None:
-    """Stop when a column the stage reads is missing."""
+    """Stop the command when a column it reads is missing."""
     found = set(columns)
     missing = [column for column in expected if column not in found]
     if missing:
-        raise ContractError(f"{command} needs columns {', '.join(missing)}; run the steps before it again")
+        logger.error("%s needs columns %s; run the steps before it again", command, ", ".join(missing))
+        raise SystemExit(1)
 
 
 @cache
