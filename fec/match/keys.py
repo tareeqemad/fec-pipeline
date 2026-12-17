@@ -77,14 +77,22 @@ def _collect_separations(rows: list[dict]) -> tuple[frozenset, frozenset]:
     """Return the names, and the places, separate rows keep apart."""
     separate_names, separate_places = set(), set()
     for row in rows:
-        side_a, side_b = (_separate_place(row, side) for side in ("a", "b"))
-        if all(side_a[1:3] + side_b[1:3]):
-            if not (side_a[3] and side_b[3]):
-                side_a, side_b = (*side_a[:3], ""), (*side_b[:3], "")
+        side_a, side_b = separation_sides(row)
+        if side_a[1]:
             separate_places.add(frozenset((side_a, side_b)))
         else:
             separate_names.add(frozenset((side_a[0], side_b[0])))
     return frozenset(separate_names), frozenset(separate_places)
+
+
+def separation_sides(row: dict) -> tuple[tuple, tuple]:
+    """Use only geography specified for both separation anchors."""
+    left, right = (_separate_place(row, side) for side in ("a", "b"))
+    if not all(left[1:3] + right[1:3]):
+        return (left[0], "", "", ""), (right[0], "", "", "")
+    if not (left[3] and right[3]):
+        return (*left[:3], ""), (*right[:3], "")
+    return left, right
 
 
 def _separate_place(row: dict, side: str) -> tuple[str, str, str, str]:

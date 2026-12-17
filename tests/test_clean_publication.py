@@ -12,6 +12,7 @@ from fec.clean import pipeline
 
 @pytest.fixture
 def targets(monkeypatch, tmp_path):
+    """Create an isolated previous release."""
     for name in (
         "RAW_FILINGS",
         "CLEANED_FILINGS",
@@ -32,6 +33,7 @@ def targets(monkeypatch, tmp_path):
 
 
 def publish(files):
+    """Stage synthetic replacements."""
     with publication.stage_clean(files) as staged:
         for target, source in staged.items():
             source.write_text("new " + target.name)
@@ -42,6 +44,7 @@ def test_clean_retry_completes_each_interrupted_replacement(targets, index, monk
     replace = Path.replace
 
     def interrupt(source, destination):
+        """Stop publication at the selected replacement."""
         if destination == targets[index]:
             raise OSError("interrupted")
         return replace(source, destination)
@@ -61,6 +64,7 @@ def test_clean_retry_completes_each_interrupted_replacement(targets, index, monk
 
 def test_clean_rejects_edited_destination(targets, monkeypatch):
     def interrupt(source, destination):
+        """Stop publication at the selected replacement."""
         raise OSError("interrupted")
 
     with monkeypatch.context() as patch:
@@ -89,6 +93,7 @@ def test_report_failure_keeps_prior_generation(targets, monkeypatch):
     write = common.write_csv_atomic
 
     def fail_last(frame, path):
+        """Simulate failure while writing the final report."""
         if path.name == paths.NAME_FORMS_REPORT.name:
             raise OSError("report failed")
         write(frame, path)
