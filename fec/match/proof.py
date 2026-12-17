@@ -1,5 +1,6 @@
 """Donor profiles, what proves one person, and identity proposals."""
 
+import re
 from dataclasses import dataclass
 from functools import cache
 from typing import NamedTuple
@@ -62,6 +63,7 @@ class Proof:
     typed_streets_bare: frozenset
     states: frozenset
     units: frozenset
+    repeated_units: frozenset = frozenset()
 
 
 class FiledName(NamedTuple):
@@ -121,6 +123,8 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     place = place.mask(missing, "filing|" + individuals["sub_id"])
     profile_ids = name + "|" + suffix + "|" + place
 
+    repeated = proof["repeated_units"]
+    proof["repeated_units"] = repeated.where(repeated.ne("").groupby(profile_ids).transform("all"), "")
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
     places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset)
     first_filing = ~profile_ids.duplicated()
@@ -133,6 +137,16 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
             proof=Proof(**{column: sets[column].get(profile_id, frozenset()) for column in sets}),
         )
     return profiles, profile_ids
+
+
+@cache
+def _repeated_unit(unit: str) -> str:
+    """Recognize explicitly delimited repetitions without guessing truncated units."""
+    if match := re.fullmatch(r"(APT|UNIT|STE|FL) ([A-Z0-9]+) # \2", unit):
+        return addresses.get_unit_core(f"{match[1]} {match[2]}")
+    if match := re.fullmatch(r"# ([A-Z0-9]+) (APT|UNIT|STE) \1", unit):
+        return addresses.get_unit_core(f"{match[2]} {match[1]}")
+    return ""
 
 
 def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
@@ -152,6 +166,7 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
             "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
             "states": common.fill_text(filings["contributor_state"]),
             "units": units.map(addresses.get_unit_core),
+            "repeated_units": units.map(_repeated_unit),
         },
         index=filings.index,
     )

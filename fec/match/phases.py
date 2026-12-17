@@ -218,7 +218,7 @@ class _Matcher:
             return "generation suffix missing on one side"
         if self._middle_names_conflict(roots):
             return "conflicting middle names"
-        if self._units_conflict(roots):
+        if self._units_conflict(roots, reviewed=True):
             return "conflicting units"
         return ""
 
@@ -341,9 +341,10 @@ class _Matcher:
         members = [self.profiles[p] for root in roots for p in self.groups.members[root]]
         return any(has_middle_name_conflict(a, b) for a, b in combinations(members, 2))
 
-    def _units_conflict(self, roots: set[str]) -> bool:
+    def _units_conflict(self, roots: set[str], *, reviewed: bool = False) -> bool:
         """Prevent missing units from bridging incompatible households."""
-        return policy.conflicting_units(self.profiles[p] for root in roots for p in self.groups.members[root])
+        members = (self.profiles[p] for root in roots for p in self.groups.members[root])
+        return policy.conflicting_units(members, reviewed=reviewed)
 
     def _drop_conflicting_pairs(self, pairs: list) -> list:
         """Return the pairs whose joins break no guard together."""

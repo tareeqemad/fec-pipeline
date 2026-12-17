@@ -219,7 +219,7 @@ manual join. The existing rule stays on disk. Check the warning with the exact
 receipt pairs and inspect `identity_proposals.csv`. Do not count withheld links
 as proof of different people. A withheld group can include compatible edges.
 
-#### Unit and family review candidate relative to 4475bdf
+#### Historical candidate b57caed relative to 4475bdf
 
 This branch snapshot is for review. Both comparison commands must still flag
 78 unapproved splits (1,851 receipts, 260 resulting keys). No new joins,
@@ -240,3 +240,39 @@ receiving-committee evidence before interpreting a split as a second person.
 Sixteen of the 78 prior groups were at or above $100,000. Do not promote
 this snapshot until each difference is resolved. The previous snapshot
 remains available at 4475bdf.
+
+#### Review of the 78 groups from b57caed
+
+[Case decisions](review_78.csv) list the original key at 4475bdf and signed
+receipt total for each group, in descending order. A group total can include
+multiple people. The first 16 groups reached $100,000 before splitting.
+
+All 1,851 receipts ($6,928,371.06) matched saved OpenFEC responses by sub_id
+and raw fields. Fresh lookups covered 1,003 receipts, including all 700 in
+the first 16 groups. The other 848 rely on saved responses because the API
+rate limit was reached. Matching a filing verifies reported details only.
+
+Eight reviewed links reduce 260 keys to 252. Cases 1, 4, 6 and 27 use
+recipient filings with matching name, committee, date and amount that
+report the other address. These filings support identity only and never
+enter the ledger. The rule rows record the paired receipt IDs. Cases 23
+and 40 repeat the same explicit floor or apartment with matching employer,
+occupation, name, street and ZIP5. Only a reviewed join can discount
+a repeated unit. Automatic matching retains the original unit evidence.
+
+Only case 4 fully rejoins. Five partial groups and 72 unchanged groups
+remain separate where uncertain. The 11 older conflicting links remain
+blocked. Compared with 4475bdf there are still 77 splits and no joins.
+Keep those differences visible for review.
+
+| Confirmed individual keys | b57caed | After review |
+| --- | ---: | ---: |
+| All | 21,014 | 21,006 |
+| At least $500 | 13,713 | 13,705 |
+| At least $100,000 | 522 | 522 |
+
+Against b57caed, changes.py reports six reviewed joins. The stricter
+fec.reconcile command still requests identity review for those joins.
+Exactly 52 receipts change keys. Nine have display address and coordinate
+changes after alignment. No receipt, amount, status or entity type changed.
+All 1,011 filing separations and 170 name separations remain intact.

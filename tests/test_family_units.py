@@ -76,3 +76,38 @@ def test_reviewed_links_cannot_bridge_generation_or_middle_conflicts(bridge, gen
     for ordered in permutations(links):
         assigned, _ = test_hard_rules._keys(rows, *ordered)
         assert assigned["1"] != assigned["3"]
+
+
+@pytest.mark.parametrize(
+    ("unit", "repeated"),
+    [("APT 1", "# 1 APT 1"), ("APT 3L", "APT 3L # 3L"), ("FL 4", "FL 4 # 4")],
+)
+def test_repeated_unit_needs_review_and_corroboration(unit, repeated):
+    rows = [_filing("1", unit), _filing("2", repeated)]
+    link = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
+    for ordered in permutations(rows):
+        assigned, _ = test_hard_rules._keys(list(ordered))
+        assert assigned["1"] != assigned["2"]
+        assigned, _ = test_hard_rules._keys(list(ordered), link)
+        assert assigned["1"] == assigned["2"]
+    for change in [
+        {"_company": "", "contributor_employer": ""},
+        {"contributor_zip": "02111"},
+        {"contributor_name": "DOE, JAMIE A"},
+    ]:
+        assigned, _ = test_hard_rules._keys([rows[0], rows[1] | change], link)
+        assert assigned["1"] != assigned["2"]
+
+
+@pytest.mark.parametrize("other", ["APT 1 # 11", "# 11", "FL 1 # 1", "APT 1 # 1A"])
+def test_review_cannot_infer_a_repeated_unit(other):
+    link = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
+    assigned, _ = test_hard_rules._keys([_filing("1", "APT 1"), _filing("2", other)], link)
+    assert assigned["1"] != assigned["2"]
+
+
+def test_repeated_unit_cannot_bridge_a_third_apartment():
+    rows = [_filing("1", "APT 1"), _filing("2", "# 1 APT 1"), _filing("3", "APT 11")]
+    links = [{"action": "merge_keys", "sub_id_a": a, "sub_id_b": b} for a, b in [("1", "2"), ("2", "3")]]
+    assigned, _ = test_hard_rules._keys(rows, *links)
+    assert len(set(assigned.values())) == 3
