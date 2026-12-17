@@ -99,6 +99,9 @@ def separations(raw: pd.DataFrame, current: pd.DataFrame, decisions: list[dict])
     places = raw.loc[mask, PLACE].map(common.uppercase_text)
     places["contributor_zip"] = places.contributor_zip.str[:5]
     places["donor_key"] = current.donor_key
+    distinct = places.drop_duplicates([*PLACE, "donor_key"])
+    repeated = distinct.duplicated(["donor_key", "contributor_name"], keep=False)
+    multi_place = set(zip(distinct.loc[repeated, "donor_key"], distinct.loc[repeated, "contributor_name"], strict=True))
     violations = []
     assigned = current.donor_key.to_dict()
     for row in anchors:
@@ -108,6 +111,8 @@ def separations(raw: pd.DataFrame, current: pd.DataFrame, decisions: list[dict])
     for row in names:
         left, right = keys.separation_sides(row)
         shared = separated_keys(places, left) & separated_keys(places, right)
+        if left == right:
+            shared = {k for k in shared if (k, left[0]) in multi_place}
         if shared:
             violations.append([row["where"], *sorted(shared)])
     return {"filing_pairs": len(anchors), "name_pairs": len(names), "violations": violations}

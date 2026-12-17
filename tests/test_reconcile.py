@@ -133,3 +133,22 @@ def test_renaming_only_requires_review(ledger):
     report = reconcile.compare(raw, old, after, [])
     assert report["joins"] == report["splits"] == {}
     assert not report["passed"] and report["identity_review_required"]
+
+
+def test_same_name_rule_requires_distinct_places_in_a_key(ledger):
+    raw, old = ledger
+    rule = {
+        "action": "separate",
+        "name_a": "DOE, A",
+        "name_b": "DOE, A",
+        "city_a": "BOSTON",
+        "city_b": "ATLANTA",
+        "state_a": "",
+        "state_b": "",
+        "zip_a": "02110",
+        "zip_b": "30305",
+        "where": "line 2",
+    }
+    assert reconcile.compare(raw, old, old, [rule])["passed"]
+    raw.loc["03", "contributor_zip"] = "30305"
+    assert reconcile.compare(raw, old, old, [rule])["separations"]["violations"] == [["line 2", "x"]]
