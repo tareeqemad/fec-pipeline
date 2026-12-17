@@ -71,7 +71,7 @@ def main() -> None:
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
     _save_donor_keys(output)
     write_reports(output, unproven, raw, reviewed_rules)
-    donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
+    donors = output.loc[common.find_confirmed_people(output), "donor_key"].nunique()
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(paths.CLEANED_FILINGS, paths.PROJECT_ROOT))

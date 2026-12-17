@@ -200,6 +200,8 @@ def is_surname_variant(last_a: str, last_b: str) -> bool:
 
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
     """Say whether two sides share a street."""
+    if proof_a.states and proof_b.states and not proof_a.states & proof_b.states:
+        return False
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
@@ -287,6 +289,8 @@ def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
     """Name the shared fact that is not proof."""
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
+    if proof_a.streets & proof_b.streets and not proof_a.states & proof_b.states:
+        return "one street, different states"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
 
 

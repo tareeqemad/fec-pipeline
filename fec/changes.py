@@ -137,7 +137,9 @@ def build_report(
 
 def add_status_and_name(cleaned: pd.DataFrame, held_keys: set[str]) -> pd.DataFrame:
     """Add each filing's status, from the hold rows, and name."""
-    status = cleaned["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
+    status = cleaned.get("identity_status")
+    if status is None:
+        status = cleaned["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
     return cleaned.assign(identity_status=status, contributor_name=common.show_names(cleaned))
 
 

@@ -61,6 +61,7 @@ CLEANED_COLUMNS = (
     "recipient_committee",
     # who the donor is, from donor matching
     "donor_key",
+    "identity_status",
     "entity_type",
     "contributor_first_name",
     "contributor_last_name",

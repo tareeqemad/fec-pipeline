@@ -65,3 +65,41 @@ def test_incomplete_or_changed_pull_preserves_raw_file(tmp_path, monkeypatch):
     with pytest.raises(pull.PullError, match="amount"):
         pull.pull_committee("C00000001", 2026)
     assert raw.read_bytes() == original
+
+
+def test_same_street_in_different_states_is_not_enough():
+    rows = test_hard_rules._two_cities(street_b="1 ELM ST")
+    rows[1]["contributor_state"] = "NY"
+    donors, _ = test_hard_rules._keys(rows)
+    assert len(set(donors.values())) == 2
+
+
+def test_missing_initial_cannot_bridge_conflicting_middle_names():
+    rows = [
+        test_hard_rules._row(str(i), name, "ENCINO", "CA", "91316", "1 ELM ST")
+        for i, name in enumerate(("DOE, CASEY I", "DOE, CASEY", "DOE, CASEY L"))
+    ]
+    for order in [rows, rows[::-1]]:
+        donors, _ = test_hard_rules._keys(order)
+        assert donors["0"] != donors["2"]
+
+
+def test_raw_snapshot_catches_changed_amounts_and_missing_rows():
+    raw = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "committee_id": ["C00797670"] * 2,
+            "transaction_id": ["a", "b"],
+            "two_year_transaction_period": ["2026"] * 2,
+            "contribution_receipt_date": ["2026-03-01"] * 2,
+            "contribution_receipt_amount": ["-1.03", "2.10"],
+        }
+    )
+    cleaned = raw.assign(recipient_committee="AIPAC", contribution_receipt_amount=[-1.03, 2.1])
+    load.check_raw_filings(raw, cleaned.iloc[::-1])
+    with pytest.raises(ValueError, match="sub_id 1"):
+        load.check_raw_filings(raw, cleaned.assign(contribution_receipt_amount=[2.1, -1.03]))
+    with pytest.raises(ValueError, match="sub_ids"):
+        load.check_raw_filings(raw, cleaned.iloc[:1])
+    with pytest.raises(ValueError, match="Invalid amount"):
+        load.exact_amount("2.101")

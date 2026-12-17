@@ -236,6 +236,11 @@ class _Matcher:
             return None
         return kind, evidence
 
+    def _middle_names_conflict(self, roots: set[str]) -> bool:
+        """Check all profiles connected by a proposed batch."""
+        members = [self.profiles[p] for root in roots for p in self.groups.members[root]]
+        return any(has_middle_name_conflict(a, b) for a, b in combinations(members, 2))
+
     def _drop_conflicting_pairs(self, pairs: list) -> list:
         """Return the pairs whose joins break no guard together."""
         find = self.groups.find
@@ -245,6 +250,10 @@ class _Matcher:
         refused = set()
         for trial_root, roots in trial.members.items():
             suffixes = set().union(*(self._get_suffixes(root) for root in roots))
-            if len(suffixes) > 1 or any(self._is_kept_apart(*two) for two in combinations(roots, 2)):
+            if (
+                len(suffixes) > 1
+                or self._middle_names_conflict(roots)
+                or any(self._is_kept_apart(*two) for two in combinations(roots, 2))
+            ):
                 refused.add(trial_root)
         return [pair for pair in pairs if trial.find(find(pair[0])) not in refused]

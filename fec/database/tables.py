@@ -78,7 +78,9 @@ def load_donors(cursor: Any, df: pd.DataFrame) -> None:
     """Load each donor; a hold group takes its latest name."""
     latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
-    donors = number_rows(latest[["donor_key", "entity_type", *names]].rename(columns=names), ["donor_key"], "donor_id")
+    donors = number_rows(
+        latest[["donor_key", "entity_type", "identity_status", *names]].rename(columns=names), ["donor_key"], "donor_id"
+    )
     insert_rows(cursor, "donors", donors)
     df["donor_id"] = find_ids(df[["donor_key"]], donors[["donor_key", "donor_id"]])
 

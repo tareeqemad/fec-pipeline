@@ -2,7 +2,7 @@
 
 import argparse
 import time
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import pandas as pd
@@ -92,7 +92,13 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     issues = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    check_one_name_per_donor(df, keys.find_held_keys(reviewed_rules.identity))
+    held_keys = keys.find_held_keys(reviewed_rules.identity)
+    expected_status = df["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
+    if not df["identity_status"].eq(expected_status).fillna(False).all():
+        raise ValueError("Identity status does not match hold rules")
+    check_one_name_per_donor(df, held_keys)
+    if paths.RAW_FILINGS.exists():
+        check_raw_filings(common.read_text_csv(paths.RAW_FILINGS), df)
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
@@ -225,10 +231,32 @@ def check_loaded_totals(cursor: Any, df: pd.DataFrame) -> None:
 
 def exact_amount(value: object) -> Decimal:
     """Keep the signed amount, rejecting fractions of cents."""
-    amount = Decimal(str(value))
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation as error:
+        raise ValueError(f"Invalid amount: {value}") from error
     if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):
         raise ValueError(f"Invalid amount: {value}")
     return amount
+
+
+def check_raw_filings(raw: pd.DataFrame, cleaned: pd.DataFrame) -> None:
+    """Check transaction facts against the original text amounts."""
+    source = raw.set_index("sub_id")
+    result = cleaned.set_index("sub_id")
+    if not source.index.is_unique or not result.index.is_unique:
+        raise ValueError("Duplicate sub_ids")
+    if not source.index.sort_values().equals(result.index.sort_values()):
+        raise ValueError("Raw and cleaned sub_ids differ")
+    result = result.loc[source.index]
+    different = source["transaction_id"].ne(result["transaction_id"])
+    different |= source["committee_id"].map(common.map_committee_names()).ne(result["recipient_committee"])
+    different |= source["two_year_transaction_period"].ne(result["two_year_transaction_period"].astype(str))
+    different |= source["contribution_receipt_date"].ne(result["contribution_receipt_date"])
+    amounts = source["contribution_receipt_amount"].map(exact_amount)
+    different |= amounts.ne(result["contribution_receipt_amount"].map(exact_amount))
+    if different.any():
+        raise ValueError(f"Cleaned transaction differs from raw sub_id {source.index[different][0]}")
 
 
 def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
@@ -248,6 +276,10 @@ def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
     cursor.execute("""
         SELECT c.sub_id, c.transaction_id, cm.committee_short, c.election_cycle, c.amount, d.donor_key
         FROM contributions c JOIN committees cm USING (committee_id) JOIN donors d USING (donor_id)
+        JOIN donor_addresses a ON a.donor_address_id = c.donor_address_id AND a.donor_id = c.donor_id
+        LEFT JOIN donor_employments e ON e.donor_employment_id = c.donor_employment_id
+        WHERE (e.donor_id = c.donor_id AND d.entity_type = 'INDIVIDUAL')
+           OR (c.donor_employment_id IS NULL AND d.entity_type <> 'INDIVIDUAL')
     """)
     for sid, *actual in cursor.fetchall():
         if expected.pop(str(sid), None) != tuple(actual):

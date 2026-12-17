@@ -14,7 +14,6 @@ import requests
 
 from fec import common, paths, rules
 from fec.clean import addresses
-from fec.match import keys
 
 logger = common.get_logger(__name__)
 
@@ -74,7 +73,6 @@ def main() -> None:
     cache = read_geocode_cache()
     try:
         address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
-        held_keys = keys.find_held_keys(keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES)))
     except ValueError as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -82,7 +80,7 @@ def main() -> None:
     address_keys = common.make_address_keys(df)
     geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)
     apply_coordinates(df, address_keys, cache)
-    write_address_review(df, address_keys, cache, left_as_filed, held_keys)
+    write_address_review(df, address_keys, cache, left_as_filed)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Saving")
@@ -343,10 +341,10 @@ def apply_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) ->
 
 
 def write_address_review(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...], held_keys: set[str]
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
 ) -> None:
     """Write the addresses a person must read."""
-    confirmed = ~df["donor_key"].isin(held_keys)
+    confirmed = df["identity_status"].eq("confirmed")
     rows = [
         *_find_addresses_no_map_found(df, address_keys, cache, left_as_filed),
         *_find_houses_under_two_places(df[confirmed], address_keys[confirmed], cache, left_as_filed),

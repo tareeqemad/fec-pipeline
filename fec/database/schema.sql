@@ -23,6 +23,7 @@ CREATE TABLE committees (
 CREATE TABLE donors (
     donor_id        SERIAL  PRIMARY KEY,
     donor_key       TEXT    NOT NULL UNIQUE,
+    identity_status TEXT    NOT NULL CHECK (identity_status IN ('confirmed', 'held')),
     entity_type     TEXT    NOT NULL CHECK (entity_type IN ('INDIVIDUAL', 'ORGANIZATION', 'COMMITTEE/PAC')),
     first_name      TEXT,
     last_name       TEXT
@@ -79,7 +80,7 @@ CREATE TABLE contributions (
     transaction_id      TEXT            NOT NULL,
     donor_id            INT             NOT NULL REFERENCES donors(donor_id),
     committee_id        INT             NOT NULL REFERENCES committees(committee_id),
-    donor_address_id    INT             REFERENCES donor_addresses(donor_address_id),
+    donor_address_id    INT             NOT NULL REFERENCES donor_addresses(donor_address_id),
     donor_employment_id INT             REFERENCES donor_employments(donor_employment_id),
     amount              NUMERIC(15, 2)  NOT NULL,
     receipt_date        DATE            NOT NULL,
@@ -131,56 +132,24 @@ CREATE TABLE zcta_county_rel (
     county_name TEXT    NOT NULL
 );
 
--- Latest address of every donor: the one filed with their latest contribution.
-CREATE OR REPLACE VIEW v_donor_current_address AS
-SELECT DISTINCT ON (da.donor_id)
-    da.donor_id,
-    addr.address_id,
-    addr.street_1,
-    addr.street_2,
-    addr.city,
-    addr.state_code,
-    addr.zip_code,
-    addr.latitude,
-    addr.longitude
-FROM donor_addresses da
-JOIN addresses addr ON addr.address_id = da.address_id
-LEFT JOIN LATERAL (
-    SELECT c.receipt_date, c.sub_id
-    FROM contributions c
-    WHERE c.donor_address_id = da.donor_address_id
-    ORDER BY c.receipt_date DESC, c.sub_id DESC
-    LIMIT 1
-) latest ON true
-ORDER BY
-    da.donor_id,
-    latest.receipt_date DESC NULLS LAST,
-    latest.sub_id       DESC NULLS LAST,
-    da.donor_address_id DESC;
+-- Break ties the same way as the loader's latest name.
+CREATE OR REPLACE VIEW v_latest_filing AS
+SELECT DISTINCT ON (donor_id) donor_id, donor_address_id, donor_employment_id
+FROM contributions
+ORDER BY donor_id, receipt_date DESC, sub_id DESC;
 
--- Latest employment of every person, chosen the same way as the address.
+CREATE OR REPLACE VIEW v_donor_current_address AS
+SELECT f.donor_id, a.address_id, a.street_1, a.street_2, a.city,
+       a.state_code, a.zip_code, a.latitude, a.longitude
+FROM v_latest_filing f
+JOIN donor_addresses da ON da.donor_address_id = f.donor_address_id
+JOIN addresses a ON a.address_id = da.address_id;
+
 CREATE OR REPLACE VIEW v_donor_current_employment AS
-SELECT DISTINCT ON (e.donor_id)
-    e.donor_id,
-    e.donor_employment_id,
-    e.employer_id,
-    e.occupation,
-    e.occupation_category_id,
-    e.employer_status,
-    e.previous_employer_id
-FROM donor_employments e
-LEFT JOIN LATERAL (
-    SELECT c.receipt_date, c.sub_id
-    FROM contributions c
-    WHERE c.donor_employment_id = e.donor_employment_id
-    ORDER BY c.receipt_date DESC, c.sub_id DESC
-    LIMIT 1
-) latest ON true
-ORDER BY
-    e.donor_id,
-    latest.receipt_date DESC NULLS LAST,
-    latest.sub_id       DESC NULLS LAST,
-    e.donor_employment_id DESC;
+SELECT f.donor_id, e.donor_employment_id, e.employer_id, e.occupation,
+       e.occupation_category_id, e.employer_status, e.previous_employer_id
+FROM v_latest_filing f
+JOIN donor_employments e ON e.donor_employment_id = f.donor_employment_id;
 
 -- Donor totals
 CREATE OR REPLACE VIEW v_donor_stats AS
@@ -200,6 +169,7 @@ CREATE OR REPLACE VIEW v_donor_profile AS
 SELECT
     d.donor_id,
     d.donor_key,
+    d.identity_status,
     d.entity_type,
     d.first_name,
     d.last_name,
@@ -224,9 +194,11 @@ SELECT
     prev.name       AS previous_employer
 FROM donors d
 LEFT JOIN v_donor_stats              s    ON s.donor_id   = d.donor_id
-LEFT JOIN v_donor_current_address    a    ON a.donor_id   = d.donor_id
+LEFT JOIN v_latest_filing f ON f.donor_id = d.donor_id
+LEFT JOIN donor_addresses da ON da.donor_address_id = f.donor_address_id
+LEFT JOIN addresses a ON a.address_id = da.address_id
 LEFT JOIN zip_centroids              zc   ON zc.zip       = a.zip_code
-LEFT JOIN v_donor_current_employment e    ON e.donor_id   = d.donor_id
+LEFT JOIN donor_employments e ON e.donor_employment_id = f.donor_employment_id
 LEFT JOIN employers                  emp  ON emp.employer_id           = e.employer_id
 LEFT JOIN occupation_categories      oc   ON oc.occupation_category_id = e.occupation_category_id
 LEFT JOIN employers                  prev ON prev.employer_id          = e.previous_employer_id;
@@ -251,6 +223,7 @@ CREATE OR REPLACE VIEW giving AS
 SELECT
     c.sub_id            AS receipt_id,
     d.donor_key,
+    d.identity_status,
     concat_ws(' ', d.first_name, d.last_name) AS donor_name,
     d.first_name,
     d.last_name,
