@@ -119,7 +119,7 @@ python loader.py --reset
 | Command | What it does |
 | --- | --- |
 | `pull.py` | Adds the committee's new filings to `data/raw/contributions.csv` and drops the ones the FEC replaced. Safe to run twice. The three lines are AIPAC, DMFI and UDP |
-| `clean.py` | Cleans names, work and addresses, gives each person one donor key, checks everything, and writes `data/output/`. If a check fails, nothing is saved |
+| `clean.py` | Cleans names, work and addresses, assigns conservative donor keys, checks everything, and writes `data/output/`. If a check fails, nothing is saved |
 | `geocode.py` | Puts each new address on the map (Census first, then OpenStreetMap). Addresses seen before come from the cache |
 | `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |
 | `loader.py --reset` | Rebuilds the database from the cleaned files, all or nothing, and checks each transaction and the totals before it saves |
@@ -133,6 +133,11 @@ Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when co
 `giving`. Use `COUNT(DISTINCT donor_key)`. These are analytical groups. A person may have multiple keys. Keep the `held` rows in financial reconciliation and show their amount separately. Each held key is an
 unresolved group. Names of held groups are NULL in PostgreSQL. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
 uses the address and employment on that filing.
+
+Individuals with different filed addresses or jobs may have several keys. The matcher
+uses standardized filing details before display corrections. Similarity alone produces
+a review suggestion. See [matching and review](docs/review_guide.md#family-and-namesake-checks)
+and [the pending splits](docs/delivery.md#conservative-matching).
 
 For a candidate committee filed as CCM, a valid FEC committee ID determines its key. Keep
 `data/reference/committee_keys.csv` with the project. It preserves existing public keys across name changes.

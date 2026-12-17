@@ -100,13 +100,12 @@ def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
     return fixes
 
 
-def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
+def clean_addresses(df: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
     """Mark filings abroad, then clean every US address."""
     abroad = mark_foreign(df, foreign_filings)
     home = df.loc[~abroad]
     clear_non_street(home)
     standardize_addresses(home)
-    apply_address_rules(home, address_rules)
     return pd.concat([home, df.loc[abroad]]).loc[df.index]
 
 

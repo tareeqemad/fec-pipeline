@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from fec import paths
+from fec import common, paths
 from fec.database import load, tables
 
 
@@ -115,3 +115,15 @@ def test_reset_covers_only_declared_objects_without_cascade():
     sql = cursor.execute.call_args.args[0]
     assert "CASCADE" not in sql
     assert set(re.findall(r"public\.(\w+)", sql)) == set(objects)
+
+
+def test_office_coordinates_never_fill_a_receipt(monkeypatch):
+    place = ["1 MAIN ST", None, "BOSTON", "MA", "02110"]
+    records = [[*place, None, None], [*place, 42.1, -71.1]]
+    df = pd.DataFrame(records, columns=[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS])
+    offices = pd.DataFrame([["FIRM", *place, 42.2, -71.2]], columns=common.OFFICE_COLUMNS)
+    monkeypatch.setattr(tables, "insert_rows", MagicMock())
+    locations = tables.load_addresses(None, df, offices).set_index("address_id")
+    assert len(locations) == 3
+    assert pd.isna(locations.at[df.at[0, "address_id"], "latitude"])
+    assert locations.at[df.at[1, "address_id"], "latitude"] == 42.1

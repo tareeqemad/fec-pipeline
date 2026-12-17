@@ -1,5 +1,6 @@
 """Donor profiles, what proves one person, and identity proposals."""
 
+import json
 from dataclasses import dataclass
 from functools import cache
 from typing import NamedTuple
@@ -112,21 +113,34 @@ class Profile:
     proof: Proof
 
 
+def _exact_profiles(filings: pd.DataFrame, names: pd.Series, suffixes: pd.Series, proof: pd.DataFrame) -> pd.Series:
+    """Separate incompatible addresses and jobs before aggregating evidence."""
+    fields = [
+        names,
+        suffixes,
+        proof["states"],
+        proof["zip5s"],
+        common.fill_text(filings["contributor_street_1"]),
+        common.fill_text(filings["contributor_street_2"]),
+        proof["employers"],
+        common.fill_text(filings["contributor_occupation"]),
+        filings["sub_id"],
+    ]
+    profiles = []
+    for *facts, sub_id in zip(*fields, strict=True):
+        name, _, state, zipcode, street, _, employer, occupation = facts
+        if not (name and state and zipcode and street and not street.isdigit() and (employer or occupation)):
+            facts.append(sub_id)
+        profiles.append(json.dumps(facts, ensure_ascii=False, separators=(",", ":")))
+    return pd.Series(profiles, index=filings.index, dtype=str)
+
+
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
-    """Build profiles by name, ZIP5 and generation suffix."""
+    """Build profiles from corroborated filing facts."""
     proof = _build_proof_columns(individuals, individuals["_company"])
     name = common.fill_text(individuals["contributor_name"])
     suffix = individuals["_generational_suffix"]
-    place = "@" + proof["zip5s"]
-    no_zip = proof["zip5s"].eq("")
-    place[no_zip] = (
-        common.fill_text(individuals["contributor_city"])
-        + "|"
-        + common.fill_text(individuals["contributor_state"])
-        + "|"
-        + proof["streets"]
-    )[no_zip]
-    profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
+    profile_ids = _exact_profiles(individuals, name, suffix, proof)
 
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
     places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset)

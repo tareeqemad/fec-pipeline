@@ -33,9 +33,10 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | read | `pipeline._read_filings` | The sub_id as text, the generation suffix, the date; a repeated sub_id is dropped |
 | corrections | `rules.apply_filing_corrections` | The reviewed work boxes of `filing_corrections.csv`, first, as filed text (log step 1/6) |
 | names | `names.read_names` (`fec/clean/names.py`) | Name, name boxes and entity type: a reviewed row, else the FEC code of the filing; a filing with neither stops at a gate |
-| addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone, in this order: `mark_foreign` (filings abroad are left out of the rest), `clear_non_street`, `standardize_addresses` (USPS form, ZIP5, state and ZIP: `standardize_address`, `standardize_street`, `standardize_city`), `apply_address_rules` (rows of `address_rules.csv`) |
+| addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone, in this order: `mark_foreign` (filings abroad are left out of the rest), `clear_non_street`, `standardize_addresses` (USPS form, ZIP5, state and ZIP: `standardize_address`, `standardize_street`, `standardize_city`) before any reviewed address changes |
 | work | `work.read_work` (`fec/clean/work.py`) | Each box looked up in `occupations.csv` and `employer_rules.csv` (`read_filing_work`, `read_box`, `read_status_word`) |
-| match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), joins on proof (`proof.share_proof`), reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.validate_donors`) |
+| match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), review suggestions, explicit reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.validate_donors`) |
+| address corrections | `pipeline._apply_display_addresses` | Apply foreign flags and address fixes to display fields after matching. |
 | by donor | `pipeline._align_donors` | `donor_names.name_donors` (the shown name, `choose_donor_name`), `addresses.align_donor_addresses` (one spelling per house). Here a held filing becomes a donor of its own: the pass groups by `donor_key` for a confirmed filing and by `donor_key|sub_id` for a held one, because the filings of one hold group (one joint name) are not proven to be one person's, so no name, company or address of one may be written on another |
 | employers | `work.resolve_employers` | A donor's own company rows (`_apply_donor_company_rows`), `employer_status` (what the filing states: retired, not_employed, self_employed, else empty), a retired filing's company to `previous_employer` (`find_previous_employers`) |
 | gates | `pipeline.run_quality_gates` | The list `CHECKS`; a failed gate stops the run and keeps the old file |
@@ -43,7 +44,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms`. Two modules import `geocode`, for one thing: the identity proposals give the distance between two homes from the map points of the geocode cache. `pipeline` reads the cache (`geocode.read_geocode_cache`) and `proof` keeps only the points it would accept (`geocode.get_accepted_coordinates`) |
 
 Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_street`, `share_zip5`,
-`share_proof`, `rank_proof`, which holds the rule that an employer proves only with a shared state,
+`share_proof`, `rank_proof`, which ranks similarities for review,
 `may_first_names_match`, the identity proposals, `collect_proof` for `changes.py`), `fec/match/phases.py` (the name
 phases and the joins; `identify_donors` gives a held filing the status `held` and its hold key),
 `fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`, `find_held_keys`, which

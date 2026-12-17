@@ -1,4 +1,4 @@
-"""Give every person one donor key, joining on proof."""
+"""Give every person one donor key, joining only reviewed profiles."""
 
 import re
 from collections import defaultdict
@@ -60,7 +60,7 @@ def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) 
     """Return each filing's key and the unproven pairs of filings."""
     profiles, profile_ids = proof.build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
-    left_apart = matcher.join_on_proof(sorted(find_candidate_pairs(profiles)))
+    left_apart = matcher.review_candidates(sorted(find_candidate_pairs(profiles)))
     profile_of_filing = dict(zip(individuals["sub_id"], profile_ids, strict=True))
     unmatched = 0
     for sub_id_a, sub_id_b in identity_rules.merges:
@@ -193,43 +193,20 @@ class _Matcher:
         self.rules = identity_rules
         self.groups = common.UnionFind()
 
-    def _get_suffixes(self, root: str) -> set[str]:
-        """Return the generation suffixes of a group."""
-        return {self.profiles[profile_id].filed.suffix for profile_id in self.groups.members[root]} - {""}
-
     def _is_kept_apart(self, root_a: str, root_b: str) -> bool:
         """Say whether a separation names a profile of each group."""
         places_a = {place for profile_id in self.groups.members[root_a] for place in self.profiles[profile_id].places}
         places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
 
-    def may_join(self, profile_id_a: str, profile_id_b: str) -> bool:
-        """Say whether two profiles' groups may join."""
-        root_a, root_b = self.groups.find(profile_id_a), self.groups.find(profile_id_b)
-        suffixes_a, suffixes_b = self._get_suffixes(root_a), self._get_suffixes(root_b)
-        if suffixes_a != suffixes_b:
-            return False
-        if self.profiles[profile_id_a].filed.first != self.profiles[profile_id_b].filed.first:
-            return False
-        return not self._is_kept_apart(root_a, root_b)
-
-    def join_on_proof(self, candidates: list) -> list[tuple[str, str, str, str]]:
-        """Join pairs on proof, strongest first; return those left apart."""
-        by_strength, strength_of = [[], [], []], {}
-        for id_a, id_b in candidates:
-            profile_a, profile_b = self.profiles[id_a], self.profiles[id_b]
-            if not has_middle_name_conflict(profile_a, profile_b):
-                strength_of[id_a, id_b] = proof.rank_proof(profile_a.proof, profile_b.proof)
-                if strength_of[id_a, id_b] is not None:
-                    by_strength[strength_of[id_a, id_b]].append((id_a, id_b))
-        find = self.groups.find
-        for same_strength in by_strength:
-            pairs = [pair for pair in same_strength if find(pair[0]) != find(pair[1]) and self.may_join(*pair)]
-            for id_a, id_b in self._drop_conflicting_pairs(pairs):
-                self.groups.join(id_a, id_b)
+    def review_candidates(self, candidates: list) -> list[tuple[str, str, str, str]]:
+        """Report similarities without joining distinct profiles."""
         left_apart = []
-        for (id_a, id_b), strength in strength_of.items():
-            reason = None if find(id_a) == find(id_b) else self._describe_left_apart(id_a, id_b, strength)
+        for id_a, id_b in candidates:
+            a, b = self.profiles[id_a], self.profiles[id_b]
+            if has_middle_name_conflict(a, b):
+                continue
+            reason = self._describe_left_apart(id_a, id_b, proof.rank_proof(a.proof, b.proof))
             if reason:
                 left_apart.append((id_a, id_b, *reason))
         return left_apart
@@ -254,25 +231,3 @@ class _Matcher:
         if kind == "no_shared_proof" and not one_state:
             return None
         return kind, evidence
-
-    def _middle_names_conflict(self, roots: set[str]) -> bool:
-        """Check all profiles connected by a proposed batch."""
-        members = [self.profiles[p] for root in roots for p in self.groups.members[root]]
-        return any(has_middle_name_conflict(a, b) for a, b in combinations(members, 2))
-
-    def _drop_conflicting_pairs(self, pairs: list) -> list:
-        """Return the pairs whose joins break no guard together."""
-        find = self.groups.find
-        trial = common.UnionFind()
-        for id_a, id_b in pairs:
-            trial.join(find(id_a), find(id_b))
-        refused = set()
-        for trial_root, roots in trial.members.items():
-            suffixes = set().union(*(self._get_suffixes(root) for root in roots))
-            if (
-                len(suffixes) > 1
-                or self._middle_names_conflict(roots)
-                or any(self._is_kept_apart(*two) for two in combinations(roots, 2))
-            ):
-                refused.add(trial_root)
-        return [pair for pair in pairs if trial.find(find(pair[0])) not in refused]
