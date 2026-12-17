@@ -287,3 +287,15 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"
+
+
+def test_reversed_proposals_count_money_once_and_keep_both_sources():
+    df, unproven = phases.identify_donors(pd.DataFrame(_two_cities()), rule_rows.identity_rules(), {})
+    proposals = (
+        {"sub_id_a": "601", "sub_id_b": "602", "evidence": "first", "source": "A"},
+        {"sub_id_a": "602", "sub_id_b": "601", "evidence": "second", "source": "B"},
+    )
+    report = proof.list_identity_proposals(df, unproven, {}, proposals)
+    assert report["money"].tolist() == [200.0]
+    assert report["evidence"].tolist() == ["first | second"]
+    assert report["source"].tolist() == ["A | B"]

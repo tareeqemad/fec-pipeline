@@ -44,7 +44,6 @@ _NOT_A_DIGIT_RE = re.compile(r"\D")
 _last_nominatim_request = float("-inf")
 
 SAVE_CACHE_EVERY = 50
-CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
 REVIEW_PLACE = ["reason", "street", "city", "state", "zip", "lookup_status", "census_check", "census_address"]
 REVIEW_FILINGS = ["filings", "donor_keys", "sub_id", "other_street", "other_zip", "other_filings", "other_sub_id"]
 REVIEW_COLUMNS = [*REVIEW_PLACE, *REVIEW_FILINGS, "km_apart"]
@@ -346,7 +345,7 @@ def write_address_review(
     """Write the addresses a person must read."""
     confirmed = df["identity_status"].eq("confirmed")
     rows = [
-        *_find_addresses_no_map_found(df, address_keys, cache, left_as_filed),
+        *_find_unmapped_addresses(df, address_keys, cache, left_as_filed),
         *_find_houses_under_two_places(df[confirmed], address_keys[confirmed], cache, left_as_filed),
     ]
     blank = dict.fromkeys(REVIEW_COLUMNS, "")
@@ -357,10 +356,10 @@ def write_address_review(
         logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", paths.ADDRESS_REVIEW_REPORT.name)
 
 
-def _find_addresses_no_map_found(
+def _find_unmapped_addresses(
     df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
 ) -> list[dict]:
-    """List the addresses no map service placed."""
+    """List pending lookups and unsuccessful searches."""
     address_keys = address_keys[~common.is_abroad(df)]
     filings = address_keys.value_counts()
     read = {common.join_address_key(row["street"], row["city"], row["state"], row["zip"]) for row in left_as_filed}
@@ -370,11 +369,11 @@ def _find_addresses_no_map_found(
     rows = []
     for key in filings.index:
         entry = cache.get(key, {})
-        missed = entry.get("lookup_status") == "not_found" or entry.get("census_check") in CENSUS_MISSES
-        if missed and can_have_point(key) and key not in read and get_accepted_coordinates(key, entry) is None:
+        if key not in read and can_have_point(key) and get_accepted_coordinates(key, entry) is None:
+            reason = "no_map" if entry.get("lookup_status") == "not_found" else "pending_lookup"
             place = dict(zip(("street", "city", "state", "zip"), key.split("|"), strict=True))
             found_by = {"filings": filings[key], "donor_keys": donors[key], "sub_id": first_sub_id[key]}
-            rows.append({"reason": "no_map", **place, **_get_census_result(entry), **found_by})
+            rows.append({"reason": reason, **place, **_get_census_result(entry), **found_by})
     return rows
 
 

@@ -228,13 +228,18 @@ def list_identity_proposals(
     }
     by_key = dict(tuple(people.groupby("donor_key")))
     key_of = dict(zip(people["sub_id"], people["donor_key"], strict=True))
-    rows, listed = [], set()
+    rows, listed = [], {}
     for proposal in proposed_merges:
         key_a, key_b = key_of.get(proposal["sub_id_a"]), key_of.get(proposal["sub_id_b"])
         if key_a and key_b and key_a != key_b:
-            listed.add(tuple(sorted((key_a, key_b))))
-            sides = (by_key[key_a], by_key[key_b])
-            rows.append(_build_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
+            pair = tuple(sorted((key_a, key_b)))
+            listed.setdefault(pair, []).append(proposal)
+    for proposals in listed.values():
+        first = proposals[0]
+        sides = (by_key[key_of[first["sub_id_a"]]], by_key[key_of[first["sub_id_b"]]])
+        evidence = " | ".join(row["evidence"] for row in proposals)
+        source = " | ".join(row["source"] for row in proposals)
+        rows.append(_build_proposal_row("proposed_merge", *sides, points, evidence, source))
     unjoined = {}
     for sub_id_a, sub_id_b, kind, evidence in sorted(unproven, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
         key_a, key_b = key_of.get(sub_id_a), key_of.get(sub_id_b)
