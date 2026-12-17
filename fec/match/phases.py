@@ -31,7 +31,7 @@ def identify_donors(
     if lost:
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
     organization = ~df["entity_type"].eq("INDIVIDUAL") & ~held
-    organization_keys = keys.build_organization_keys(df.loc[organization, "contributor_name"])
+    organization_keys = keys.build_organization_keys(df.loc[organization])
     held_keys = hold_group[held].map(keys.build_hold_key)
     df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
     df["_matched_key"] = person_keys

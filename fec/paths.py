@@ -28,6 +28,7 @@ EMPLOYER_RULES = RULES_DIR / "employer_rules.csv"
 FILING_CORRECTIONS = RULES_DIR / "filing_corrections.csv"
 OCCUPATIONS = RULES_DIR / "occupations.csv"
 
+COMMITTEE_KEYS = REFERENCE_DIR / "committee_keys.csv"
 COMMITTEES = REFERENCE_DIR / "committees.csv"
 EMPLOYER_LOCATIONS = REFERENCE_DIR / "employer_locations.csv"
 LEADERSHIP = REFERENCE_DIR / "leadership.csv"

@@ -497,7 +497,7 @@ name_fix,,,,,,,,,,,,,,,"filed as GAFFEN, YEHDUI at ZIP 92131: same surname and Z
 name_fix,,,,,,,,,,,,,,,"filed as DIAMOND, JOIN E at ZIP 33154: same surname and ZIP file JON 11 times (checked 2026-09-28)",,4052120241949844123,,"DIAMOND, JON E",,
 name_fix,,,,,,,,,,,,,,,"filed as GINDI, ISSAC S. at ZIP 10280: same surname and ZIP file ISAAC 10 times (checked 2026-09-28)",,4062720221536932249,,"GINDI, ISAAC S",,
 name_fix,,,,BELLFORMISSOURI,,,,,,,,,,,committee name as registered with the FEC (checked 2026-09-28),,,,BELL FOR MISSOURI,,
-name_fix,,,,RAUL RUIZ FOR CONGRESS,,,,,,,,,,,committee name as registered with the FEC (checked 2026-09-28),,,,DR RAUL RUIZ FOR CONGRESS,,
+separate,,,,DR RAUL RUIZ FOR CONGRESS,RAUL RUIZ FOR CONGRESS,,,,,,,,verified_fec,2026-12-17,https://www.fec.gov/data/committee/C00502575/ | https://www.fec.gov/data/committee/C00718387/,Distinct candidate committees for H2CA36439 and H0CA36177,,,,,
 name_fix,,,,,,,,,,,,,,,https://mpirealestate.com/agent/elliot-dvorin/ | https://chicagorealtor.com/team/daniel-hyman/,,4060420241953435334,,"HYMAN, DANIEL",,
 name_fix,,,,,,,,,,,,,,,"filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)",,4082220242014750071,,"SIEGEL, BONNIE",,
 name_fix,,,,,,,,,,,,,,,"filed as S, BONNIE: same street and ZIP, RETIRED as her other filings as SIEGEL, BONNIE's own filings (checked 2026-09-28)",,4082220242014749666,,"SIEGEL, BONNIE",,

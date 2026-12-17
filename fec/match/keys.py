@@ -6,7 +6,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec import common
+from fec import common, paths
 
 logger = common.get_logger(__name__)
 
@@ -123,9 +123,22 @@ def build_hold_key(group: str) -> str:
     return build_group_key(f"HOLD|{group}")
 
 
-def build_organization_keys(names: pd.Series) -> pd.Series:
-    """Return each organization's key, built from its name."""
-    return names.str.upper().str.replace(".", "").str.replace(" ", "").map(build_group_key)
+def build_organization_keys(filings: pd.DataFrame) -> pd.Series:
+    """Identify candidate committees independently of their display names."""
+    names = filings["contributor_name"].str.upper().str.replace(".", "").str.replace(" ", "")
+    result = names.map(build_group_key)
+    if filings.empty:
+        return result
+    ids = common.strip_text(filings["fec_contributor_id"])
+    candidates = filings["fec_entity_type"].eq("CCM") & ids.str.fullmatch(r"C[0-9]{8}")
+    legacy = common.read_text_csv(paths.COMMITTEE_KEYS)
+    if legacy["fec_id"].duplicated().any() or legacy["donor_key"].duplicated().any():
+        raise ValueError("A committee key must belong to exactly one FEC ID")
+    registered = legacy.set_index("fec_id")["donor_key"].to_dict()
+    result.loc[candidates] = ids[candidates].map(lambda cid: registered.get(cid, build_group_key(f"CCM|{cid}")))
+    if set(result[candidates]) & set(result[~candidates]):
+        raise ValueError("A candidate committee key conflicts with a name-only organization")
+    return result
 
 
 def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) -> tuple[pd.Series, list[str]]:

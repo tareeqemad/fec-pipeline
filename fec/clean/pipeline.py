@@ -14,7 +14,7 @@ from fec.match import donor_names, phases, proof
 
 logger = common.get_logger(__name__)
 
-_WORKING_COLUMNS = ("contributor_name", "_generational_suffix")
+_WORKING_COLUMNS = ("fec_entity_type", "fec_contributor_id", "contributor_name", "_generational_suffix")
 
 REPORT_COLUMNS = [
     "kind",
