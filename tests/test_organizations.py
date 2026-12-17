@@ -5,7 +5,7 @@ from dataclasses import replace
 import pandas as pd
 import pytest
 
-from fec import rules
+from fec import paths, rules
 from fec.clean import names, organizations, pipeline
 from fec.database import load
 from tests.fixtures import build_golden
@@ -93,3 +93,78 @@ def test_type_decision_is_scoped_to_one_receipt():
                 }
             ]
         )
+
+
+def _reviewed_sample(monkeypatch, tmp_path):
+    """Approve two of three matching receipts."""
+
+    raw = _firms("EXAMPLE LLC", "EXAMPLE LLC", "EXAMPLE LLC")
+    raw["fec_contributor_id"] = ""
+    raw["contribution_receipt_amount"] = [100.0, 125.0, 150.0]
+    raw["transaction_id"] = ["a", "b", "c"]
+    path = tmp_path / "organization_receipts.csv"
+    fields = pd.read_csv(paths.ORGANIZATION_RECEIPTS, nrows=0).columns
+    raw.iloc[:2].assign(group="example")[fields].to_csv(path, index=False)
+    monkeypatch.setattr(paths, "ORGANIZATION_RECEIPTS", path)
+    return raw
+
+
+def test_reviewed_subset_does_not_admit_new_receipts(monkeypatch, tmp_path):
+    raw = _reviewed_sample(monkeypatch, tmp_path)
+    pending, approved = organizations.resolve(raw, set())
+    assert pending["sub_id"].tolist() == ["2"]
+    assert set(approved) == {"0", "1"}
+    assert approved["0"] == approved["1"]
+    raw.loc[2, "contributor_street_2"] = "SUITE 3"
+    cleaned, _ = pipeline.clean(raw, rules.read_rules(), {})
+    assert cleaned["identity_status"].tolist() == ["confirmed", "confirmed", "held"]
+    assert cleaned["contribution_receipt_amount"].tolist() == [100, 125, 150]
+    organizations.check_approved(cleaned, approved)
+    load.check_organization_holds(cleaned, organizations.review(raw, set()))
+    cleaned.loc[2, "donor_key"] = approved["0"]
+    with pytest.raises(ValueError, match="membership"):
+        organizations.check_approved(cleaned, approved)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("contributor_street_2", "SUITE 4"),
+        ("contributor_name", "OTHER LLC"),
+        ("committee_id", "C12345678"),
+        ("contribution_receipt_amount", 100.01),
+        ("fec_contributor_id", "C11111111"),
+        ("transaction_id", "changed"),
+    ],
+)
+def test_changed_filing_suspends_entire_approval(monkeypatch, tmp_path, field, value):
+    raw = _reviewed_sample(monkeypatch, tmp_path)
+    raw.loc[0, field] = value
+    pending, approved = organizations.resolve(raw.iloc[::-1], set())
+    assert not approved
+    assert set(pending["sub_id"]) == {"0", "1", "2"}
+
+
+def test_amendment_cannot_inherit_an_organization_approval(monkeypatch, tmp_path):
+    raw = _reviewed_sample(monkeypatch, tmp_path)
+    raw.loc[0, "sub_id"] = "replacement"
+    pending, approved = organizations.resolve(raw, set())
+    assert not approved
+    assert len(pending) == 3
+
+
+def test_type_change_requires_new_organization_review(monkeypatch, tmp_path):
+    raw = _reviewed_sample(monkeypatch, tmp_path)
+    raw.loc[0, "fec_entity_type"] = "IND"
+    with pytest.raises(ValueError, match="reclassified"):
+        organizations.resolve(raw, set())
+
+
+def test_conflicting_reviewed_sites_rejected(monkeypatch, tmp_path):
+
+    raw = _reviewed_sample(monkeypatch, tmp_path)
+    entries = pd.read_csv(paths.ORGANIZATION_RECEIPTS, dtype=str, keep_default_na=False)
+    entries.loc[1, "contributor_street_2"] = "APT 4"
+    entries.to_csv(paths.ORGANIZATION_RECEIPTS, index=False)
+    with pytest.raises(ValueError, match="Inconsistent"):
+        organizations.resolve(raw, set())

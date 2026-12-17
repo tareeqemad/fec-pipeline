@@ -44,14 +44,39 @@ FROM (
 | --- | ---: |
 | Receipts and unique receipt IDs | 228,100 |
 | Total in either view | $396,137,171.81 |
-| Held receipts included in total | 124 |
-| Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,727 |
+| Held receipts included in total | 106 |
+| Held amount | $735,069.00 |
+| Profiles including organizations and held groups | 21,716 |
 | Confirmed individual keys | 20,989 |
 | Confirmed individual keys totaling at least $500 | 13,691 |
 | Confirmed individual keys totaling at least $100,000 | 522 |
-| Confirmed organization keys | 136 |
-| Confirmed organization keys totaling at least $500 | 135 |
+| Confirmed organization keys | 143 |
+| Confirmed organization keys totaling at least $500 | 142 |
+| Confirmed organization keys totaling at least $100,000 | 50 |
+
+### Partial organization approvals against 00193da
+
+All 37 held organization receipts matched OpenFEC Schedule A. The
+[approval list](../data/reference/organization_receipts.csv) identifies
+18 receipts totaling $949,600 and their filing images. Only the donor
+key and status changed on those rows. The remaining 19 receipts total
+$656,450, each with a separate held key. Confirmed organizations now
+account for $76,509,757.64 across 280 receipts.
+
+| Reviewed group | Receipts | Confirmed USD | Excluded evidence |
+| --- | ---: | ---: | --- |
+| SF Properties LLC | 3 | 345,000 | Incomplete suite number |
+| Miller Barondess LLP | 2 | 195,000 | Missing legal suffix |
+| Fanny Grunberg and Associates | 2 | 100,000 | Different state or street form |
+| Galion LLC | 2 | 100,000 | Different street and floor |
+| YCF Group LLC | 2 | 100,000 | Florida address outside the Virginia group |
+| Curfin Property | 4 | 100,000 | Additional street direction |
+| Solow and Co Inc | 3 | 9,600 | Different committee and address |
+
+Running totals and shared sites cannot link Galion to JL Holdings 2002 LLC
+or Curfin Property to Curfin Holding Co. White Capital remains held for
+conflicting entity types. Its recipient's [Schedule B refund](https://docquery.fec.gov/cgi-bin/fecimg/?202510159791524869)
+is a separate transaction outside this source ledger.
 
 ### Review of 283 split groups from b430713
 

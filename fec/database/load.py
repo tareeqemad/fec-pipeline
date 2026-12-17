@@ -105,9 +105,10 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     if paths.RAW_FILINGS.exists():
         raw = common.read_text_csv(paths.RAW_FILINGS)
         check_raw_filings(raw, df)
-        pending = organizations.review(raw, names.organization_overrides(reviewed_rules.contributor_names))
+        pending, approved = organizations.resolve(raw, names.organization_overrides(reviewed_rules.contributor_names))
         identity = organizations.with_holds(identity, pending)
         check_organization_holds(df, pending)
+        organizations.check_approved(df, approved)
     held_keys = keys.find_held_keys(identity)
     expected_status = df["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
     if not df["identity_status"].eq(expected_status).fillna(False).all():

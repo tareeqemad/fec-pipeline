@@ -18,7 +18,11 @@ MOST_EXTRA_SURNAME_WORDS = 2
 
 
 def identify_donors(
-    df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict, raw: pd.DataFrame | None = None
+    df: pd.DataFrame,
+    identity_rules: keys.IdentityRules,
+    earlier_keys: dict,
+    raw: pd.DataFrame | None = None,
+    approved_organizations: dict[str, str] | None = None,
 ) -> tuple[pd.DataFrame, list]:
     """Give each person one key; return the unproven pairs."""
     df = df.reset_index(drop=True)
@@ -32,6 +36,9 @@ def identify_donors(
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
     organization = ~df["entity_type"].eq("INDIVIDUAL") & ~held
     organization_keys = keys.build_organization_keys(df.loc[organization])
+    if approved_organizations:
+        approved = df.loc[organization, "sub_id"].map(approved_organizations)
+        organization_keys = approved.fillna(organization_keys)
     held_keys = hold_group[held].map(keys.build_hold_key)
     df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
     df["_matched_key"] = person_keys

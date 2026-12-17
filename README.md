@@ -168,6 +168,13 @@ legal forms, word spacing or filed locations trigger review. The cleaner checks 
 before display corrections. Each uncertain receipt gets its own held key. Keep the raw snapshot
 available to the loader so it can verify these holds.
 
+[Reviewed organization receipts](data/reference/organization_receipts.csv) lists the exact
+filings approved together within a disputed name. A group requires one filed name, one
+recipient committee and a consistent site. Keep its group label stable because it determines
+the donor key. A missing or changed receipt suspends the group. A reclassified receipt
+stops the run for review. New IDs with the same name stay on hold until reviewed, including
+reissued transactions. The loader verifies membership against the raw snapshot.
+
 | Report | What it holds |
 | --- | --- |
 | `namesake_review.csv` | Conflicting address and work indicators within one name, key, ZIP and year. See the [eight reviewed keys](docs/namesake_review.md) |
