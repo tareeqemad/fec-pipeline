@@ -88,9 +88,9 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
             raise FileNotFoundError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
-    quality = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
-    if not quality["passed"]:
-        raise ValueError("cleaned data failed quality gates: " + "; ".join(quality["issues"]))
+    issues = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
+    if issues:
+        raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
     check_one_name_per_donor(df, keys.find_held_keys(reviewed_rules.identity))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)

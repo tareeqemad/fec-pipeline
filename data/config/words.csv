@@ -1138,8 +1138,8 @@ web_endings,AI,,
 web_endings,US,,
 web_endings,EDU,,
 web_endings,GOV,,
-form_menu_prefixes,--CHOOSE--,,"a web form's unchosen menu left before the text: --CHOOSE--AEI (moved from work_fields.py, 2026-12-15)"
-committee_title_periods,MR,,"a period after one of these in a committee name goes (moved from contributor_names.py, 2026-12-15)"
+form_menu_prefixes,--CHOOSE--,,"a web form's unchosen menu left before the text: --CHOOSE--AEI (moved from the code, 2026-12-15; read in fec/clean/work.py)"
+committee_title_periods,MR,,"a period after one of these in a committee name goes (moved from the code, 2026-12-15; read in fec/clean/names.py)"
 committee_title_periods,MRS,,
 committee_title_periods,MS,,
 committee_title_periods,DR,,
@@ -1148,43 +1148,43 @@ committee_title_periods,SR,,
 committee_title_periods,II,,
 committee_title_periods,III,,
 committee_title_periods,IV,,
-endings_after_a_comma,IV,,"a surname ending only when the surname box has a comma: SMITH, IV (moved from contributor_names.py, 2026-12-15)"
+endings_after_a_comma,IV,,"a surname ending only when the surname box has a comma: SMITH, IV (moved from the code, 2026-12-15; read in fec/clean/names.py)"
 endings_after_a_comma,V,,
 surname_prefix_initials,O,,"one letter before the surname that is part of it: O NEIL, D ANGELO (moved from donor_names.py, 2026-12-15)"
 surname_prefix_initials,D,,
 surname_prefix_initials_before_a_vowel,L,,"part of the surname only before a vowel or H: L ESPERANCE (moved from donor_names.py, 2026-12-15)"
-numbered_road_types,HWY,,"a number after these is the road, not a unit: HIGHWAY 101 (moved from standard_form.py, 2026-12-15)"
+numbered_road_types,HWY,,"a number after these is the road, not a unit: HIGHWAY 101 (moved from the code, 2026-12-15; read in fec/clean/addresses.py)"
 numbered_road_types,RTE,,
 numbered_road_types,FWY,,
 numbered_road_types,EXPY,,
-country_words,USA,,"the country written in a street box after the city (moved from standard_form.py, 2026-12-15)"
+country_words,USA,,"the country written in a street box after the city (moved from the code, 2026-12-15; read in fec/clean/addresses.py)"
 country_words,US,,
 categories_not_for_a_job,NO OCCUPATION,,"categorize.py offers the model none of these: an empty box, not a job (2026-12-15; the contributor types left the categories on 2026-12-16)"
 foreign_state_code,ZZ,,"the FEC's state code for an address abroad: a filing with it is foreign, and every foreign filing ends with it (2026-12-15)"
 company_name_separators,/,,"a second organisation written after the first: SUMMIT HEALTH / VILLAGEMD is two names, not a longer spelling of one (supervisor review of employer_spellings.csv, 2026-12-15)"
 company_name_separators,;,,
 company_name_separators,DBA,,
-care_of_words,C/O,,"who receives the mail, written before or after the street: C/O JFI 410 PARK AVENUE (moved from standard_form.py, 2026-12-15)"
+care_of_words,C/O,,"who receives the mail, written before or after the street: C/O JFI 410 PARK AVENUE (moved from the code, 2026-12-15; read in fec/clean/addresses.py)"
 care_of_words,CARE OF,,
 care_of_words,ATTN,,
 care_of_words,ATTENTION,,
-po_box_patterns,P ?O,,"regular expressions: the spellings of PO before BOX and its number; a zero typed for the letter O only before BOX (moved from standard_form.py, 2026-12-15)"
+po_box_patterns,P ?O,,"regular expressions: the spellings of PO before BOX and its number; a zero typed for the letter O only before BOX (moved from the code, 2026-12-15; read in fec/clean/addresses.py)"
 po_box_patterns,P ?0(?= ?BOX),,
 po_box_patterns,POST OFFICE,,
 po_box_patterns,P ?O ?B,,
-nominatim_area_categories,boundary,,"a Nominatim answer of this class is an area or a road, not the address (moved from providers.py, 2026-12-15)"
+nominatim_area_categories,boundary,,"a Nominatim answer of this class is an area or a road, not the address (moved from the code, 2026-12-15; read in fec/geocode.py)"
 nominatim_area_categories,highway,,
 nominatim_area_categories,landuse,,
-nominatim_place_categories,building,,"a Nominatim answer of this class with no house number is the place itself (moved from providers.py, 2026-12-15)"
+nominatim_place_categories,building,,"a Nominatim answer of this class with no house number is the place itself (moved from the code, 2026-12-15; read in fec/geocode.py)"
 nominatim_place_categories,amenity,,
 nominatim_place_categories,shop,,
 nominatim_place_categories,office,,
 nominatim_place_categories,tourism,,
 nominatim_place_categories,historic,,
-nominatim_house_types,house,,"a Nominatim answer of this type with no house number is the house itself (moved from providers.py, 2026-12-15)"
+nominatim_house_types,house,,"a Nominatim answer of this type with no house number is the house itself (moved from the code, 2026-12-15; read in fec/geocode.py)"
 nominatim_house_types,building,,
 nominatim_house_types,apartments,,
-nominatim_house_address_types,house,,"a Nominatim answer of this address type with no house number is the house itself (moved from providers.py, 2026-12-15)"
+nominatim_house_address_types,house,,"a Nominatim answer of this address type with no house number is the house itself (moved from the code, 2026-12-15; read in fec/geocode.py)"
 nominatim_house_address_types,building,,
 address_number,ONE,1,a number written as a word in a house number
 address_number,TWO,2,
@@ -1212,7 +1212,7 @@ address_unit,NO,#,
 address_unit,FLR,FL,
 address_unit,PMB,PMB,
 address_street_word,SAINT,ST,"a word of a street's name, in full and short: 27 SAINT JAMES DR is 27 ST JAMES DR (align_houses)"
-address_street_word,SREET,ST,"a street type typed with a slip, read as the type when one donor's spellings of one house are aligned (supervisor review of house_spellings.csv, 2026-12-15)"
+address_street_word,SREET,ST,"a street type typed with a slip, read as the type when one donor's spellings of one house are aligned (supervisor review of one donor's house spellings, 2026-12-15)"
 address_street_word,STEEET,ST,
 address_street_word,TERRAACE,TER,
 address_street_word,CITCLE,CIR,

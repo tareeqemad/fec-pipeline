@@ -1,7 +1,7 @@
 """Identity rules, donor keys, held filings and donor checks."""
 
 import hashlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from itertools import combinations
 
 import pandas as pd
@@ -17,13 +17,13 @@ KEY_LENGTH = 12  # hex characters of a donor key
 class IdentityRules:
     """The reviewed donor identity rules."""
 
-    separate_names: frozenset[frozenset[str]] = frozenset()
-    separate_places: frozenset[frozenset[tuple]] = frozenset()
-    merges: tuple[tuple[str, str], ...] = ()
-    proposed_merges: tuple[dict, ...] = ()
-    donor_names: dict[str, str] = field(default_factory=dict)
-    held_filings: dict[str, str] = field(default_factory=dict)
-    held_addresses: dict[tuple[str, str, str], str] = field(default_factory=dict)
+    separate_names: frozenset[frozenset[str]]
+    separate_places: frozenset[frozenset[tuple]]
+    merges: tuple[tuple[str, str], ...]
+    proposed_merges: tuple[dict, ...]
+    donor_names: dict[str, str]
+    held_filings: dict[str, str]
+    held_addresses: dict[tuple[str, str, str], str]
 
 
 def build_identity_rules(rows: list[dict]) -> IdentityRules:
@@ -96,9 +96,6 @@ def _get_held_address(row: dict) -> tuple[str, str, str]:
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
-    missing = len(set(identity_rules.held_filings) - set(df["sub_id"]))
-    if missing:
-        logger.warning("  %s held filings not in the data", missing)
     places = zip(
         df["contributor_name"].map(common.uppercase_text),
         df["contributor_street_1"].map(common.uppercase_text),

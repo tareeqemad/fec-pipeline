@@ -14,7 +14,7 @@ from fec.match import donor_names, phases, proof
 
 logger = common.get_logger(__name__)
 
-_WORKING_COLUMNS = ("contributor_name", "fec_entity_type", "_generational_suffix")
+_WORKING_COLUMNS = ("contributor_name", "_generational_suffix")
 
 REPORT_COLUMNS = [
     "kind",
@@ -56,11 +56,10 @@ def main() -> None:
         raise SystemExit(1) from error
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
-    quality = run_quality_gates(cleaned, reviewed_rules.named_filings)
-    common.write_json_atomic(paths.QUALITY_GATES_REPORT, {**quality, "stage": "clean"}, indent=2)
-    if not quality["passed"]:
+    issues = run_quality_gates(cleaned, reviewed_rules.named_filings)
+    if issues:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", paths.CLEANED_FILINGS)
-        for issue in quality["issues"]:
+        for issue in issues:
             logger.error("    %s", issue)
         raise SystemExit(1)
     offices = work.clean_employer_offices(
@@ -125,26 +124,20 @@ def _read_earlier_donor_keys() -> dict:
     return dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
 
 
-def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> dict:
+def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
     """Run every quality check and return what broke."""
-    checks, issues = {}, []
+    issues = []
     for must_hold, breaking in CHECKS:
-        try:
-            broken = df.loc[breaking(df), "sub_id"]
-        except KeyError as missing:
-            checks[must_hold] = f"failed: no column {missing}"
-            issues.append(f"{must_hold}: the file has no column {missing}")
-            continue
-        checks[must_hold] = len(broken)
+        broken = df.loc[breaking(df), "sub_id"]
         if len(broken):
             issues.append(
                 f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5).astype(str))}"
             )
     filed = set(common.strip_text(df["sub_id"]))
-    gone = [place for place, sub_id in named_filings if sub_id not in filed]
-    checks["every sub_id a rule names is a filing"] = len(gone)
-    issues += [f"a rule names a sub_id that is not a filing, {place}" for place in gone]
-    return {"passed": not issues, "rows": len(df), "checks": checks, "issues": issues}
+    issues += [
+        f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
+    ]
+    return issues
 
 
 def _save_donor_keys(matched: pd.DataFrame) -> None:

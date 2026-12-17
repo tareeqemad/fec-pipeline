@@ -16,6 +16,7 @@ logger = common.get_logger(__name__)
 
 REPORT_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 FILINGS_SHOWN = 10  # sub_ids a report row shows as its evidence
+HOLD_ACTIONS = ("hold", "hold_address")  # the rows of an earlier file changes.py reads
 
 JOINED = "joined"
 SPLIT = "split"
@@ -46,9 +47,11 @@ def main() -> None:
     except ValueError as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
-    after = read_cleaned(arguments.file)
+    after = read_cleaned(paths.CLEANED_FILINGS)
     rows_after, rows_before = f"{len(after):,}", f"{len(before):,}"
-    logger.info("Comparing %s (%s rows) with %s (%s rows)", arguments.file.name, rows_after, earlier_name, rows_before)
+    logger.info(
+        "Comparing %s (%s rows) with %s (%s rows)", paths.CLEANED_FILINGS.name, rows_after, earlier_name, rows_before
+    )
     report = build_report(before, after, earlier_rules, identity_rules)
     waiting = report["reviewed"].eq(NO_SHARED_PROOF).sum()
     if waiting:
@@ -66,7 +69,6 @@ def _read_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="List what the cleaned file changed since an earlier one")
     parser.add_argument("--base", default="main", help="git branch or commit holding the earlier cleaned file")
     parser.add_argument("--base-file", type=Path, help="an earlier cleaned file on disk, read with today's rules")
-    parser.add_argument("--file", type=Path, default=paths.CLEANED_FILINGS, help="the cleaned file to compare")
     return parser.parse_args()
 
 
@@ -81,10 +83,12 @@ def read_cleaned_from_git(revision: str) -> pd.DataFrame:
 
 
 def read_identity_rules_from_git(revision: str) -> keys.IdentityRules:
-    """Read identity_rules.csv as it is at a git revision."""
+    """Read the hold rows of identity_rules.csv at a revision."""
+    shown = pd.read_csv(io.BytesIO(_show_from_git(revision, paths.IDENTITY_RULES)), dtype=str, keep_default_na=False)
+    held = shown[shown["action"].isin(HOLD_ACTIONS)]
     with tempfile.TemporaryDirectory() as folder:
         earlier = Path(folder) / paths.IDENTITY_RULES.name
-        earlier.write_bytes(_show_from_git(revision, paths.IDENTITY_RULES))
+        held.to_csv(earlier, index=False, lineterminator="\n")
         return keys.build_identity_rules(rules.read_rule_rows(earlier))
 
 

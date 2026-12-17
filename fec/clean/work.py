@@ -3,7 +3,7 @@
 import math
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
 
@@ -52,12 +52,12 @@ class CompanyNames:
     """The reviewed company names of employer_rules.csv, as build_company_names reads them."""
 
     # A spelling (employer_rule_key) -> its reviewed name, for every donor.
-    aliases: dict[str, str] = field(default_factory=dict)
-    scoped: tuple[tuple[str, str, str], ...] = ()
-    apart_for_everyone: frozenset[frozenset[str]] = frozenset()
-    apart_for_one_donor: tuple[tuple[str, frozenset[str]], ...] = ()
-    companies: frozenset[str] = frozenset()
-    employer_names: frozenset[str] = frozenset()
+    aliases: dict[str, str]
+    scoped: tuple[tuple[str, str, str], ...]
+    apart_for_everyone: frozenset[frozenset[str]]
+    apart_for_one_donor: tuple[tuple[str, frozenset[str]], ...]
+    companies: frozenset[str]
+    employer_names: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -121,10 +121,8 @@ def _read_company_rule(row: dict[str, str]) -> tuple[str, str, str, str]:
     return row["variant"].upper(), row["canonical"].upper(), row["anchor_sub_id"], row["action"]
 
 
-def make_employer_rule_key(name: object) -> str:
+def make_employer_rule_key(name: str) -> str:
     """Normalize formatting only: keep words, order, legal forms."""
-    if not isinstance(name, str):
-        return ""
     name = name.upper().replace("&", " AND ")
     return " ".join(name.replace(",", " ").replace(".", "").split())
 
@@ -210,17 +208,15 @@ def build_occupations(rows: list[dict]) -> Occupations:
     )
 
 
-def get_reviewed_employer_name(name: object, company_names: CompanyNames) -> str:
+def get_reviewed_employer_name(name: str, company_names: CompanyNames) -> str:
     """Return the reviewed spelling of an employer name."""
-    if not isinstance(name, str):
-        return ""
     key = make_employer_rule_key(name)
     if key in company_names.aliases:
         return company_names.aliases[key]
     return _tidy_employer_name(name)
 
 
-def get_documented_employer_name(name: object, company_names: CompanyNames) -> str | None:
+def get_documented_employer_name(name: str, company_names: CompanyNames) -> str | None:
     """Return the reviewed name of a company spelling."""
     return company_names.aliases.get(make_employer_rule_key(name))
 
@@ -310,10 +306,8 @@ def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str,
 
 
 @cache
-def read_status_word(text: object) -> str | None:
+def read_status_word(text: str) -> str | None:
     """Return the status a text means, slips included."""
-    if not isinstance(text, str):
-        return None
     letters = common.keep_letters(text.upper())
     if len(letters) < _SHORTEST_STATUS_TEXT:
         return None
@@ -351,7 +345,7 @@ def _choose_status(statuses: set[str]) -> str:
     return "SELF-EMPLOYED" if "SELF-EMPLOYED" in statuses else ""
 
 
-def make_company_spelling_key(name: object) -> str:
+def make_company_spelling_key(name: str) -> str:
     """Return the name without THE and legal form."""
     parts = make_employer_rule_key(name).split()
     if len(parts) > 1 and parts[0] == "THE":

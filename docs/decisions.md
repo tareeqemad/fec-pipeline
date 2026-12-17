@@ -889,3 +889,19 @@ Left for the owner:
 - `changes.py --base` reads the earlier `identity_rules.csv` with today's columns: a base older than the last
   change of that file's columns stops with the column error, and `--base-file` is the way then.
 - `fec/` is 5,200 lines, not the 3,600 aimed at.
+
+## Leftovers removed (2026-12-17)
+
+A Fable audit of main (d2e499b) listed what has no function; the rows were removed in a scratch copy first and the
+cleaned files, the key cache and every report stayed byte-identical. Removed: 56 identity rows (proposed joins whose
+filings already share a donor key, `separate` rows with a side no filing has, the SUNPAC name row the sub_id row
+replaces, the five `entity_type` rows the FEC's ORG code already gives, with that action, and `donor_name` rows that
+give the name shown anyway), 36 filing corrections that change no cell, 24 employer rows (variants nobody files,
+donor rows repeating a global row), 600 office rows that are not a publishable primary office, 842 cache entries no
+map can place (PO boxes, no street), `quality_gates.json` with its writer, unused parameters and guards, and stale
+`.gitignore` lines. Kept on purpose: occupation rows for texts not filed today, `separate`, verified `merge_keys` and
+`apart` rows (each guards a later pull), primary offices of companies not filed today, every other cache entry, the
+FEC's contributor ID and image number, `replaced_filings.csv`, and the research files rule sources cite.
+`changes.py` reads only the `hold` rows of the earlier file, so an action that went since does not stop it.
+Measured: `changes.py --base main` says no change; a local load gives 228,031 contributions, 20,377 donors and
+8,235 employers with an office, as before.
