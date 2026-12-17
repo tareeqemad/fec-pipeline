@@ -46,9 +46,9 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,603 |
-| Confirmed individual keys | 20,865 |
-| Confirmed individual keys totaling at least $500 | 13,559 |
+| Profiles including organizations and held groups | 21,602 |
+| Confirmed individual keys | 20,864 |
+| Confirmed individual keys totaling at least $500 | 13,558 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
@@ -150,7 +150,28 @@ earlier review snapshot only for the approved links.
 | Jacob Kupietzky | 2 | `c588f00d0718` | 44 | $94,650 |
 | Jacqueline Muss | 2 | `d20bb8e16444` | 26 | $162,800 |
 
-Run `python changes.py --base beda548`. Exactly 21 receipts changed donor key.
-All 1,030 filing separations still hold. No receipt changed amount, name or
-identity status. The $500 threshold counts 11,957 keys above it and 1,602
+At the end of the 779-name review, 21 receipts had changed donor key relative to `beda548`.
+All 1,030 filing separations held at that stage. No receipt changed amount, name or
+identity status. The $500 threshold counted 11,957 keys above it and 1,602
 exactly at it, across all committees and periods in the snapshot.
+
+## McCannell decision after `661fac3`
+
+The 988-group review used `2e81779` as its baseline. Of 74 pairs with
+possible alternate names in recipient filings, only group 173 was approved.
+Three recipient committees reported Christopher for receipts filed under Chris.
+The dates, amounts, street, unit, city, state, full ZIP and employer matched.
+The filing pairs and document links are in the McCannell row of
+`data/rules/identity_rules.csv`. This replaces one provisional separation.
+
+Run `python changes.py --base 661fac3` for the isolated change. The 36 Chris
+receipts ($30,000) joined 135 Christopher receipts ($104,750) under
+`9a741428fb3f`. Only the donor key and displayed first name changed on those
+36 rows. The 171 receipts total $134,750. All 1,029 remaining separation
+rules still hold. The individual count at $500 or more fell by one.
+
+The remaining 73 pairs cover 2,287 source receipts ($7,625,564).
+Of these pairs, 63 had one possible recipient match and ten had multiple
+matches. The 88 recipient records are corroborating evidence only. Their
+amounts are excluded from the source totals. All 73 pairs remain separate
+pending stronger evidence. This does not establish distinct legal identities.
