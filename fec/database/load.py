@@ -95,6 +95,7 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     expected_status = df["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
     if not df["identity_status"].eq(expected_status).fillna(False).all():
         raise ValueError("Identity status does not match hold rules")
+    keys.check_separated_filings(df, reviewed_rules.identity)
     check_one_name_per_donor(df, held_keys)
     if paths.RAW_FILINGS.exists():
         check_raw_filings(common.read_text_csv(paths.RAW_FILINGS), df)
@@ -256,13 +257,15 @@ def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
         "two_year_transaction_period",
         "contribution_receipt_amount",
         "donor_key",
+        "contribution_receipt_date",
     ]
     expected = {
-        str(sid): (transaction, committee, int(period), common.exact_amount(amount), key)
-        for sid, transaction, committee, period, amount, key in df[columns].itertuples(index=False, name=None)
+        str(sid): (transaction, committee, int(period), common.exact_amount(amount), key, day)
+        for sid, transaction, committee, period, amount, key, day in df[columns].itertuples(index=False, name=None)
     }
     cursor.execute("""
-        SELECT c.sub_id, c.transaction_id, cm.committee_short, c.election_cycle, c.amount, d.donor_key
+        SELECT c.sub_id, c.transaction_id, cm.committee_short, c.election_cycle, c.amount, d.donor_key,
+               to_char(c.receipt_date, 'YYYY-MM-DD')
         FROM contributions c JOIN committees cm USING (committee_id) JOIN donors d USING (donor_id)
         JOIN donor_addresses a ON a.donor_address_id = c.donor_address_id AND a.donor_id = c.donor_id
         LEFT JOIN donor_employments e ON e.donor_employment_id = c.donor_employment_id

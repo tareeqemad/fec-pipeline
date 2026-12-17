@@ -7,8 +7,8 @@ import pytest
 
 from fec import common, paths, pull
 from fec.database import load
-from fec.match import keys
-from tests import test_hard_rules
+from fec.match import keys, proof
+from tests import rule_rows, test_hard_rules
 
 
 def test_candidate_committee_ids_survive_renames_and_name_collisions():
@@ -36,11 +36,19 @@ def test_swapped_amounts_pass_totals_but_stop_the_load():
             "two_year_transaction_period": [2024] * 2,
             "contribution_receipt_amount": [100.21, 200.32],
             "donor_key": ["x", "y"],
+            "contribution_receipt_date": ["2024-01-02", "2024-01-03"],
         }
     )
     load.check_loaded_totals(test_hard_rules.TotalsCursor([(1, 2024, 2, Decimal("300.53"))]), df)
-    rows = [(1, "A", "AIPAC", 2024, Decimal("100.21"), "x"), (2, "B", "AIPAC", 2024, Decimal("200.32"), "y")]
+    rows = [
+        (1, "A", "AIPAC", 2024, Decimal("100.21"), "x", "2024-01-02"),
+        (2, "B", "AIPAC", 2024, Decimal("200.32"), "y", "2024-01-03"),
+    ]
     load.check_loaded_filings(test_hard_rules.TotalsCursor(rows), df)
+    with pytest.raises(RuntimeError, match="sub_id 1"):
+        load.check_loaded_filings(
+            test_hard_rules.TotalsCursor(rows), df.assign(contribution_receipt_date=["2024-01-03", "2024-01-02"])
+        )
     with pytest.raises(RuntimeError, match="sub_id 1"):
         load.check_loaded_filings(
             test_hard_rules.TotalsCursor(rows), df.iloc[::-1].assign(contribution_receipt_amount=[100.21, 200.32])
@@ -121,3 +129,21 @@ def test_scan_rejects_duplicate_and_estimated_results():
         pull.scan_period(
             iter([{"results": [row], "pagination": {"count": 1, "is_count_exact": False}}]), "C00000001", 2026
         )
+
+
+@pytest.mark.parametrize("suffix", ["JR", "JR.", "SR.", "III"])
+def test_generation_between_commas_stays_out_of_given_name(suffix):
+    filed = proof.read_filed_name(f"SMITH, {suffix}, SAM")
+    assert filed.suffix == suffix.rstrip(".")
+    assert filed.first == "SAM"
+    assert filed.middle == ""
+    assert not proof.read_filed_name("SMITH, JR").first
+
+
+def test_cleaned_file_cannot_bypass_a_filing_separation():
+    rules = rule_rows.identity_rules(
+        {"action": "separate_filings", "sub_id_a": "1", "sub_id_b": "2", "evidence": "uncertain"}
+    )
+    df = pd.DataFrame({"sub_id": ["1", "2"], "donor_key": ["one", "one"]})
+    with pytest.raises(ValueError, match="Separated filings"):
+        keys.check_separated_filings(df, rules)

@@ -83,6 +83,11 @@ def read_filed_name(name: str) -> FiledName:
     words = frozenset(token for token in common.WORD_TOKEN_RE.findall(name) if token not in NAME_SUFFIXES)
     last, comma, given = name.partition(",")
     suffixes = set()
+    middle, separator, rest = given.partition(",")
+    between = middle.strip().replace(".", "")
+    if separator and rest.strip() and between in GENERATION_SUFFIXES:
+        suffixes.add(between)
+        given = rest.strip()
     for part in (last, given):
         tokens = common.WORD_TOKEN_RE.findall(part)
         if tokens and tokens[-1] in GENERATION_SUFFIXES:

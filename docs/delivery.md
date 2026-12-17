@@ -1,0 +1,61 @@
+# Delivery checks
+
+This review covers the snapshot on `fix/fec-identity-and-amounts`. Check out the review branch
+before following the [setup and offline checks](../README.md). Use `git status --short --branch`
+to verify the branch. Do not run the reset command against a shared application database.
+
+## What was tested
+
+A fresh checkout and Python 3.12 environment installed the pinned dependencies, ran the tests
+and rebuilt the snapshot from the committed raw CSV using the geocode cache. The load used
+a new PostgreSQL 17 database. No live pull, occupation classification or new geocoding
+is needed to reproduce the committed figures.
+
+Run the following as the read-only `fec_app` role after loading. Each receipt belongs in
+the total once. The profile view summarizes the same receipts, so adding the two totals
+would double count them.
+
+```sql
+SELECT count(*) AS receipts, count(DISTINCT receipt_id) AS unique_receipts,
+       sum(amount) AS dollars,
+       count(*) FILTER (WHERE identity_status = 'held') AS held_receipts,
+       sum(amount) FILTER (WHERE identity_status = 'held') AS held_dollars
+FROM giving;
+
+SELECT count(*) AS profiles, sum(donation_count) AS receipts,
+       sum(total_amount) AS dollars
+FROM mv_donor_profile;
+
+SELECT count(DISTINCT donor_key) AS individual_keys
+FROM giving
+WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed';
+```
+
+| Check | Expected for this snapshot |
+| --- | ---: |
+| Receipts and unique receipt IDs | 228,100 |
+| Total in either view | $396,137,171.81 |
+| Held receipts included in total | 87 |
+| Held amount | $78,619.00 |
+| Profiles including organizations and held groups | 20,976 |
+| Confirmed individual keys | 20,259 |
+
+For a later pull, reconcile changes against that pull's raw snapshot. Do not enforce these
+historical counts on new data. A complete load checks dates, amounts, filing IDs, transaction IDs,
+committees, cycles and donor keys. A reviewed pair of separated filings cannot share one key.
+
+## Identity review boundaries
+
+The independent check sampled 300 of 10,395 confirmed individual keys with at least two
+receipts outside the earlier 551 groups. It sampled sorted keys at commit `0b0cff1` with
+Python 3.12 and `random.Random(20261217).sample(keys, 300)`. The 2,658 sampled receipts
+totaled $6,164,882.50. All sampled amounts matched the archived FEC comparison.
+The review examined raw names, generation suffixes, addresses, employment and previous decisions.
+It found a missed generation suffix between commas. The filings with JR and those without
+it now remain separate pending proof. This does not establish kinship.
+
+The sample excludes single-receipt keys. It cannot establish a population error rate.
+Identical names in one ZIP can still share a profile. Keep unproven matches separate,
+use the [review guide](review_guide.md) for exceptions, and never describe a key count
+as an exact count of people. Addresses without coordinates can use a ZIP centroid in
+the profile view. That point approximates the ZIP, not the donor's home.

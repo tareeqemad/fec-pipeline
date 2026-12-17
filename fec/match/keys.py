@@ -181,6 +181,14 @@ def find_held_keys(identity_rules: IdentityRules) -> set[str]:
     return {build_hold_key(group) for group in groups}
 
 
+def check_separated_filings(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
+    """Reject joins between explicitly separated filing anchors."""
+    assigned = dict(zip(df["sub_id"], df["donor_key"], strict=True))
+    for a, b in identity_rules.separate_filings:
+        if a in assigned and assigned[a] == assigned.get(b):
+            raise ValueError(f"Separated filings {a} and {b} were joined under {assigned[a]}")
+
+
 def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """Stop on a donor with JR and SR, or separated."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
@@ -188,10 +196,7 @@ def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
-    assigned = dict(zip(df["sub_id"], df["donor_key"], strict=True))
-    for a, b in identity_rules.separate_filings:
-        if a in assigned and assigned[a] == assigned.get(b):
-            raise ValueError(f"Separated filings {a} and {b} were joined under {assigned[a]}")
+    check_separated_filings(df, identity_rules)
     for donor_key, filings in people.groupby("donor_key"):
         pair = find_separated_places(filings, identity_rules)
         if pair:

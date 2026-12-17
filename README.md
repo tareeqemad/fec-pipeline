@@ -1,6 +1,6 @@
 # FEC Pipeline
 
-Pulls political contributions from the FEC, cleans them, puts each address on the map and loads everything into
+Pulls political contributions from the FEC, cleans them, geocodes eligible addresses and loads everything into
 PostgreSQL. Every decision a person made is a row in `data/rules/`, with its reason and a link.
 
 ## What you need
@@ -64,8 +64,31 @@ ALTER DEFAULT PRIVILEGES FOR ROLE fec_owner IN SCHEMA public GRANT SELECT ON TAB
 
 `fec_owner` loads the data; `fec_app` only reads it (the website uses that one).
 
-Open `.env` and set `PG_PASSWORD` (the `fec_owner` password), `FEC_API_KEY` and, if you will categorize,
-`ANTHROPIC_API_KEY`. Never commit `.env`.
+Set `PG_PASSWORD` in `.env` for the dedicated `fec_owner` login. Only new pulls need `FEC_API_KEY`.
+Only occupation categorization needs `ANTHROPIC_API_KEY`. Never commit `.env`.
+
+### Verify a checkout without credentials
+
+From the checked-out branch, with the virtual environment active, run these commands in order.
+They use the committed raw snapshot and cache. The database, external APIs and map services
+are optional for this check. Run it in a fresh checkout because it rewrites generated files.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m pytest -q tests
+python clean.py
+python geocode.py --cache-only
+git diff --exit-code -- data/output data/cache/donor_keys.csv
+```
+
+Compare against the remote main branch with `python changes.py --base origin/main` after fetching it.
+Review any differences before loading. See [the delivery checklist](docs/delivery.md).
+
+### Load a dedicated database
+
+**Warning**  `loader.py --reset` drops public tables and views owned by `fec_owner` and can
+drop dependent objects. Use a dedicated database. Check the host and database name before running it.
 
 The project comes with the data already cleaned. To load it now:
 
@@ -85,7 +108,7 @@ python pull.py C00710848 --period 2026
 python pull.py C00799031 --period 2026
 python clean.py
 python geocode.py
-python changes.py
+python changes.py --base origin/main
 python loader.py --reset
 ```
 
@@ -97,12 +120,12 @@ python loader.py --reset
 | `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |
 | `loader.py --reset` | Rebuilds the database from the cleaned files, all or nothing, and checks each transaction and the totals before it saves |
 
-If the first `clean.py` says `New occupations: N`, run `python categorize.py`, then `python clean.py` again.
+If `clean.py` reports new occupations, review them before optionally running `python categorize.py`. After changing any rules, repeat cleaning, geocoding and change review before loading.
 
 ### Reading donor totals
 
-Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when counting identified people in
-`giving`. Keep the `held` rows in financial reconciliation and show their amount separately. Each held key is an
+Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when counting individual donor keys in
+`giving`. Use `COUNT(DISTINCT donor_key)`. These are analytical groups. A person may have multiple keys. Keep the `held` rows in financial reconciliation and show their amount separately. Each held key is an
 unresolved group. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
 uses the address and employment on that filing.
 
