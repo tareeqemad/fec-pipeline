@@ -1,0 +1,117 @@
+"""Check receipt details, unresolved names and reset scope."""
+
+import re
+from unittest.mock import MagicMock
+
+import pandas as pd
+import pytest
+
+from fec import paths
+from fec.database import load, tables
+
+
+def test_held_groups_never_take_the_latest_name(monkeypatch):
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3"],
+            "contribution_receipt_date": ["2024-01-01"] * 3,
+            "donor_key": ["x", "x", "y"],
+            "entity_type": ["INDIVIDUAL"] * 3,
+            "identity_status": ["held", "held", "confirmed"],
+            "contributor_first_name": ["A", "B", "C"],
+            "contributor_last_name": ["D", "E", "F"],
+        }
+    )
+    write = MagicMock()
+    monkeypatch.setattr(tables, "insert_rows", write)
+    tables.load_donors(None, df)
+    names = write.call_args.args[2].set_index("donor_key")[["first_name", "last_name"]]
+    assert names.loc["x"].isna().all()
+    assert names.loc["y"].tolist() == ["C", "F"]
+
+
+@pytest.mark.parametrize("index", [3, 4, 8, 10, 11, 12, 13, 14])
+def test_wrong_details_for_same_donor_stop_load(index):
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "donor_key": ["x", "x"],
+            "entity_type": ["INDIVIDUAL"] * 2,
+            "identity_status": ["confirmed"] * 2,
+            "contributor_street_1": ["1 ELM ST", "2 MAIN ST"],
+            "contributor_street_2": [None, "UNIT 3"],
+            "contributor_city": ["BOSTON"] * 2,
+            "contributor_state": ["MA"] * 2,
+            "contributor_zip": ["02110"] * 2,
+            "latitude": [42.0, None],
+            "longitude": [-71.0, None],
+            "contributor_employer": ["ACME", None],
+            "contributor_occupation": ["LAWYER", None],
+            "occupation_category": ["LEGAL", None],
+            "employer_status": [None, "retired"],
+            "previous_employer": [None, "ACME"],
+        }
+    )
+    rows = [
+        [
+            1,
+            "confirmed",
+            "INDIVIDUAL",
+            "1 Elm St",
+            None,
+            "Boston",
+            "MA",
+            "02110",
+            42.0,
+            -71.0,
+            "Acme",
+            "Lawyer",
+            "Legal",
+            None,
+            None,
+        ],
+        [
+            2,
+            "confirmed",
+            "INDIVIDUAL",
+            "2 Main St",
+            "Unit 3",
+            "Boston",
+            "MA",
+            "02110",
+            None,
+            None,
+            None,
+            None,
+            None,
+            "retired",
+            "Acme",
+        ],
+    ]
+    cursor = MagicMock()
+    cursor.__iter__.return_value = rows
+    load.check_loaded_details(cursor, df)
+    rows[0][index] = rows[1][index]
+    with pytest.raises(RuntimeError, match="sub_id 1"):
+        load.check_loaded_details(cursor, df)
+
+
+def test_reset_rejects_unrelated_tables_even_when_owner_matches():
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (load.DATABASE_OWNER,)
+    cursor.fetchall.return_value = [("other", "TABLE", load.DATABASE_OWNER)]
+    with pytest.raises(RuntimeError, match="Unexpected public objects"):
+        load.reset_schema(cursor)
+    assert all("DROP " not in call.args[0] for call in cursor.execute.call_args_list)
+
+
+def test_reset_covers_only_declared_objects_without_cascade():
+    schema = paths.DATABASE_SCHEMA.read_text(encoding="utf-8")
+    objects = re.findall(r"CREATE (?:OR REPLACE )?(?:MATERIALIZED VIEW|TABLE|VIEW) (\w+)", schema)
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (load.DATABASE_OWNER,)
+    cursor.fetchall.return_value = [(name, "TABLE", load.DATABASE_OWNER) for name in objects]
+    load.reset_schema(cursor)
+    sql = cursor.execute.call_args.args[0]
+    assert "CASCADE" not in sql
+    assert set(re.findall(r"public\.(\w+)", sql)) == set(objects)

@@ -87,8 +87,9 @@ Review any differences before loading. See [the delivery checklist](docs/deliver
 
 ### Load a dedicated database
 
-**Warning**  `loader.py --reset` drops public tables and views owned by `fec_owner` and can
-drop dependent objects. Use a dedicated database. Check the host and database name before running it.
+**Warning**  `loader.py --reset` replaces the pipeline tables and views in `public` within one
+transaction. Use a dedicated database and check the host and database name first. Unexpected
+public tables or views and dependencies outside the reset list can block the reset.
 
 The project comes with the data already cleaned. To load it now:
 
@@ -100,7 +101,10 @@ It ends with `Database load committed.`
 
 ## 2. Each time you want new data
 
-Run these in order. Retry a failed pull before cleaning. A partial scan leaves the raw file in place.
+Run these commands one at a time in the same checkout. Do not overlap pulls, cleaning or loads.
+A partial scan leaves the raw file in place. If publication was interrupted, retry the pull first.
+It finishes the staged changes before the next scan. Do not delete `data/raw/.pull-pending.tmp`.
+A conflicting local edit requires reconciliation with the staged file before retrying.
 
 ```bash
 python pull.py C00797670 --period 2026
@@ -120,13 +124,14 @@ python loader.py --reset
 | `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |
 | `loader.py --reset` | Rebuilds the database from the cleaned files, all or nothing, and checks each transaction and the totals before it saves |
 
-If `clean.py` reports new occupations, review them before optionally running `python categorize.py`. After changing any rules, repeat cleaning, geocoding and change review before loading.
+If `clean.py` reports new occupations, review them before optionally running `python categorize.py`. Suggestions go to `data/reports/occupation_proposals.csv`. A human must approve each change.
+After changing any rules, repeat cleaning, geocoding and change review before loading.
 
 ### Reading donor totals
 
 Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when counting individual donor keys in
 `giving`. Use `COUNT(DISTINCT donor_key)`. These are analytical groups. A person may have multiple keys. Keep the `held` rows in financial reconciliation and show their amount separately. Each held key is an
-unresolved group. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
+unresolved group. Names of held groups are NULL in PostgreSQL. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
 uses the address and employment on that filing.
 
 For a candidate committee filed as CCM, a valid FEC committee ID determines its key. Keep
@@ -145,6 +150,8 @@ in them is joined or changed until you write a row.
 
 | Report | What it holds |
 | --- | --- |
+| `namesake_review.csv` | Conflicting address and work indicators within one name, key, ZIP and year. See the [eight reviewed keys](docs/namesake_review.md) |
+| `occupation_proposals.csv` | Optional suggestions from the last successful classification run |
 | `new_occupations.csv` | Occupations with no category yet |
 | `identity_proposals.csv` | Donors that may be one person, kept apart until proven |
 | `name_forms.csv` | Donors who file two first names that no row links |
@@ -185,6 +192,7 @@ The full table of rows, with examples, is in [`docs/review_guide.md`](docs/revie
 | `data/output/` | The two cleaned files the database loads: filings and company offices |
 | `data/reports/` | The lists to read (not kept in git) |
 | `data/rules/` | Your reviewed decisions |
+| `data/pending/` | Inactive decisions awaiting owner review. These never enter the pipeline |
 | `data/config/` | `words.csv`, the one vocabulary file the code reads |
 | `data/reference/` | Committees, company offices, leaders (`leadership.csv`), states, ZIP centres and counties |
 | `data/cache/` | Map points and donor keys from earlier runs. Keep it |

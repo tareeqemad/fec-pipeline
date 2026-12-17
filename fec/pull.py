@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec import common, paths, rules
+from fec import common, paths, publication, rules
 
 logger = common.get_logger(__name__)
 
@@ -75,7 +75,7 @@ def main() -> None:
     try:
         logger.info("FEC pull - %s, period %s, full period, new records only", committee_id, period)
         pull_committee(committee_id, period)
-    except PullError as error:
+    except (OSError, ValueError, PullError) as error:
         logger.error("  %s", error)
         raise SystemExit(1) from error
     logger.info("Done. Run clean.py next to process the new data.")
@@ -85,6 +85,7 @@ def pull_committee(committee_id: str, period: int) -> None:
     """Publish one complete period without exposing partial pages."""
     query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
+    publication.recover([paths.REPLACED_FILINGS, *rules.find_rule_paths(), paths.DONOR_KEYS_CACHE, paths.RAW_FILINGS])
     saved = read_saved_rows()
     current = scan_period(iter_pages(query), committee_id, period)
     known = {row["sub_id"] for row in _select_period_rows(saved, committee_id, period)}
@@ -98,12 +99,20 @@ def pull_committee(committee_id: str, period: int) -> None:
         if sid in current:
             check_existing(row, current[sid])
     gone = known - current.keys()
-    if gone:
-        record_replacements(saved, committee_id, period, current)
     if gone or additions:
         kept = [row for row in saved if row["sub_id"] not in gone]
-        common.write_rows_atomic(paths.RAW_FILINGS, COLUMNS, kept + list(additions.values()))
+        files = record_replacements(saved, committee_id, period, current) if gone else {}
+        files[paths.RAW_FILINGS] = (COLUMNS, kept + list(additions.values()))
+        publication.publish(files)
     logger.info("[DONE] %s / %s: new=%s removed=%s", committee_id, period, len(additions), len(gone))
+
+
+def _source_text(field: str, value: object) -> str:
+    """Compare API text despite escaped apostrophes in older exports."""
+    text = "" if value is None else str(value)
+    if field in {"contributor_name", "contributor_employer", "contributor_occupation"}:
+        return text.replace("''", "'")
+    return text
 
 
 def check_existing(saved: dict, reported: dict) -> None:
@@ -112,6 +121,14 @@ def check_existing(saved: dict, reported: dict) -> None:
     amount = "contribution_receipt_amount"
     if read_amount(sid, saved[amount]) != reported[amount] or saved["transaction_id"] != reported["transaction_id"]:
         raise PullError(f"sub_id {sid} changed transaction or amount; review before updating")
+
+    changed = [
+        field
+        for field in COLUMNS
+        if field != amount and _source_text(field, saved[field]) != _source_text(field, reported[field])
+    ]
+    if changed:
+        raise PullError(f"sub_id {sid} changed {', '.join(changed)}; review before updating")
 
 
 def _build_query(committee_id: str, period: int) -> dict:
@@ -273,32 +290,28 @@ def read_amount(sub_id: str, amount: object) -> Decimal:
         raise PullError(f"sub_id {sub_id}: {error}") from error
 
 
-def record_replacements(saved: list[dict], committee_id: str, period: int, current_ids: dict[str, dict]) -> None:
+def record_replacements(saved: list[dict], committee_id: str, period: int, current_ids: dict[str, dict]) -> dict:
     """Record withdrawals and move anchors to replacement transactions."""
     in_period = _select_period_rows(saved, committee_id, period)
     successor = {row["transaction_id"]: sid for sid, row in current_ids.items()}
     gone = [row for row in in_period if row["sub_id"] not in current_ids]
-    if not gone:
-        return
     new_id_of = {row["sub_id"]: successor.get(row["transaction_id"], "") for row in gone}
 
-    is_new = not paths.REPLACED_FILINGS.exists() or paths.REPLACED_FILINGS.stat().st_size == 0
-    with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        if is_new:
-            writer.writerow(REPLACED_COLUMNS)
-        for row in gone:
-            old = row["sub_id"]
-            writer.writerow(
-                [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
-            )
-    _move_anchors({old: new for old, new in new_id_of.items() if new})
-    withdrawn = sum(1 for new in new_id_of.values() if not new)
-    logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
+    history = []
+    if paths.REPLACED_FILINGS.exists() and paths.REPLACED_FILINGS.stat().st_size:
+        history = common.read_rows(paths.REPLACED_FILINGS)
+    for row in gone:
+        old = row["sub_id"]
+        values = [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
+        history.append(dict(zip(REPLACED_COLUMNS, values, strict=True)))
+    files = {paths.REPLACED_FILINGS: (REPLACED_COLUMNS, history)}
+    files.update(_move_anchors({old: new for old, new in new_id_of.items() if new}))
+    return files
 
 
-def _move_anchors(new_id_of: dict[str, str]) -> None:
+def _move_anchors(new_id_of: dict[str, str]) -> dict:
     """Point rule rows and key cache at replacing filings."""
+    files = {}
     for path in [*rules.find_rule_paths(), paths.DONOR_KEYS_CACHE]:
         if not path.exists():
             continue
@@ -309,4 +322,5 @@ def _move_anchors(new_id_of: dict[str, str]) -> None:
         for row, column in moved:
             row[column] = new_id_of[row[column]]
         if moved:
-            common.write_rows_atomic(path, list(rows[0]), rows)
+            files[path] = (list(rows[0]), rows)
+    return files

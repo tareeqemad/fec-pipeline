@@ -75,12 +75,13 @@ def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:
 
 
 def load_donors(cursor: Any, df: pd.DataFrame) -> None:
-    """Load each donor; a hold group takes its latest name."""
+    """Load donors without attributing unresolved groups to named people."""
     latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
     donors = number_rows(
         latest[["donor_key", "entity_type", "identity_status", *names]].rename(columns=names), ["donor_key"], "donor_id"
     )
+    donors.loc[donors["identity_status"].eq("held"), list(names.values())] = None
     insert_rows(cursor, "donors", donors)
     df["donor_id"] = find_ids(df[["donor_key"]], donors[["donor_key", "donor_id"]])
 

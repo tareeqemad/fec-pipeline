@@ -8,7 +8,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec import common, geocode, paths, rules
+from fec import common, geocode, paths, publication, rules
 from fec.clean import addresses, names, work
 from fec.match import donor_names, phases, proof
 
@@ -43,6 +43,10 @@ def main() -> None:
     """Clean the raw filings, check them and save."""
     start = time.perf_counter()
     common.load_env()
+    try:
+        publication.require_complete()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     if not paths.RAW_FILINGS.exists():
         logger.error("%s is missing: run python pull.py first.", paths.RAW_FILINGS)
         raise SystemExit(1)
@@ -149,6 +153,7 @@ def _save_donor_keys(matched: pd.DataFrame) -> None:
 def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     """Write each report and log its row count."""
     reports = (
+        (paths.REPORTS_DIR / "namesake_review.csv", "Same-name groups for review", list_namesakes(output, raw)),
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
         (
             paths.EMPLOYER_SPELLINGS_REPORT,
@@ -168,6 +173,35 @@ def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, revie
         common.write_csv_atomic(report, path)
         if len(report):
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
+
+
+def list_namesakes(output: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """Flag same-name groups with varying addresses and work."""
+    people = output.loc[common.find_confirmed_people(output)]
+    names = raw.set_index("sub_id")["contributor_name"]
+    fields = pd.DataFrame(
+        {
+            "donor_key": people["donor_key"],
+            "name": people["sub_id"].map(names),
+            "zip": people["contributor_zip"],
+            "year": pd.to_datetime(people["contribution_receipt_date"]).dt.year,
+            "house": people["contributor_street_1"].str.extract(r"^(\d+)", expand=False),
+            "employer": people["contributor_employer"],
+            "occupation": people["contributor_occupation"],
+            "sub_id": people["sub_id"],
+            "amount": people["contribution_receipt_amount"],
+        }
+    )
+    groups = ["donor_key", "name", "zip", "year"]
+    facts = ["house", "employer", "occupation"]
+    complete = fields.replace("", pd.NA).dropna()
+    counts = complete.groupby(groups)[facts].transform("nunique")
+    flagged = complete.loc[counts.min(axis=1) > 1]
+    report = flagged.groupby(groups).agg(
+        filings=("sub_id", "size"), money=("amount", "sum"), sub_ids=("sub_id", lambda ids: " ".join(sorted(ids)))
+    )
+    report["money"] = report["money"].round(2)
+    return report.reset_index().sort_values(["money", "donor_key"], ascending=[False, True])
 
 
 def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:

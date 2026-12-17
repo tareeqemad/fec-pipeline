@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec import common, paths, rules
+from fec import common, paths, publication, rules
 from fec.match import keys, proof
 
 logger = common.get_logger(__name__)
@@ -38,6 +38,7 @@ def main() -> None:
     """Compare, write both reports, stop on unreviewed changes."""
     arguments = _read_arguments()
     try:
+        publication.require_complete()
         identity_rules = keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES))
         if arguments.base_file:
             before, earlier_name = read_cleaned(arguments.base_file), str(arguments.base_file)
@@ -105,6 +106,35 @@ def _show_from_git(revision: str, file: Path) -> bytes:
     return shown.stdout
 
 
+def _align_amendments(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
+    """Compare reissued transactions under their current filing IDs."""
+    missing = before.index.difference(after.index)
+    history = paths.REPLACED_FILINGS
+    if missing.empty or not history.exists() or not history.stat().st_size:
+        return before
+    successors = {}
+    for row in common.read_rows(history):
+        old, new = row["old_sub_id"], row["new_sub_id"]
+        if old in successors and successors[old] != new:
+            raise ValueError(f"Conflicting successors for sub_id {old}")
+        successors[old] = new
+    renamed = {}
+    for original in missing:
+        seen = set()
+        current = original
+        while current in successors and current not in after.index:
+            if current in seen:
+                raise ValueError(f"Circular replacement for sub_id {original}")
+            seen.add(current)
+            current = successors[current]
+        if current in after.index:
+            renamed[original] = current
+    aligned = before.rename(index=renamed)
+    if not aligned.index.is_unique:
+        raise ValueError("Several earlier filings share one replacement")
+    return aligned
+
+
 def build_report(
     before: pd.DataFrame,
     after: pd.DataFrame,
@@ -112,6 +142,7 @@ def build_report(
     identity_rules: keys.IdentityRules,
 ) -> pd.DataFrame:
     """Compare two cleaned files and return the report rows."""
+    before = _align_amendments(before, after)
     before = add_status_and_name(before, keys.find_held_keys(earlier_rules))
     after = add_status_and_name(after, keys.find_held_keys(identity_rules))
     earlier_per_key = _map_keys_of_confirmed(before, after, "after", "before")

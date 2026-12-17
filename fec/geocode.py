@@ -12,7 +12,7 @@ from itertools import combinations
 import pandas as pd
 import requests
 
-from fec import common, paths, rules
+from fec import common, paths, publication, rules
 from fec.clean import addresses
 
 logger = common.get_logger(__name__)
@@ -60,6 +60,10 @@ def main() -> None:
     arguments = parser.parse_args()
     start = time.perf_counter()
     common.load_env()
+    try:
+        publication.require_complete()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     if not paths.CLEANED_FILINGS.exists():
         logger.error("No cleaned CSV found. Run python clean.py first.")
         raise SystemExit(1)

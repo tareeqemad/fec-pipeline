@@ -30,3 +30,6 @@ Thumbs.db
 
 # Lists and checks each run writes for the owner to read; only categorize.py reads one back (new_occupations.csv)
 data/reports/
+
+# Interrupted FEC publications must be recovered locally.
+data/raw/.pull-*.tmp/

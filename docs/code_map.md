@@ -17,8 +17,10 @@ constant of `fec/paths.py`; the project's own code is imported as modules (`from
 
 `main` checks the committee against `data/reference/committees.csv` and rounds the period; `pull_committee` reads the
 saved filings (`read_saved_rows`) and asks every page (`iter_pages`, `fetch_page`). `scan_period` checks
-the count and identifiers, then `check_existing` compares saved transactions and amounts.
-`record_replacements` moves anchors before `common.write_rows_atomic` publishes the full raw snapshot. Every
+the count and identifiers, then `check_existing` compares the stored source fields.
+`record_replacements` plans history and anchor updates. `fec/publication.py` stages the changed files,
+checks their digests and replays an interrupted publication on retry. `changes._align_amendments`
+follows the replacement history so a new filing ID still participates in identity review. Every
 new filing carries the FEC's entity type, contributor ID and image number (`SOURCE_FIELDS`). A deep step raises
 `PullError` (a bad amount included); `main` logs it and stops.
 
@@ -52,8 +54,8 @@ name per donor).
 
 `main` reads `new_occupations.csv` (`read_new_occupations`, leaving out the texts the report marks `read_otherwise`),
 builds the request from the reviewed rows (`read_person_categories`, `build_request`, `read_reviewed_examples`), asks
-once per batch (`ask_claude`) and appends the answers to `occupations.csv` (`append_table_rows`, LF, the columns of
-`rules.RULE_FILES`), marked as not read by the owner. An API error or an answer not in the asked format stops it.
+once per batch (`ask_claude`), checks every requested ID (`validate_batch`) and writes proposals only
+after all batches pass (`write_proposals`). `--evaluate` compares a saved proposal file with later reviews offline.
 
 ## 3. `geocode.py` (`fec/geocode.py`): map points
 

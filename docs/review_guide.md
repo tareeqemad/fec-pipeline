@@ -6,7 +6,8 @@ What each warning of the run means, and where each reviewed decision goes. The s
 
 | Warning | What to do |
 | --- | --- |
-| `New occupations: N` | Run `python categorize.py`, then `python clean.py` again. The report lists the occupations no row of `data/rules/occupations.csv` gives a category, most money first; until a row exists they have no category. A misspelled or shortened occupation is a row there with its wording in `occupation`; a category you disagree with is changed in its row (write your own source) |
+| `New occupations: N` | Review `new_occupations.csv`. Optionally generate suggestions using `python categorize.py`. Follow the approval procedure below. |
+| `Same-name groups for review` | Read `namesake_review.csv` and compare each raw filing with its own source image. The screen does not change keys. |
 | `Company names that may be one company: N pairs` | Open `data/reports/employer_spellings.csv`, one row per pair. `kind` says what parts them: THE or a legal form (any donors), or one donor's two names a typing slip apart, one starting with the other (`ARDEA`, `ARDEA PARTNERS`), a second organisation after `/`, `;` or DBA, the initials of the other (`BMA`, `BRAMAN MANAGEMENT ASSOCIATION`), or the same words with some written short (`ROBICO MGMT`, `ROBICO MANAGEMENT`; the short words are the list `company_short_words` of `data/config/words.csv`). Each side has its filings, first and last date, how many donors file it and its reviewed name if a row gives one; `cut_at_38` marks a side filed at the FEC's 38 characters, which may be cut. Code joins none of them. Read who files each name, then add a row to `data/rules/employer_rules.csv`: `spelling` when they are one firm, `apart` when they are not or nothing proves it (with `anchor_sub_id` for that donor only); either row takes the pair off the list |
 | `Donors that may be one person, not joined: N` | Open `data/reports/identity_proposals.csv`, most money first. Each pair of donor keys appears once. For `proposed_merge`, one or more rows of `data/rules/identity_rules.csv` propose joining that pair. The report keeps each explanation and source in rule order, separated by vertical bars. Read all matching rules before changing any `review_status` to `verified_web` or `verified_fec`. A proposed rule alone never joins donors. Different pairs may share a donor, so never sum this report to total contributions. `no_shared_proof`: two donors of one name (or a nickname of it) in one state with no shared street, ZIP5 or employer, which code never joins (one name in one ZIP5 is one profile, so two ZIPs of one city stand apart without proof); read both sides (and the distance between the homes), and when the filings or the FEC's records prove one person, add a `merge_keys` row to `data/rules/identity_rules.csv` with its source, or a `separate` row with the two ZIP codes to record that they were read as two. `proof_not_joined`: two donors who share proof and whom a guard kept apart when their groups joined; a `merge_keys` row joins them. The kind is the matcher's reason for the two filings it compared: a side that a `merge_keys` row joined later can show a shared ZIP5 under `no_shared_proof`. `proof_refused`: two donors who share a fact that is not proof, named in `evidence` (one employer filed in two states with no state in common, or one ZIP5 where they file two first-name forms at two streets); code keeps them apart and a `merge_keys` row joins them. A row nobody writes leaves the donors as they are |
 | `Donors filing two first names no nickname links: N` | Open `data/reports/name_forms.csv`, most money first: each donor whose filings give two first names that no `nicknames` or `first_name_spellings` row of `data/config/words.csv` links (`forms`: HAL 266; HALLEY 1). The donor is shown under the first name filed most. When that is wrong, add a `donor_name` row to `data/rules/identity_rules.csv` with `anchor_sub_id`; when the two are a short form and its full name, add a `nicknames` row with its note. Either takes the donor off the list |
@@ -63,6 +64,8 @@ donor's other filings never give a filing a job or a category: the job a donor f
 
 ## Family and namesake checks
 
+See the [eight reviewed keys](namesake_review.md) for the evidence and one unresolved employment conflict.
+
 An individual donor key groups filings for analysis. It does not certify someone's legal identity.
 Never sum the identity proposal rows to calculate receipts. Reconcile the individual filings by `sub_id`.
 
@@ -92,3 +95,26 @@ In `data/rules/identity_rules.csv` use the following actions.
 The December 17 review started from commit `ff9e281`. It inspected 551 former groups and
 11,004 receipts. The comparison of name variants is intentionally conservative. Different keys
 can still refer to one person. The review only covers those groups.
+
+## Review and recovery
+
+- The 199 donor display names and 111 address corrections in `data/pending/` are inactive.
+  Preserve their source notes. For an approved decision, recheck the current filing IDs against
+  `data/raw/replaced_filings.csv`, record the approval and move just that row to the corresponding
+  active file. Pending copies retain their original IDs. Review any identity changes before loading.
+- `namesake_review.csv` flags confirmed individual keys sharing an exact raw name, cleaned ZIP
+  and year when house number, employer and occupation each vary among complete rows.
+  The same pair of filings need not differ on all three fields. Missing fields and households
+  sharing one house number limit this screen. Compare all filings for the key before acting.
+- Archive `occupation_proposals.csv` before the next successful run replaces it. Reject
+  `UNSURE` or incorrect answers. For accepted category labels use a reviewed row in
+  `occupations.csv` with source starting `reviewed: categorize.py`, the review evidence and
+  empty occupation and status fields. This label is applied after reading the job and cannot
+  turn an employer into a job. Rows whose source starts with `categorize.py` are ignored.
+- Evaluate saved suggestions with `python categorize.py --evaluate PATH` after independent
+  human review. Use occupations absent from the model examples, include abstentions and
+  compare the answered count to reviewed count. Correct divided by answered estimates accuracy
+  on that subset only. No live-model accuracy is claimed.
+- Execute commands serially. A failed publication can leave a journal in the raw folder.
+  Keep the checkout and journal together. Retry the pull and investigate any digest conflict
+  before proceeding. The journal supports process interruption and does not lock concurrent writers.

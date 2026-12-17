@@ -1,16 +1,16 @@
 """Load the cleaned data into PostgreSQL in one transaction."""
 
 import argparse
+import re
 import time
 from typing import Any
 
 import pandas as pd
 import psycopg2
-from psycopg2.extensions import quote_ident
 
 from fec import common, paths, rules
 from fec.clean import pipeline
-from fec.database import tables
+from fec.database import display_names, tables
 from fec.match import keys
 
 logger = common.get_logger(__name__)
@@ -18,6 +18,16 @@ logger = common.get_logger(__name__)
 REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
 DATABASE_OWNER = "fec_owner"
 DATABASE_READER = "fec_app"
+
+RESET_SQL = """
+    DROP MATERIALIZED VIEW IF EXISTS public.mv_donor_profile;
+    DROP VIEW IF EXISTS public.giving, public.v_donor_profile, public.v_donor_current_address,
+        public.v_donor_current_employment, public.v_donor_stats, public.v_latest_filing;
+    DROP TABLE IF EXISTS public.contributions, public.donor_employments, public.donor_addresses,
+        public.employers, public.addresses, public.donors, public.leadership, public.committees,
+        public.occupation_categories, public.zip_centroids, public.zcta_county_rel,
+        public.zcta_state_rel, public.us_states;
+"""
 
 OBJECTS_SQL = """
     SELECT matviewname, 'MATERIALIZED VIEW', matviewowner
@@ -76,7 +86,7 @@ def get_db_config() -> dict:
 def _require_reset_flag() -> None:
     """Stop unless the command was given --reset."""
     parser = argparse.ArgumentParser(description="Load FEC data into normalized PostgreSQL")
-    parser.add_argument("--reset", action="store_true", help="Drop all objects & reload")
+    parser.add_argument("--reset", action="store_true", help="Rebuild FEC tables and views")
     if not parser.parse_args().reset:
         parser.error("use --reset to reload the database")
 
@@ -151,6 +161,7 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     logger.info("[5/5] Checking totals, updating views and read access")
     check_loaded_totals(cursor, df)
     check_loaded_filings(cursor, df)
+    check_loaded_details(cursor, df)
     tables.set_id_sequences(cursor)
     refresh_donor_profiles(cursor)
     grant_read_access(cursor)
@@ -192,7 +203,8 @@ def verify_extensions(cursor: Any) -> None:
 
 
 def reset_schema(cursor: Any) -> None:
-    """Drop every public table and view the loader owns."""
+    """Rebuild only known objects in a dedicated public schema."""
+    cursor.execute("SET LOCAL search_path = public, pg_temp")
     cursor.execute("SELECT current_user")
     current_user = cursor.fetchone()[0]
     if current_user != DATABASE_OWNER:
@@ -204,8 +216,11 @@ def reset_schema(cursor: Any) -> None:
     if wrongly_owned:
         raise RuntimeError(f"Ownership check failed. Expected {DATABASE_OWNER}: {', '.join(wrongly_owned[:5])}")
 
-    for name, kind, _ in objects:
-        cursor.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cursor)} CASCADE")
+    known = set(re.findall(r"public\.(\w+)", RESET_SQL))
+    unknown = [name for name, _, _ in objects if name not in known]
+    if unknown:
+        raise RuntimeError(f"Unexpected public objects: {', '.join(unknown[:5])}")
+    cursor.execute(RESET_SQL)
 
 
 def create_schema(cursor: Any) -> None:
@@ -277,6 +292,46 @@ def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
             raise RuntimeError(f"Loaded filing differs from cleaned sub_id {sid}")
     if expected:
         raise RuntimeError(f"Missing loaded sub_id {next(iter(expected))}")
+
+
+def check_loaded_details(cursor: Any, df: pd.DataFrame) -> None:
+    """Compare each displayed address and employment to its filing."""
+    columns = [
+        "sub_id",
+        "identity_status",
+        "entity_type",
+        *common.ADDRESS_COLUMNS,
+        *common.POINT_COLUMNS,
+        "contributor_employer",
+        "contributor_occupation",
+        "occupation_category",
+        "employer_status",
+        "previous_employer",
+    ]
+    details = df[columns].copy()
+    for column in (
+        *common.ADDRESS_COLUMNS[:3],
+        "contributor_employer",
+        "contributor_occupation",
+        "occupation_category",
+        "previous_employer",
+    ):
+        details[column] = details[column].astype("category").map(display_names.case_name)
+    clean = details.astype(object).where(details.notna(), None)
+    expected = {str(sid): tuple(row) for sid, *row in clean.itertuples(index=False, name=None)}
+    cursor.execute("""
+        SELECT g.receipt_id, g.identity_status, g.entity_type, g.street, a.street_2, g.city, g.state, g.zip,
+               a.latitude, a.longitude, g.employer, g.occupation, g.occupation_category,
+               g.employer_status, g.previous_employer
+        FROM giving g JOIN contributions c ON c.sub_id = g.receipt_id
+        JOIN donor_addresses da ON da.donor_address_id = c.donor_address_id
+        JOIN addresses a ON a.address_id = da.address_id
+    """)
+    for sid, *actual in cursor:
+        if expected.pop(str(sid), None) != tuple(actual):
+            raise RuntimeError(f"Loaded details differ from cleaned sub_id {sid}")
+    if expected:
+        raise RuntimeError(f"Missing details for sub_id {next(iter(expected))}")
 
 
 def refresh_donor_profiles(cursor: Any) -> None:

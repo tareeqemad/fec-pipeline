@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from fec import common, paths
+from fec import common, paths, publication
 from fec.clean import addresses, names, work
 from fec.match import keys
 
@@ -98,6 +98,7 @@ def find_rule_paths() -> list[Path]:
 
 def read_rules() -> Rules:
     """Read every rule file clean.py reads."""
+    publication.require_complete()
     identity_rows = read_rule_rows(paths.IDENTITY_RULES)
     address_rows = read_rule_rows(paths.ADDRESS_RULES)
     employer_rows = read_rule_rows(paths.EMPLOYER_RULES)

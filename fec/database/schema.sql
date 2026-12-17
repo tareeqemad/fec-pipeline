@@ -1,5 +1,5 @@
 -- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
--- PostgreSQL 18+; pg_trgm, cube, earthdistance.
+-- PostgreSQL 15+; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
 CREATE TABLE occupation_categories (
@@ -26,7 +26,8 @@ CREATE TABLE donors (
     identity_status TEXT    NOT NULL CHECK (identity_status IN ('confirmed', 'held')),
     entity_type     TEXT    NOT NULL CHECK (entity_type IN ('INDIVIDUAL', 'ORGANIZATION', 'COMMITTEE/PAC')),
     first_name      TEXT,
-    last_name       TEXT
+    last_name       TEXT,
+    CHECK (identity_status <> 'held' OR (first_name IS NULL AND last_name IS NULL))
 );
 
 -- Donor and company addresses
@@ -224,7 +225,7 @@ SELECT
     c.sub_id            AS receipt_id,
     d.donor_key,
     d.identity_status,
-    concat_ws(' ', d.first_name, d.last_name) AS donor_name,
+    NULLIF(concat_ws(' ', d.first_name, d.last_name), '') AS donor_name,
     d.first_name,
     d.last_name,
     d.entity_type,

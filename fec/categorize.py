@@ -1,15 +1,16 @@
-"""Ask Claude a category for new occupations, write rows."""
+"""Propose occupation categories for human review."""
 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 from datetime import date
+from pathlib import Path
 
 import anthropic
 
-from fec import common, paths, rules
+from fec import common, paths, publication, rules
+from fec.clean import work
 
 logger = common.get_logger(__name__)
 
@@ -17,7 +18,7 @@ SONNET = "claude-sonnet-5-5"
 UNSURE = "UNSURE"
 TEXTS_PER_REQUEST = 120
 MAX_ANSWER_TOKENS = 16000
-SOURCE_MARK = "categorize.py"
+SOURCE_MARK = work.PROPOSAL_SOURCE
 
 INSTRUCTIONS = """You assign a category to the occupation a political donor wrote on a US FEC filing.
 
@@ -34,12 +35,19 @@ Categories (a note follows some):
 def main() -> None:
     """Categorize new occupations, or show answers for --try."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
-    trial = parser.parse_args().texts
-    common.load_env()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
+    modes.add_argument("--evaluate", type=Path, help="compare saved proposals against later human reviews offline")
+    args = parser.parse_args()
+    trial = args.texts
     try:
+        publication.require_complete()
         table = rules.read_rule_rows(paths.OCCUPATIONS)
-    except ValueError as error:
+        table = [row for row in table if not row["source"].startswith(SOURCE_MARK)]
+        if args.evaluate:
+            evaluate(args.evaluate, table)
+            return
+    except (OSError, ValueError) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
     texts = sorted({common.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
@@ -49,6 +57,7 @@ def main() -> None:
     logger.info("Asking Claude about %s occupations", len(texts))
     categories = read_person_categories()
     request = build_request(categories, read_reviewed_examples(table, categories))
+    common.load_env()
     client = anthropic.Anthropic(api_key=common.get_env("ANTHROPIC_API_KEY", required=True))
     try:
         answers = ask_claude(client, texts, request)
@@ -59,14 +68,42 @@ def main() -> None:
         logger.error("%s gave an answer that is not the asked format: %s", SONNET, error)
         raise SystemExit(1) from error
     for text in texts:
-        logger.info("  %-40s %s", text[:40], answers.get(text, "no row: unsure or no answer"))
+        logger.info("  %-40s %s", text[:40], answers[text])
     if trial:
         return
-    append_table_rows(answers, f"{SOURCE_MARK} {date.today().isoformat()}: {SONNET}; not read by the owner")
+    write_proposals(answers)
+
+
+def write_proposals(answers: dict[str, str]) -> None:
+    """Save suggestions separately from every active rule."""
+    path = paths.REPORTS_DIR / "occupation_proposals.csv"
+    source = f"{SOURCE_MARK} {date.today().isoformat()}: {SONNET}; pending human review"
+    rows = [{"text": text, "category": category, "source": source} for text, category in answers.items()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    common.write_rows_atomic(path, ["text", "category", "source"], rows)
+    logger.info("Review %s before adding any approved categories to occupations.csv", path)
+
+
+def evaluate(path: Path, table: list[dict]) -> None:
+    """Compare archived predictions to subsequently reviewed categories."""
+    reviewed = {row["text"]: row["category"] for row in table if row["category"]}
+    allowed = {name for name, _ in read_person_categories()} | {UNSURE}
+    predictions = {}
+    for row in common.read_rows(path):
+        text = row.get("text")
+        if not text or text in predictions or row.get("category") not in allowed:
+            raise ValueError(f"Invalid or duplicate proposal for {text!r}")
+        predictions[text] = row["category"]
+    overlap = predictions.keys() & reviewed.keys()
+    answered = [text for text in overlap if predictions[text] != UNSURE]
+    correct = sum(predictions[text] == reviewed[text] for text in answered)
     logger.info(
-        "Added %s rows to %s; %s texts got none", len(answers), paths.OCCUPATIONS.name, len(texts) - len(answers)
+        "Total %d, reviewed %d, answered among reviewed %d, correct %d",
+        len(predictions),
+        len(overlap),
+        len(answered),
+        correct,
     )
-    logger.info("Next: python clean.py")
 
 
 def read_new_occupations(table: list[dict]) -> list[str]:
@@ -77,7 +114,7 @@ def read_new_occupations(table: list[dict]) -> list[str]:
     listed = common.read_rows(paths.NEW_OCCUPATIONS_REPORT)
     in_table = {row["text"] for row in table}
     new = {row["contributor_occupation"] for row in listed} - in_table - {""}
-    read_otherwise = {row["contributor_occupation"] for row in listed if row["read_otherwise"] == "True"}
+    read_otherwise = {row["contributor_occupation"] for row in listed if row["read_otherwise"] != "False"}
     for text in sorted(new & read_otherwise):
         logger.info("  %-40s no row: a row would read it otherwise; a person reads it", text[:40])
     return sorted(new - read_otherwise)
@@ -127,6 +164,7 @@ def read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]])
 
 def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> dict[str, str]:
     """Return the category the model gave each text."""
+    allowed = {name for name, _ in read_person_categories()} | {UNSURE}
     answers = {}
     for start in range(0, len(texts), TEXTS_PER_REQUEST):
         batch = texts[start : start + TEXTS_PER_REQUEST]
@@ -139,18 +177,26 @@ def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> 
             messages=[{"role": "user", "content": "Categorize each occupation by its number:\n" + listed}],
         )
         if message.stop_reason != "end_turn":
-            logger.warning("  %s gave no answer for %s texts (%s)", SONNET, len(batch), message.stop_reason)
-            continue
+            raise ValueError(f"Batch stopped with {message.stop_reason}")
         text = next((block.text for block in message.content if block.type == "text"), "")
-        for answer in json.loads(text)["answers"]:
-            if 0 <= answer["id"] < len(batch) and answer["category"] != UNSURE:
-                answers[batch[answer["id"]]] = answer["category"]
+        answers.update(validate_batch(json.loads(text), batch, allowed))
     return answers
 
 
-def append_table_rows(answers: dict[str, str], source: str) -> None:
-    """Append one row per answered text to occupations.csv."""
-    columns = rules.RULE_FILES[paths.OCCUPATIONS.name][0].split()
-    with open(paths.OCCUPATIONS, "a", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=columns, restval="", lineterminator="\n")
-        writer.writerows({"text": text, "category": category, "source": source} for text, category in answers.items())
+def validate_batch(payload: dict, batch: list[str], allowed: set[str]) -> dict[str, str]:
+    """Require one valid response per requested occupation."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("answers"), list):
+        raise ValueError("Expected an answers array")
+    answers = {}
+    for row in payload["answers"]:
+        if not isinstance(row, dict) or set(row) != {"id", "category"}:
+            raise ValueError("Invalid answer fields")
+        index = row["id"]
+        if type(index) is not int or not 0 <= index < len(batch) or index in answers:
+            raise ValueError(f"Invalid or duplicate answer ID {index!r}")
+        if row["category"] not in allowed:
+            raise ValueError(f"Invalid category for ID {index}")
+        answers[index] = row["category"]
+    if len(answers) != len(batch):
+        raise ValueError("Missing answers")
+    return {text: answers[index] for index, text in enumerate(batch)}

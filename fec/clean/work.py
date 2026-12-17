@@ -15,6 +15,7 @@ from fec import common
 from fec.clean import addresses
 
 logger = common.get_logger(__name__)
+PROPOSAL_SOURCE = "categorize.py"
 
 _LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
 _PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(common.get_ordered_words("web_endings")) + r")\b)")
@@ -45,6 +46,7 @@ class Occupations:
     statuses: dict[str, str]
     # The category of each text that has one.
     categories: dict[str, str]
+    labels: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,8 @@ def _check_names_kept_apart(aliases: dict[str, str], kept_apart: set[frozenset[s
 
 def build_occupations(rows: list[dict]) -> Occupations:
     """Read occupations.csv; stop on a contradiction."""
+    rows = [row for row in rows if not row.get("source", "").startswith(PROPOSAL_SOURCE)]
+    labels = _reviewed_labels(rows)
     readings = {
         row["text"]: ("" if row["occupation"] == common.CLEAR else row["occupation"])
         for row in rows
@@ -204,8 +208,21 @@ def build_occupations(rows: list[dict]) -> Occupations:
     return Occupations(
         readings=readings,
         statuses={row["text"]: row["status"] for row in rows if row["status"]},
-        categories={row["text"]: row["category"] for row in rows if row["category"]},
+        categories={row["text"]: row["category"] for row in rows if row["category"] and row["text"] not in labels},
+        labels=labels,
     )
+
+
+def _reviewed_labels(rows: list[dict]) -> dict[str, str]:
+    """Keep approved suggestions separate from work interpretation."""
+    labels = {}
+    forbidden = common.get_words("categories_not_for_a_job") | common.STATUS_WORDS
+    for row in rows:
+        if row.get("source", "").startswith(f"reviewed: {PROPOSAL_SOURCE}"):
+            if row["occupation"] or row["status"] or not row["category"] or row["category"] in forbidden:
+                raise ValueError(f"Approved suggestion must only label a job: {row['text']}")
+            labels[row["text"]] = row["category"]
+    return labels
 
 
 def get_reviewed_employer_name(name: str, company_names: CompanyNames) -> str:
@@ -269,7 +286,7 @@ def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], wor
     if in_occupation.job in ("", *common.STATUS_WORDS) and in_employer.job not in ("", *common.STATUS_WORDS):
         shown = in_employer
     if shown.job:
-        return company, shown.job, shown.category, status
+        return company, shown.job, shown.category or work_rules.occupations.labels.get(shown.job, ""), status
     return company, "", work_rules.occupations.categories.get(status, "NO OCCUPATION"), status
 
 

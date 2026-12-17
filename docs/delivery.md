@@ -59,3 +59,12 @@ Identical names in one ZIP can still share a profile. Keep unproven matches sepa
 use the [review guide](review_guide.md) for exceptions, and never describe a key count
 as an exact count of people. Addresses without coordinates can use a ZIP centroid in
 the profile view. That point approximates the ZIP, not the donor's home.
+
+## Review after isolating pending rules
+
+The 199 proposed display names and 111 address corrections in `data/pending/` are inactive.
+Compared with `90f9a06`, 720 receipts changed display or location fields. Sixteen lost direct
+coordinates. The cache lacks 13 distinct addresses. No donor keys, identity statuses or amounts
+changed. The [eight flagged keys](namesake_review.md) remain visible for review.
+Two consecutive loads into a dedicated PostgreSQL 17 database reproduced the totals above.
+Run updates one at a time. Live occupation model quality remains unmeasured.
