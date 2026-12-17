@@ -42,7 +42,7 @@ Parts: [The rules every part follows](#the-rules-every-part-follows), [Pull](#pu
 
 What holds:
 
-- `pull.py` appends the filings not saved yet and, after a scan that saw every filing the FEC counts, drops the
+- `pull.py` stages new filings in memory, checks all pages and amounts, then drops the
   saved filings the FEC no longer lists, as the FEC does when an amended report re-issues filings under new
   sub_ids. The dropped ones are recorded in `data/raw/replaced_filings.csv` first, the rule columns that name a
   filing (`sub_id`, `anchor_sub_id`, `match_sub_id`, the five files `fec/rules.py` knows) move to the successor,
@@ -228,6 +228,9 @@ Also in the archive: [Reports a reader can close](decisions_archive.md#reports-a
 
 What holds:
 
+- Automatic joins check conflicting middle names across the full proposed group. A reviewed link can resolve
+  a conflict using independent filing evidence. Valid CCM identifiers select committee keys independently of
+  display spelling. See the December 17 review below.
 - **No join without proof** (the owner, 2026-12-14: "whoever is not certain to be the same person, do not merge
   them"). A pair of profiles joins only when it shares a street, a ZIP5 or an employer; the same name in one state,
   however rare, never joins. Rarity within this file is not rarity among people: a namesake arriving in a pull
@@ -235,7 +238,7 @@ What holds:
   [No join without proof](decisions_archive.md#no-join-without-proof-2026-12-14),
   [How rare a name is](decisions_archive.md#how-rare-a-name-is-the-census-not-this-file-2026-12-15).
 - **Proof proves one person** (`share_proof`, 2026-12-16, branch 19, the one definition matching, the proposals and
-  `changes.py` read): a street is proof (read by `get_street_reading`; a street without its type is the street
+  `changes.py` read): a street is proof unless both sides give disjoint states (read by `get_street_reading`; a street without its type is the street
   with it; a house number alone is not); a ZIP5 is proof unless the sides file two different first names and each
   files a street in that ZIP5 the other does not; an employer is proof only when the sides also share a state (a
   large bank or a short name is many people). That split 180 donors (2,833 filings, $14.05M), 173 of them joined
@@ -336,7 +339,7 @@ What holds:
   [Branch 25: a simpler load](decisions_archive.md#branch-25-a-simpler-load-2026-12-16),
   [Branch 15: the loader, one insert](decisions_archive.md#branch-15-the-loader-one-insert-2026-12-16).
 - The schema is the owner's v1.3 (2026-12-16) apart from `zcta_county_rel`: no `donor_name_forms`, no
-  `previous_self_employed`, no `identity_status` (and none in the cleaned file since branch 34). The 84 held
+  `previous_self_employed`. The cleaned file and database carry `identity_status` again. The 84 held
   filings load under keys of their own, none shared with a confirmed donor, so they add to no one else's total.
   `employer_status` holds `retired`, `self_employed`, `not_employed` or NULL (branch 34).
   [Schema v1.3](decisions_archive.md#schema-v13-2026-12-16).
@@ -905,3 +908,22 @@ FEC's contributor ID and image number, `replaced_filings.csv`, and the research 
 `changes.py` reads only the `hold` rows of the earlier file, so an action that went since does not stop it.
 Measured: `changes.py --base main` says no change; a local load gives 228,031 contributions, 20,377 donors and
 8,235 employers with an office, as before.
+
+### Filing amounts and identity review (2026-12-17)
+
+- The old name rule for RAUL RUIZ FOR CONGRESS collapsed C00502575 and C00718387. Their FEC candidate
+  identifiers are H2CA36439 and H0CA36177. The former keeps the old key and the latter receives a new one.
+  The 494 unique entries in `data/reference/committee_keys.csv` preserve the CCM keys in 2e81779, excluding
+  the incorrectly combined second committee. New candidate committees derive their key from the FEC ID.
+  Other filings keep name-based organization keys where applicable. An earmarked gift can carry a committee
+  ID that does not identify the contributor.
+- Matching the same street across states left two $25 filings separate for review. The two other state
+  conflicts had evidence for the existing links in the original filings. The reviewed rows record the common
+  street and city, conflicting ZIP information and the supporting FEC images. The middle-initial guard caught
+  one previously linked group. On 2023-05-30, the recipient reported the same $1,000 earmark at the same
+  address and employer with L where the intermediary reported I. The two documented links preserve this group.
+- The loader checks the raw transaction facts if available, then checks the signed amount, transaction,
+  donor key, committee and period per sub_id inside the SQL transaction. An aggregate alone misses exchanged
+  amounts. `v_latest_filing` selects the newest date and breaks ties by descending sub_id. Each filing needs
+  an address link and each person filing needs an employment link. The historical `giving` view keeps both
+  original links. Held groups have their own status even when the latest filing supplies a display name.

@@ -5,7 +5,7 @@ from decimal import Decimal
 import pandas as pd
 import pytest
 
-from fec import paths, pull
+from fec import common, paths, pull
 from fec.database import load
 from fec.match import keys
 from tests import test_hard_rules
@@ -102,4 +102,22 @@ def test_raw_snapshot_catches_changed_amounts_and_missing_rows():
     with pytest.raises(ValueError, match="sub_ids"):
         load.check_raw_filings(raw, cleaned.iloc[:1])
     with pytest.raises(ValueError, match="Invalid amount"):
-        load.exact_amount("2.101")
+        common.exact_amount("2.101")
+
+
+@pytest.mark.parametrize("amount", ["NaN", "Infinity", "1.009", "10000000000000.00"])
+def test_unrepresentable_amounts_are_rejected(amount):
+    with pytest.raises(pull.PullError):
+        pull.read_amount("99", amount)
+    with pytest.raises(ValueError):
+        common.exact_amount(amount)
+
+
+def test_scan_rejects_duplicate_and_estimated_results():
+    row = test_hard_rules._filing("1")
+    with pytest.raises(pull.PullError, match="duplicate"):
+        pull.scan_period(iter([{"results": [row, row], "pagination": {"count": 2}}]), "C00000001", 2026)
+    with pytest.raises(pull.PullError, match="approximate"):
+        pull.scan_period(
+            iter([{"results": [row], "pagination": {"count": 1, "is_count_exact": False}}]), "C00000001", 2026
+        )

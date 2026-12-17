@@ -58,11 +58,10 @@ display capitals (`case_name`, at insert), with its reason in `docs/decisions.md
 
 `fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEANED_COLUMNS`
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
-(2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3 (2026-12-16, branch 34):
-`identity_status`, `contributor_name` and `contributor_name_filed` went. The status and the full name stay
-working columns inside `clean.py`; a report or `changes.py` that shows a name writes it from the two name boxes
-(`common.show_names`), and `geocode.py` and `changes.py` know a held filing by its key (`keys.find_held_keys`, from
-the `hold` rows). `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
+(2026-12-15). The cleaned file and database both carry `identity_status`.
+Use confirmed individuals for person counts and keep held amounts separate. The full name remains a working
+column. For older snapshots, `changes.py` recovers status from each revision's hold keys.
+`LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
 The steps of `clean.py` are listed once, in `fec/clean/pipeline.py` (2026-12-16): read, corrections, names,
 addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
@@ -424,7 +423,7 @@ official pages.
   the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
-  and no `identity_status` in the database or in the cleaned file: the held filings are
+  and an explicit `identity_status` in the database and cleaned file. The held filings are
   loaded as their own donors (21 keys on 2026-12-17, none shared with a confirmed donor), so they count toward no
   one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and

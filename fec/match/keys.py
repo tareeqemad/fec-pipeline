@@ -132,10 +132,19 @@ def build_organization_keys(filings: pd.DataFrame) -> pd.Series:
     ids = common.strip_text(filings["fec_contributor_id"])
     candidates = filings["fec_entity_type"].eq("CCM") & ids.str.fullmatch(r"C[0-9]{8}")
     legacy = common.read_text_csv(paths.COMMITTEE_KEYS)
+    if (
+        not legacy["fec_id"].str.fullmatch(r"C[0-9]{8}").all()
+        or not legacy["donor_key"].str.fullmatch(rf"[0-9a-f]{{{KEY_LENGTH}}}").all()
+    ):
+        raise ValueError("Invalid committee ID or donor key")
     if legacy["fec_id"].duplicated().any() or legacy["donor_key"].duplicated().any():
         raise ValueError("A committee key must belong to exactly one FEC ID")
     registered = legacy.set_index("fec_id")["donor_key"].to_dict()
-    result.loc[candidates] = ids[candidates].map(lambda cid: registered.get(cid, build_group_key(f"CCM|{cid}")))
+    for cid in set(ids[candidates]) - registered.keys():
+        registered[cid] = build_group_key(f"CCM|{cid}")
+    if len(set(registered.values())) != len(registered):
+        raise ValueError("Two FEC IDs would share a key")
+    result.loc[candidates] = ids[candidates].map(registered)
     if set(result[candidates]) & set(result[~candidates]):
         raise ValueError("A candidate committee key conflicts with a name-only organization")
     return result

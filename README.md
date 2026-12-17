@@ -77,7 +77,7 @@ It ends with `Database load committed.`
 
 ## 2. Each time you want new data
 
-Run these in order. If one stops, read its message, fix the cause, and start again from `clean.py`.
+Run these in order. Retry a failed pull before cleaning. A partial scan leaves the raw file in place.
 
 ```bash
 python pull.py C00797670 --period 2026
@@ -95,9 +95,25 @@ python loader.py --reset
 | `clean.py` | Cleans names, work and addresses, gives each person one donor key, checks everything, and writes `data/output/`. If a check fails, nothing is saved |
 | `geocode.py` | Puts each new address on the map (Census first, then OpenStreetMap). Addresses seen before come from the cache |
 | `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |
-| `loader.py --reset` | Rebuilds the database from the cleaned files, all or nothing, and checks the totals before it saves |
+| `loader.py --reset` | Rebuilds the database from the cleaned files, all or nothing, and checks each transaction and the totals before it saves |
 
 If the first `clean.py` says `New occupations: N`, run `python categorize.py`, then `python clean.py` again.
+
+### Reading donor totals
+
+Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when counting identified people in
+`giving`. Keep the `held` rows in financial reconciliation and show their amount separately. Each held key is an
+unresolved group. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
+uses the address and employment on that filing.
+
+For a candidate committee filed as CCM, a valid FEC committee ID determines its key. Keep
+`data/reference/committee_keys.csv` with the project. It preserves existing public keys across name changes.
+New CCM IDs receive a deterministic key. Outside CCM the same ID field can identify an intermediary or another
+party, so it cannot identify an individual. A street alone cannot connect filings from disjoint states.
+
+The loader compares the cleaned rows with the raw file when present. It checks every SQL transaction against
+the cleaned file before commit. A changed amount under an existing FEC sub_id stops a pull for review.
+The raw snapshot is written only after all pages pass count, ID and transaction checks.
 
 ## 3. After cleaning: what to read
 

@@ -5,7 +5,7 @@ import csv
 import math
 from collections.abc import Iterator
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from time import monotonic, sleep
 
 import requests
@@ -224,7 +224,10 @@ def scan_period(pages: Iterator[dict], committee: str, period: int) -> dict[str,
     transactions = set()
     with tqdm(desc=f"{committee}/{period}", unit="pg") as progress:
         for page in pages:
-            count = (page.get("pagination") or {}).get("count")
+            pagination = page.get("pagination") or {}
+            if pagination.get("is_count_exact") is False:
+                raise PullError("FEC returned an approximate count")
+            count = pagination.get("count")
             if not isinstance(count, int) or (expected is not None and count != expected):
                 raise PullError("Missing or changing FEC count")
             expected = count
@@ -263,16 +266,11 @@ def build_raw_row(sub_id: str, result: dict) -> dict:
 
 
 def read_amount(sub_id: str, amount: object) -> Decimal:
-    """Return a filed amount; stop on a non-number."""
+    """Require a database-safe amount and identify the offending filing."""
     try:
-        value = Decimal(str(amount).strip())
-    except InvalidOperation as error:
-        raise PullError(f"sub_id {sub_id} has the amount {amount!r}, not a number") from error
-    if not value.is_finite():
-        raise PullError(f"sub_id {sub_id} has the amount {amount!r}, not a number")
-    if value != value.quantize(Decimal("0.01")):
-        raise PullError(f"sub_id {sub_id} has a fractional cent")
-    return value
+        return common.exact_amount(amount)
+    except ValueError as error:
+        raise PullError(f"sub_id {sub_id}: {error}") from error
 
 
 def record_replacements(saved: list[dict], committee_id: str, period: int, current_ids: dict[str, dict]) -> None:

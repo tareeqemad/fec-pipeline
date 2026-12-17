@@ -2,7 +2,6 @@
 
 import argparse
 import time
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import pandas as pd
@@ -220,24 +219,13 @@ def check_loaded_totals(cursor: Any, df: pd.DataFrame) -> None:
     )
     loaded = cursor.fetchall()
     totals = (
-        df.assign(amount=df["contribution_receipt_amount"].map(exact_amount))
+        df.assign(amount=df["contribution_receipt_amount"].map(common.exact_amount))
         .groupby(["committee_id", "two_year_transaction_period"])["amount"]
         .agg(["count", "sum"])
     )
     filed = [(*group, count, total) for group, count, total in totals.itertuples(name=None)]
     if loaded != filed:
         raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")
-
-
-def exact_amount(value: object) -> Decimal:
-    """Keep the signed amount, rejecting fractions of cents."""
-    try:
-        amount = Decimal(str(value))
-    except InvalidOperation as error:
-        raise ValueError(f"Invalid amount: {value}") from error
-    if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):
-        raise ValueError(f"Invalid amount: {value}")
-    return amount
 
 
 def check_raw_filings(raw: pd.DataFrame, cleaned: pd.DataFrame) -> None:
@@ -253,8 +241,8 @@ def check_raw_filings(raw: pd.DataFrame, cleaned: pd.DataFrame) -> None:
     different |= source["committee_id"].map(common.map_committee_names()).ne(result["recipient_committee"])
     different |= source["two_year_transaction_period"].ne(result["two_year_transaction_period"].astype(str))
     different |= source["contribution_receipt_date"].ne(result["contribution_receipt_date"])
-    amounts = source["contribution_receipt_amount"].map(exact_amount)
-    different |= amounts.ne(result["contribution_receipt_amount"].map(exact_amount))
+    amounts = source["contribution_receipt_amount"].map(common.exact_amount)
+    different |= amounts.ne(result["contribution_receipt_amount"].map(common.exact_amount))
     if different.any():
         raise ValueError(f"Cleaned transaction differs from raw sub_id {source.index[different][0]}")
 
@@ -270,7 +258,7 @@ def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
         "donor_key",
     ]
     expected = {
-        str(sid): (transaction, committee, int(period), exact_amount(amount), key)
+        str(sid): (transaction, committee, int(period), common.exact_amount(amount), key)
         for sid, transaction, committee, period, amount, key in df[columns].itertuples(index=False, name=None)
     }
     cursor.execute("""

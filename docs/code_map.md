@@ -16,9 +16,9 @@ constant of `fec/paths.py`; the project's own code is imported as modules (`from
 ## 1. `pull.py` (`fec/pull.py`): FEC API to `data/raw/contributions.csv`
 
 `main` checks the committee against `data/reference/committees.csv` and rounds the period; `pull_committee` reads the
-saved IDs of that committee and period (`read_saved_ids`), asks every page (`iter_pages`, `fetch_page`, waiting
-`MAX_TOTAL_WAIT` at most), appends the new filings (`build_raw_row`, `read_amount`), then `drop_replaced` drops the
-filings the FEC re-issued and moves the rule rows and key cache to the new sub_id (`common.write_rows_atomic`). Every
+saved filings (`read_saved_rows`) and asks every page (`iter_pages`, `fetch_page`). `scan_period` checks
+the count and identifiers, then `check_existing` compares saved transactions and amounts.
+`record_replacements` moves anchors before `common.write_rows_atomic` publishes the full raw snapshot. Every
 new filing carries the FEC's entity type, contributor ID and image number (`SOURCE_FIELDS`). A deep step raises
 `PullError` (a bad amount included); `main` logs it and stops.
 
@@ -37,7 +37,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | by donor | `pipeline._align_donors` | `donor_names.name_donors` (the shown name, `choose_donor_name`), `addresses.align_donor_addresses` (one spelling per house). Here a held filing becomes a donor of its own: the pass groups by `donor_key` for a confirmed filing and by `donor_key|sub_id` for a held one, because the filings of one hold group (one joint name) are not proven to be one person's, so no name, company or address of one may be written on another |
 | employers | `work.resolve_employers` | A donor's own company rows (`_apply_donor_company_rows`), `employer_status` (what the filing states: retired, not_employed, self_employed, else empty), a retired filing's company to `previous_employer` (`find_previous_employers`) |
 | gates | `pipeline.run_quality_gates` | The list `CHECKS`; a failed gate stops the run and keeps the old file |
-| save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` only: `identity_status`, `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
+| save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` including `identity_status`; `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms`. Two modules import `geocode`, for one thing: the identity proposals give the distance between two homes from the map points of the geocode cache. `pipeline` reads the cache (`geocode.read_geocode_cache`) and `proof` keeps only the points it would accept (`geocode.get_accepted_coordinates`) |
 
 Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_street`, `share_zip5`,
@@ -67,8 +67,8 @@ the columns `common.LOADED_COLUMNS` (the cleaned columns as read, and `latitude`
 ## 3b. `changes.py` (`fec/changes.py`): what changed against main
 
 `main` reads both files (`read_cleaned_from_git`) and the identity rules of each side (today's, and the base's own
-`identity_rules.csv`, `read_identity_rules_from_git`), `build_report` (`add_status_and_name`: a filing is held when
-its key is a held key of its own side's `hold` rows, and its name is written from the two name boxes; the key maps
+`identity_rules.csv`, `read_identity_rules_from_git`), `build_report` (`add_status_and_name`: read `identity_status`, falling back to
+the respective hold keys for older snapshots, and its name is written from the two name boxes; the key maps
 and the reviewed joins are built once, then `list_joins`, `list_splits`, `list_renames`, `list_status_changes`,
 `list_removed_filings`, `list_new_places`, `list_changed_cells`, `sum_new_filings`; proof is `proof.collect_proof`,
 which reads a retired filing's `previous_employer` as its employer), writes `changes.csv` and `changes_summary.csv`,
@@ -83,7 +83,7 @@ extensions, then in one transaction (`_reload_tables`): `reset_schema`, `create_
 `load_employers`, `load_donor_links`, `load_contributions`, `load_reference_tables`, `load_leadership`; the column
 lists `EMPLOYMENT_COLUMNS`, cleaned column to `donor_employments` column, and `CONTRIBUTION_COLUMNS`, the IDs of a
 `contributions` row),
-`check_loaded_totals` (rolls back on a mismatch), `set_id_sequences`, `refresh_donor_profiles`, `grant_read_access`. Every row goes in through
+`check_loaded_totals` and `check_loaded_filings` (roll back on a mismatch), `set_id_sequences`, `refresh_donor_profiles`, `grant_read_access`. Every row goes in through
 `tables.insert_rows`, which writes names in normal capitals (`display_names.case_name`). A table's ID is its row
 number after sorting by its natural key (`tables.number_rows`); foreign keys are matched by `tables.find_ids`.
 

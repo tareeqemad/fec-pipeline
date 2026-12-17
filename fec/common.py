@@ -13,6 +13,7 @@ import re
 import sys
 import time
 from collections.abc import Iterable
+from decimal import Decimal, InvalidOperation
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -169,6 +170,17 @@ def read_rows(path: Path) -> list[dict]:
 def read_text_csv(path: str | Path | io.BytesIO) -> pd.DataFrame:
     """Read a CSV: every cell text, a blank cell ''."""
     return pd.read_csv(path, dtype=str, keep_default_na=False)
+
+
+def exact_amount(value: object) -> Decimal:
+    """Keep the signed amount, rejecting fractions of cents."""
+    try:
+        amount = Decimal(str(value))
+    except InvalidOperation as error:
+        raise ValueError(f"Invalid amount: {value}") from error
+    if not amount.is_finite() or abs(amount) >= 10**13 or amount != amount.quantize(Decimal("0.01")):
+        raise ValueError(f"Invalid amount: {value}")
+    return amount
 
 
 def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
