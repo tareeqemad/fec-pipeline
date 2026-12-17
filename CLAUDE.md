@@ -68,9 +68,8 @@ The steps of `clean.py` are listed once, in `fec/clean/pipeline.py` (2026-12-16)
 addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
 (`read_names`, `fec/clean/names.py`): a reviewed row wins, else the FEC's code of that filing; no name classifier
 (2026-12-16, branch 30: every filing carries the FEC's code; the one-time fill of the older ones went with branch 34),
-and a filing with neither stops `clean.py` at a gate that names it. One filing waits for the owner: SUNPAC, SUNPAC
-(4062420241962022358, $5,000), coded IND by the FEC, is shown as a person until a `name_fix` row names it, and
-`changes.py` (GitHub's `full-run` too) exits 1 on that split until then. The quality gates (`run_quality_gates` in
+and a filing with neither stops `clean.py` at a gate that names it. SUNPAC, SUNPAC (4062420241962022358, $5,000), coded IND by the
+FEC, is the committee SUN POLITICAL ACTION COMMITTEE by a reviewed `name_fix` row (2026-12-16). The quality gates (`run_quality_gates` in
 `fec/clean/pipeline.py`, the same list in `clean.py` and in the loader's input check) hold
 only what a new filing, a reviewed row or a reference table can break; a value a step sets by construction is not
 checked again.
@@ -115,8 +114,8 @@ first, then `main` and the functions in the order the run calls them, each priva
 - `tests/test_hard_rules.py` holds one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
   join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row, the stop of
   `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines: the quality
-  gates, `categorize.py`, the lookups of `geocode.py`, the loader's values and most reports have no test, and
-  neither has the JR beside SR guard. `docs/decisions.md`, "Branch 36: tests to about 800 lines".
+  gates, `categorize.py`, the lookups of `geocode.py`, the loader's values and most reports have no test, and the
+  JR beside SR guard has its test since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
 - `tests/test_invariance.py` checks on the same sample what the output must not depend on: the row order, the key
   cache, a stranger of the same surname and city, the other donors' filings in `read_work`. A property that does
   not hold yet is a strict xfail naming the measured donors; the change that makes it hold takes the mark off.
