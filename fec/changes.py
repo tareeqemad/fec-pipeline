@@ -150,7 +150,7 @@ def build_report(
     joins = identity_rules.merges + tuple(
         (a, b) for a, b, _, _ in identity_rules.confirmed_aliases + identity_rules.recipient_aliases
     )
-    reviewed = _group_reviewed_joins(before, joins)
+    reviewed = _group_reviewed_joins(before, joins + identity_rules.reviewed_contacts)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     rows = [
         *list_joins(before, after, earlier_per_key, reviewed),

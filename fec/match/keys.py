@@ -22,6 +22,7 @@ class IdentityRules:
     confirmed_suffixes: dict[str, tuple[str, str]]
     separate_filings: tuple[tuple[str, str], ...]
     confirmed_aliases: tuple[tuple[str, str, str, str], ...]
+    reviewed_contacts: tuple[tuple[str, str], ...]
     recipient_aliases: tuple[tuple[str, str, str, str], ...]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
@@ -54,6 +55,9 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         confirmed_aliases=tuple(
             (row["sub_id_a"], row["sub_id_b"], row["name_a"], row["name_b"])
             for row in common.select_action_rows(rows, "confirm_alias")
+        ),
+        reviewed_contacts=tuple(
+            (row["sub_id_a"], row["sub_id_b"]) for row in common.select_action_rows(rows, "review_contact")
         ),
         recipient_aliases=tuple(
             (row["sub_id_a"], row["sub_id_b"], row["name_a"], row["name_b"])

@@ -46,9 +46,9 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,595 |
-| Confirmed individual keys | 20,857 |
-| Confirmed individual keys totaling at least $500 | 13,551 |
+| Profiles including organizations and held groups | 21,582 |
+| Confirmed individual keys | 20,844 |
+| Confirmed individual keys totaling at least $500 | 13,550 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
@@ -220,3 +220,17 @@ Across the 83 receipts in these pairs, 21 changed donor key and 37
 changed display first name. Receipt 4062320251206917640 reports retirement.
 Its derived previous employer changed from BNK SALES to ADVANTAGE WAYPOINT
 based on the September 2024 filings after the July 2024 filings.
+
+## Recovering a repeated contact after 274d0df
+
+Run `python changes.py --base 274d0df`. Expect one algorithmic join
+without a manual merge rule. The 14 Paul Sterbcow receipts span four dates
+and total $3,700 (2 × $100, 10 × $250 and 2 × $500). The same mailbox
+appears only on these receipts in this snapshot. The two $500 receipts
+previously counted separately. The new combined key qualifies once.
+
+Of the 19,685 individual keys on main (2e81779), 18,684 mapped to one
+confirmed key each in 274d0df, 980 mapped to multiple confirmed keys and
+21 had only held receipts. Compare on the same receipt IDs. After the
+contact check 979 of those 980 groups still map to multiple keys. Keep
+held receipts out of the confirmed counts.

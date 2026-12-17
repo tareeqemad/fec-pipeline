@@ -1,13 +1,13 @@
 """Give every person one donor key, joining on proof."""
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import combinations
 
 import pandas as pd
 
 from fec import common
-from fec.match import aliases, keys, proof
+from fec.match import aliases, contacts, keys, proof
 
 logger = common.get_logger(__name__)
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
@@ -83,6 +83,8 @@ def match_donors(
         owners = {sid: matcher.groups.find(pid) for sid, pid in profile_of_filing.items()}
         aliases.validate(raw, owners, active)
         matcher.join_confirmed_aliases(profile_of_filing, active)
+    if raw is not None:
+        matcher.join_contacts(profile_of_filing, contacts.candidates(raw))
     key_of_profile = {profile_id: keys.build_group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
     first_filing = ~profile_ids.duplicated()
     first_sub_id = dict(zip(profile_ids[first_filing], individuals["sub_id"][first_filing], strict=True))
@@ -214,6 +216,23 @@ class _Matcher:
         places_a = {place for profile_id in self.groups.members[root_a] for place in self.profiles[profile_id].places}
         places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
+
+    def join_contacts(self, filings: dict[str, str], blocks: list[tuple[str, ...]]) -> None:
+        """Only reconnect isolated filings without conflicting evidence."""
+        protected = {sid for pair in self.rules.separate_filings for sid in pair}
+        counts = Counter(self.groups.find(pid) for pid in filings.values())
+        for block in blocks:
+            if protected.intersection(block) or not all(i in filings for i in block):
+                continue
+            ids = [filings[i] for i in block]
+            if any(counts[self.groups.find(pid)] != 1 or self.profiles[pid].proof.streets for pid in ids):
+                continue
+            names = {self.profiles[pid].filed for pid in ids}
+            if len(names) != 1 or next(iter(names)).suffix:
+                continue
+            if all(self.may_join(a, b) for a, b in combinations(ids, 2)):
+                for pid in ids[1:]:
+                    self.groups.join(ids[0], pid)
 
     def join_confirmed_aliases(self, profile_of_filing: dict[str, str], pairs: list | tuple) -> None:
         """Restore reviewed nickname matches without bypassing family safeguards."""

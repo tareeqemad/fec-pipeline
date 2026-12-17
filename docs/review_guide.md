@@ -85,6 +85,8 @@ needs review. Do not clear it by assuming the people are different.
 
 In `data/rules/identity_rules.csv` use the following actions.
 
+- `review_contact` records a reviewed pair for the change report only. It
+  never causes a merge. Document both source images without copying the mailbox.
 - `recipient_alias` requires reviewed anchors and corroborating Schedule A
   receipts in `data/reference/alias_receipts.csv`. Screen proposed evidence with
   `fec.match.aliases.find_links` using raw filings indexed by sub_id, confirmed
@@ -142,3 +144,15 @@ can still refer to one person. The review only covers those groups.
 - Execute commands serially. A failed publication can leave a journal in the raw folder.
   Keep the checkout and journal together. Retry the pull and investigate any digest conflict
   before proceeding. The journal supports process interruption and does not lock concurrent writers.
+
+## Repeated contacts in place of streets
+
+When a street is unusable, the matcher initially isolates the filing.
+The final contact check considers an exact mailbox in the original first
+street field. The local part must correspond to the filed name. Every use
+must agree on full name, city, state, employer and specific occupation.
+Require two dates, a common ZIP5 and no conflicting postal extensions.
+A generation suffix, another person's use, a held filing, an existing
+multi-receipt group or a reviewed separation blocks the contact join.
+The mailbox stays out of the cleaned address and identity key. Review the
+source filings whenever the change report flags such an automatic join.
