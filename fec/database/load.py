@@ -199,6 +199,7 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     check_loaded_details(cursor, df)
     tables.set_id_sequences(cursor)
     refresh_donor_profiles(cursor)
+    check_donor_profiles(cursor)
     grant_read_access(cursor)
 
 
@@ -391,6 +392,37 @@ def refresh_donor_profiles(cursor: Any) -> None:
     cursor.execute("ANALYZE")
     cursor.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
     cursor.execute("ANALYZE mv_donor_profile")
+
+
+def check_donor_profiles(cursor: Any) -> None:
+    """Reconcile cached donor profiles against signed receipts before commit."""
+    cursor.execute("""
+        WITH receipts AS (
+            SELECT donor_key, identity_status, entity_type, joint_unallocated,
+                   count(*) AS filings, sum(amount) AS dollars
+            FROM giving
+            GROUP BY donor_key, identity_status, entity_type, joint_unallocated
+        ), profiles AS (
+            SELECT donor_key, identity_status, entity_type, joint_unallocated,
+                   donation_count, total_amount, first_name, last_name,
+                   count(*) OVER (PARTITION BY donor_key) AS copies
+            FROM mv_donor_profile
+        )
+        SELECT coalesce(r.donor_key, p.donor_key)
+        FROM receipts r FULL JOIN profiles p ON p.donor_key = r.donor_key
+        WHERE r.donor_key IS NULL OR p.donor_key IS NULL OR p.copies <> 1
+           OR r.filings IS DISTINCT FROM p.donation_count
+           OR r.dollars IS DISTINCT FROM p.total_amount
+           OR r.identity_status IS DISTINCT FROM p.identity_status
+           OR r.entity_type IS DISTINCT FROM p.entity_type
+           OR r.joint_unallocated IS DISTINCT FROM p.joint_unallocated
+           OR (r.joint_unallocated AND r.filings <> 1)
+           OR (r.identity_status = 'held' AND (p.first_name IS NOT NULL OR p.last_name IS NOT NULL))
+        LIMIT 1
+    """)
+    mismatch = cursor.fetchone()
+    if mismatch is not None:
+        raise RuntimeError(f"Donor profile differs from receipts for key {mismatch[0]}")
 
 
 def grant_read_access(cursor: Any) -> None:

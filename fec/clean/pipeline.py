@@ -11,11 +11,11 @@ import pandas as pd
 
 from fec import common, geocode, paths, publication, rules
 from fec.clean import addresses, names, organizations, work
-from fec.match import donor_names, phases, proof, recipients
+from fec.match import donor_names, keys, phases, proof, recipients
 
 logger = common.get_logger(__name__)
 
-_WORKING_COLUMNS = ("fec_entity_type", "fec_contributor_id", "contributor_name", "_generational_suffix")
+_WORKING_COLUMNS = ("fec_entity_type", "fec_contributor_id", "contributor_name", "_generational_suffix", "_filed_joint")
 
 REPORT_COLUMNS = [
     "kind",
@@ -107,6 +107,7 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
 def prepare_identity_input(raw: pd.DataFrame, reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Reproduce identity evidence before any display corrections."""
     df = _read_filings(raw.copy())
+    df["_filed_joint"] = keys.has_joint_names(raw)
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")

@@ -1,6 +1,8 @@
 """Check receipt details, unresolved names and reset scope."""
 
 import re
+import sqlite3
+from contextlib import closing
 from unittest.mock import MagicMock
 
 import pandas as pd
@@ -172,3 +174,42 @@ def test_joint_hold_membership_checks_each_receipt():
         broken.at[0, col] = value
         with pytest.raises(ValueError):
             load.check_hold_membership(broken, groups)
+
+
+@pytest.mark.skipif(sqlite3.sqlite_version_info < (3, 39, 0), reason="FULL JOIN needs SQLite 3.39")
+@pytest.mark.parametrize(
+    "change",
+    [
+        "DELETE FROM mv_donor_profile WHERE donor_key = 'a'",
+        "DELETE FROM giving WHERE donor_key = 'a'",
+        "INSERT INTO mv_donor_profile SELECT * FROM mv_donor_profile WHERE donor_key = 'a'",
+        "UPDATE mv_donor_profile SET total_amount = 100 - total_amount",
+        "UPDATE mv_donor_profile SET total_amount = NULL",
+        "UPDATE mv_donor_profile SET donation_count = 1",
+        "UPDATE mv_donor_profile SET identity_status = 'confirmed'",
+        "UPDATE mv_donor_profile SET entity_type = 'ORGANIZATION'",
+        "UPDATE mv_donor_profile SET joint_unallocated = FALSE",
+        "UPDATE mv_donor_profile SET last_name = 'DOE' WHERE donor_key = 'b'",
+        "INSERT INTO giving SELECT * FROM giving WHERE donor_key = 'b'; "
+        "UPDATE mv_donor_profile SET donation_count = 2, total_amount = 40 WHERE donor_key = 'b'",
+    ],
+)
+def test_profile_reconciliation_rejects_drift(change):
+    with closing(sqlite3.connect(":memory:")) as db:
+        cursor = db.cursor()
+        cursor.executescript("""
+            CREATE TABLE giving (donor_key, identity_status, entity_type, joint_unallocated, amount);
+            CREATE TABLE mv_donor_profile (donor_key, identity_status, entity_type, joint_unallocated,
+                                           donation_count, total_amount, first_name, last_name);
+            INSERT INTO giving VALUES
+                ('a', 'confirmed', 'INDIVIDUAL', FALSE, 100),
+                ('a', 'confirmed', 'INDIVIDUAL', FALSE, -20),
+                ('b', 'held', 'INDIVIDUAL', TRUE, 20);
+            INSERT INTO mv_donor_profile VALUES
+                ('a', 'confirmed', 'INDIVIDUAL', FALSE, 2, 80, 'Alex', 'Doe'),
+                ('b', 'held', 'INDIVIDUAL', TRUE, 1, 20, NULL, NULL);
+        """)
+        load.check_donor_profiles(cursor)
+        cursor.executescript(change)
+        with pytest.raises(RuntimeError, match="Donor profile differs"):
+            load.check_donor_profiles(cursor)

@@ -4,6 +4,55 @@ This review covers the snapshot on `fix/fec-identity-and-amounts`. Check out the
 before following the [setup and offline checks](../README.md). Use `git status --short --branch`
 to verify the branch. Do not run the reset command against a shared application database.
 
+## Release decisions
+
+The baseline for this review is `d8f7ab9` on the review branch. The cleaned CSV
+is unchanged. Compared with main `2e81779`, all 228,031 original receipts retained
+their transaction ID, date, committee, period and signed amount. The branch
+already included 69 additional receipts worth $54,043. All 228,100 local
+receipts matched the archived OpenFEC amounts individually. Of the projected
+text fields, 72 differed only in escaped apostrophes. No new pull was applied.
+
+| Scope | Disposition |
+| --- | --- |
+| [Identity and recipient pairs](release/pairs.csv) | 1,869 distinct pairs reviewed. Keep separate. The signal columns describe the pre-review diagnostics. |
+| [ZIP-only candidates](release/postal.csv) | 1,963 additional pairs. A postal match does not establish identity. |
+| [Declined proposals](release/declined.csv) | 43 inactive proposals covered 42 pairs already in the first row. 24 pairs had separation rules. The remaining 18 now have filing-specific guards. |
+| [Other held receipts](release/held.csv) | 25 individual and 19 organization receipts totaling $681,950. Keep the full amount held. Each row includes a reason and an FEC image. |
+| Joint receipts | 62 receipts totaling $53,119 remain unallocated. See the rebuilt `joint_review.csv`. |
+| [Quality diagnostics](release/quality.csv) | 120 address flags, 85 employer pairs, 110 name variants, six namesakes and three occupation labels. Retain current values within their reviewed scope. |
+
+The checks cover the candidate reports for this snapshot. They do not prove
+that no other namesakes or missed links exist. Missing geocodes and uncertain
+occupation labels remain unknown. Retain the original files for audit.
+The Paulson review used FEC images [202101299417695977](https://docquery.fec.gov/cgi-bin/fecimg/?202101299417695977)
+and [202101299414323822](https://docquery.fec.gov/cgi-bin/fecimg/?202101299414323822)
+to corroborate the same apartment under the full given name.
+
+After the offline rebuild and `python changes.py --base origin/main`, run
+`python -m fec.release` from the repository root. It verifies the reviewed
+snapshot, ownership of pair anchors, regenerated quality rows, unresolved
+receipt decisions and the relevant [previously reviewed splits](review_283.csv).
+The main comparison found 272 splits without shared proof. Their old key,
+resulting keys, count and signed dollars match those decisions. Signals can
+reappear on reprocessing. They are retained for inspection. A decision to
+keep records separate is a precaution, not evidence of distinct legal identities.
+
+If a postal report is present, the command checks its pair coverage. Without
+the external ZIP reference, a clean checkout verifies the archived ZIP pair
+anchors only. The quality ledger uses one-based data rows and hashes of
+sorted-key JSON objects so reordered output can be checked by content.
+The [snapshot hashes](release/snapshot.json) identify this release only.
+When inputs, rules or outputs change, review changed evidence and refresh
+the corresponding records before signing off a new snapshot. Never refresh
+hashes simply to make a failed comparison pass.
+
+The cleaner now checks explicit joint separators before parsing names.
+A replacement carrying changed evidence for an identity rule stops the pull
+before publishing that period. Inspect the original and replacement filings
+before updating the rule. The loader reconciles profile counts, signed totals,
+status, type, joint flags and held name masking before committing.
+
 ## What was tested
 
 A fresh checkout and Python 3.12 environment installed the pinned dependencies, ran the tests

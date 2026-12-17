@@ -108,3 +108,35 @@ def test_escaped_apostrophe_is_not_a_correction(page, field):
     saved[field] = "O''EXAMPLE"
     reported = pull.build_raw_row("1", page["results"][0] | {field: "O'EXAMPLE"})
     pull.check_existing(saved, reported)
+
+
+@pytest.mark.parametrize(
+    "action,column,field,value",
+    [
+        ("merge_keys", "sub_id_a", "contributor_name", "DIFFERENT, PERSON"),
+        ("recipient_alias", "sub_id_b", "contribution_receipt_amount", 20),
+        ("joint_hold", "sub_id", "entity_type", "ORG"),
+        ("name_fix", "sub_id", "contributor_zip", "01111"),
+        ("donor_name", "anchor_sub_id", "contributor_street_2", "SUITE 2"),
+    ],
+)
+def test_changed_identity_evidence_blocks_rule_transfer(page, action, column, field, value):
+    rule = paths.RULES_DIR / "identity_rules.csv"
+    rule.write_text(f"action,{column}\n{action},1\n", encoding="utf-8")
+    paths.DONOR_KEYS_CACHE.write_text("sub_id,donor_key\n1,K\n", encoding="utf-8")
+    original = {path: path.read_bytes() for path in (rule, paths.RAW_FILINGS, paths.DONOR_KEYS_CACHE)}
+    page["results"][0].update({"sub_id": "2", field: value})
+    with pytest.raises(pull.PullError, match="Recheck identity rule for 1"):
+        pull.pull_committee("C00000001", 2026)
+    assert not paths.REPLACED_FILINGS.exists()
+    assert all(path.read_bytes() == data for path, data in original.items())
+    publication.require_complete()
+
+
+def test_image_only_reissue_preserves_joint_hold(page):
+    rule = paths.RULES_DIR / "identity_rules.csv"
+    rule.write_text("action,sub_id\njoint_hold,1\n", encoding="utf-8")
+    page["results"][0].update(sub_id="2", image_number="123456")
+    pull.pull_committee("C00000001", 2026)
+    assert common.read_rows(rule) == [{"action": "joint_hold", "sub_id": "2"}]
+    assert pull.read_saved_rows()[0]["fec_image_number"] == "123456"

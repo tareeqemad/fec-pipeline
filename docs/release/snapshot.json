@@ -1,0 +1,12 @@
+{
+  "data/output/contributions_cleaned.csv": "585fd6171c97d2d4b8cc2985962ced66bb2598adf2e672ff825c2cba7205f789",
+  "data/raw/contributions.csv": "4e165f5392922b2ac03968e2fccc8eba372112e1c5bd2a6b556aa9255885613c",
+  "data/reference/alias_receipts.csv": "f582ee772824570b259191eb159a32ebfa4019a501cb9d78839f669c83136035",
+  "data/reference/organization_receipts.csv": "5bb5d17164e142ce84b42ed662df5fd15270e2dbc71dec1da7d3d061a306b4f2",
+  "data/reference/recipient_receipts.csv": "a45d25ef0bb2833ada72ef1586b8cf8ac105475d7e2dd72bcab9c6a74707737a",
+  "data/rules/address_rules.csv": "7624a9caa1f44af9e83fd0163b8636dd717a13e0fba165b1fbf7ad439fed7bca",
+  "data/rules/employer_rules.csv": "2cf98c1e3062f821128ece58de497a2fbb340db302f4248bbf93a9cf70cd485a",
+  "data/rules/filing_corrections.csv": "0837cca8492ddeffef8f3928aa577fa10f5ac4ae239c3ea49b6890ea04260417",
+  "data/rules/identity_rules.csv": "f47962eca93cfa3416b18a6434b27528acc888a0d7bd61e694c4e9ed47c6b9be",
+  "data/rules/occupations.csv": "d368a4362e40f99c57047539a02c3c9520d956b18f31937d19399ff90471645d"
+}

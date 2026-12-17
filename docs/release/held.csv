@@ -1,0 +1,45 @@
+sub_id,decision,reason,evidence
+4030320251179409526,keep_held,"Filed as IND. The bank employer cannot establish the payer, and no matching recipient record was found.",https://docquery.fec.gov/cgi-bin/fecimg/?202503039754016926
+4080620251215492274,keep_held,Filed as IND. Recipient lists ORG via a different intermediary and a subsequent $500 refund. Keep ledgers separate.,https://docquery.fec.gov/cgi-bin/fecimg/?202507209763731218
+4032320221464036491,keep_held,"West directional differs. Curfin Holding Co. also uses this site, so shared ZIP+4 cannot establish identity.",https://docquery.fec.gov/cgi-bin/fecimg/?202203189494018077
+4081420251217995347,keep_held,Short name at a different site from Eaton Steel Corporation. No independent legal link.,https://docquery.fec.gov/cgi-bin/fecimg/?202507319779639005
+4032320221464036499,keep_held,Corporate suffix at a different site from Eaton Steel. Do not link by employment or common stem.,https://docquery.fec.gov/cgi-bin/fecimg/?202203189494018080
+4092320221576718346,keep_held,"Source adds AVE to Broadway. Suite and ZIP+4 agree, but the street variant lacks independent confirmation.",https://docquery.fec.gov/cgi-bin/fecimg/?202209209528728613
+4081420251217995355,keep_held,Connecticut address differs from the reviewed New York office. No independent evidence links the locations.,https://docquery.fec.gov/cgi-bin/fecimg/?202507319779639008
+4042420261483444589,keep_held,Filed as IND. A foundation employer and president title do not establish who paid.,https://docquery.fec.gov/cgi-bin/fecimg/?202604149857194865
+4090820261595851559,keep_held,"Different street and floor. JL Holdings 2002 LLC also uses this site, so the cumulative amount cannot identify a payer.",https://docquery.fec.gov/cgi-bin/fecimg/?202608209899671207
+4030320251179410955,keep_held,Unit 611 included in street. No same-day recipient confirmation or distinguishing evidence for either namesake.,https://docquery.fec.gov/cgi-bin/fecimg/?202503039754017402
+4032020251180457357,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202503209754258031
+4080620251215492559,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202507209763731313
+4033120261434812008,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884746
+4033120261434812225,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884818
+4060820261520444116,keep_held,Recipient adds unit 611 but ZIP+4 differs. The site evidence does not identify which namesake paid.,https://docquery.fec.gov/cgi-bin/fecimg/?202605139866954174
+4052620261511335230,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202604209866597882
+4052620261511336617,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202604209866598344
+4070720261523713709,keep_held,"Two $500 filings went to different committees on this day. Unit 611 confirmed, namesake identity unresolved.",https://docquery.fec.gov/cgi-bin/fecimg/?202606199870842553
+4070720261523713694,keep_held,"Two $500 filings went to different committees on this day. Unit 611 confirmed, namesake identity unresolved.",https://docquery.fec.gov/cgi-bin/fecimg/?202606199870842548
+4082720261585276093,keep_held,Unit 611 filed. No matching same-day recipient confirmation or independent evidence identifying the namesake.,https://docquery.fec.gov/cgi-bin/fecimg/?202608209903329437
+4092220261599305382,keep_held,"Recipient confirms Goldstein at unit 611, but the retirement label and site do not distinguish the namesakes.",https://docquery.fec.gov/cgi-bin/fecimg/?202609199904430739
+4062320251206917333,keep_held,"Recipient also reports James. Do not infer Jimmy from the shared site, nickname or ZIP.",https://docquery.fec.gov/cgi-bin/fecimg/?202506209762394233
+4060420241953437159,keep_held,"Recipient repeats Jimmy at this site. A namesake uses the same ZIP, and no personal identifier resolves the conflict.",https://docquery.fec.gov/cgi-bin/fecimg/?202405209648570522
+4062420241962022474,keep_held,"Recipient repeats Jimmy at this site. A namesake uses the same ZIP, and no personal identifier resolves the conflict.",https://docquery.fec.gov/cgi-bin/fecimg/?202406209652023938
+4082220242014751040,keep_held,"Recipient repeats Jimmy at this site. A namesake uses the same ZIP, and no personal identifier resolves the conflict.",https://docquery.fec.gov/cgi-bin/fecimg/?202408209666625266
+4032020251180457466,keep_held,Jimmy at this site appears one day later in recipient filings. The date difference and namesake conflict remain.,https://docquery.fec.gov/cgi-bin/fecimg/?202503209754258067
+4033120261434804450,keep_held,Same-day Jimmy record lists another intermediary. The namesake conflict remains unresolved.,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886857
+4082720261585274960,keep_held,"Recipient repeats Jimmy at this site. A namesake uses the same ZIP, and no personal identifier resolves the conflict.",https://docquery.fec.gov/cgi-bin/fecimg/?202608209903329059
+4011420231698184106,keep_held,Filed as IND with a business-like name. A later personal receipt at this site does not establish ownership.,https://docquery.fec.gov/cgi-bin/fecimg/?202212079547184090
+4011420231698186281,keep_held,Filed as IND. A same-day recipient record at this site names another person through a different intermediary.,https://docquery.fec.gov/cgi-bin/fecimg/?202212079547184815
+4102420231807009795,keep_held,"Source includes Trust. Recipient names an individual at the same suite, without evidence of legal ownership.",https://docquery.fec.gov/cgi-bin/fecimg/?202310179598481251
+4042420261483446129,keep_held,Filed as IND with Trust in the surname. No downstream committee identifies the legal payer.,https://docquery.fec.gov/cgi-bin/fecimg/?202604149857195379
+4021220241824545536,keep_held,The bare name omits LLP. The same suite alone cannot validate the legal form.,https://docquery.fec.gov/cgi-bin/fecimg/?202401319608084923
+4033120261434811269,keep_held,Network label at a shared site. Role and employer do not identify an individual or establish attribution.,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884499
+4042420261483445748,keep_held,"Same date, amount, site and role at recipient, but a different intermediary prevents reliable personal attribution.",https://docquery.fec.gov/cgi-bin/fecimg/?202604149857195252
+4092220261599306352,keep_held,Network label with no downstream committee. Do not transfer evidence from a different filing at this site.,https://docquery.fec.gov/cgi-bin/fecimg/?202609199904431062
+4082520251233304498,keep_held,Network at a post office box. Employer and occupation do not establish which attorney paid.,https://docquery.fec.gov/cgi-bin/fecimg/?202508209789614391
+4012120261303040381,keep_held,Network at a post office box. No downstream committee or independently established individual.,https://docquery.fec.gov/cgi-bin/fecimg/?202512199793683389
+4032320221464036489,keep_held,Street ends in SUITE without a number. Both 200C and 400E appear in other filings. Never infer a unit.,https://docquery.fec.gov/cgi-bin/fecimg/?202203189494018077
+4082120231799935474,keep_held,Different address and receiving committee from the reviewed Pleasantville group. Name normalization alone is insufficient.,https://docquery.fec.gov/cgi-bin/fecimg/?202308189596690368
+4021220241824545630,keep_held,Woodbridge post office box. No corroboration links this to the later Livingston address. Keep both receipts.,https://docquery.fec.gov/cgi-bin/fecimg/?202401319608084954
+4081420251217995553,keep_held,Livingston street address. No corroboration links this to the earlier Woodbridge box. Keep both receipts.,https://docquery.fec.gov/cgi-bin/fecimg/?202507319779639074
+4011420251130091238,keep_held,Recipient confirms Jon. Do not infer Joan or George from the shared site or spelling.,https://docquery.fec.gov/cgi-bin/fecimg/?202412059720968047
+4120320241074349784,keep_held,Florida apartment differs from the reviewed Virginia site. No independent link establishes the same LLC.,https://docquery.fec.gov/cgi-bin/fecimg/?202410189698745506

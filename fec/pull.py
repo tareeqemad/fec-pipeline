@@ -305,11 +305,14 @@ def record_replacements(saved: list[dict], committee_id: str, period: int, curre
         values = [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
         history.append(dict(zip(REPLACED_COLUMNS, values, strict=True)))
     files = {paths.REPLACED_FILINGS: (REPLACED_COLUMNS, history)}
-    files.update(_move_anchors({old: new for old, new in new_id_of.items() if new}))
+    replacements = {
+        row["sub_id"]: (row, current_ids[new_id_of[row["sub_id"]]]) for row in gone if new_id_of[row["sub_id"]]
+    }
+    files.update(_move_anchors(replacements))
     return files
 
 
-def _move_anchors(new_id_of: dict[str, str]) -> dict:
+def _move_anchors(replacements: dict[str, tuple[dict, dict]]) -> dict:
     """Point rule rows and key cache at replacing filings."""
     files = {}
     for path in [*rules.find_rule_paths(), paths.DONOR_KEYS_CACHE]:
@@ -317,10 +320,25 @@ def _move_anchors(new_id_of: dict[str, str]) -> dict:
             continue
         rows = common.read_rows(path)
         moved = [
-            (row, column) for row in rows for column in common.RULE_SUB_ID_COLUMNS if row.get(column, "") in new_id_of
+            (row, column)
+            for row in rows
+            for column in common.RULE_SUB_ID_COLUMNS
+            if row.get(column, "") in replacements
         ]
         for row, column in moved:
-            row[column] = new_id_of[row[column]]
+            saved, reported = replacements[row[column]]
+            if path.name == paths.IDENTITY_RULES.name:
+                _check_reissued_anchor(saved, reported)
+            row[column] = reported["sub_id"]
         if moved:
             files[path] = (list(rows[0]), rows)
     return files
+
+
+def _check_reissued_anchor(saved: dict, reported: dict) -> None:
+    """Allow reissued IDs and images with unchanged identity evidence."""
+    prior = saved | {"sub_id": reported["sub_id"], "fec_image_number": reported["fec_image_number"]}
+    try:
+        check_existing(prior, reported)
+    except PullError as error:
+        raise PullError(f"Recheck identity rule for {saved['sub_id']} before moving it: {error}") from error

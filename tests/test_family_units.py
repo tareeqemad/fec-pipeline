@@ -2,9 +2,14 @@
 
 from itertools import permutations
 
+import pandas as pd
 import pytest
 
+from fec import rules
+from fec.clean import pipeline
+from fec.match import keys
 from tests import test_hard_rules
+from tests.fixtures import build_golden
 
 
 def _filing(sid, unit, first="JAMIE", street="1 MAIN ST"):
@@ -111,3 +116,31 @@ def test_repeated_unit_cannot_bridge_a_third_apartment():
     links = [{"action": "merge_keys", "sub_id_a": a, "sub_id_b": b} for a, b in [("1", "2"), ("2", "3")]]
     assigned, _ = test_hard_rules._keys(rows, *links)
     assert len(set(assigned.values())) == 3
+
+
+def test_joint_source_with_a_single_given_name_survives_cleaning():
+    sample, _ = build_golden.read_sample()
+    labels = ["DOE, SAM", "DOE, SAM & PAT", "DOE, SAM/PAT", "DOE, SAM + PAT", "SAM DOE AND PAT DOE", "SAM & PAT LLC"]
+    raw = pd.concat([sample.iloc[:1]] * len(labels), ignore_index=True)
+    raw["sub_id"] = [str(i) for i in range(len(labels))]
+    raw["transaction_id"] = "TX" + raw["sub_id"]
+    raw["fec_entity_type"] = ["IND"] * 5 + ["ORG"]
+    raw["fec_contributor_id"] = ""
+    raw["contributor_name"] = labels
+    raw["contributor_first_name"] = ["SAM"] * 5 + [""]
+    raw["contributor_last_name"] = ["DOE"] * 5 + [""]
+    raw["contributor_street_1"] = "1 MAIN ST"
+    raw["contributor_street_2"] = ""
+    raw["contributor_city"] = "NEW YORK"
+    raw["contributor_state"] = "NY"
+    raw["contributor_zip"] = "10024"
+    raw["contribution_receipt_amount"] = [100.0, 20.0, 10.0, -10.0, 25.0, 250.0]
+    reviewed = rules.read_rules()
+    cleaned, _ = pipeline.clean(raw, reviewed, {})
+    assert cleaned.at[1, "contributor_name"] == "DOE, SAM"
+    assert cleaned["identity_status"].tolist() == ["confirmed", *["held"] * 4, "confirmed"]
+    assert cleaned["donor_key"].nunique() == len(labels)
+    assert cleaned["contribution_receipt_amount"].tolist() == raw["contribution_receipt_amount"].tolist()
+    evidence, _ = pipeline.prepare_identity_input(raw, reviewed)
+    holds = keys.find_held_groups(evidence, reviewed.identity)
+    assert holds.tolist() == ["", "JOINT|1", "JOINT|2", "JOINT|3", "JOINT|4", ""]

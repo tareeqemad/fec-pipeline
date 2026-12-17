@@ -132,6 +132,13 @@ def _get_held_address(row: dict) -> tuple[str, str, str]:
 _JOINT_NAMES = re.compile(r"[A-Z]\s*(?:[/&+]|\bAND\b)\s*[A-Z]", re.IGNORECASE)
 
 
+def has_joint_names(df: pd.DataFrame) -> pd.Series:
+    """Detect explicit joint separators in either name field."""
+    return df["contributor_first_name"].fillna("").astype(str).str.contains(_JOINT_NAMES) | df[
+        "contributor_name"
+    ].fillna("").astype(str).str.contains(_JOINT_NAMES)
+
+
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
@@ -143,8 +150,7 @@ def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Seri
     )
     by_place = pd.Series([identity_rules.held_addresses.get(place, "") for place in places], index=df.index)
     joint = groups.isin(identity_rules.joint_groups) | by_place.isin(identity_rules.joint_groups)
-    joint |= df["contributor_first_name"].fillna("").astype(str).str.contains(_JOINT_NAMES)
-    joint |= df["contributor_name"].fillna("").astype(str).str.contains(_JOINT_NAMES)
+    joint |= has_joint_names(df) | df.get("_filed_joint", False)
     joint &= df["entity_type"].eq("INDIVIDUAL")
     return groups.where(groups != "", by_place).mask(joint, "JOINT|" + df["sub_id"].astype(str))
 

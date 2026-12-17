@@ -62,7 +62,7 @@ def main() -> None:
     report = build_report(before, after, earlier_rules, identity_rules)
     waiting = report["reviewed"].eq(NO_SHARED_PROOF).sum()
     if waiting:
-        logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)
+        logger.info("%s splits lack shared proof. Check review coverage with python -m fec.release", waiting)
     summary = summarize(report)
     common.write_csv_atomic(report, paths.CHANGES_REPORT)
     common.write_csv_atomic(summary, paths.CHANGES_SUMMARY_REPORT)

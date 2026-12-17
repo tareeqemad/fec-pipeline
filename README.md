@@ -83,7 +83,10 @@ git diff --exit-code -- data/output data/cache/donor_keys.csv
 ```
 
 Compare against the remote main branch with `python changes.py --base origin/main` after fetching it.
-Review any differences before loading. See [the delivery checklist](docs/delivery.md).
+Run `python -m fec.release` after that comparison to check coverage against the
+[release decisions](docs/delivery.md#release-decisions). It reads the regenerated
+reports and the current release snapshot. A new pull needs its own review.
+The regular cleaning and loading commands do not depend on this snapshot.
 
 ### Load a dedicated database
 
@@ -169,7 +172,7 @@ uses the address and employment on that filing.
 A job change at the same address can retain the same key. A shared employer in
 the same state can link a move. Matching uses standardized filing details before
 display corrections. A matching ZIP alone cannot link different addresses. See [matching and review](docs/review_guide.md#family-and-namesake-checks)
-and [the pending splits](docs/delivery.md#matching-review).
+and [the reviewed splits](docs/review_283.csv).
 
 For a candidate committee filed as CCM, a valid FEC committee ID determines its key. Keep
 `data/reference/committee_keys.csv` with the project. It preserves existing public keys across name changes.
