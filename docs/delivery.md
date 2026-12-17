@@ -46,14 +46,40 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,742 |
-| Confirmed individual keys | 21,004 |
-| Confirmed individual keys totaling at least $500 | 13,703 |
+| Profiles including organizations and held groups | 21,727 |
+| Confirmed individual keys | 20,989 |
+| Confirmed individual keys totaling at least $500 | 13,691 |
 | Confirmed individual keys totaling at least $100,000 | 522 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
-### Release review against main 2e81779
+### Review of 283 split groups from b430713
+
+[Case ledger](review_283.csv) lists each original main key, its branch keys
+before and after review, signed total, decision, rationale and approved
+receipt pairs. Case numbers follow descending group totals. The first 27
+totaled at least $100,000 each before splitting ($8,902,601 across 1,054
+receipts). A group can contain several people.
+
+We fetched OpenFEC Schedule A records by committee, period and name.
+All 4,476 source IDs ($12,744,337.89) matched every field projected by
+`fec.pull.build_raw_row`. This verifies the source data, not personal
+identity. Recipient filings and same-committee running totals supplement
+the filed names, units, occupations and postal evidence. Recipient coverage
+is partial. See the 15 dated links in `data/rules/identity_rules.csv`
+for the filing images and case-specific evidence.
+
+Ten groups resolved to one key. Four retained other separate keys (26,
+29, 182 and 229). The other 269 groups stayed unchanged. This reduced
+655 keys to 640 with no new splits. No separation was overridden.
+The $500 count fell by 12 and the $100,000 count stayed at 522.
+47 receipts changed key. Existing display rules also filled three streets
+and their coordinates, updated 15 previous employers and displayed Rick
+as Richard on one Cornfeld filing. The raw file and signed amounts did
+not change. The remaining splits indicate uncertainty, not proof of
+different people.
+
+### Earlier review at b430713 against main 2e81779
 
 All 228,031 existing receipt IDs retained their signed amount, transaction
 ID, date, period and source committee. The branch already contained 69
@@ -83,9 +109,9 @@ blocked cross-key links are now proposals. One other blocked link already
 had the same resulting key on both sides. A split is a precaution and
 does not establish that the people are distinct.
 
-Across the entire branch 1,040 older keys split, 757 with reviewed
-separations and 283 with at least one pair lacking shared proof. Those
-283 are still open for review. Forty previously confirmed receipts moved
+At b430713, 1,040 older keys split, 757 with reviewed
+separations and 283 with at least one pair lacking shared proof. The
+subsequent review of these 283 appears above. Forty previously confirmed receipts moved
 to held. Do not add the various review queues together. They overlap.
 
 Before release run the checks in `.github/workflows/checks.yml`.
