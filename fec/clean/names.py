@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from fec import common
-from fec.clean import work
+from fec.clean import organizations
 
 # FEC entity codes; a candidate (CAN) giving is a person.
 _FEC_ENTITY_TYPES = common.get_word_map("fec_entity_types")
@@ -44,6 +44,8 @@ def build_name_rules(rows: list[dict]) -> NameRules:
     """Read the name_fix rows."""
     name_rules = NameRules()
     for row in common.select_action_rows(rows, "name_fix"):
+        if row["entity_type"] == "ORGANIZATION" and not row["sub_id"]:
+            raise ValueError(f"{row['where']}: organization overrides require a sub_id")
         if bool(row["sub_id"]) == bool(row["name_a"]):
             raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
         found, key = (name_rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (name_rules.by_name, row["name_a"])
@@ -53,7 +55,12 @@ def build_name_rules(rows: list[dict]) -> NameRules:
     return name_rules
 
 
-def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.CompanyNames) -> None:
+def organization_overrides(name_rules: NameRules) -> set[str]:
+    """Return only filing-specific organization decisions."""
+    return {sid for sid, rule in name_rules.by_sub_id.items() if rule.entity_type == "ORGANIZATION"}
+
+
+def read_names(df: pd.DataFrame, name_rules: NameRules) -> None:
     """Write each filing's name, name boxes and entity type."""
     filed_type = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
     boxes = zip(*(common.uppercase_series(df[column]) for column in _NAME_COLUMNS), filed_type, strict=True)
@@ -65,7 +72,10 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     df["entity_type"] = reviewed_type[reviewed_type.ne("")].reindex(df.index).fillna(filed_type)
     person = df["entity_type"].eq("INDIVIDUAL")
     name = reviewed_name.reindex(df.index).fillna(read["contributor_name"])
-    name[~person] = _name_businesses(name[~person], df.loc[~person, "entity_type"], company_names)
+    firms = df["entity_type"].eq("ORGANIZATION")
+    committees = df["entity_type"].eq("COMMITTEE/PAC")
+    name[firms] = name[firms].map(organizations.normalize)
+    name[committees] = name[committees].map(_committee_name)
     with_comma = person[reviewed_name.index] & reviewed_name.str.contains(",", regex=False)
     split = reviewed_name[with_comma].str.split(",", n=1)
     read.loc[split.index, "contributor_last_name"] = split.str[0].str.strip()
@@ -168,26 +178,8 @@ def _shorten_committee_name(name: str) -> str:
     return " ".join(_TITLE_PERIOD_RE.sub(r"\1 ", name).split())
 
 
-def _name_businesses(names: pd.Series, kinds: pd.Series, company_names: work.CompanyNames) -> pd.Series:
-    """Return organizations' and committees' reviewed names."""
-    keys = names.map(work.make_employer_rule_key)
-    organizations = set(keys[kinds.eq("ORGANIZATION")])
-    named = [
-        _name_business(name, kind, key in organizations, company_names)
-        for name, kind, key in zip(names, kinds, keys, strict=True)
-    ]
-    return pd.Series(named, index=names.index, dtype=object)
-
-
-def _name_business(name: str, kind: str, organization: bool, company_names: work.CompanyNames) -> str:
-    """Return one organization's or committee's reviewed name."""
-    reviewed = work.get_documented_employer_name(name, company_names)
-    if reviewed is not None:
-        named = reviewed
-    elif organization:
-        named = work.get_reviewed_employer_name(name, company_names)
-    elif kind == "COMMITTEE/PAC" and not _FOR_STATE_RE.search(name):
-        named = common.LEGAL_SUFFIX_RE.sub("", name).strip()
-    else:
-        named = name
-    return named or name
+def _committee_name(name: str) -> str:
+    """Preserve campaign names ending in a state abbreviation."""
+    if _FOR_STATE_RE.search(name):
+        return name
+    return common.LEGAL_SUFFIX_RE.sub("", name).strip() or name

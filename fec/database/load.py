@@ -9,7 +9,7 @@ import pandas as pd
 import psycopg2
 
 from fec import common, paths, rules
-from fec.clean import pipeline
+from fec.clean import names, organizations, pipeline
 from fec.database import display_names, tables
 from fec.match import keys
 
@@ -101,19 +101,34 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     issues = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    held_keys = keys.find_held_keys(reviewed_rules.identity)
+    identity = reviewed_rules.identity
+    if paths.RAW_FILINGS.exists():
+        raw = common.read_text_csv(paths.RAW_FILINGS)
+        check_raw_filings(raw, df)
+        pending = organizations.review(raw, names.organization_overrides(reviewed_rules.contributor_names))
+        identity = organizations.with_holds(identity, pending)
+        check_organization_holds(df, pending)
+    held_keys = keys.find_held_keys(identity)
     expected_status = df["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
     if not df["identity_status"].eq(expected_status).fillna(False).all():
         raise ValueError("Identity status does not match hold rules")
     keys.check_separated_filings(df, reviewed_rules.identity)
     check_one_name_per_donor(df, held_keys)
-    if paths.RAW_FILINGS.exists():
-        check_raw_filings(common.read_text_csv(paths.RAW_FILINGS), df)
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
     return df, offices, people
+
+
+def check_organization_holds(df: pd.DataFrame, pending: pd.DataFrame) -> None:
+    """Verify each uncertain organization stays independently held."""
+    expected = pending["sub_id"].map(lambda sid: keys.build_hold_key(f"ORG|{sid}"))
+    current = df.set_index("sub_id").loc[pending["sub_id"]]
+    if current["donor_key"].tolist() != expected.tolist() or not current["entity_type"].eq("ORGANIZATION").all():
+        raise ValueError("An organization awaiting review changed identity")
+    if df["donor_key"].isin(expected).sum() != len(expected):
+        raise ValueError("Organization hold includes another receipt")
 
 
 def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:

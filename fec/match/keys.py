@@ -191,6 +191,8 @@ def check_separated_filings(df: pd.DataFrame, identity_rules: IdentityRules) -> 
 
 def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """Stop on a donor with JR and SR, or separated."""
+    if df.groupby("donor_key")["entity_type"].nunique().gt(1).any():
+        raise ValueError("A donor key cannot span different entity types")
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
     conflicts = suffixes[suffixes > 1]

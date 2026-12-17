@@ -9,7 +9,7 @@ from itertools import combinations
 import pandas as pd
 
 from fec import common, geocode, paths, publication, rules
-from fec.clean import addresses, names, work
+from fec.clean import addresses, names, organizations, work
 from fec.match import donor_names, phases, proof
 
 logger = common.get_logger(__name__)
@@ -89,7 +89,7 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
-    names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work_rules.company_names)
+    names.read_names(df, reviewed_rules.contributor_names)
     logger.info("[3/6] Cleaning addresses")
     filed_streets = df[["sub_id", "contributor_street_1", "contributor_street_2"]].set_index("sub_id")
     df = addresses.clean_addresses(df, frozenset())
@@ -97,7 +97,10 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
-    df, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
+    pending = organizations.review(raw, names.organization_overrides(reviewed_rules.contributor_names))
+    identity = organizations.with_holds(reviewed_rules.identity, pending)
+    df, unproven = phases.identify_donors(df, identity, earlier_keys)
+    df["_organization_review"] = df["sub_id"].map(pending.set_index("sub_id")["reason"])
     _apply_display_addresses(df, reviewed_rules, filed_streets)
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
@@ -164,7 +167,9 @@ def _save_donor_keys(matched: pd.DataFrame) -> None:
 
 def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     """Write each report and log its row count."""
+    pending = output.loc[output["_organization_review"].notna(), ["sub_id", "donor_key", "_organization_review"]]
     reports = (
+        (paths.REPORTS_DIR / "organization_review.csv", "Organization receipts held", pending),
         (paths.REPORTS_DIR / "namesake_review.csv", "Same-name groups for review", list_namesakes(output, raw)),
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
         (

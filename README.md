@@ -155,8 +155,13 @@ The raw snapshot is written only after all pages pass count, ID and transaction 
 
 ## 3. After cleaning: what to read
 
-`clean.py` and `geocode.py` write lists to `data/reports/`, most money first. Read them when you have time; nothing
-in them is joined or changed until you write a row.
+`clean.py` and `geocode.py` write lists to `data/reports/`, including proposals and the organization holds already applied by the cleaner.
+
+Organization names retain the filed legal suffix. Employer aliases affect employment fields only.
+Organization type overrides require an individual receipt ID (`sub_id`). Conflicting source types,
+legal forms, word spacing or filed locations trigger review. The cleaner checks filed addresses
+before display corrections. Each uncertain receipt gets its own held key. Keep the raw snapshot
+available to the loader so it can verify these holds.
 
 | Report | What it holds |
 | --- | --- |
@@ -165,7 +170,8 @@ in them is joined or changed until you write a row.
 | `new_occupations.csv` | Occupations with no category yet |
 | `identity_proposals.csv` | Donors that may be one person, kept apart until proven |
 | `name_forms.csv` | Donors who file two first names that no row links |
-| `employer_spellings.csv` | Company names that may be one company |
+| `employer_spellings.csv` | Possible aliases for employers |
+| `organization_review.csv` | Automatically held receipts, their keys and reasons |
 | `address_review.csv` | Addresses with no map point, and one house filed under two streets |
 | `changes.csv` | What changed since `main` |
 
@@ -179,7 +185,7 @@ A decision is one row in a file of `data/rules/`, then run `clean.py` again. No 
 | --- | --- |
 | Join two donors, keep two apart, hold a filing, fix a name | `identity_rules.csv` |
 | Fix an address, or say it stays as filed | `address_rules.csv` |
-| Join two spellings of a company, or keep them apart | `employer_rules.csv` |
+| Join two spellings of an employer, or keep them apart | `employer_rules.csv` |
 | Give an occupation its category or its right spelling | `occupations.csv` |
 | Fix the employer or occupation of one filing | `filing_corrections.csv` |
 

@@ -44,11 +44,20 @@ FROM (
 | --- | ---: |
 | Receipts and unique receipt IDs | 228,100 |
 | Total in either view | $396,137,171.81 |
-| Held receipts included in total | 87 |
-| Held amount | $78,619.00 |
-| Profiles including organizations and held groups | 21,582 |
+| Held receipts included in total | 124 |
+| Held amount | $1,684,669.00 |
+| Profiles including organizations and held groups | 21,603 |
 | Confirmed individual keys | 20,865 |
 | Confirmed individual keys totaling at least $500 | 13,559 |
+| Confirmed organization keys | 136 |
+| Confirmed organization keys totaling at least $500 | 135 |
+
+Compared with `98f8b00`, 133 organization groups stayed unchanged and three regained
+their filed legal suffixes on eight receipts. The other 16 groups account for 37 held
+receipts totaling $1,606,050.00. Of those receipts, 25 have conflicting locations,
+five have conflicting legal forms and seven have a source type conflict. Count these
+as unresolved receipts. The confirmed organizations account for $75,560,157.64 across
+262 receipts. All figures include signed receipts across reporting periods.
 
 For a later pull, reconcile changes against that pull's raw snapshot. Do not enforce these
 historical counts on new data. A complete load checks dates, amounts, filing IDs, transaction IDs,
