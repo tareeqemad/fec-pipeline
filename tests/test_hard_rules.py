@@ -33,7 +33,6 @@ def _row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
         "_company": employer,
         "contributor_occupation": "ATTORNEY",
         "occupation_category": "LEGAL",
-        "committee_type": None,
         "contribution_receipt_date": "2024-03-05",
         "contribution_receipt_amount": 100.0,
         "_generational_suffix": "",

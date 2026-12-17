@@ -35,15 +35,12 @@ select = [
     "TID252", # absolute imports only (PEP 8, "Imports": https://peps.python.org/pep-0008/#imports)
 ]
 ignore = [
-    "D203", "D213",          # one docstring layout: summary on the first line
-    "D100", "D104",          # package __init__ files carry no docstring
     "ANN401",                # Any is allowed where pandas or psycopg2 values pass through
-    "SIM108",                # a plain if/else block reads better than a long one-line conditional
     "PD008",                 # pandas documents .at for one cell: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.at.html
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["D", "ANN", "PLR0913", "B905"]  # test row builders take one argument per column
+"tests/*" = ["D", "ANN", "PLR0913"]  # a test needs no docstring or type hints; row builders take one argument per column
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

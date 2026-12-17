@@ -1,6 +1,6 @@
 """Donor profiles, what proves one person, and identity proposals."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from typing import NamedTuple
 
@@ -59,10 +59,10 @@ class Proof:
     streets: frozenset
     zip5s: frozenset
     employers: frozenset
-    typed_streets_bare: frozenset = frozenset()
-    states: frozenset = frozenset()
-    first_names: frozenset = frozenset()
-    zip5s_with_street: frozenset = frozenset()
+    typed_streets_bare: frozenset
+    states: frozenset
+    first_names: frozenset
+    zip5s_with_street: frozenset
 
 
 class FiledName(NamedTuple):
@@ -103,8 +103,8 @@ class Profile:
     """One name in one ZIP5 and its proof."""
 
     filed: FiledName
-    places: frozenset = frozenset()
-    proof: Proof = field(default_factory=lambda: Proof(frozenset(), frozenset(), frozenset()))
+    places: frozenset
+    proof: Proof
 
 
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:

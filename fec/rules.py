@@ -38,7 +38,6 @@ RULE_FILES = {
             "hold_address": Action("name_a street_a zip_a group" + _REVIEWED, "name_a street_a zip_a"),
             "donor_name": Action("anchor_sub_id canonical_name" + _REVIEWED, "anchor_sub_id"),
             "name_fix": Action("canonical_name", "sub_id name_a"),
-            "entity_type": Action("name_a entity_type", "name_a"),
         },
     ),
     "address_rules.csv": (
@@ -81,7 +80,7 @@ class Rules:
     """Every file of data/rules, as clean.py reads it."""
 
     identity: keys.IdentityRules  # identity_rules.csv: who a filer is
-    contributor_names: names.NameRules  # identity_rules.csv: name_fix and entity_type rows
+    contributor_names: names.NameRules  # identity_rules.csv: name_fix rows
     address_rules: pd.DataFrame  # address_rules.csv: fix rows
     foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
     work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
@@ -91,17 +90,17 @@ class Rules:
 
 
 def find_rule_paths() -> list[Path]:
-    """Return the path of each rule file that exists."""
-    return [paths.RULES_DIR / name for name in RULE_FILES if (paths.RULES_DIR / name).exists()]
+    """Return the path of each rule file."""
+    return [paths.RULES_DIR / name for name in RULE_FILES]
 
 
-def read_rules(folder: Path = paths.RULES_DIR) -> Rules:
+def read_rules() -> Rules:
     """Read every rule file clean.py reads."""
-    identity_rows = read_rule_rows(folder / paths.IDENTITY_RULES.name)
-    address_rows = read_rule_rows(folder / paths.ADDRESS_RULES.name)
-    employer_rows = read_rule_rows(folder / paths.EMPLOYER_RULES.name)
-    correction_rows = read_rule_rows(folder / paths.FILING_CORRECTIONS.name)
-    occupation_rows = read_rule_rows(folder / paths.OCCUPATIONS.name)
+    identity_rows = read_rule_rows(paths.IDENTITY_RULES)
+    address_rows = read_rule_rows(paths.ADDRESS_RULES)
+    employer_rows = read_rule_rows(paths.EMPLOYER_RULES)
+    correction_rows = read_rule_rows(paths.FILING_CORRECTIONS)
+    occupation_rows = read_rule_rows(paths.OCCUPATIONS)
     work_rules = work.WorkRules(work.build_company_names(employer_rows), work.build_occupations(occupation_rows))
     return Rules(
         identity=keys.build_identity_rules(identity_rows),
@@ -180,8 +179,9 @@ def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> Non
     sub_ids = df["sub_id"]
     for column in _FILED_BOXES:
         cells = corrections.loc[corrections[column].ne(""), column]
-        found = sub_ids[sub_ids.isin(cells.index)].map(cells)
-        df.loc[found.index, column] = found.where(found.str.upper().ne(common.CLEAR), pd.NA)
+        cells = cells.where(cells.str.upper().ne(common.CLEAR), pd.NA)
+        found = sub_ids[sub_ids.isin(cells.index)]
+        df.loc[found.index, column] = found.map(cells)
 
 
 def get_reviewed_categories(corrections: pd.DataFrame) -> pd.Series:

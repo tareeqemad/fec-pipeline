@@ -34,16 +34,16 @@ class NameRule:
 
 @dataclass(frozen=True)
 class NameRules:
-    """The name_fix and entity_type rows, by filing and by name."""
+    """The name_fix rows, by filing and by name."""
 
     by_sub_id: dict[str, NameRule] = field(default_factory=dict)
     by_name: dict[str, NameRule] = field(default_factory=dict)
 
 
 def build_name_rules(rows: list[dict]) -> NameRules:
-    """Read the name_fix and entity_type rows."""
+    """Read the name_fix rows."""
     name_rules = NameRules()
-    for row in common.select_action_rows(rows, "name_fix") + common.select_action_rows(rows, "entity_type"):
+    for row in common.select_action_rows(rows, "name_fix"):
         if bool(row["sub_id"]) == bool(row["name_a"]):
             raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
         found, key = (name_rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (name_rules.by_name, row["name_a"])

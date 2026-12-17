@@ -25,22 +25,8 @@ env/
 .DS_Store
 Thumbs.db
 
-# Run logs, backups, and scratch/review files
-*.log
-*.bak
-*.bak_*
-data/_*
-data/reports/review/
-.tmp/
-
-# Database dumps pulled from the dev server (contain donor data; can be large)
-backup_db/
-
 # Claude
 .claude/
-
-# Local agent notes
-AGENTS.md
 
 # Lists and checks each run writes for the owner to read; only categorize.py reads one back (new_occupations.csv)
 data/reports/

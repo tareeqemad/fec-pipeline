@@ -237,9 +237,7 @@ in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not
 `merge_keys` row joins it. `docs/decisions_archive.md`, "Branch 19: proof that proves".
 
 A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
-it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The 73 rows proposed on
-2026-12-14 and 2026-12-15 by two readings of public pages wait there (73 donors, 1,021 filings, $7.81M, split until
-the owner reads them): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
+it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The rows still proposed wait there (15 on 2026-12-17; the proposed rows whose two filings later joined on proof went): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
 `merge_keys` row may be proposed. `docs/decisions_archive.md`, "Proposed identity rows join nobody (2026-12-15)".
 
 ## First real run on the owner's machine: what to watch
@@ -342,8 +340,7 @@ official pages.
   `nicknames`): the one filed more shows, and a short form of one is a short form of the other (STEVE beside
   STEPHEN shows STEPHEN). Nothing is counted over other donors, so no stranger changes a name; a given name with no
   first word stays as filed. A donor filing two first names that no row links (one name, or one full name shared:
-  DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 201 donors on
-  2026-12-16, a third of them typing slips shown right), most money first, until a `donor_name` row or a
+  DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 2 donors on 2026-12-17), most money first, until a `donor_name` row or a
   `nicknames` row decides; a `nicknames` row is a matching row too, measured before it is added. The name each
   filing filed stays in `data/raw/contributions.csv`, by `sub_id` (the cleaned file's `contributor_name_filed`
   went with branch 34).
@@ -428,7 +425,7 @@ official pages.
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database or in the cleaned file: the held filings are
-  loaded as their own donors (22 keys on 2026-12-16, none shared with a confirmed donor), so they count toward no
+  loaded as their own donors (21 keys on 2026-12-17, none shared with a confirmed donor), so they count toward no
   one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.

@@ -48,7 +48,6 @@ WHOLE_ROWS = {
         {"action": "hold_address", "name_a": "DOE, JO", "street_a": "1 MAIN ST", "zip_a": "10001", "group": "G"},
         {"action": "donor_name", "anchor_sub_id": "4", "canonical_name": "DOE, JOHN"},
         {"action": "name_fix", "sub_id": "5", "canonical_name": "DOE, JANE"},
-        {"action": "entity_type", "name_a": "HDS HERCULES", "entity_type": "ORGANIZATION"},
     ],
     "address_rules.csv": [
         {"action": "fix", "match_street": "1 MAIN", "match_state": "NY", "street": "1 MAIN ST"},
@@ -64,7 +63,7 @@ REVIEWED = {"review_status": "verified_fec", "reviewed_at": "2026-01-01"}
 
 def _whole(name: str, row: dict) -> dict:
     """Return a rule row with every cell its action needs."""
-    needs_review = name == "identity_rules.csv" and row["action"] not in ("name_fix", "entity_type")
+    needs_review = name == "identity_rules.csv" and row["action"] != "name_fix"
     return (REVIEWED if needs_review else {}) | row | {"source": "test"}
 
 

@@ -57,13 +57,13 @@ class PullError(RuntimeError):
     """A pull cannot continue safely."""
 
 
-def main(argv: list[str] | None = None) -> None:
+def main() -> None:
     """Check the committee and period, then pull new records."""
     parser = argparse.ArgumentParser(description="Check a committee's full FEC period and save new records.")
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
     parser.add_argument("--period", type=int, default=date.today().year, help=period_help)
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
     common.load_env()
 
     committee_id = args.committee_id.strip().upper()
