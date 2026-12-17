@@ -905,3 +905,14 @@ FEC's contributor ID and image number, `replaced_filings.csv`, and the research 
 `changes.py` reads only the `hold` rows of the earlier file, so an action that went since does not stop it.
 Measured: `changes.py --base main` says no change; a local load gives 228,031 contributions, 20,377 donors and
 8,235 employers with an office, as before.
+
+## Two Raul Ruiz committees (2026-12-17)
+
+The owner pointed out that RAUL RUIZ is two candidates for Congress in California. A `name_fix` row of 2026-09-28
+wrote RAUL RUIZ FOR CONGRESS as DR RAUL RUIZ FOR CONGRESS, so the two committees were one donor (86 filings,
+$3,527.13). The FEC registers two committees: C00502575, DR. RAUL RUIZ FOR CONGRESS, Indio, Democrat, candidate
+H2CA36439 (CA-25, 2012 to 2026), https://www.fec.gov/data/committee/C00502575/ ; and C00718387, RAUL RUIZ FOR
+CONGRESS, Perris, Republican, candidate H0CA36177 (CA-36, 2020), https://www.fec.gov/data/committee/C00718387/ .
+The row went; each committee keeps its own name and key (45 filings, $1,419.63, and 41 filings, $2,107.50).
+Checked: no other donor key holds two FEC committee IDs with more than one filing each; eight keys hold one filing
+whose FEC contributor ID names another committee than its name (CITYPAC, HEARTLAND PAC), read as filed by name.
