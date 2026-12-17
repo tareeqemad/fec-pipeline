@@ -98,7 +98,7 @@ can still refer to one person. The review only covers those groups.
 
 ## Review and recovery
 
-- The 199 donor display names and 111 address corrections in `data/pending/` are inactive.
+- The 199 donor display names and 97 address corrections in `data/pending/` are inactive.
   Preserve their source notes. For an approved decision, recheck the current filing IDs against
   `data/raw/replaced_filings.csv`, record the approval and move just that row to the corresponding
   active file. Pending copies retain their original IDs. Review any identity changes before loading.

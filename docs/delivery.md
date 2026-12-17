@@ -62,9 +62,17 @@ the profile view. That point approximates the ZIP, not the donor's home.
 
 ## Review after isolating pending rules
 
-The 199 proposed display names and 111 address corrections in `data/pending/` are inactive.
+At `e5625a8`, all 199 proposed display names and 111 address corrections were inactive.
 Compared with `90f9a06`, 720 receipts changed display or location fields. Sixteen lost direct
 coordinates. The cache lacks 13 distinct addresses. No donor keys, identity statuses or amounts
 changed. The [eight flagged keys](namesake_review.md) remain visible for review.
 Two consecutive loads into a dedicated PostgreSQL 17 database reproduced the totals above.
 Run updates one at a time. Live occupation model quality remains unmeasured.
+
+## Approved address corrections
+
+Relative to `e5625a8`, exactly 14 receipts changed. Twelve ZIP codes and two street
+spacing corrections updated the corresponding coordinates using the cache. Two receipts
+gained coordinates, leaving 12 distinct addresses outside the cache. All 228,100 receipt
+IDs retained their donor keys, names, identity statuses and amounts. The 97 remaining
+address proposals and all 199 display name proposals are inactive.

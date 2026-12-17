@@ -218,7 +218,12 @@ What holds:
   [The county of each ZIP](decisions_archive.md#the-county-of-each-zip-2026-12-15),
   [The county of a ZIP outside the ZIP areas](decisions_archive.md#the-county-of-a-zip-outside-the-zip-areas-2026-12-15).
 
-Open: 111 address `fix` rows from Fable's reading wait for the owner's word; FRANKEL, DOVID (620 MADISON AVE under
+The owner approved 14 of the 111 proposed address fixes after review. Each active rule
+targets one filing by `match_sub_id`. Twelve correct ZIP codes and two correct street spacing.
+The other 97 remain pending, including the conflicting extended ZIP on `4020920241823944350`.
+This approval covers no name changes.
+
+FRANKEL, DOVID (620 MADISON AVE under
 two ZIPs) and three other houses stay in `address_review.csv`.
 [Review files decided by Fable](decisions_archive.md#review-files-decided-by-fable-2026-12-16).
 
