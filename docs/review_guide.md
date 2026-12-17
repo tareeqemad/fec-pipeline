@@ -186,3 +186,57 @@ Use a five-digit text ZIP and comma-separated aliases. No city-to-ZIP inference.
   neither reaches it alone but the pair would together.
 * This diagnostic does not detect all splits across ZIPs, misspelled surnames,
   or invalid postal records. It writes no identity rules or address corrections.
+
+### Same-snapshot reconciliation
+
+Keep an immutable copy of the earlier cleaned CSV. Run the following after the
+cache-only geocode step, with all other pipeline commands stopped.
+
+```bash
+python -m fec.reconcile --baseline /path/to/earlier.csv
+```
+
+For this branch, extract the pre-change reference with
+`git show 4475bdf:data/output/contributions_cleaned.csv > /tmp/earlier.csv`
+in Bash. Use identical raw receipts and committee mappings. A live pull that
+changes the ledger needs a separate amendment review.
+
+The JSON reports integer cents. A nonzero exit requires inspection. A ledger error
+identifies missing or changed receipts. When `ledger_matched` is true, compare
+`splits`, `joins`, status and type changes, and the separation checks. Even
+a key-only rename or a protective split requires review. Threshold entries and
+exits track keys, so a rename can create one of each. This check complements
+`changes.py`, which also covers display changes. Neither comparison authorizes
+new links or writes rules.
+
+Known different units at the same street block a join even at a shared employer.
+A missing unit cannot bridge them. Different office suites or floors can also
+trigger this conservative rule. Inspect all filings before deciding whether a
+move or a spelling change explains the variation. A reviewed link is withheld
+when its proposed group has incompatible units, conflicting middle names, or a
+generation recorded only on one side. Distinct explicit generations abort that
+manual join. The existing rule stays on disk. Check the warning with the exact
+receipt pairs and inspect `identity_proposals.csv`. Do not count withheld links
+as proof of different people. A withheld group can include compatible edges.
+
+#### Unit and family review candidate relative to 4475bdf
+
+This branch snapshot is for review. Both comparison commands must still flag
+78 unapproved splits (1,851 receipts, 260 resulting keys). No new joins,
+type changes, hold changes or separation violations were observed. The 604
+changed key assignments also affect display alignment within those groups.
+The golden fixture records the candidate's behavior on the same test inputs.
+It does not approve any split. No source or identity rule was edited.
+
+| Confirmed individual keys | Before | Candidate |
+| --- | ---: | ---: |
+| All | 20,832 | 21,014 |
+| At least $500 | 13,538 | 13,713 |
+| At least $100,000 | 525 | 522 |
+
+Start with the 11 withheld manual links across Mindlin, Edelstein, Newman,
+Dennis and Felgoise. Check alternate office descriptions, name order and
+receiving-committee evidence before interpreting a split as a second person.
+Sixteen of the 78 prior groups were at or above $100,000. Do not promote
+this snapshot until each difference is resolved. The previous snapshot
+remains available at 4475bdf.

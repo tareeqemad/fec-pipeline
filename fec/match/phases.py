@@ -7,7 +7,7 @@ from itertools import combinations
 import pandas as pd
 
 from fec import common
-from fec.match import aliases, contacts, keys, proof
+from fec.match import aliases, contacts, keys, policy, proof
 
 logger = common.get_logger(__name__)
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
@@ -64,14 +64,7 @@ def match_donors(
     matcher = _Matcher(profiles, identity_rules)
     left_apart = matcher.join_on_proof(sorted(find_candidate_pairs(profiles)))
     profile_of_filing = dict(zip(individuals["sub_id"], profile_ids, strict=True))
-    unmatched = 0
-    for sub_id_a, sub_id_b in identity_rules.merges:
-        if sub_id_a in profile_of_filing and sub_id_b in profile_of_filing:
-            matcher.groups.join(profile_of_filing[sub_id_a], profile_of_filing[sub_id_b])
-        else:
-            unmatched += 1
-    if unmatched:
-        logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
+    withheld = matcher.join_reviewed(profile_of_filing)
 
     matcher.join_confirmed_aliases(profile_of_filing, identity_rules.confirmed_aliases)
     active = [
@@ -86,10 +79,9 @@ def match_donors(
     if raw is not None:
         matcher.join_contacts(profile_of_filing, contacts.candidates(raw))
     key_of_profile = {profile_id: keys.build_group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
-    first_filing = ~profile_ids.duplicated()
-    first_sub_id = dict(zip(profile_ids[first_filing], individuals["sub_id"][first_filing], strict=True))
+    first_sub_id = individuals["sub_id"].groupby(profile_ids).min().to_dict()
     unproven = [(first_sub_id[id_a], first_sub_id[id_b], kind, evidence) for id_a, id_b, kind, evidence in left_apart]
-    return pd.DataFrame({"donor_key": profile_ids.map(key_of_profile)}), unproven
+    return pd.DataFrame({"donor_key": profile_ids.map(key_of_profile)}), withheld + unproven
 
 
 def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, str]]:
@@ -217,6 +209,39 @@ class _Matcher:
         places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
 
+    def _review_conflict(self, roots: set[str]) -> str:
+        """Check manual links against the entire proposed group."""
+        generations = {frozenset(self._get_suffixes(root)) for root in roots}
+        if len(set().union(*generations)) > 1:
+            raise ValueError("JR/SR identity guard rejected reviewed links")
+        if len(generations) > 1:
+            return "generation suffix missing on one side"
+        if self._middle_names_conflict(roots):
+            return "conflicting middle names"
+        if self._units_conflict(roots):
+            return "conflicting units"
+        return ""
+
+    def join_reviewed(self, filings: dict[str, str]) -> list:
+        """Check entire manual components before joining any of them."""
+        trial = common.UnionFind()
+        active = [(a, b) for a, b in self.rules.merges if a in filings and b in filings]
+        unmatched = len(self.rules.merges) - len(active)
+        if unmatched:
+            logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
+        for a, b in active:
+            trial.join(self.groups.find(filings[a]), self.groups.find(filings[b]))
+        conflicts = {root: self._review_conflict(members) for root, members in trial.members.items()}
+        withheld = []
+        for a, b in active:
+            if reason := conflicts[trial.find(self.groups.find(filings[a]))]:
+                withheld.append((a, b, "proof_refused", f"reviewed group contains {reason}"))
+            else:
+                self.groups.join(filings[a], filings[b])
+        if withheld:
+            logger.warning("Blocked reviewed links pending review: %s", withheld)
+        return withheld
+
     def join_contacts(self, filings: dict[str, str], blocks: list[tuple[str, ...]]) -> None:
         """Only reconnect isolated filings without conflicting evidence."""
         protected = {sid for pair in self.rules.separate_filings for sid in pair}
@@ -278,6 +303,7 @@ class _Matcher:
         find = self.groups.find
         for same_strength in by_strength:
             pairs = [pair for pair in same_strength if find(pair[0]) != find(pair[1]) and self.may_join(*pair)]
+            pairs = [pair for pair in pairs if not self._units_conflict({find(pid) for pid in pair})]
             for id_a, id_b in self._drop_conflicting_pairs(pairs):
                 self.groups.join(id_a, id_b)
         left_apart = []
@@ -304,6 +330,8 @@ class _Matcher:
             return "proof_refused", "generation suffix missing on one side"
         if strength is not None and profile_a.filed.first != profile_b.filed.first:
             return "proof_refused", "different first names require independent evidence"
+        if strength is not None and self._units_conflict({self.groups.find(id_a), self.groups.find(id_b)}):
+            return "proof_refused", "conflicting units at the same street address"
         if kind == "no_shared_proof" and not one_state:
             return None
         return kind, evidence
@@ -315,11 +343,7 @@ class _Matcher:
 
     def _units_conflict(self, roots: set[str]) -> bool:
         """Prevent missing units from bridging incompatible households."""
-        members = [self.profiles[p].proof for root in roots for p in self.groups.members[root]]
-        return any(
-            a.units and b.units and not a.units & b.units and proof.share_street(a, b) and not a.employers & b.employers
-            for a, b in combinations(members, 2)
-        )
+        return policy.conflicting_units(self.profiles[p] for root in roots for p in self.groups.members[root])
 
     def _drop_conflicting_pairs(self, pairs: list) -> list:
         """Return the pairs whose joins break no guard together."""

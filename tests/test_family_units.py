@@ -1,0 +1,78 @@
+"""Guard household boundaries even when relatives work together."""
+
+from itertools import permutations
+
+import pytest
+
+from tests import test_hard_rules
+
+
+def _filing(sid, unit, first="JAMIE", street="1 MAIN ST"):
+    """Build a same-employer filing."""
+    row = test_hard_rules._row(sid, f"DOE, {first}", "BOSTON", "MA", "02110", street, "ACME LLP")
+    return row | {"contributor_street_2": unit}
+
+
+@pytest.mark.parametrize("first", ["JAMIE", "JAMIE A"])
+@pytest.mark.parametrize("bridge", [False, True])
+def test_shared_employer_cannot_override_conflicting_apartments(first, bridge):
+    rows = [_filing("1", "APT 1", first), _filing("2", "APT 2")]
+    if bridge:
+        rows.append(_filing("3", None))
+    for ordered in permutations(rows):
+        assigned, _ = test_hard_rules._keys(list(ordered))
+        assert assigned["1"] != assigned["2"]
+
+
+def test_conflicting_middle_initials_stay_separate_even_in_one_apartment():
+    rows = [_filing("1", "APT 1", "JAMIE A"), _filing("2", "APT 1", "JAMIE B")]
+    for ordered in (rows, rows[::-1]):
+        assigned, _ = test_hard_rules._keys(ordered)
+        assert assigned["1"] != assigned["2"]
+
+
+@pytest.mark.parametrize(
+    ("street", "unit"),
+    [("1 MAIN ST", "APT 1"), ("1 MAIN ST", None), ("8 OAK ST", "APT 2")],
+)
+def test_repeated_donor_without_conflicting_units_at_one_building(street, unit):
+    rows = [_filing("1", "APT 1", "JAMIE A"), _filing("2", unit, street=street)]
+    for ordered in (rows, rows[::-1]):
+        assigned, _ = test_hard_rules._keys(ordered)
+        assert assigned["1"] == assigned["2"]
+
+
+def test_exact_unit_evidence_survives_an_unrelated_conflict():
+    rows = [_filing("1", "APT 1"), _filing("2", "APT 1", "JAMIE A"), _filing("3", "APT 2")]
+    for ordered in permutations(rows):
+        assigned, _ = test_hard_rules._keys(list(ordered))
+        assert assigned["1"] == assigned["2"] != assigned["3"]
+
+
+def test_manual_chain_cannot_bypass_known_conflicting_units():
+    rows = [_filing("1", "APT 1"), _filing("2", None), _filing("3", "APT 2")]
+    links = [{"action": "merge_keys", "sub_id_a": a, "sub_id_b": b} for a, b in [("1", "2"), ("2", "3")]]
+    for ordered in permutations(links):
+        assigned, _ = test_hard_rules._keys(rows, *ordered)
+        assert len(set(assigned.values())) == 3
+
+
+@pytest.mark.parametrize("bridge", [True, False])
+@pytest.mark.parametrize("generation", [True, False])
+def test_reviewed_links_cannot_bridge_generation_or_middle_conflicts(bridge, generation):
+    rows = [
+        _filing("1", "APT 1", "JAMIE A"),
+        _filing("2", "APT 2", street="8 OAK ST"),
+        _filing("3", "APT 3", "JAMIE B", street="9 FIRST ST"),
+    ]
+    if generation:
+        rows[0]["_generational_suffix"] = "JR"
+        rows[2] = _filing("3", "APT 3", street="9 FIRST ST")
+    for row in rows:
+        row["_company"] = None
+        row["contributor_employer"] = None
+    pairs = [("1", "2"), ("2", "3")] if bridge else [("1", "3")]
+    links = [{"action": "merge_keys", "sub_id_a": a, "sub_id_b": b} for a, b in pairs]
+    for ordered in permutations(links):
+        assigned, _ = test_hard_rules._keys(rows, *ordered)
+        assert assigned["1"] != assigned["3"]
