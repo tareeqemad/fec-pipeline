@@ -1,6 +1,5 @@
 """Donor profiles, what proves one person, and identity proposals."""
 
-import json
 from dataclasses import dataclass
 from functools import cache
 from typing import NamedTuple
@@ -62,8 +61,7 @@ class Proof:
     employers: frozenset
     typed_streets_bare: frozenset
     states: frozenset
-    first_names: frozenset
-    zip5s_with_street: frozenset
+    units: frozenset
 
 
 class FiledName(NamedTuple):
@@ -106,41 +104,22 @@ def read_filed_name(name: str) -> FiledName:
 
 @dataclass(frozen=True)
 class Profile:
-    """One name in one ZIP5 and its proof."""
+    """One filed name, generation and location."""
 
     filed: FiledName
     places: frozenset
     proof: Proof
 
 
-def _exact_profiles(filings: pd.DataFrame, names: pd.Series, suffixes: pd.Series, proof: pd.DataFrame) -> pd.Series:
-    """Separate incompatible addresses and jobs before aggregating evidence."""
-    fields = [
-        names,
-        suffixes,
-        proof["states"],
-        proof["zip5s"],
-        common.fill_text(filings["contributor_street_1"]),
-        common.fill_text(filings["contributor_street_2"]),
-        proof["employers"],
-        common.fill_text(filings["contributor_occupation"]),
-        filings["sub_id"],
-    ]
-    profiles = []
-    for *facts, sub_id in zip(*fields, strict=True):
-        name, _, state, zipcode, street, _, employer, occupation = facts
-        if not (name and state and zipcode and street and not street.isdigit() and (employer or occupation)):
-            facts.append(sub_id)
-        profiles.append(json.dumps(facts, ensure_ascii=False, separators=(",", ":")))
-    return pd.Series(profiles, index=filings.index, dtype=str)
-
-
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
-    """Build profiles from corroborated filing facts."""
+    """Keep different locations separate until corroborated."""
     proof = _build_proof_columns(individuals, individuals["_company"])
     name = common.fill_text(individuals["contributor_name"])
     suffix = individuals["_generational_suffix"]
-    profile_ids = _exact_profiles(individuals, name, suffix, proof)
+    place = proof["states"] + "|" + proof["zip5s"] + "|" + proof["streets"] + "|" + proof["units"]
+    missing = proof["streets"].eq("")
+    place = place.mask(missing, "filing|" + individuals["sub_id"])
+    profile_ids = name + "|" + suffix + "|" + place
 
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
     places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset)
@@ -164,7 +143,7 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
     zip5s = common.fill_text(filings["contributor_zip"])
     proof_streets = streets.map(read)
     employers = common.fill_text(employers)
-    names = common.fill_text(filings["contributor_name"])
+    units = common.fill_text(filings.get("contributor_street_2", pd.Series("", index=filings.index)))
     return pd.DataFrame(
         {
             "streets": proof_streets,
@@ -172,8 +151,7 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
             "employers": employers.map(lambda employer: normalize_employer(employer) if employer else ""),
             "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
             "states": common.fill_text(filings["contributor_state"]),
-            "first_names": names.map(lambda name: read_filed_name(name).first),
-            "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
+            "units": units.map(addresses.get_unit_core),
         },
         index=filings.index,
     )
@@ -223,14 +201,6 @@ def share_street(proof_a: Proof, proof_b: Proof) -> bool:
         return False
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
-
-
-def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether a shared ZIP5 proves one person."""
-    shared = proof_a.zip5s & proof_b.zip5s
-    if not shared or proof_a.first_names & proof_b.first_names:
-        return bool(shared)
-    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))
 
 
 def list_identity_proposals(
@@ -312,22 +282,21 @@ def collect_proof(cleaned: pd.DataFrame) -> Proof:
 def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
     """Name the shared fact that is not proof."""
     if proof_a.zip5s & proof_b.zip5s:
-        return "one ZIP5, two first names at two streets"
+        return "ZIP5 alone cannot link different addresses"
     if proof_a.streets & proof_b.streets and not proof_a.states & proof_b.states:
         return "one street, different states"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
 
 
 def share_proof(proof_a: Proof, proof_b: Proof) -> bool:
-    """Say whether two sides share a street, ZIP5 or employer."""
+    """Check for common address or employer evidence."""
     return rank_proof(proof_a, proof_b) is not None
 
 
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
-    """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
+    """Rank street first, then employer with ZIP or state."""
     if share_street(proof_a, proof_b):
         return 0
-    if share_zip5(proof_a, proof_b):
-        return 1
-    share_state = proof_a.states & proof_b.states
-    return 2 if proof_a.employers & proof_b.employers and share_state else None
+    if not (proof_a.employers & proof_b.employers and proof_a.states & proof_b.states):
+        return None
+    return 1 if proof_a.zip5s & proof_b.zip5s else 2

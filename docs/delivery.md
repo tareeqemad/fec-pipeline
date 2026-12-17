@@ -37,8 +37,8 @@ WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed';
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 87 |
 | Held amount | $78,619.00 |
-| Profiles including organizations and held groups | 33,385 |
-| Confirmed individual keys | 32,668 |
+| Profiles including organizations and held groups | 21,590 |
+| Confirmed individual keys | 20,873 |
 
 For a later pull, reconcile changes against that pull's raw snapshot. Do not enforce these
 historical counts on new data. A complete load checks dates, amounts, filing IDs, transaction IDs,
@@ -78,20 +78,18 @@ IDs retained their donor keys, names, identity statuses and amounts. The 97 rema
 address proposals and all 199 display name proposals are inactive.
 
 
-## Conservative matching
+## Matching review
 
-Compared with `b9d827b`, 6,177 previous groups split into 18,586 groups across 81,498
-receipts. No new key combined previously separate keys. The split affected 28,254
-receipt key assignments. Group-level name, employer and address alignment changed
-for some filings. The raw filings and reviewed identity rules remain unchanged.
+Relative to `b9d827b`, 488 groups split into 1,102 groups covering 8,565 receipts
+and $19,598,356.64. No previously separate keys joined. Of the 6,177 groups split in
+`88d9cef`, 5,689 returned to a single key. All 641 reviewed filing separations
+still hold. Identical filings may be indistinguishable even with these checks.
 
-The comparison command `python changes.py --base b9d827b` exits with status 1.
-It flags 6,174 splits without a reviewed rule, lists two without shared proof and
-recognizes one reviewed split. Treat this as a review snapshot. The splits do not
-establish that the underlying people are different. The previous namesake report
-refers to the earlier grouping.
+Run `python changes.py --base b9d827b` to inspect the differences. The command
+exits with status 1 for 210 splits requiring documented review. The remaining
+278 lack shared proof. The 488 splits are not confirmed counts of different people.
 
-Two full runs with and without display address rules produced identical receipt IDs,
-keys, names, identity statuses and amounts. The cache has no entry for 210 addresses.
-145,369 receipts have coordinates. PostgreSQL distinguishes address records by both
+The full runs with and without display address rules produced identical receipt
+IDs, keys, names, identity statuses and amounts. The cache lacks 18 addresses.
+145,913 receipts have coordinates. PostgreSQL distinguishes address records by both
 address text and coordinates so an office cannot supply a receipt's missing point.

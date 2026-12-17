@@ -35,7 +35,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | names | `names.read_names` (`fec/clean/names.py`) | Name, name boxes and entity type: a reviewed row, else the FEC code of the filing; a filing with neither stops at a gate |
 | addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone, in this order: `mark_foreign` (filings abroad are left out of the rest), `clear_non_street`, `standardize_addresses` (USPS form, ZIP5, state and ZIP: `standardize_address`, `standardize_street`, `standardize_city`) before any reviewed address changes |
 | work | `work.read_work` (`fec/clean/work.py`) | Each box looked up in `occupations.csv` and `employer_rules.csv` (`read_filing_work`, `read_box`, `read_status_word`) |
-| match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), review suggestions, explicit reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.validate_donors`) |
+| match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), guarded matches, review suggestions, explicit reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.validate_donors`) |
 | address corrections | `pipeline._apply_display_addresses` | Apply foreign flags and address fixes to display fields after matching. |
 | by donor | `pipeline._align_donors` | `donor_names.name_donors` (the shown name, `choose_donor_name`), `addresses.align_donor_addresses` (one spelling per house). Here a held filing becomes a donor of its own: the pass groups by `donor_key` for a confirmed filing and by `donor_key|sub_id` for a held one, because the filings of one hold group (one joint name) are not proven to be one person's, so no name, company or address of one may be written on another |
 | employers | `work.resolve_employers` | A donor's own company rows (`_apply_donor_company_rows`), `employer_status` (what the filing states: retired, not_employed, self_employed, else empty), a retired filing's company to `previous_employer` (`find_previous_employers`) |
@@ -43,8 +43,8 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` including `identity_status`; `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms`. Two modules import `geocode`, for one thing: the identity proposals give the distance between two homes from the map points of the geocode cache. `pipeline` reads the cache (`geocode.read_geocode_cache`) and `proof` keeps only the points it would accept (`geocode.get_accepted_coordinates`) |
 
-Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_street`, `share_zip5`,
-`share_proof`, `rank_proof`, which ranks similarities for review,
+Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_street`,
+`share_proof`, `rank_proof`, which ranks street and employer matches,
 `may_first_names_match`, the identity proposals, `collect_proof` for `changes.py`), `fec/match/phases.py` (the name
 phases and the joins; `identify_donors` gives a held filing the status `held` and its hold key),
 `fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`, `find_held_keys`, which
@@ -109,7 +109,7 @@ number after sorting by its natural key (`tables.number_rows`); foreign keys are
 | Question | File and function |
 | --- | --- |
 | Where is a donor's shown name chosen | `fec/match/donor_names.py`: `name_donors`, `choose_donor_name` |
-| Where is proof defined | `fec/match/proof.py`: `share_proof` (`share_street`, `share_zip5`) |
+| Where is proof defined | `fec/match/proof.py`: `share_proof` (`rank_proof`, `share_street`) |
 | How does a reviewed address row apply | `fec/clean/addresses.py`: `apply_address_rules`, on the filings in standard form before any rule |
 | How is a held filing kept apart | `fec/match/keys.py`: `find_held_groups`; `fec/match/phases.py`: `identify_donors` (status `held`, the hold key `keys.build_hold_key`) |
 | How does a new occupation get a category | `fec/clean/work.py`: `read_work` looks it up in `occupations.csv`; a text with no row goes to `new_occupations.csv` and `fec/categorize.py` proposes a row |

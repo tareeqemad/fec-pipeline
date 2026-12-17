@@ -9,7 +9,7 @@ What each warning of the run means, and where each reviewed decision goes. The s
 | `New occupations: N` | Review `new_occupations.csv`. Optionally generate suggestions using `python categorize.py`. Follow the approval procedure below. |
 | `Same-name groups for review` | Read `namesake_review.csv` and compare each raw filing with its own source image. The screen does not change keys. |
 | `Company names that may be one company: N pairs` | Open `data/reports/employer_spellings.csv`, one row per pair. `kind` says what parts them: THE or a legal form (any donors), or one donor's two names a typing slip apart, one starting with the other (`ARDEA`, `ARDEA PARTNERS`), a second organisation after `/`, `;` or DBA, the initials of the other (`BMA`, `BRAMAN MANAGEMENT ASSOCIATION`), or the same words with some written short (`ROBICO MGMT`, `ROBICO MANAGEMENT`; the short words are the list `company_short_words` of `data/config/words.csv`). Each side has its filings, first and last date, how many donors file it and its reviewed name if a row gives one; `cut_at_38` marks a side filed at the FEC's 38 characters, which may be cut. Code joins none of them. Read who files each name, then add a row to `data/rules/employer_rules.csv`: `spelling` when they are one firm, `apart` when they are not or nothing proves it (with `anchor_sub_id` for that donor only); either row takes the pair off the list |
-| `Donors that may be one person, not joined: N` | Open `data/reports/identity_proposals.csv`, most money first. Each pair of donor keys appears once. For `proposed_merge`, one or more rows of `data/rules/identity_rules.csv` propose joining that pair. The report keeps each explanation and source in rule order, separated by vertical bars. Read all matching rules before changing any `review_status` to `verified_web` or `verified_fec`. A proposed rule alone never joins donors. Different pairs may share a donor, so never sum this report to total contributions. `no_shared_proof`: two donors of one name (or a nickname of it) in one state with no shared street, ZIP5 or employer, which code never joins; read both sides (and the distance between the homes), and when the filings or the FEC's records prove one person, add a `merge_keys` row to `data/rules/identity_rules.csv` with its source, or a `separate` row with the two ZIP codes to record that they were read as two. `proof_not_joined`: two groups sharing a clue that needs independent review; a `merge_keys` row joins them. The kind is the matcher's reason for the two filings it compared: a side that a `merge_keys` row joined later can show a shared ZIP5 under `no_shared_proof`. `proof_refused`: two donors who share a fact that is not proof, named in `evidence` (one employer filed in two states with no state in common, or one ZIP5 where they file two first-name forms at two streets); code keeps them apart and a `merge_keys` row joins them. A row nobody writes leaves the donors as they are |
+| `Donors that may be one person, not joined: N` | Open `data/reports/identity_proposals.csv`, most money first. Each pair of donor keys appears once. For `proposed_merge`, one or more rows of `data/rules/identity_rules.csv` propose joining that pair. The report keeps each explanation and source in rule order, separated by vertical bars. Read all matching rules before changing any `review_status` to `verified_web` or `verified_fec`. A proposed rule alone never joins donors. Different pairs may share a donor, so never sum this report to total contributions. `no_shared_proof`: two candidates without sufficient shared evidence; read both sides (and the distance between the homes), and when the filings or the FEC's records prove one person, add a `merge_keys` row to `data/rules/identity_rules.csv` with its source, or a `separate` row with the two ZIP codes to record that they were read as two. `proof_not_joined`: two groups sharing a clue that needs independent review; a `merge_keys` row joins them. The kind is the matcher's reason for the two filings it compared: a side that a `merge_keys` row joined later can show a shared ZIP5 under `no_shared_proof`. `proof_refused`: two donors who share a fact that is not proof, named in `evidence` (one employer filed in two states with no state in common, or one ZIP5 where they file two first-name forms at two streets); code keeps them apart and a `merge_keys` row joins them. A row nobody writes leaves the donors as they are |
 | `Donors filing two first names no nickname links: N` | Open `data/reports/name_forms.csv`, most money first: each donor whose filings give two first names that no `nicknames` or `first_name_spellings` row of `data/config/words.csv` links (`forms`: HAL 266; HALLEY 1). The donor is shown under the first name filed most. When that is wrong, add a `donor_name` row to `data/rules/identity_rules.csv` with `anchor_sub_id`; when the two are a short form and its full name, add a `nicknames` row with its note. Either takes the donor off the list |
 | `Donor identity rules joined a separation pair` (the run stops) | Usually after a pull: an amended report now names another person on a filing. Read the filing, then change the rule or the hold |
 | `address rules matched no filing` | A row in `data/rules/address_rules.csv` is mistyped or no longer needed |
@@ -69,17 +69,19 @@ See the [eight reviewed keys](namesake_review.md) for the evidence and one unres
 An individual donor key groups filings for analysis. It does not certify someone's legal identity.
 Never sum the identity proposal rows to calculate receipts. Reconcile the individual filings by `sub_id`.
 
-For automatic grouping, the normalized name, generation suffix, state, ZIP5, street,
-unit, employer and occupation must agree. A missing name, state, ZIP5, usable street or
-both work fields leaves a receipt separate. An occupation can include an employment
-status such as retired. Identical filed details can still conceal relatives. A change
-of job or a move can give one person several keys. Do not count keys as unique people.
+Initial profiles group a normalized name and generation suffix at a standardized
+location, including the unit when present. Employment changes do not split that profile.
+A missing street starts a separate profile. Across profiles, shared street evidence
+or a common employer in the same state can support a match. A ZIP by itself cannot.
+Different first names, generation suffixes, incompatible middle names and reviewed
+separations block automatic links. A missing unit cannot bridge two different units
+on the same street when the two have no shared employer. Even matching evidence
+cannot distinguish relatives who file identical details. Treat counts as analytical groups.
 
-The matcher uses standardized filing addresses before applying any address rules.
-Changing a display address or a foreign flag cannot change the identity or payment.
-Similar profiles appear in the review report. Only a reviewed `merge_keys` rule can
-link distinct profiles. A split flagged by `changes.py` means review is pending.
-Do not approve every split as a different person just to clear the report.
+Matching uses standardized filing addresses before display corrections and foreign
+overrides. Reviewed `merge_keys` rows can resolve moves and name variants. Inspect
+the source filings before recording an override. A split flagged by `changes.py`
+needs review. Do not clear it by assuming the people are different.
 
 In `data/rules/identity_rules.csv` use the following actions.
 

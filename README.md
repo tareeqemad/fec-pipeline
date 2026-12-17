@@ -134,10 +134,10 @@ Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when co
 unresolved group. Names of held groups are NULL in PostgreSQL. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
 uses the address and employment on that filing.
 
-Individuals with different filed addresses or jobs may have several keys. The matcher
-uses standardized filing details before display corrections. Similarity alone produces
-a review suggestion. See [matching and review](docs/review_guide.md#family-and-namesake-checks)
-and [the pending splits](docs/delivery.md#conservative-matching).
+A job change at the same address can retain the same key. A shared employer in
+the same state can link a move. Matching uses standardized filing details before
+display corrections. A matching ZIP alone cannot link different addresses. See [matching and review](docs/review_guide.md#family-and-namesake-checks)
+and [the pending splits](docs/delivery.md#matching-review).
 
 For a candidate committee filed as CCM, a valid FEC committee ID determines its key. Keep
 `data/reference/committee_keys.csv` with the project. It preserves existing public keys across name changes.

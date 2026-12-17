@@ -69,9 +69,14 @@ def test_one_name_in_one_state_without_proof_stays_two_donors_and_is_listed():
     assert _proposal_kinds(_two_cities()) == ["no_shared_proof"]
 
 
-@pytest.mark.parametrize("shared", [{"street_b": "1 ELM ST"}, {"zip_b": "91316"}, {"employer": "ACME LLP"}])
-def test_a_shared_street_zip5_or_employer_alone_does_not_join(shared):
+@pytest.mark.parametrize("shared", [{"street_b": "1 ELM ST"}, {"employer": "ACME LLP"}])
+def test_continuity_across_different_zip_codes(shared):
     donor_keys, _ = _keys(_two_cities(**shared))
+    assert donor_keys["601"] == donor_keys["602"]
+
+
+def test_zip_alone_cannot_join_same_name_at_different_homes():
+    donor_keys, _ = _keys(_two_cities(zip_b="91316"))
     assert donor_keys["601"] != donor_keys["602"]
 
 
@@ -129,7 +134,7 @@ def test_a_separate_row_keeps_two_people_apart_in_either_row_order(reverse):
     if reverse:
         rows.reverse()
     donor_keys, _ = _keys(rows)
-    assert donor_keys["721"] == donor_keys["722"] != donor_keys["723"]
+    assert donor_keys["721"] == donor_keys["722"] == donor_keys["723"]
     places = {"city_a": "NEWTON CENTER", "state_a": "MA", "city_b": "BOSTON", "state_b": "MA"}
     separate = {"action": "separate", "name_a": "ZARNOW, LEE", "name_b": "ZARNOW, LEE"} | places
     donor_keys, _ = _keys(rows, separate)

@@ -12,30 +12,41 @@ from tests.fixtures import build_golden
 
 
 @pytest.mark.parametrize(
-    "different",
+    "change",
     [
-        {"contributor_street_1": "8 OAK ST"},
+        {"contributor_street_1": "8 OAK ST", "contributor_zip": "02111"},
         {"contributor_street_2": "APT 2"},
-        {"_company": "OTHER FIRM"},
-        {"contributor_occupation": "SURGEON"},
-        {"contributor_zip": "02111"},
-        {"_generational_suffix": "JR"},
+        {"_company": "OTHER FIRM", "contributor_occupation": "SURGEON"},
+        {"contributor_occupation": "REAL ESTATE DEVELOPER"},
+        {"_company": None, "contributor_occupation": None},
     ],
 )
-def test_same_name_cannot_override_conflicting_evidence(different):
+def test_a_move_or_job_change_preserves_corroborated_identity(change):
     base = test_hard_rules._row("1", "DOE, JAMIE", "BOSTON", "MA", "02110", "1 MAIN ST")
-    rows = [base, base | {"sub_id": "2"} | different, base | {"sub_id": "3", "_company": None}]
+    rows = [base, base | {"sub_id": "2"} | change]
     for ordered in (rows, rows[::-1]):
         assigned, _ = test_hard_rules._keys(ordered)
-        assert len(set(assigned.values())) == 3
+        assert assigned["1"] == assigned["2"]
 
 
-def test_no_job_or_no_address_cannot_supply_proof():
-    base = test_hard_rules._row("1", "DOE, JAMIE", "BOSTON", "MA", "02110", "1 MAIN ST")
-    for missing in ({"_company": None, "contributor_occupation": None}, {"contributor_street_1": None}):
-        rows = [base | missing, base | missing | {"sub_id": "2"}]
-        assigned, _ = test_hard_rules._keys(rows)
-        assert assigned["1"] != assigned["2"]
+def test_missing_work_does_not_fragment_repeated_filings():
+    base = test_hard_rules._row("1", "DOE, JAMIE", "BOSTON", "MA", "02110", "1 MAIN ST", None)
+    rows = [base | {"sub_id": str(i), "contributor_occupation": None} for i in range(100)]
+    assert len(set(test_hard_rules._keys(rows)[0].values())) == 1
+
+
+def test_missing_unit_cannot_bridge_conflicting_households():
+    base = test_hard_rules._row("1", "DOE, JAMIE", "BOSTON", "MA", "02110", "1 MAIN ST", None)
+    rows = [base | {"sub_id": str(i), "contributor_street_2": unit} for i, unit in enumerate(("APT 1", None, "APT 2"))]
+    for ordered in (rows, rows[::-1]):
+        assigned, _ = test_hard_rules._keys(ordered)
+        assert assigned["0"] != assigned["2"]
+
+
+def test_missing_address_and_job_do_not_prove_identity():
+    base = test_hard_rules._row("1", "DOE, JAMIE", "BOSTON", "MA", "02110", None, None)
+    assigned, _ = test_hard_rules._keys([base, base | {"sub_id": "2"}])
+    assert assigned["1"] != assigned["2"]
 
 
 def test_display_correction_cannot_join_split_or_move_money():
@@ -45,7 +56,7 @@ def test_display_correction_cannot_join_split_or_move_money():
     raw["contribution_receipt_amount"] = [12.34, -5.67, 0]
     raw["contributor_street_1"] = ["1 MAIN ST", "2 MAIN ST", "1 MAIN ST"]
     raw["contributor_zip"] = ["10024", "10023", "10024"]
-    raw["contributor_employer"] = "ACME LLP"
+    raw["contributor_employer"] = ["ACME LLP", "OTHER FIRM", "ACME LLP"]
     raw["contributor_occupation"] = "ATTORNEY"
     reviewed = rules.read_rules()
     base = replace(reviewed, address_rules=reviewed.address_rules.iloc[:0], foreign_filings=frozenset())
