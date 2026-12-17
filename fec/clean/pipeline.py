@@ -89,15 +89,7 @@ def main() -> None:
 
 def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
     """Return the cleaned filings and the unproven pairs."""
-    df = _read_filings(raw.copy())
-    logger.info("[1/6] Applying the reviewed filing corrections")
-    rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
-    logger.info("[2/6] Reading names")
-    names.read_names(df, reviewed_rules.contributor_names)
-    logger.info("[3/6] Cleaning addresses")
-    filed_streets = df[["sub_id", "contributor_street_1", "contributor_street_2"]].set_index("sub_id")
-    df = addresses.clean_addresses(df, frozenset())
-    df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
+    df, filed_streets = prepare_identity_input(raw, reviewed_rules)
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
@@ -110,6 +102,20 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
     return df, unproven
+
+
+def prepare_identity_input(raw: pd.DataFrame, reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Reproduce identity evidence before any display corrections."""
+    df = _read_filings(raw.copy())
+    logger.info("[1/6] Applying the reviewed filing corrections")
+    rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
+    logger.info("[2/6] Reading names")
+    names.read_names(df, reviewed_rules.contributor_names)
+    logger.info("[3/6] Cleaning addresses")
+    filed_streets = df[["sub_id", "contributor_street_1", "contributor_street_2"]].set_index("sub_id")
+    df = addresses.clean_addresses(df, frozenset())
+    df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
+    return df, filed_streets
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
@@ -171,6 +177,7 @@ def _clean_targets() -> list[Path]:
         paths.CLEANED_OFFICES,
         paths.DONOR_KEYS_CACHE,
         paths.REPORTS_DIR / "organization_review.csv",
+        paths.REPORTS_DIR / "joint_review.csv",
         paths.REPORTS_DIR / "namesake_review.csv",
         paths.NEW_OCCUPATIONS_REPORT,
         paths.EMPLOYER_SPELLINGS_REPORT,
@@ -191,7 +198,15 @@ def write_reports(
 ) -> None:
     """Write each report and log its row count."""
     pending = output.loc[output["_organization_review"].notna(), ["sub_id", "donor_key", "_organization_review"]]
+    joint = output.loc[output["_joint_unallocated"], ["sub_id", "donor_key"]]
+    joint = joint.merge(
+        raw[["sub_id", "contributor_name", "contribution_receipt_date", "contribution_receipt_amount"]],
+        on="sub_id",
+        validate="one_to_one",
+        how="left",
+    )
     reports = (
+        (paths.REPORTS_DIR / "joint_review.csv", "Unallocated joint receipts", joint),
         (paths.REPORTS_DIR / "organization_review.csv", "Organization receipts held", pending),
         (paths.REPORTS_DIR / "namesake_review.csv", "Same-name groups for review", list_namesakes(output, raw)),
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),

@@ -8,6 +8,7 @@ import pytest
 
 from fec import common, paths
 from fec.database import load, tables
+from fec.match import keys
 
 
 def test_held_groups_never_take_the_latest_name(monkeypatch):
@@ -18,6 +19,7 @@ def test_held_groups_never_take_the_latest_name(monkeypatch):
             "donor_key": ["x", "x", "y"],
             "entity_type": ["INDIVIDUAL"] * 3,
             "identity_status": ["held", "held", "confirmed"],
+            "joint_unallocated": [False, False, False],
             "contributor_first_name": ["A", "B", "C"],
             "contributor_last_name": ["D", "E", "F"],
         }
@@ -38,6 +40,7 @@ def test_wrong_details_for_same_donor_stop_load(index):
             "donor_key": ["x", "x"],
             "entity_type": ["INDIVIDUAL"] * 2,
             "identity_status": ["confirmed"] * 2,
+            "joint_unallocated": [False, False],
             "contributor_street_1": ["1 ELM ST", "2 MAIN ST"],
             "contributor_street_2": [None, "UNIT 3"],
             "contributor_city": ["BOSTON"] * 2,
@@ -69,6 +72,7 @@ def test_wrong_details_for_same_donor_stop_load(index):
             "Legal",
             None,
             None,
+            False,
         ],
         [
             2,
@@ -86,6 +90,7 @@ def test_wrong_details_for_same_donor_stop_load(index):
             None,
             "retired",
             "Acme",
+            False,
         ],
     ]
     cursor = MagicMock()
@@ -144,3 +149,26 @@ def test_reset_only_removes_the_previous_pipeline_view(matches):
         with pytest.raises(RuntimeError, match="Unexpected public view"):
             load.reset_schema(cursor)
         assert all("DROP " not in call.args[0] for call in cursor.execute.call_args_list)
+
+
+def test_joint_hold_membership_checks_each_receipt():
+
+    groups = pd.Series({"1": "JOINT|1", "2": "JOINT|2", "3": ""})
+    data = pd.DataFrame(
+        {
+            "sub_id": ["2", "1", "3"],
+            "identity_status": ["held", "held", "confirmed"],
+            "entity_type": ["INDIVIDUAL"] * 3,
+            "donor_key": [keys.build_hold_key("JOINT|2"), keys.build_hold_key("JOINT|1"), "person"],
+        }
+    )
+    assert load.check_hold_membership(data, groups).tolist() == [True, True, False]
+    for col, value in [
+        ("donor_key", data.at[1, "donor_key"]),
+        ("identity_status", "confirmed"),
+        ("entity_type", "ORGANIZATION"),
+    ]:
+        broken = data.copy()
+        broken.at[0, col] = value
+        with pytest.raises(ValueError):
+            load.check_hold_membership(broken, groups)

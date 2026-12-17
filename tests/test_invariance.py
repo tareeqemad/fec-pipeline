@@ -5,7 +5,6 @@ import pytest
 
 from fec import common, rules
 from fec.clean import pipeline, work
-from fec.match import keys
 from tests.fixtures import build_golden
 
 STRANGERS = 300
@@ -48,7 +47,7 @@ def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     """Return filings of strangers sharing a surname and city."""
     people = expected[
         expected["entity_type"].eq("INDIVIDUAL")
-        & ~expected["donor_key"].isin(keys.find_held_keys(rules.read_rules().identity))
+        & expected["identity_status"].eq("confirmed")
         & expected["contributor_city"].ne("")
     ]
     copied = people.drop_duplicates("contributor_last_name").head(STRANGERS)["sub_id"]

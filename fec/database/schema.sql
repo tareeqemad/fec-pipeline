@@ -1,4 +1,4 @@
--- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
+-- FEC database, schema v1.4 with zcta_county_rel
 -- PostgreSQL 15+; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -25,8 +25,10 @@ CREATE TABLE donors (
     donor_key       TEXT    NOT NULL UNIQUE,
     identity_status TEXT    NOT NULL CHECK (identity_status IN ('confirmed', 'held')),
     entity_type     TEXT    NOT NULL CHECK (entity_type IN ('INDIVIDUAL', 'ORGANIZATION', 'COMMITTEE/PAC')),
+    joint_unallocated BOOLEAN NOT NULL DEFAULT FALSE,
     first_name      TEXT,
     last_name       TEXT,
+    CHECK (NOT joint_unallocated OR (identity_status = 'held' AND entity_type = 'INDIVIDUAL')),
     CHECK (identity_status <> 'held' OR (first_name IS NULL AND last_name IS NULL))
 );
 
@@ -171,6 +173,7 @@ SELECT
     d.donor_id,
     d.donor_key,
     d.identity_status,
+    d.joint_unallocated,
     d.entity_type,
     d.first_name,
     d.last_name,
@@ -225,6 +228,7 @@ SELECT
     c.sub_id            AS receipt_id,
     d.donor_key,
     d.identity_status,
+    d.joint_unallocated,
     NULLIF(concat_ws(' ', d.first_name, d.last_name), '') AS donor_name,
     d.first_name,
     d.last_name,

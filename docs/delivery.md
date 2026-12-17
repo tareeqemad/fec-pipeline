@@ -46,13 +46,31 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 106 |
 | Held amount | $735,069.00 |
-| Profiles including organizations and held groups | 21,716 |
+| Profiles including organizations and held groups | 21,761 |
 | Confirmed individual keys | 20,989 |
 | Confirmed individual keys totaling at least $500 | 13,691 |
 | Confirmed individual keys totaling at least $100,000 | 522 |
 | Confirmed organization keys | 143 |
 | Confirmed organization keys totaling at least $500 | 142 |
 | Confirmed organization keys totaling at least $100,000 | 50 |
+
+### Unallocated joint receipts against 57d74e9
+
+The 17 multi-name review groups contain 62 receipts totaling $53,119.
+Each now has a separate held key. This adds 45 technical rows to the
+profile view. No confirmed donor count or dollar amount changed.
+The remaining 25 held individual receipts total $25,500 across seven
+review groups. The 19 held organization receipts total $656,450.
+
+```sql
+SELECT count(*), count(DISTINCT donor_key), sum(amount),
+       count(*) FILTER (WHERE identity_status <> 'held' OR donor_name IS NOT NULL)
+FROM giving WHERE joint_unallocated;
+```
+
+Expected values are 62 receipts, 62 keys, $53,119 and zero attributed rows.
+Reconciliation against the previous snapshot should flag only the 62
+intentional key differences. An exact rebuild must pass without differences.
 
 ### Partial organization approvals against 00193da
 

@@ -81,6 +81,7 @@ def load_donors(cursor: Any, df: pd.DataFrame) -> None:
     donors = number_rows(
         latest[["donor_key", "entity_type", "identity_status", *names]].rename(columns=names), ["donor_key"], "donor_id"
     )
+    donors["joint_unallocated"] = donors["donor_key"].isin(df.loc[df["joint_unallocated"], "donor_key"])
     donors.loc[donors["identity_status"].eq("held"), list(names.values())] = None
     insert_rows(cursor, "donors", donors)
     df["donor_id"] = find_ids(df[["donor_key"]], donors[["donor_key", "donor_id"]])

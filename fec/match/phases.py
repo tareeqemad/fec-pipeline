@@ -28,6 +28,7 @@ def identify_donors(
     df = df.reset_index(drop=True)
     hold_group = keys.find_held_groups(df, identity_rules)
     held = hold_group.ne("")
+    df["_joint_unallocated"] = hold_group.str.startswith("JOINT|")
     person = df["entity_type"].eq("INDIVIDUAL") & ~held
     _apply_confirmed_suffixes(df, identity_rules)
     match, unproven = match_donors(df[person], identity_rules, raw)

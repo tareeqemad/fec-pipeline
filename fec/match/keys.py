@@ -1,6 +1,7 @@
 """Identity rules, donor keys, held filings and donor checks."""
 
 import hashlib
+import re
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -27,6 +28,7 @@ class IdentityRules:
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
+    joint_groups: frozenset[str]
     held_filings: dict[str, str]
     held_addresses: dict[tuple[str, str, str], str]
 
@@ -41,7 +43,11 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     if proposed:
         logger.info("%s merge_keys proposals pending review: not applied (identity_proposals.csv)", len(proposed))
     separate_names, separate_places = _collect_separations(common.select_action_rows(rows, "separate"))
+    joint_groups = frozenset(row["group"] for row in rows if row["action"] in {"joint_hold", "joint_hold_address"})
+    if any(row["group"] in joint_groups for row in rows if row["action"] in {"hold", "hold_address"}):
+        raise ValueError("A review group cannot mix joint and ordinary holds")
     return IdentityRules(
+        joint_groups=joint_groups,
         separate_names=separate_names,
         separate_places=separate_places,
         confirmed_suffixes={
@@ -64,9 +70,11 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),
         donor_names=_collect_donor_names(common.select_action_rows(rows, "donor_name")),
-        held_filings={row["sub_id"]: row["group"] for row in common.select_action_rows(rows, "hold")},
+        held_filings={row["sub_id"]: row["group"] for row in rows if row["action"] in {"hold", "joint_hold"}},
         held_addresses={
-            _get_held_address(row): row["group"] for row in common.select_action_rows(rows, "hold_address")
+            _get_held_address(row): row["group"]
+            for row in rows
+            if row["action"] in {"hold_address", "joint_hold_address"}
         },
     )
 
@@ -121,6 +129,9 @@ def _get_held_address(row: dict) -> tuple[str, str, str]:
     )
 
 
+_JOINT_NAMES = re.compile(r"[A-Z]\s*(?:[/&+]|\bAND\b)\s*[A-Z]", re.IGNORECASE)
+
+
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
@@ -131,7 +142,11 @@ def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Seri
         strict=True,
     )
     by_place = pd.Series([identity_rules.held_addresses.get(place, "") for place in places], index=df.index)
-    return groups.where(groups != "", by_place)
+    joint = groups.isin(identity_rules.joint_groups) | by_place.isin(identity_rules.joint_groups)
+    joint |= df["contributor_first_name"].fillna("").astype(str).str.contains(_JOINT_NAMES)
+    joint |= df["contributor_name"].fillna("").astype(str).str.contains(_JOINT_NAMES)
+    joint &= df["entity_type"].eq("INDIVIDUAL")
+    return groups.where(groups != "", by_place).mask(joint, "JOINT|" + df["sub_id"].astype(str))
 
 
 def read_filed_places(filings: pd.DataFrame) -> pd.Series:
@@ -198,7 +213,7 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
 def find_held_keys(identity_rules: IdentityRules) -> set[str]:
     """Return the donor keys of the held groups."""
     groups = set(identity_rules.held_filings.values()) | set(identity_rules.held_addresses.values())
-    return {build_hold_key(group) for group in groups}
+    return {build_hold_key(group) for group in groups - identity_rules.joint_groups}
 
 
 def check_separated_filings(df: pd.DataFrame, identity_rules: IdentityRules) -> None:

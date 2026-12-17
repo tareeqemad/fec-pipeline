@@ -17,7 +17,12 @@ logger = common.get_logger(__name__)
 
 REPORT_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 FILINGS_SHOWN = 10  # sub_ids a report row shows as its evidence
-HOLD_ACTIONS = ("hold", "hold_address")  # the rows of an earlier file changes.py reads
+HOLD_ACTIONS = (
+    "hold",
+    "hold_address",
+    "joint_hold",
+    "joint_hold_address",
+)  # the rows of an earlier file changes.py reads
 
 JOINED = "joined"
 SPLIT = "split"
@@ -157,6 +162,7 @@ def build_report(
         *list_splits(before, after, now_per_key, identity_rules),
         *list_renames(after, earlier_per_key, now_per_key),
         *list_status_changes(before, after, earlier_donors, reviewed),
+        *list_held_key_changes(before, after),
         *list_removed_filings(before, after),
         *list_new_places(before, after, earlier_donors, joins),
         *list_changed_cells(before, after),
@@ -312,6 +318,26 @@ def list_renames(after: pd.DataFrame, earlier_per_key: pd.Series, now_per_key: p
                 build_key_row(RENAMED, filings, after_key, before_key, after_key, evidence=describe_donor(filings))
             )
     return rows
+
+
+def list_held_key_changes(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
+    """Report changed hold keys separately from confirmed donor splits."""
+    old = before.index[before["identity_status"].eq("held")]
+    common_ids = old.intersection(after.index[after["identity_status"].eq("held")])
+    changed = common_ids[before.loc[common_ids, "donor_key"].ne(after.loc[common_ids, "donor_key"])]
+    return [
+        build_report_row(
+            "held key changed",
+            after.loc[[sid]],
+            name="",
+            donor_key=after.at[sid, "donor_key"],
+            column="donor_key",
+            before=before.at[sid, "donor_key"],
+            after=after.at[sid, "donor_key"],
+            evidence=sid,
+        )
+        for sid in changed
+    ]
 
 
 def list_status_changes(

@@ -39,7 +39,7 @@ def publish(files):
             source.write_text("new " + target.name)
 
 
-@pytest.mark.parametrize("index", range(10))
+@pytest.mark.parametrize("index", range(11))
 def test_clean_retry_completes_each_interrupted_replacement(targets, index, monkeypatch):
     replace = Path.replace
 
@@ -83,6 +83,10 @@ def test_report_failure_keeps_prior_generation(targets, monkeypatch):
     output = pd.DataFrame(
         {"sub_id": ["1"], "_matched_key": ["K"], "donor_key": ["K"], "_organization_review": ["hold"]}
     )
+    output["_joint_unallocated"] = False
+    output["contributor_name"] = "DOE, J"
+    output["contribution_receipt_date"] = "2024-01-01"
+    output["contribution_receipt_amount"] = 10
     reviewed = SimpleNamespace(
         work_rules=SimpleNamespace(company_names={}), identity=SimpleNamespace(proposed_merges={})
     )

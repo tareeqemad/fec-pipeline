@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fec import common, paths, rules
 from fec.clean import pipeline
-from fec.match import keys
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -83,7 +82,7 @@ def pick_sample() -> None:
     filings_per_donor = cleaned["donor_key"].value_counts()
     small = set(filings_per_donor[filings_per_donor <= MAX_FILINGS_PER_DONOR].index)
     donors = _donors_with_ambiguous_work_pairs(cleaned, raw)
-    donors |= set(cleaned["donor_key"]) & keys.find_held_keys(rules.read_rules().identity)
+    donors |= set(cleaned.loc[cleaned["identity_status"].eq("held"), "donor_key"])
     donors |= set(cleaned.loc[cleaned["sub_id"].isin(_sub_ids_named_in_rules()), "donor_key"].head(300))
     donors |= set(cleaned.loc[cleaned["previous_employer"].fillna("").ne(""), "donor_key"].drop_duplicates().head(80))
     donors |= set(cleaned.loc[cleaned["contributor_state"].isna(), "donor_key"].drop_duplicates().head(40))

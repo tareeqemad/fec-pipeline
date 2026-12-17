@@ -132,6 +132,28 @@ python loader.py --reset
 If `clean.py` reports new occupations, review them before optionally running `python categorize.py`. Suggestions go to `data/reports/occupation_proposals.csv`. A human must approve each change.
 After changing any rules, repeat cleaning, geocoding and change review before loading.
 
+### Joint receipts without an allocation
+
+Each unallocated joint or ambiguous multi-name filing keeps its entire signed
+amount on one held key derived from its FEC `sub_id`. Repeated receipts
+get independent keys even when all names and amounts match. No amount is
+allocated to a household member. Individual donor counts require confirmed
+status. A review label, shared address or first name at a recipient committee
+cannot authorize an allocation.
+
+The cleaner flags explicit separators (AND, &, +, /) between letters in
+individual names. Use `joint_hold` for a reviewed filing or
+`joint_hold_address` for a reviewed name, street and ZIP5. Concatenated
+names and ordinary middle names require evidence before adding rules.
+Keep the raw file for the loader to recheck every held key before reset.
+The SQL flag `joint_unallocated` appears in `giving` and both profile views.
+Use the following subtotal only once within the held amount.
+
+```sql
+SELECT count(*) AS receipts, sum(amount) AS signed_total
+FROM giving WHERE joint_unallocated;
+```
+
 ### Reading donor totals
 
 This stage sums all signed Schedule A receipts, including offsets, refunds,
@@ -183,6 +205,7 @@ reissued transactions. The loader verifies membership against the raw snapshot.
 | `identity_proposals.csv` | Donors that may be one person, kept apart until proven |
 | `name_forms.csv` | Donors who file two first names that no row links |
 | `employer_spellings.csv` | Possible aliases for employers |
+| `joint_review.csv` | Unallocated receipts, original filed labels, dates, amounts and independent keys |
 | `organization_review.csv` | Automatically held receipts, their keys and reasons |
 | `address_review.csv` | Addresses with no map point, and one house filed under two streets |
 | `changes.csv` | What changed since `main` |

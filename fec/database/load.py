@@ -102,17 +102,17 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
     identity = reviewed_rules.identity
-    if paths.RAW_FILINGS.exists():
-        raw = common.read_text_csv(paths.RAW_FILINGS)
-        check_raw_filings(raw, df)
-        pending, approved = organizations.resolve(raw, names.organization_overrides(reviewed_rules.contributor_names))
-        identity = organizations.with_holds(identity, pending)
-        check_organization_holds(df, pending)
-        organizations.check_approved(df, approved)
-    held_keys = keys.find_held_keys(identity)
-    expected_status = df["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
-    if not df["identity_status"].eq(expected_status).fillna(False).all():
-        raise ValueError("Identity status does not match hold rules")
+    raw = common.read_text_csv(paths.RAW_FILINGS)
+    check_raw_filings(raw, df)
+    pending, approved = organizations.resolve(raw, names.organization_overrides(reviewed_rules.contributor_names))
+    identity = organizations.with_holds(identity, pending)
+    check_organization_holds(df, pending)
+    organizations.check_approved(df, approved)
+    evidence, _ = pipeline.prepare_identity_input(common.read_pipeline_csv(paths.RAW_FILINGS), reviewed_rules)
+    groups = keys.find_held_groups(evidence, identity)
+    groups.index = evidence["sub_id"]
+    df["joint_unallocated"] = check_hold_membership(df, groups)
+    held_keys = set(df.loc[df["identity_status"].eq("held"), "donor_key"])
     keys.check_separated_filings(df, reviewed_rules.identity)
     check_one_name_per_donor(df, held_keys)
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
@@ -120,6 +120,25 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     people = common.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
     return df, offices, people
+
+
+def check_hold_membership(df: pd.DataFrame, groups: pd.Series) -> pd.Series:
+    """Verify each hold against original evidence before loading."""
+    expected = df["sub_id"].map(groups)
+    if expected.isna().any():
+        raise ValueError("Missing receipt evidence")
+    held = expected.ne("")
+    targets = expected[held].map(keys.build_hold_key)
+    if (
+        not held.eq(df["identity_status"].eq("held")).all()
+        or not df.loc[held, "donor_key"].eq(targets).all()
+        or df.loc[~held, "donor_key"].isin(targets).any()
+    ):
+        raise ValueError("Receipt does not match hold rules")
+    joint = expected.str.startswith("JOINT|")
+    if not df.loc[joint, "entity_type"].eq("INDIVIDUAL").all() or df["donor_key"].duplicated(keep=False)[joint].any():
+        raise ValueError("Joint receipts must stay independent")
+    return joint
 
 
 def check_organization_holds(df: pd.DataFrame, pending: pd.DataFrame) -> None:
@@ -339,6 +358,7 @@ def check_loaded_details(cursor: Any, df: pd.DataFrame) -> None:
         "occupation_category",
         "employer_status",
         "previous_employer",
+        "joint_unallocated",
     ]
     details = df[columns].copy()
     for column in (
@@ -354,7 +374,7 @@ def check_loaded_details(cursor: Any, df: pd.DataFrame) -> None:
     cursor.execute("""
         SELECT g.receipt_id, g.identity_status, g.entity_type, g.street, a.street_2, g.city, g.state, g.zip,
                a.latitude, a.longitude, g.employer, g.occupation, g.occupation_category,
-               g.employer_status, g.previous_employer
+               g.employer_status, g.previous_employer, g.joint_unallocated
         FROM giving g JOIN contributions c ON c.sub_id = g.receipt_id
         JOIN donor_addresses da ON da.donor_address_id = c.donor_address_id
         JOIN addresses a ON a.address_id = da.address_id

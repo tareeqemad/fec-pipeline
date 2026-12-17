@@ -376,3 +376,52 @@ def test_unrelated_merge_cannot_authorize_a_new_place():
     after = changes.add_status_and_name(_cleaned(a, b, c), set())
     assert changes.list_new_places(before, after, {"a"}, (("1", "2"),))[0]["reviewed"] == "no"
     assert changes.list_new_places(before, after, {"a"}, (("1", "3"),))[0]["reviewed"] == "yes"
+
+
+@pytest.mark.parametrize("separator", ["/", " & ", " AND ", " + "])
+def test_joint_receipts_cannot_merge_with_family_or_each_other(separator):
+    names = ["DOE, SAM", "DOE, PAT", f"DOE, SAM{separator}PAT", f"DOE, SAM{separator}PAT"]
+    rows = [_row(str(i), name, "NEW YORK", "NY", "10001", "1 MAIN ST") for i, name in enumerate(names)]
+    rows[3]["contribution_receipt_amount"] = -100.0
+    links = rule_rows.identity_rules({"action": "merge_keys", "sub_id_a": "0", "sub_id_b": "2"})
+    result, _ = phases.identify_donors(pd.DataFrame(rows), links, {})
+    assert result["identity_status"].tolist() == ["confirmed", "confirmed", "held", "held"]
+    assert result["donor_key"].nunique() == 4
+    assert result["contribution_receipt_amount"].tolist() == [100, 100, 100, -100]
+    assert result["_joint_unallocated"].tolist() == [False, False, True, True]
+    assert _keys(rows)[0] == _keys(rows[::-1])[0]
+
+
+def test_joint_rules_cover_fused_names_without_guessing_middle_names():
+    rows = [
+        _row(str(i), name, "NEW YORK", "NY", "10001", "1 MAIN ST")
+        for i, name in enumerate(["DOE, SAMPAT", "DOE, SAMPAT", "DOE, SAM ANDREW", "DOE, SAM ANDREW"])
+    ]
+    address = {
+        "action": "joint_hold_address",
+        "name_a": "DOE, SAMPAT",
+        "street_a": "1 MAIN ST",
+        "zip_a": "10001",
+        "group": "A",
+        "evidence": "two names",
+    }
+    filing = {"action": "joint_hold", "sub_id": "2", "group": "B", "evidence": "two names"}
+    ids, status = _keys(rows, address, filing)
+    assert len(set(ids.values())) == 4
+    assert status == {"0": "held", "1": "held", "2": "held", "3": "confirmed"}
+
+
+def test_changed_joint_keys_are_reported_without_attribution():
+    before = pd.DataFrame(
+        {
+            "donor_key": ["old", "old"],
+            "identity_status": ["held", "held"],
+            "contribution_receipt_amount": [25, -5],
+            "contributor_name": ["JOINT", "JOINT"],
+        },
+        index=["1", "2"],
+    )
+    after = before.assign(donor_key=["one", "two"])
+    changes_found = changes.list_held_key_changes(before, after)
+    assert [row["money"] for row in changes_found] == [25, -5]
+    assert [row["name"] for row in changes_found] == ["", ""]
