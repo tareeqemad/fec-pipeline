@@ -85,6 +85,15 @@ needs review. Do not clear it by assuming the people are different.
 
 In `data/rules/identity_rules.csv` use the following actions.
 
+- `recipient_alias` requires reviewed anchors and corroborating Schedule A
+  receipts in `data/reference/alias_receipts.csv`. Screen proposed evidence with
+  `fec.match.aliases.find_links` using raw filings indexed by sub_id, confirmed
+  owners and recipient records. Check all competing records before retaining
+  evidence. Require unique transfers on two dates to two committees, a known
+  first-name variant, matching filed address and employer, and shared ZIP+4
+  and occupation. Review family conflicts before replacing a provisional
+  separation. The cleaner rechecks the saved evidence offline when both
+  anchors are present and stops if the match fails.
 - `confirm_alias` restores a reviewed nickname match for two filing IDs. Record the
   expected names, evidence, review date and source links. Compare repeated transactions
   across dates with recipient filings by committee, date, amount and location.

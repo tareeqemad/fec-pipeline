@@ -33,6 +33,7 @@ RULE_FILES = {
         " review_status reviewed_at source note sub_id street_a canonical_name anchor_sub_id entity_type",
         {
             "confirm_alias": Action("sub_id_a sub_id_b name_a name_b evidence" + _REVIEWED, "sub_id_a sub_id_b"),
+            "recipient_alias": Action("sub_id_a sub_id_b name_a name_b evidence" + _REVIEWED, "sub_id_a sub_id_b"),
             "merge_keys": Action("sub_id_a sub_id_b" + _REVIEWED, "sub_id_a sub_id_b"),
             "confirm_suffix": Action("sub_id group name_a evidence" + _REVIEWED, "sub_id"),
             "separate_filings": Action("sub_id_a sub_id_b evidence" + _REVIEWED, "action sub_id_a sub_id_b"),

@@ -99,7 +99,7 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
     logger.info("[5/6] Matching and aligning donors")
     pending = organizations.review(raw, names.organization_overrides(reviewed_rules.contributor_names))
     identity = organizations.with_holds(reviewed_rules.identity, pending)
-    df, unproven = phases.identify_donors(df, identity, earlier_keys)
+    df, unproven = phases.identify_donors(df, identity, earlier_keys, raw)
     df["_organization_review"] = df["sub_id"].map(pending.set_index("sub_id")["reason"])
     _apply_display_addresses(df, reviewed_rules, filed_streets)
     _align_donors(df, reviewed_rules)

@@ -46,9 +46,9 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,597 |
-| Confirmed individual keys | 20,859 |
-| Confirmed individual keys totaling at least $500 | 13,553 |
+| Profiles including organizations and held groups | 21,595 |
+| Confirmed individual keys | 20,857 |
+| Confirmed individual keys totaling at least $500 | 13,551 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
@@ -194,7 +194,29 @@ Run `python changes.py --base e3632df`.
 | 168 | Anthony / Tony Lampert | `971a690716ab` | 30 | $36,000 |
 | 267 | Ronald / Ron Nessim | `ef53e1274138` | 27 | $30,500 |
 
-Cases 54, 281, 292, 387 and 587 remain separate, as do the 63 pairs
+At that stage cases 54, 281, 292, 387 and 587 remained separate, as did the 63 pairs
 with one recipient match. In particular, case 292 has two matches on
-one date with a missing generation suffix. All 1,024 remaining filing
-separations must hold. The threshold uses signed receipts over all periods.
+one date with a missing generation suffix. There were 1,024 separation rules at that stage. The threshold uses signed receipts over all periods.
+
+## Independent recipient evidence after e81cb41
+
+The pilot covered 153 pairs (303 keys). It used previously collected OpenFEC
+Schedule A records and 322 additional distinct source receipt lookups by
+recipient committee, period, date and amount. These were targeted checks,
+not an exhaustive pull of all recipient filings. Screening all 121,394
+confirmed individual receipts against that evidence produced the same
+two matches. The other 151 pairs remain separate.
+
+| Filed first names | Retained key | Before | Combined |
+| --- | --- | ---: | ---: |
+| Steve / Steven Wertheim | `da6ad0a564e3` | $19,000 + $62,300 | $81,300 |
+| Charles / Chuck Goldberg | `bd411d3bc6ee` | $4,910 + $23,340 | $28,250 |
+
+Run `python changes.py --base e81cb41`. Check all 1,022 outstanding
+separation rules and reconcile all signed receipts. The four recipient
+records are supporting evidence only. Never append them to the raw ledger.
+
+Across the 83 receipts in these pairs, 21 changed donor key and 37
+changed display first name. Receipt 4062320251206917640 reports retirement.
+Its derived previous employer changed from BNK SALES to ADVANTAGE WAYPOINT
+based on the September 2024 filings after the July 2024 filings.

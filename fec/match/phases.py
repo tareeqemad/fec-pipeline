@@ -7,7 +7,7 @@ from itertools import combinations
 import pandas as pd
 
 from fec import common
-from fec.match import keys, proof
+from fec.match import aliases, keys, proof
 
 logger = common.get_logger(__name__)
 _TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
@@ -18,7 +18,7 @@ MOST_EXTRA_SURNAME_WORDS = 2
 
 
 def identify_donors(
-    df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict
+    df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict, raw: pd.DataFrame | None = None
 ) -> tuple[pd.DataFrame, list]:
     """Give each person one key; return the unproven pairs."""
     df = df.reset_index(drop=True)
@@ -26,7 +26,7 @@ def identify_donors(
     held = hold_group.ne("")
     person = df["entity_type"].eq("INDIVIDUAL") & ~held
     _apply_confirmed_suffixes(df, identity_rules)
-    match, unproven = match_donors(df[person], identity_rules)
+    match, unproven = match_donors(df[person], identity_rules, raw)
     person_keys, lost = keys.keep_earlier_keys(match["donor_key"], df.loc[person, "sub_id"], earlier_keys)
     if lost:
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
@@ -56,7 +56,9 @@ def _apply_confirmed_suffixes(df: pd.DataFrame, identity_rules: keys.IdentityRul
         df.at[index, "_generational_suffix"] = suffix
 
 
-def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) -> tuple[pd.DataFrame, list]:
+def match_donors(
+    individuals: pd.DataFrame, identity_rules: keys.IdentityRules, raw: pd.DataFrame | None = None
+) -> tuple[pd.DataFrame, list]:
     """Return each filing's key and the unproven pairs of filings."""
     profiles, profile_ids = proof.build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
@@ -71,7 +73,16 @@ def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) 
     if unmatched:
         logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
 
-    matcher.join_confirmed_aliases(profile_of_filing)
+    matcher.join_confirmed_aliases(profile_of_filing, identity_rules.confirmed_aliases)
+    active = [
+        pair
+        for pair in identity_rules.recipient_aliases
+        if pair[0] in profile_of_filing and pair[1] in profile_of_filing
+    ]
+    if active:
+        owners = {sid: matcher.groups.find(pid) for sid, pid in profile_of_filing.items()}
+        aliases.validate(raw, owners, active)
+        matcher.join_confirmed_aliases(profile_of_filing, active)
     key_of_profile = {profile_id: keys.build_group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
     first_filing = ~profile_ids.duplicated()
     first_sub_id = dict(zip(profile_ids[first_filing], individuals["sub_id"][first_filing], strict=True))
@@ -204,9 +215,9 @@ class _Matcher:
         places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
 
-    def join_confirmed_aliases(self, profile_of_filing: dict[str, str]) -> None:
+    def join_confirmed_aliases(self, profile_of_filing: dict[str, str], pairs: list | tuple) -> None:
         """Restore reviewed nickname matches without bypassing family safeguards."""
-        for sid_a, sid_b, name_a, name_b in self.rules.confirmed_aliases:
+        for sid_a, sid_b, name_a, name_b in pairs:
             if sid_a not in profile_of_filing or sid_b not in profile_of_filing:
                 continue
             a, b = profile_of_filing[sid_a], profile_of_filing[sid_b]

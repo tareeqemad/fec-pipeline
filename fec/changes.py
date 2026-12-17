@@ -147,7 +147,9 @@ def build_report(
     after = add_status_and_name(after, keys.find_held_keys(identity_rules))
     earlier_per_key = _map_keys_of_confirmed(before, after, "after", "before")
     now_per_key = _map_keys_of_confirmed(before, after, "before", "after")
-    joins = identity_rules.merges + tuple((a, b) for a, b, _, _ in identity_rules.confirmed_aliases)
+    joins = identity_rules.merges + tuple(
+        (a, b) for a, b, _, _ in identity_rules.confirmed_aliases + identity_rules.recipient_aliases
+    )
     reviewed = _group_reviewed_joins(before, joins)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     rows = [
