@@ -34,14 +34,23 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: python clean.py && python geocode.py --cache-only && git diff --exit-code data/output data/cache/donor_keys.csv
+      - name: Rebuild and reconcile all signed receipts and separation rules
+        run: |
+          cp data/output/contributions_cleaned.csv "$RUNNER_TEMP/committed.csv"
+          python clean.py
+          python geocode.py --cache-only
+          python -m fec.reconcile --baseline "$RUNNER_TEMP/committed.csv" > data/reports/reconcile.json
+          git diff --exit-code data/output data/cache/donor_keys.csv
       - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - run: python changes.py --base origin/main
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: changes
-          path: data/reports/changes*.csv
+          path: |
+            data/reports/changes*.csv
+            data/reports/reconcile.json
+            data/reports/recipient_review.csv
           if-no-files-found: ignore
 
   # The loader on the committed output, into an empty PostgreSQL set up as the README says: the quality gates run

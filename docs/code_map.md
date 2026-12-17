@@ -41,6 +41,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | employers | `work.resolve_employers` | A donor's own company rows (`_apply_donor_company_rows`), `employer_status` (what the filing states: retired, not_employed, self_employed, else empty), a retired filing's company to `previous_employer` (`find_previous_employers`) |
 | gates | `pipeline.run_quality_gates` | The list `CHECKS`; a failed gate stops the run and keeps the old file |
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` including `identity_status`; `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
+| reports | `match/recipients.py` | Matches available Schedule A earmarks to raw transfers and flags family conflicts, third owners and cumulative sequences for review only. |
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms`. Two modules import `geocode`, for one thing: the identity proposals give the distance between two homes from the map points of the geocode cache. `pipeline` reads the cache (`geocode.read_geocode_cache`) and `proof` keeps only the points it would accept (`geocode.get_accepted_coordinates`) |
 
 Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_street`,

@@ -150,7 +150,7 @@ def build_report(
     joins = identity_rules.merges + tuple(
         (a, b) for a, b, _, _ in identity_rules.confirmed_aliases + identity_rules.recipient_aliases
     )
-    reviewed = _group_reviewed_joins(before, joins + identity_rules.reviewed_contacts)
+    reviewed = _group_reviewed_joins(before, after, joins + identity_rules.reviewed_contacts)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     rows = [
         *list_joins(before, after, earlier_per_key, reviewed),
@@ -188,23 +188,27 @@ def _map_keys_of_confirmed(before: pd.DataFrame, after: pd.DataFrame, by: str, o
     return moves.groupby(by)[other].unique().map(sorted)
 
 
-def _group_reviewed_joins(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> common.UnionFind:
-    """Group earlier keys joined by reviewed filing pairs."""
-    reviewed = common.UnionFind()
-    for sub_id_a, sub_id_b in merges:
-        if sub_id_a in before.index and sub_id_b in before.index:
-            reviewed.join(before.at[sub_id_a, "donor_key"], before.at[sub_id_b, "donor_key"])
+def _group_reviewed_joins(
+    before: pd.DataFrame, after: pd.DataFrame, merges: tuple[tuple[str, str], ...]
+) -> dict[str, common.UnionFind]:
+    """Credit reviewed anchors only within their actual resulting identity."""
+    reviewed = defaultdict(common.UnionFind)
+    for a, b in merges:
+        if a in before.index and b in before.index and a in after.index and b in after.index:
+            key = after.at[a, "donor_key"]
+            if key == after.at[b, "donor_key"]:
+                reviewed[key].join(before.at[a, "donor_key"], before.at[b, "donor_key"])
     return reviewed
 
 
 def list_joins(
-    before: pd.DataFrame, after: pd.DataFrame, earlier_per_key: pd.Series, reviewed: common.UnionFind
+    before: pd.DataFrame, after: pd.DataFrame, earlier_per_key: pd.Series, reviewed: dict[str, common.UnionFind]
 ) -> list[dict]:
     """List the keys that join two earlier keys."""
     rows = []
     for after_key, earlier in earlier_per_key[earlier_per_key.map(len).gt(1)].items():
         filings = after[after["donor_key"].eq(after_key)]
-        evidence, review = describe_keys(before, earlier), is_reviewed_join(reviewed, earlier)
+        evidence, review = describe_keys(before, earlier), is_reviewed_join(reviewed[after_key], earlier)
         rows.append(
             build_key_row(
                 JOINED, filings, after_key, " + ".join(earlier), after_key, evidence=evidence, reviewed=review
@@ -311,7 +315,7 @@ def list_renames(after: pd.DataFrame, earlier_per_key: pd.Series, now_per_key: p
 
 
 def list_status_changes(
-    before: pd.DataFrame, after: pd.DataFrame, earlier_donors: set[str], reviewed: common.UnionFind
+    before: pd.DataFrame, after: pd.DataFrame, earlier_donors: set[str], reviewed: dict[str, common.UnionFind]
 ) -> list[dict]:
     """List the filings whose identity status changed."""
     old = before.index.intersection(after.index)
@@ -327,7 +331,7 @@ def list_status_changes(
     for (status, before_key, after_key), group in moves.groupby(["status", "before", "after"]):
         review = ""
         if status == HELD_TO_CONFIRMED and after_key in earlier_donors:
-            review = is_reviewed_join(reviewed, [before_key, after_key])
+            review = is_reviewed_join(reviewed[after_key], [before_key, after_key])
         cells = {"donor_key": after_key, "column": "identity_status", "before": before_key, "after": after_key}
         evidence = show_sub_ids(group.index)
         rows.append(build_report_row(status, after.loc[group.index], **cells, evidence=evidence, reviewed=review))
@@ -354,8 +358,15 @@ def list_new_places(
     """List new places of a donor without shared proof."""
     added = after.loc[after.index.difference(before.index)]
     joined = added[common.find_confirmed_people(added) & added["donor_key"].isin(earlier_donors)]
-    anchors = [sub_id for pair in merges for sub_id in pair]
-    reviewed_keys = set(after.loc[after.index.intersection(anchors), "donor_key"])
+    anchors = {
+        new
+        for pair in merges
+        for new, prior in (pair, pair[::-1])
+        if new in joined.index
+        and prior in before.index
+        and prior in after.index
+        and after.at[new, "donor_key"] == after.at[prior, "donor_key"]
+    }
     place = ["contributor_name", "contributor_city", "contributor_state"]
     rows = []
     for (key, *where), new_filings in joined.groupby(["donor_key", *place]):
@@ -366,7 +377,7 @@ def list_new_places(
         if proof.share_proof(proof.collect_proof(donor[at_place]), proof.collect_proof(donor[~at_place])):
             continue
         evidence = f"new: {describe_donor(new_filings)} || earlier: {describe_donor(donor[~at_place])}"
-        review = REVIEWED if key in reviewed_keys else NOT_REVIEWED
+        review = REVIEWED if anchors.intersection(new_filings.index) else NOT_REVIEWED
         cells = {"donor_key": key, "column": "sub_id", "after": show_sub_ids(new_filings.index)}
         rows.append(build_report_row(NEW_PLACE, new_filings, **cells, evidence=evidence, reviewed=review))
     return rows

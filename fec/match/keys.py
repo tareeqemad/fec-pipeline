@@ -39,9 +39,7 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         raise ValueError(f"{named[0]}: a merge_keys row names no canonical_name; a committee's name is a name_fix row")
     proposed = [row for row in merges if row["review_status"] == "proposed"]
     if proposed:
-        logger.info(
-            "%s merge_keys rows are proposals nobody has read: not applied (identity_proposals.csv)", len(proposed)
-        )
+        logger.info("%s merge_keys proposals pending review: not applied (identity_proposals.csv)", len(proposed))
     separate_names, separate_places = _collect_separations(common.select_action_rows(rows, "separate"))
     return IdentityRules(
         separate_names=separate_names,

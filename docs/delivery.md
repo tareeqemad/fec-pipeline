@@ -46,12 +46,56 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,570 |
-| Confirmed individual keys | 20,832 |
-| Confirmed individual keys totaling at least $500 | 13,538 |
-| Confirmed individual keys totaling at least $100,000 | 525 |
+| Profiles including organizations and held groups | 21,742 |
+| Confirmed individual keys | 21,004 |
+| Confirmed individual keys totaling at least $500 | 13,703 |
+| Confirmed individual keys totaling at least $100,000 | 522 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
+
+### Release review against main 2e81779
+
+All 228,031 existing receipt IDs retained their signed amount, transaction
+ID, date, period and source committee. The branch already contained 69
+more receipts totaling $54,043 before this review. No raw data changed in
+this pass. These totals measure the signed source ledger. Recipient filings
+are evidence only. In particular, Jason Hersh source IDs 4032320261425016217
+through 4032320261425016220 are four separate $1,000 filings. The available
+recipient records do not establish four distinct downstream payments.
+
+The [242 candidate decisions](recipient_decisions.csv) use keys from
+1e40eb3. The first 14 compare cumulative totals. Fresh OpenFEC responses
+confirmed their 28 recipient filings. Eight pairs have prior separation
+rules and six remain inconclusive. No cumulative match authorized a join.
+A different case had five transfers over five dates, corroborated in both
+directions by five recipients. Only Eva Yomtobian's two suite 374 keys
+were joined. Two $500 receipts now use key 599ed8baa84c. The suite label
+on those two display rows changed from STE 374 to # 374. The two other
+keys stayed separate. The 241 remaining pairs can still be inspected in
+`recipient_review.csv`. Evidence coverage is partial.
+
+The comparison against main identified 111 splits requiring decisions.
+Their 2,789 source records matched saved OpenFEC responses. We compared
+all resulting pairs sharing proof against the prior 78-case review, names,
+units, generations and recipient evidence. The rules retain 364 new
+pair-specific separation guards pending stronger evidence. Ten previously
+blocked cross-key links are now proposals. One other blocked link already
+had the same resulting key on both sides. A split is a precaution and
+does not establish that the people are distinct.
+
+Across the entire branch 1,040 older keys split, 757 with reviewed
+separations and 283 with at least one pair lacking shared proof. Those
+283 are still open for review. Forty previously confirmed receipts moved
+to held. Do not add the various review queues together. They overlap.
+
+Before release run the checks in `.github/workflows/checks.yml`.
+The exact rebuild check compares against the committed snapshot and
+rejects even a reviewed identity change. The comparison against main
+separately requires reviewed links for joins and separations when proof
+is shared. The intentional change against 1e40eb3 still triggers strict
+identity review when that older snapshot is used as the baseline.
+
+### Historical organization review
 
 Compared with `98f8b00`, 133 organization groups stayed unchanged and three regained
 their filed legal suffixes on eight receipts. The other 16 groups account for 37 held

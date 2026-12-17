@@ -1,5 +1,6 @@
 """Exercise evidence without permitting automatic household merges."""
 
+import pandas as pd
 import pytest
 
 from fec import common, paths
@@ -44,7 +45,9 @@ def _report(rows, records):
     """Produce evidence independently of the order of filings."""
     owners = {"1": "one", "2": "two"}
     matched = recipients.pair_receipts(rows, owners, records)
-    return [dict(zip(recipients.FIELDS, line, strict=True)) for line in recipients.evidence(matched, owners, rows)]
+    return [
+        dict(zip(recipients.FIELDS, line, strict=True)) for line in recipients.evidence(matched, owners, rows, records)
+    ]
 
 
 def test_decimal_aggregate_is_review_evidence_only():
@@ -122,4 +125,73 @@ def test_reviewed_move_has_two_running_totals_and_a_third_committee():
     assert set(cumulative.committee_a) == {"C00459099", "C00652628"}
     assert set(cumulative.election) == {"P2026"}
     assert set(cumulative.recipient_b) == {"4120820261732832093", "4111020261657410257"}
-    assert "4080520261555590928" in report.loc[report.reason.eq("recipient_to_source"), "recipient_a"].values
+    assert "4080520261555590928" in report.loc[report.reason.eq("recipient_to_source"), "recipient_a"].to_numpy()
+
+
+@pytest.mark.parametrize("day", ["2024-02-30", "2024-01-10 and more", "2022-01-10", "2025-01-10", "2024-00-10"])
+def test_invalid_or_out_of_period_dates_do_not_link(day):
+    rows, records = _example()
+    rows[0]["contribution_receipt_date"] = day
+    records[0]["contribution_receipt_date"] = day
+    assert not _report(rows, records)
+
+
+@pytest.mark.parametrize("election", ["P", "P2022", "G2026", "P2024-X", ""])
+def test_unidentified_or_out_of_period_elections_do_not_accumulate(election):
+    rows, records = _example()
+    for record in records:
+        record["election_type"] = election
+    assert [r["reason"] for r in _report(rows, records)] == ["recipient_site"]
+
+
+@pytest.mark.parametrize("day", ["2024-01-10", "2024-01-13", "2024-01-17"])
+def test_unpaired_election_receipts_block_ambiguous_sequences(day):
+    rows, records = _example()
+    records.append(
+        records[0] | {"sub_id": "93", "contribution_receipt_date": day, "contribution_receipt_amount": "1.23"}
+    )
+    assert [r["reason"] for r in _report(rows, records)] == ["recipient_site"]
+
+
+def test_household_flags_keep_conflicts_visible(monkeypatch, tmp_path):
+    rows, records = _example()
+    rows[0]["contributor_name"] = "DOE, JAMIE A JR"
+    rows[1]["contributor_name"] = "DOE, JO B"
+    rows.append(
+        rows[0]
+        | {"sub_id": "3", "contributor_name": "DOE, JAMIE", "fec_contributor_id": "", "contributor_street_2": "STE 109"}
+    )
+    for record in records:
+        record["contributor_street_2"] = "SUITE 109"
+    monkeypatch.setattr(paths, "REFERENCE_DIR", tmp_path)
+    monkeypatch.setattr(paths, "IDENTITY_RULES", tmp_path / "identity_rules.csv")
+    pd.DataFrame(records).to_csv(tmp_path / "recipient_receipts.csv", index=False)
+    paths.IDENTITY_RULES.write_text("action,sub_id_a,sub_id_b\nseparate_filings,1,2\n")
+    source = pd.DataFrame(rows)
+    before = source.assign(donor_key=["a", "b", "c"], identity_status="confirmed", entity_type="INDIVIDUAL")
+    report = recipients.review(source, before)
+    totals = report.loc[report.reason.eq("aggregate")]
+    assert totals.review_flags.tolist() == ["separate_filings|generation|given_name|middle_name|third_owner"]
+    assert before.donor_key.tolist() == ["a", "b", "c"]
+
+
+def test_suite_374_review_requires_five_independent_reports():
+    expected = {
+        "4010320231645639575": "4102720221592614300",
+        "4010320231645639172": "4121620221636995667",
+        "4032120231736710824": "4080220231760654095",
+        "4110120231808001439": "4033120251182158446",
+        "4072120251209628448": "4041820251185363110",
+    }
+    records = common.read_text_csv(paths.REFERENCE_DIR / "recipient_receipts.csv")
+    raw = pd.read_csv(paths.RAW_FILINGS, dtype=str, keep_default_na=False)
+    sources = raw.loc[raw.committee_id.eq(recipients.CONDUIT) & raw.fec_contributor_id.ne("")]
+    matches = recipients.pair_receipts(
+        sources.to_dict("records"), dict.fromkeys(expected, "candidate"), records.to_dict("records")
+    )
+    assert {k: r["sub_id"] for k, (_, r) in matches.items()} == expected
+    assert len({r["committee_id"] for _, r in matches.values()}) == 5
+    assert len({r["contribution_receipt_date"] for _, r in matches.values()}) == 5
+    for source, recipient in matches.values():
+        assert source["contributor_name"] == recipient["contributor_name"] == "YOMTOBIAN, EVA"
+        assert "374" in (source["contributor_street_1"] + source["contributor_street_2"])

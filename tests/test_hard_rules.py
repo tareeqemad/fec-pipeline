@@ -354,3 +354,25 @@ def test_recipient_suffix_evidence_is_limited_to_one_filing():
         _keys(rows, rule | {"sub_id": "1", "group": "SR"})
     with pytest.raises(ValueError, match="confirmed suffix"):
         _keys(rows, rule | {"name_a": "LEE, SAMUEL"})
+
+
+def test_reviewed_anchors_cannot_authorize_another_resulting_key():
+    rows = [(str(i), key, "CASE, ALEX", "BOSTON", "02110", "1 MAIN ST") for i, key in enumerate(["a", "b", "a", "b"])]
+    before = _cleaned(*rows)
+    after = before.copy()
+    after["donor_key"] = ["approved", "approved", "unrelated", "unrelated"]
+    link = {"action": "merge_keys", "sub_id_a": "0", "sub_id_b": "1"}
+    policy = rule_rows.identity_rules(link)
+    report = changes.build_report(before, after, policy, policy)
+    joined = report[report.kind.eq(changes.JOINED)]
+    assert dict(zip(joined.donor_key, joined.reviewed, strict=True)) == {"approved": "yes", "unrelated": "no"}
+
+
+def test_unrelated_merge_cannot_authorize_a_new_place():
+    a = ("1", "a", "CASE, ALEX", "BOSTON", "02110", "1 MAIN ST")
+    b = ("2", "a", *a[2:])
+    c = ("3", "a", "CASE, ALEX", "WELLESLEY", "02482", "36 RIDGE HILL FARM RD")
+    before = _cleaned(a, b)
+    after = changes.add_status_and_name(_cleaned(a, b, c), set())
+    assert changes.list_new_places(before, after, {"a"}, (("1", "2"),))[0]["reviewed"] == "no"
+    assert changes.list_new_places(before, after, {"a"}, (("1", "3"),))[0]["reviewed"] == "yes"
