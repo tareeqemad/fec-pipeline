@@ -241,6 +241,8 @@ def standardize_street(street_1: str, street_2: str, city: str, state: str, zipc
     if street_1.isdigit() and not street_2:
         return street_1, ""
     first, second = parse_line(street_1), parse_line(street_2)
+    if first and not first[0] and first[1] and not _has_unit_word(street_1):
+        first = None
     if first is None and second and second[0] and re.match(_CARE_OF, street_1):
         return second
     one = first if first is not None else (street_1, "")
@@ -249,6 +251,11 @@ def standardize_street(street_1: str, street_2: str, city: str, state: str, zipc
         return one[0], " ".join(part for part in (one[1], *two) if part)
     units = dict.fromkeys((one[1], two[1]))
     return one[0] or two[0], " ".join(part for part in units if part)
+
+
+def _has_unit_word(text: str) -> bool:
+    """Say whether a text holds a unit word."""
+    return any(word in _UNIT_TYPES for word in _strip_punctuation(text).replace("#", " # ").split())
 
 
 def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:

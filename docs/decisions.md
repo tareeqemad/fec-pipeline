@@ -916,3 +916,13 @@ CONGRESS, Perris, Republican, candidate H0CA36177 (CA-36, 2020), https://www.fec
 The row went; each committee keeps its own name and key (45 filings, $1,419.63, and 41 filings, $2,107.50).
 Checked: no other donor key holds two FEC committee IDs with more than one filing each; eight keys hold one filing
 whose FEC contributor ID names another committee than its name (CITYPAC, HEARTLAND PAC), read as filed by name.
+
+## A first line the parser reads as a unit (2026-12-17)
+
+Comparing main with the branch `stable-donor-cleaning` showed 3 PEBBLESTONE, Irvine, written as an empty street and
+the unit `# 3 # PEBBLESTONE`: the address parser labels a number and a name with no street type as a unit. A first
+line holding no unit word (`_has_unit_word` in `fec/clean/addresses.py`) is now kept as filed when the parser finds
+no street in it. 9 filings changed: 3 PEBBLESTONE (4), 2 ELM ST, 33 E 70TH ST, 11650NW71PLACE and a committee ID
+filed as the street (2) now stand in the street box; 2 of them took a map point from the cache. A wider change, to
+keep any unknown unit text as filed (`# STU # 430`), was measured and left out: it also changed 199 filings of 225
+MARKET PL CONNECTOR and other read units.
