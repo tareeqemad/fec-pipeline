@@ -29,6 +29,15 @@ FROM mv_donor_profile;
 SELECT count(DISTINCT donor_key) AS individual_keys
 FROM giving
 WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed';
+
+SELECT count(*) AS individual_keys_at_least_500
+FROM (
+    SELECT donor_key
+    FROM giving
+    WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'
+    GROUP BY donor_key
+    HAVING sum(amount) >= 500
+) AS eligible;
 ```
 
 | Check | Expected for this snapshot |
@@ -37,8 +46,9 @@ WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed';
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 87 |
 | Held amount | $78,619.00 |
-| Profiles including organizations and held groups | 21,587 |
-| Confirmed individual keys | 20,870 |
+| Profiles including organizations and held groups | 21,582 |
+| Confirmed individual keys | 20,865 |
+| Confirmed individual keys totaling at least $500 | 13,559 |
 
 For a later pull, reconcile changes against that pull's raw snapshot. Do not enforce these
 historical counts on new data. A complete load checks dates, amounts, filing IDs, transaction IDs,
@@ -78,7 +88,7 @@ IDs retained their donor keys, names, identity statuses and amounts. The 97 rema
 address proposals and all 199 display name proposals are inactive.
 
 
-## Matching review
+## Matching review at `beda548`
 
 Relative to `b9d827b`, 485 groups split into 1,096 groups covering 8,152 receipts
 and $19,421,006.64. No previously separate keys joined. Of the 6,177 groups split in
@@ -93,7 +103,7 @@ filing-pair protections in identity_rules.csv. Separation preserves uncertainty.
 The [278 remaining cases](review_278.csv) use independent case numbers. Each row
 lists a baseline key, one source Schedule A sub_id per current key and the count
 of key pairs checked. All 4,168 source receipts matched OpenFEC by sub_id,
-including $10,945,987.89 in amounts. All 606 keys remain separate. The table
+including $10,945,987.89 in amounts. All 606 keys were separate at that point. The table
 records the review without adding active rules for these 278 cases.
 
 For 64 cases we also checked one shared recipient committee per case. A unique
@@ -102,9 +112,36 @@ name, date and amount match within that search yielded 93 candidate receipts in
 address across keys. Ten span different election cycles. In case 16, committee
 C00795211 reported $1,000 in [July](https://docquery.fec.gov/cgi-bin/fecimg/?202410159685333670)
 and another $1,000 in [October](https://docquery.fec.gov/cgi-bin/fecimg/?202412059739709979)
-with a $2,000 cumulative amount for G2024. This warrants review before any merge.
+with a $2,000 cumulative amount for G2024. The later review below approved this pair.
 
 The full runs with and without display address rules produced identical receipt
-IDs, keys, names, identity statuses and amounts. The cache lacks 18 addresses.
-145,913 receipts have coordinates. PostgreSQL distinguishes address records by both
+IDs, keys, names, identity statuses and amounts. At that stage 18 addresses lacked cached coordinates.
+145,913 receipts had coordinates. PostgreSQL distinguishes address records by both
 address text and coordinates so an office cannot supply a receipt's missing point.
+
+## Address parsing and approved links after `beda548`
+
+Across all 228,100 receipts, 13 had a populated first filed line and only a unit
+after cleaning. Seven now display the numbered street as filed. Four belong to
+Julie Shen. The other three kept their existing keys. Six ambiguous or unit-only
+results remain unchanged. The parser defers this recovery until after matching.
+It preserves explicit unit identifiers and does not infer missing street types.
+The cache now lacks coordinates for 22 distinct addresses. The number of
+receipts with coordinates remains 145,913.
+
+The 779-name review approved five filing links across three groups. See the
+`Review 779` rows in [identity rules](../data/rules/identity_rules.csv) for
+source and recipient filings. Only the two listed keys joined for Jacob
+Kupietzky. His other keys remain separate. These decisions supersede the
+earlier review snapshot only for the approved links.
+
+| Group | Keys before | Retained key | Receipts | Dollars |
+| --- | ---: | --- | ---: | ---: |
+| Julie Shen | 4 | `459ffc80b73d` | 4 | $2,500 |
+| Jacob Kupietzky | 2 | `c588f00d0718` | 44 | $94,650 |
+| Jacqueline Muss | 2 | `d20bb8e16444` | 26 | $162,800 |
+
+Run `python changes.py --base beda548`. Exactly 21 receipts changed donor key.
+All 1,030 filing separations still hold. No receipt changed amount, name or
+identity status. The $500 threshold counts 11,957 keys above it and 1,602
+exactly at it, across all committees and periods in the snapshot.

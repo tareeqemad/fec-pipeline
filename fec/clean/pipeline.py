@@ -91,13 +91,14 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
     logger.info("[2/6] Reading names")
     names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work_rules.company_names)
     logger.info("[3/6] Cleaning addresses")
+    filed_streets = df[["sub_id", "contributor_street_1", "contributor_street_2"]].set_index("sub_id")
     df = addresses.clean_addresses(df, frozenset())
     df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
     df, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
-    _apply_display_addresses(df, reviewed_rules)
+    _apply_display_addresses(df, reviewed_rules, filed_streets)
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
     return df, unproven
@@ -113,11 +114,12 @@ def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _apply_display_addresses(df: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
+def _apply_display_addresses(df: pd.DataFrame, reviewed_rules: rules.Rules, filed_streets: pd.DataFrame) -> None:
     """Correct only address columns after assigning identities."""
     abroad = addresses.mark_foreign(df, reviewed_rules.foreign_filings)
     columns = list(common.ADDRESS_COLUMNS)
     home = df.loc[~abroad, ["sub_id", *columns]].copy()
+    addresses.recover_numbered_streets(home, filed_streets)
     addresses.apply_address_rules(home, reviewed_rules.address_rules)
     df.loc[home.index, columns] = home[columns]
 

@@ -118,18 +118,23 @@ def mark_foreign(df: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.Series
 
 
 def standardize_addresses(df: pd.DataFrame) -> None:
-    """Rewrite every address in its standard form."""
+    """Prepare conservative address evidence for matching."""
     if df.empty:
         return
     filed = df[list(common.ADDRESS_COLUMNS)].apply(common.uppercase_series)
     distinct = filed.drop_duplicates()
-    standard = {address: standardize_address(*address) for address in distinct.itertuples(index=False, name=None)}
+    standard = {
+        address: standardize_address(*address, for_matching=True)
+        for address in distinct.itertuples(index=False, name=None)
+    }
     after = pd.DataFrame([standard[address] for address in filed.itertuples(index=False, name=None)], index=filed.index)
     for position, column in enumerate(common.ADDRESS_COLUMNS):
         df.loc[:, column] = after[position].replace("", np.nan)
 
 
-def standardize_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
+def standardize_address(
+    street_1: str, street_2: str, city: str, state: str, zipcode: str, *, for_matching: bool = False
+) -> tuple[str, ...]:
     """Return the standard street, city, state and ZIP5."""
     five = get_five_digit_zip(zipcode)
     town = standardize_city(_strip_punctuation(city), five)
@@ -139,7 +144,7 @@ def standardize_address(street_1: str, street_2: str, city: str, state: str, zip
             state = zip_state
         else:
             five = ""
-    return (*standardize_street(street_1, street_2, town, state, five), town, state, five)
+    return (*standardize_street(street_1, street_2, town, state, five, for_matching=for_matching), town, state, five)
 
 
 def standardize_office_address(street: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
@@ -231,7 +236,9 @@ def _is_shortening(short: str, full: str) -> bool:
     return True
 
 
-def standardize_street(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, str]:
+def standardize_street(
+    street_1: str, street_2: str, city: str, state: str, zipcode: str, *, for_matching: bool = False
+) -> tuple[str, str]:
     """Return the two street lines in standard form."""
     if street_2 and city and _repeats_the_place(_strip_punctuation(street_2), city, state, zipcode):
         street_2 = ""
@@ -244,10 +251,39 @@ def standardize_street(street_1: str, street_2: str, city: str, state: str, zipc
         return second
     one = first if first is not None else (street_1, "")
     two = second if second is not None else _read_unnamed_second_line(street_2)
+    if not for_matching and not one[0] and not two[0] and one[1]:
+        one = _recover_street(street_1, one)
     if one[0] and two[0] and two[0] != one[0]:
         return one[0], " ".join(part for part in (one[1], *two) if part)
     units = dict.fromkeys((one[1], two[1]))
     return one[0] or two[0], " ".join(part for part in units if part)
+
+
+def _recover_street(line: str, parsed: tuple[str, str]) -> tuple[str, str]:
+    """Keep numbered streets misread entirely as unit identifiers."""
+    first, _, unit = _strip_punctuation(line).partition("#")
+    first = first.strip()
+    if re.fullmatch(r"\d+ [A-Z]{3,}", first) and first.split()[1] not in _UNIT_TYPES:
+        return first, _build_unit("#" + unit)
+    if re.fullmatch(r"\d+ [NSEW]\d{2,}|\d+[NS][EW]\d+[A-Z]{3,}", first):
+        return first, _build_unit("#" + unit)
+    return parsed
+
+
+def recover_numbered_streets(home: pd.DataFrame, filed: pd.DataFrame) -> None:
+    """Reparse unit-only results for display after identity matching."""
+    street, unit = "contributor_street_1", "contributor_street_2"
+    missing = home[street].isna() & home[unit].notna()
+    for index, row in home.loc[missing].fillna("").iterrows():
+        lines = filed.loc[row["sub_id"]].fillna("")
+        address = [*lines, row["contributor_city"], row["contributor_state"], row["contributor_zip"]]
+        parts = [common.uppercase_text(value) for value in address]
+        if standardize_street(*parts, for_matching=True) != ("", row[unit]):
+            continue
+        first, second = standardize_street(*parts)
+        if first:
+            home.at[index, street] = first
+            home.at[index, unit] = second or np.nan
 
 
 def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:

@@ -83,3 +83,43 @@ def test_display_correction_cannot_join_split_or_move_money():
     for col in ("sub_id", "donor_key", "identity_status", "contribution_receipt_amount"):
         pd.testing.assert_series_equal(before[col], after[col])
     pd.testing.assert_series_equal(raw.contribution_receipt_amount, after.contribution_receipt_amount)
+
+
+@pytest.mark.parametrize(
+    ("line", "extra", "expected"),
+    [
+        ("3 PEBBLESTONE", "", ("3 PEBBLESTONE", "")),
+        ("3 PEBBLESTONE", "APT 5", ("3 PEBBLESTONE", "APT 5")),
+        ("3 PEBBLESTONE #6", "", ("3 PEBBLESTONE", "# 6")),
+        ("2 ELM", "", ("2 ELM", "")),
+        ("33 E70", "", ("33 E70", "")),
+        ("11650NW71PLACE", "", ("11650NW71PLACE", "")),
+        ("SUITE 720", "", ("", "STE 720")),
+        ("3RD FLOOR", "", ("", "FL 3")),
+        ("UNIT 4303", "", ("", "UNIT 4303")),
+        ("3 A", "", ("", "# 3A")),
+        ("C00135541", "", ("", "# C00135541")),
+    ],
+)
+def test_numbered_streets_keep_actual_units(line, extra, expected):
+    assert addresses.standardize_street(line, extra, "IRVINE", "CA", "92604") == expected
+
+
+def test_inferred_street_alone_does_not_join_people():
+    sample, _ = build_golden.read_sample()
+    raw = pd.concat([sample.iloc[:1]] * 2, ignore_index=True)
+    raw["sub_id"] = ["1", "2"]
+    raw["contributor_street_1"] = "3 PEBBLESTONE"
+    raw["contributor_street_2"] = None
+    raw["contributor_employer"] = None
+    raw["contributor_occupation"] = None
+    raw["contribution_receipt_amount"] = [750.25, 500.75]
+    reviewed = rules.read_rules()
+    clean, _ = pipeline.clean(raw, reviewed, {})
+    assert clean["contributor_street_1"].tolist() == ["3 PEBBLESTONE"] * 2
+    assert clean["contributor_street_2"].isna().all()
+    assert clean["donor_key"].nunique() == 2
+    approved = replace(reviewed.identity, merges=(("1", "2"),))
+    merged, _ = pipeline.clean(raw, replace(reviewed, identity=approved), {})
+    assert merged.at[0, "donor_key"] == merged.at[1, "donor_key"]
+    assert merged["contribution_receipt_amount"].tolist() == [750.25, 500.75]
