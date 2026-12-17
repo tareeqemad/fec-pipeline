@@ -299,3 +299,53 @@ def test_reversed_proposals_count_money_once_and_keep_both_sources():
     assert report["money"].tolist() == [200.0]
     assert report["evidence"].tolist() == ["first | second"]
     assert report["source"].tolist() == ["A | B"]
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "suffix"),
+    [("ALEX", "ALEXA", ""), ("SAM", "SAM", "JR"), ("ROBERT", "BOB", ""), ("JOHN PAUL", "JOHN SAUL", "")],
+)
+def test_shared_home_and_job_cannot_resolve_ambiguous_names(first, second, suffix):
+    rows = [
+        _row("81", f"SMITH, {first}", "BOSTON", "MA", "02110", "1 MAIN ST"),
+        _row("82", f"SMITH, {second}", "BOSTON", "MA", "02110", "1 MAIN ST") | {"_generational_suffix": suffix},
+    ]
+    donor_keys, _ = _keys(rows)
+    assert donor_keys["81"] != donor_keys["82"]
+
+
+def test_reviewed_filing_separation_blocks_an_indirect_manual_join():
+    rows = [
+        _row(str(i), f"SMITH, {name}", "BOSTON", "MA", "02110", "1 MAIN ST")
+        for i, name in enumerate(["ROBERT", "BOB", "ROB"])
+    ]
+    apart = {"action": "separate_filings", "sub_id_a": "0", "sub_id_b": "1", "evidence": "ambiguous"}
+    merges = [{"action": "merge_keys", "sub_id_a": side, "sub_id_b": "2"} for side in ("0", "1")]
+    with pytest.raises(ValueError, match="Separated filings"):
+        _keys(rows, apart, *merges)
+
+
+def test_reviewing_one_pair_does_not_approve_a_three_way_split():
+    before = _cleaned(*[(i, "old", "SMITH, SAM", "BOSTON", "02110", "1 MAIN ST") for i in "123"])
+    before["contributor_name"] = "SMITH, SAM"
+    after = before.copy()
+    after["donor_key"] = ["a", "b", "c"]
+    apart = {"action": "separate_filings", "sub_id_a": "1", "sub_id_b": "2", "evidence": "different names"}
+    reviewed = rule_rows.identity_rules(apart)
+    split = pd.Series({"old": ["a", "b", "c"]})
+    assert changes.list_splits(before, after, split, reviewed)[0]["reviewed"] == changes.NOT_REVIEWED
+    assert (
+        changes.list_splits(before, after, pd.Series({"old": ["a", "b"]}), reviewed)[0]["reviewed"] == changes.REVIEWED
+    )
+
+
+def test_recipient_suffix_evidence_is_limited_to_one_filing():
+    rows = [_row(i, "LEE, SAM", "BOSTON", "MA", "02110", "1 MAIN ST") for i in "123"]
+    rows[0]["_generational_suffix"] = "JR"
+    rule = {"action": "confirm_suffix", "group": "JR", "name_a": "LEE, SAM", "sub_id": "2", "evidence": "recipient"}
+    assigned, _ = _keys(rows, rule)
+    assert assigned["1"] == assigned["2"] != assigned["3"]
+    with pytest.raises(ValueError, match="confirmed suffix"):
+        _keys(rows, rule | {"sub_id": "1", "group": "SR"})
+    with pytest.raises(ValueError, match="confirmed suffix"):
+        _keys(rows, rule | {"name_a": "LEE, SAMUEL"})

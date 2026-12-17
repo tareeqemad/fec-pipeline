@@ -4,6 +4,7 @@ import argparse
 import io
 import subprocess
 import tempfile
+from collections import defaultdict
 from itertools import combinations
 from pathlib import Path
 
@@ -222,22 +223,44 @@ def list_splits(
 ) -> list[dict]:
     """List the earlier keys that split in two."""
     rows = []
-    for before_key, now in now_per_key[now_per_key.map(len).gt(1)].items():
-        filings = before[before["donor_key"].eq(before_key)]
-        evidence, review = describe_keys(after, now), is_split_reviewed(after, now, identity_rules)
+    splits = now_per_key[now_per_key.map(len).gt(1)]
+    if splits.empty:
+        return rows
+    earlier = before.groupby("donor_key")
+    current = after.groupby("donor_key")
+    separated = _reviewed_separations(before, after, identity_rules)
+    for before_key, now in splits.items():
+        filings = earlier.get_group(before_key)
+        sides = {key: current.get_group(key) for key in now}
+        evidence = " || ".join(f"{key}: {describe_donor(side)}" for key, side in sides.items())
+        review = is_split_reviewed(sides, separated[before_key], identity_rules)
         rows.append(
             build_key_row(SPLIT, filings, before_key, before_key, " + ".join(now), evidence=evidence, reviewed=review)
         )
     return rows
 
 
-def is_split_reviewed(after: pd.DataFrame, keys_now: list[str], identity_rules: keys.IdentityRules) -> str:
-    """Say whether a split is reviewed."""
-    sides = [after[after["donor_key"].eq(key)] for key in keys_now]
-    if any(keys.are_filings_kept_apart(side_a, side_b, identity_rules) for side_a, side_b in combinations(sides, 2)):
-        return REVIEWED
-    proofs = [proof.collect_proof(side) for side in sides]
-    return NOT_REVIEWED if any(proof.share_proof(a, b) for a, b in combinations(proofs, 2)) else NO_SHARED_PROOF
+def _reviewed_separations(before: pd.DataFrame, after: pd.DataFrame, identity_rules: keys.IdentityRules) -> dict:
+    """Index separated pairs by their original donor key."""
+    separated = defaultdict(set)
+    for a, b in identity_rules.separate_filings:
+        if a in before.index and b in before.index and a in after.index and b in after.index:
+            old = before.at[a, "donor_key"]
+            if old == before.at[b, "donor_key"]:
+                separated[old].add(frozenset((after.at[a, "donor_key"], after.at[b, "donor_key"])))
+    return separated
+
+
+def is_split_reviewed(sides: dict[str, pd.DataFrame], separated: set, identity_rules: keys.IdentityRules) -> str:
+    """Check every pair resulting from a split."""
+    review = REVIEWED
+    for a, b in combinations(sides, 2):
+        if frozenset((a, b)) in separated or keys.are_filings_kept_apart(sides[a], sides[b], identity_rules):
+            continue
+        if proof.share_proof(proof.collect_proof(sides[a]), proof.collect_proof(sides[b])):
+            return NOT_REVIEWED
+        review = NO_SHARED_PROOF
+    return review
 
 
 def list_renames(after: pd.DataFrame, earlier_per_key: pd.Series, now_per_key: pd.Series) -> list[dict]:

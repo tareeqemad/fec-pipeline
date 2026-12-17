@@ -60,3 +60,35 @@ donor's other filings never give a filing a job or a category: the job a donor f
 6. **Donors**: gives every filing of the same person the same donor key. Two people are never joined without
    proof; a filing whose owner is not proven is held and counts toward nobody.
 7. **Checks**: if a check fails, nothing is saved and the old file stays.
+
+## Family and namesake checks
+
+An individual donor key groups filings for analysis. It does not certify someone's legal identity.
+Never sum the identity proposal rows to calculate receipts. Reconcile the individual filings by `sub_id`.
+
+Automatic matching requires equal first names and generation suffixes after reviewed corrections.
+A missing suffix cannot join a known suffix automatically, even at the same address.
+A middle initial can match a full middle name starting with that letter. Two different full
+middle names block an automatic match even when only one letter differs. Same-name filings
+can still share a profile within one ZIP5. Check the raw filings if relatives may have identical names.
+
+In `data/rules/identity_rules.csv` use the following actions.
+
+- `separate_filings` records one pair of filing IDs that must stay apart. The group column
+  preserves the former donor key for the audit. Open both source images and read the evidence.
+  An overlap describes the raw filings on each side, including generic employer labels.
+  It makes no assertion of kinship. The cleaner stops if any rule, even an indirect manual
+  join, brings those anchors together. If new evidence supersedes the separation, review
+  both anchors before retiring it. Every pair in a multi-way split needs review when it shares proof.
+- `confirm_suffix` records a generation suffix in `group` for one `sub_id`. Use the expected
+  cleaned name in `name_a` and the recipient's spelling in `name_b`. Confirm the same receipt
+  at the receiving committee by date, amount, address and work details, and cite both reports.
+  The original filing stays intact. The suffix participates in matching only. A changed name
+  or conflicting generation stops the run.
+- A `proposed` merge has no effect. Address, employer, job title and common nicknames can
+  all be shared within one family. Keep uncertain links pending. For a network filing with
+  no identified person use `hold` and keep the dollars in reconciliation.
+
+The December 17 review started from commit `ff9e281`. It inspected 551 former groups and
+11,004 receipts. The comparison of name variants is intentionally conservative. Different keys
+can still refer to one person. The review only covers those groups.

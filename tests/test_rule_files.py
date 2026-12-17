@@ -43,6 +43,8 @@ def test_a_shown_spelling_changes_only_the_capitals():
 WHOLE_ROWS = {
     "identity_rules.csv": [
         {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"},
+        {"action": "confirm_suffix", "group": "JR", "name_a": "LEE, SAM", "sub_id": "91", "evidence": "recipient"},
+        {"action": "separate_filings", "sub_id_a": "7", "sub_id_b": "8", "evidence": "ambiguous"},
         {"action": "separate", "name_a": "KATZ, DAVID", "name_b": "SHATZ, DAVID"},
         {"action": "hold", "sub_id": "3", "group": "JOINT"},
         {"action": "hold_address", "name_a": "DOE, JO", "street_a": "1 MAIN ST", "zip_a": "10001", "group": "G"},

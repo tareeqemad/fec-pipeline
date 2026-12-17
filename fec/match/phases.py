@@ -5,7 +5,6 @@ from collections import defaultdict
 from itertools import combinations
 
 import pandas as pd
-from rapidfuzz.distance import Levenshtein
 
 from fec import common
 from fec.match import keys, proof
@@ -26,6 +25,7 @@ def identify_donors(
     hold_group = keys.find_held_groups(df, identity_rules)
     held = hold_group.ne("")
     person = df["entity_type"].eq("INDIVIDUAL") & ~held
+    _apply_confirmed_suffixes(df, identity_rules)
     match, unproven = match_donors(df[person], identity_rules)
     person_keys, lost = keys.keep_earlier_keys(match["donor_key"], df.loc[person, "sub_id"], earlier_keys)
     if lost:
@@ -38,6 +38,22 @@ def identify_donors(
     df["identity_status"] = held.map({True: "held", False: "confirmed"})
     keys.validate_donors(df, identity_rules)
     return df, unproven
+
+
+def _apply_confirmed_suffixes(df: pd.DataFrame, identity_rules: keys.IdentityRules) -> None:
+    """Apply recipient evidence only to its specific filing."""
+    confirmed = identity_rules.confirmed_suffixes
+    for index in df.index[df["sub_id"].isin(confirmed)]:
+        sub_id = df.at[index, "sub_id"]
+        expected, suffix = confirmed[sub_id]
+        if (
+            suffix not in proof.GENERATION_SUFFIXES
+            or df.at[index, "_generational_suffix"] not in ("", suffix)
+            or df.at[index, "contributor_name"] != expected
+            or df.at[index, "entity_type"] != "INDIVIDUAL"
+        ):
+            raise ValueError(f"Check the confirmed suffix for filing {sub_id}")
+        df.at[index, "_generational_suffix"] = suffix
 
 
 def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) -> tuple[pd.DataFrame, list]:
@@ -165,9 +181,7 @@ def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile)
         return False
     if middle_a[0] == middle_b[0] and (len(middle_a) == 1 or len(middle_b) == 1):
         return False
-    if len(middle_a) == 1 and len(middle_b) == 1:
-        return middle_a != middle_b
-    return Levenshtein.distance(middle_a, middle_b) > 1
+    return middle_a != middle_b
 
 
 class _Matcher:
@@ -193,12 +207,9 @@ class _Matcher:
         """Say whether two profiles' groups may join."""
         root_a, root_b = self.groups.find(profile_id_a), self.groups.find(profile_id_b)
         suffixes_a, suffixes_b = self._get_suffixes(root_a), self._get_suffixes(root_b)
-        if len(suffixes_a | suffixes_b) > 1:
+        if suffixes_a != suffixes_b:
             return False
-        one_side_only = bool(suffixes_a) != bool(suffixes_b)
-        if one_side_only and not proof.share_street(
-            self.profiles[profile_id_a].proof, self.profiles[profile_id_b].proof
-        ):
+        if self.profiles[profile_id_a].filed.first != self.profiles[profile_id_b].filed.first:
             return False
         return not self._is_kept_apart(root_a, root_b)
 
@@ -232,7 +243,15 @@ class _Matcher:
             evidence = proof.name_refused_proof(profile_a.proof, profile_b.proof)
             kind = "proof_refused" if evidence else "no_shared_proof"
         one_state = {place[2] for place in profile_a.places} & {place[2] for place in profile_b.places} - {""}
-        if (kind == "no_shared_proof" and not one_state) or not self.may_join(id_a, id_b):
+        if self._is_kept_apart(self.groups.find(id_a), self.groups.find(id_b)):
+            return None
+        if profile_a.filed.suffix != profile_b.filed.suffix:
+            if profile_a.filed.suffix and profile_b.filed.suffix:
+                return None
+            return "proof_refused", "generation suffix missing on one side"
+        if strength is not None and profile_a.filed.first != profile_b.filed.first:
+            return "proof_refused", "different first names require independent evidence"
+        if kind == "no_shared_proof" and not one_state:
             return None
         return kind, evidence
 

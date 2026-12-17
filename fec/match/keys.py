@@ -19,6 +19,8 @@ class IdentityRules:
 
     separate_names: frozenset[frozenset[str]]
     separate_places: frozenset[frozenset[tuple]]
+    confirmed_suffixes: dict[str, tuple[str, str]]
+    separate_filings: tuple[tuple[str, str], ...]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
@@ -41,6 +43,12 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     return IdentityRules(
         separate_names=separate_names,
         separate_places=separate_places,
+        confirmed_suffixes={
+            row["sub_id"]: (row["name_a"], row["group"]) for row in common.select_action_rows(rows, "confirm_suffix")
+        },
+        separate_filings=tuple(
+            (row["sub_id_a"], row["sub_id_b"]) for row in common.select_action_rows(rows, "separate_filings")
+        ),
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),
         donor_names=_collect_donor_names(common.select_action_rows(rows, "donor_name")),
@@ -180,6 +188,10 @@ def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
+    assigned = dict(zip(df["sub_id"], df["donor_key"], strict=True))
+    for a, b in identity_rules.separate_filings:
+        if a in assigned and assigned[a] == assigned.get(b):
+            raise ValueError(f"Separated filings {a} and {b} were joined under {assigned[a]}")
     for donor_key, filings in people.groupby("donor_key"):
         pair = find_separated_places(filings, identity_rules)
         if pair:
