@@ -140,7 +140,7 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
     streets = common.fill_text(filings["contributor_street_1"])
     read = {street: _get_street_as_proof(street) for street in streets.unique()}
     bare = {street: _get_street_as_proof(street, with_type=False) for street in streets.unique()}
-    zip5s = common.fill_text(filings["contributor_zip"])
+    zip5s = common.fill_text(filings["contributor_zip"]).map(addresses.get_five_digit_zip)
     proof_streets = streets.map(read)
     employers = common.fill_text(employers)
     units = common.fill_text(filings.get("contributor_street_2", pd.Series("", index=filings.index)))

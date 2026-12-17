@@ -71,6 +71,7 @@ def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) 
     if unmatched:
         logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
 
+    matcher.join_confirmed_aliases(profile_of_filing)
     key_of_profile = {profile_id: keys.build_group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
     first_filing = ~profile_ids.duplicated()
     first_sub_id = dict(zip(profile_ids[first_filing], individuals["sub_id"][first_filing], strict=True))
@@ -202,6 +203,28 @@ class _Matcher:
         places_a = {place for profile_id in self.groups.members[root_a] for place in self.profiles[profile_id].places}
         places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
+
+    def join_confirmed_aliases(self, profile_of_filing: dict[str, str]) -> None:
+        """Restore reviewed nickname matches without bypassing family safeguards."""
+        for sid_a, sid_b, name_a, name_b in self.rules.confirmed_aliases:
+            if sid_a not in profile_of_filing or sid_b not in profile_of_filing:
+                continue
+            a, b = profile_of_filing[sid_a], profile_of_filing[sid_b]
+            left, right = self.profiles[a], self.profiles[b]
+            x, y = left.filed, right.filed
+            if (
+                x != proof.read_filed_name(name_a)
+                or y != proof.read_filed_name(name_b)
+                or x.last != y.last
+                or not proof.share_a_full_name(x.first, y.first)
+                or not proof.share_street(left.proof, right.proof)
+                or not left.proof.zip5s & right.proof.zip5s
+                or left.proof.units != right.proof.units
+                or self._get_suffixes(self.groups.find(a)) != self._get_suffixes(self.groups.find(b))
+                or not self._drop_conflicting_pairs([(a, b)])
+            ):
+                raise ValueError(f"Conflicting alias evidence for {sid_a} and {sid_b}")
+            self.groups.join(a, b)
 
     def may_join(self, profile_id_a: str, profile_id_b: str) -> bool:
         """Say whether two profiles' groups may join."""

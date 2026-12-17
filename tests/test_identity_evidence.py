@@ -123,3 +123,52 @@ def test_inferred_street_alone_does_not_join_people():
     merged, _ = pipeline.clean(raw, replace(reviewed, identity=approved), {})
     assert merged.at[0, "donor_key"] == merged.at[1, "donor_key"]
     assert merged["contribution_receipt_amount"].tolist() == [750.25, 500.75]
+
+
+def _nickname_case():
+    """Return a reviewed pair with unequal ZIP precision."""
+    left = test_hard_rules._row("1", "DOE, RONALD", "BOSTON", "MA", "02110", "1 MAIN ST")
+    right = test_hard_rules._row("2", "DOE, RON", "BOSTON", "MA", "02110-1234", "1 MAIN ST")
+    review = {
+        "action": "confirm_alias",
+        "sub_id_a": "1",
+        "sub_id_b": "2",
+        "name_a": "DOE, RONALD",
+        "name_b": "DOE, RON",
+        "evidence": "Repeated recipient matches",
+    }
+    return left, right, review
+
+
+def test_nickname_needs_review_and_allows_missing_zip_extension():
+    left, right, review = _nickname_case()
+    other = right | {"sub_id": "3", "contributor_street_1": "9 OAK ST", "_company": None}
+    for rows in ([left, right, other], [other, right, left]):
+        before, _ = test_hard_rules._keys(rows)
+        assert before["1"] != before["2"]
+        after, _ = test_hard_rules._keys(rows, review)
+        assert after["1"] == after["2"] != after["3"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"contributor_name": "DOE, DON"},
+        {"_generational_suffix": "JR"},
+        {"contributor_street_2": "APT 7"},
+        {"contributor_street_1": "4 MAIN ST"},
+        {"contributor_zip": "02111"},
+    ],
+)
+def test_review_cannot_override_changed_alias_evidence(change):
+    left, right, review = _nickname_case()
+    with pytest.raises(ValueError, match="Conflicting alias evidence"):
+        test_hard_rules._keys([left, right | change], review)
+
+
+def test_review_cannot_bridge_conflicting_middle_names():
+    left, right, review = _nickname_case()
+    left["contributor_name"] = review["name_a"] = "DOE, RONALD J"
+    right["contributor_name"] = review["name_b"] = "DOE, RON A"
+    with pytest.raises(ValueError, match="Conflicting alias evidence"):
+        test_hard_rules._keys([left, right], review)

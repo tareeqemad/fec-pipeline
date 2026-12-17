@@ -147,7 +147,8 @@ def build_report(
     after = add_status_and_name(after, keys.find_held_keys(identity_rules))
     earlier_per_key = _map_keys_of_confirmed(before, after, "after", "before")
     now_per_key = _map_keys_of_confirmed(before, after, "before", "after")
-    reviewed = _group_reviewed_joins(before, identity_rules.merges)
+    joins = identity_rules.merges + tuple((a, b) for a, b, _, _ in identity_rules.confirmed_aliases)
+    reviewed = _group_reviewed_joins(before, joins)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     rows = [
         *list_joins(before, after, earlier_per_key, reviewed),
@@ -155,7 +156,7 @@ def build_report(
         *list_renames(after, earlier_per_key, now_per_key),
         *list_status_changes(before, after, earlier_donors, reviewed),
         *list_removed_filings(before, after),
-        *list_new_places(before, after, earlier_donors, identity_rules.merges),
+        *list_new_places(before, after, earlier_donors, joins),
         *list_changed_cells(before, after),
         *sum_new_filings(before, after),
     ]
@@ -186,7 +187,7 @@ def _map_keys_of_confirmed(before: pd.DataFrame, after: pd.DataFrame, by: str, o
 
 
 def _group_reviewed_joins(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> common.UnionFind:
-    """Group the earlier keys a reviewed merge_keys row joins."""
+    """Group earlier keys joined by reviewed filing pairs."""
     reviewed = common.UnionFind()
     for sub_id_a, sub_id_b in merges:
         if sub_id_a in before.index and sub_id_b in before.index:

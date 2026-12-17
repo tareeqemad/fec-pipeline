@@ -21,6 +21,7 @@ class IdentityRules:
     separate_places: frozenset[frozenset[tuple]]
     confirmed_suffixes: dict[str, tuple[str, str]]
     separate_filings: tuple[tuple[str, str], ...]
+    confirmed_aliases: tuple[tuple[str, str, str, str], ...]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
@@ -48,6 +49,10 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         },
         separate_filings=tuple(
             (row["sub_id_a"], row["sub_id_b"]) for row in common.select_action_rows(rows, "separate_filings")
+        ),
+        confirmed_aliases=tuple(
+            (row["sub_id_a"], row["sub_id_b"], row["name_a"], row["name_b"])
+            for row in common.select_action_rows(rows, "confirm_alias")
         ),
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),

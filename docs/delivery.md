@@ -46,9 +46,9 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,602 |
-| Confirmed individual keys | 20,864 |
-| Confirmed individual keys totaling at least $500 | 13,558 |
+| Profiles including organizations and held groups | 21,597 |
+| Confirmed individual keys | 20,859 |
+| Confirmed individual keys totaling at least $500 | 13,553 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
@@ -168,10 +168,33 @@ Run `python changes.py --base 661fac3` for the isolated change. The 36 Chris
 receipts ($30,000) joined 135 Christopher receipts ($104,750) under
 `9a741428fb3f`. Only the donor key and displayed first name changed on those
 36 rows. The 171 receipts total $134,750. All 1,029 remaining separation
-rules still hold. The individual count at $500 or more fell by one.
+rules held at that stage. The individual count at $500 or more fell by one.
 
 The remaining 73 pairs cover 2,287 source receipts ($7,625,564).
 Of these pairs, 63 had one possible recipient match and ten had multiple
 matches. The 88 recipient records are corroborating evidence only. Their
-amounts are excluded from the source totals. All 73 pairs remain separate
+amounts are excluded from the source totals. At that stage all 73 pairs remained separate
 pending stronger evidence. This does not establish distinct legal identities.
+
+## Reviewed aliases after `e3632df`
+
+The comparison used `main` at `2e81779` as the baseline. Five of the ten pairs
+with multiple recipient matches regained their original keys. Each decision
+uses two filing IDs and references the source and recipient documents in
+`data/rules/identity_rules.csv`. The retained keys include 286 receipts totaling
+$399,478.00. Only 77 receipts changed key. The display first name changed on 162 receipts,
+and 21 Goldberg receipts inherited the previously reviewed former employer.
+Run `python changes.py --base e3632df`.
+
+| Review number | Filed names | Original key | Receipts | Amount |
+| ---: | --- | --- | ---: | ---: |
+| 51 | Robert / Bob Wolfberg | `26db3710a90f` | 41 | $64,028 |
+| 101 | Matthew / Matt Engel | `60bd2d16a908` | 94 | $165,950 |
+| 157 | Ken / Kenneth Goldberg | `8c7b76b0c8a6` | 94 | $103,000 |
+| 168 | Anthony / Tony Lampert | `971a690716ab` | 30 | $36,000 |
+| 267 | Ronald / Ron Nessim | `ef53e1274138` | 27 | $30,500 |
+
+Cases 54, 281, 292, 387 and 587 remain separate, as do the 63 pairs
+with one recipient match. In particular, case 292 has two matches on
+one date with a missing generation suffix. All 1,024 remaining filing
+separations must hold. The threshold uses signed receipts over all periods.

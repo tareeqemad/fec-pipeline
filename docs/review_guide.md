@@ -85,6 +85,13 @@ needs review. Do not clear it by assuming the people are different.
 
 In `data/rules/identity_rules.csv` use the following actions.
 
+- `confirm_alias` restores a reviewed nickname match for two filing IDs. Record the
+  expected names, evidence, review date and source links. Compare repeated transactions
+  across dates with recipient filings by committee, date, amount and location.
+  A five-digit ZIP can match ZIP+4 when the street and unit agree. A city label,
+  employer spelling or retirement alone cannot establish identity. A nickname rule
+  without both anchors has no effect. Conflicting names, locations or family guards
+  stop the run. Use a proposed merge for unverified cases.
 - `separate_filings` records one pair of filing IDs that must stay apart. The group column
   preserves the former donor key for the audit. Open both source images and read the evidence.
   An overlap describes the raw filings on each side, including generic employer labels.
