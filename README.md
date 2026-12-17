@@ -77,12 +77,12 @@ It ends with `Database load committed.`
 
 ## 2. Each time you want new data
 
-Run these in order. If one stops, read its message, fix the cause, and start again from `clean.py`.
+Run these in order. If one stops, read its message, fix the cause, and run that command again, then the ones after it.
 
 ```bash
-python pull.py C00797670 --period 2026
-python pull.py C00710848 --period 2026
-python pull.py C00799031 --period 2026
+python pull.py C00797670
+python pull.py C00710848
+python pull.py C00799031
 python clean.py
 python geocode.py
 python changes.py
@@ -91,7 +91,7 @@ python loader.py --reset
 
 | Command | What it does |
 | --- | --- |
-| `pull.py` | Adds the committee's new filings to `data/raw/contributions.csv` and drops the ones the FEC replaced. Safe to run twice. The three lines are AIPAC, DMFI and UDP |
+| `pull.py` | Adds the committee's new filings to `data/raw/contributions.csv` and drops the ones the FEC replaced. Safe to run twice. The three lines are AIPAC, DMFI and UDP. It reads the current two-year period; in January, run each line once more with `--period` and the year that just ended, so the amendments of the closed period are taken too |
 | `clean.py` | Cleans names, work and addresses, gives each person one donor key, checks everything, and writes `data/output/`. If a check fails, nothing is saved |
 | `geocode.py` | Puts each new address on the map (Census first, then OpenStreetMap). Addresses seen before come from the cache |
 | `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |

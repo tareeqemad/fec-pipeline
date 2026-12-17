@@ -71,7 +71,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - name: Create the database (README, step 2)
+      - name: Create the database (README, step 1)
         env:
           PGPASSWORD: ci
         run: |

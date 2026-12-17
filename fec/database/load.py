@@ -50,7 +50,7 @@ def main() -> None:
     try:
         with connection:
             _reload_tables(connection.cursor(), df, offices, people)
-    except (RuntimeError, ValueError) as error:
+    except (RuntimeError, ValueError, psycopg2.Error) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
     finally:

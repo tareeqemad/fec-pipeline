@@ -926,3 +926,31 @@ no street in it. 9 filings changed: 3 PEBBLESTONE (4), 2 ELM ST, 33 E 70TH ST, 1
 filed as the street (2) now stand in the street box; 2 of them took a map point from the cache. A wider change, to
 keep any unknown unit text as filed (`# STU # 430`), was measured and left out: it also changed 199 filings of 225
 MARKET PL CONNECTOR and other read units.
+
+## Review by four agents (2026-12-17)
+
+Four read-only agents audited main (7ba3b62): matching, the cleaning of each filing, pull/load/changes, and the
+rules and documents. Each finding was checked against the filings before a change. Fixed at the root:
+
+- Rows that guessed a job (the rule "no row guesses a job the filing does not name"). PM, RD, NON and BIS now stay
+  as filed with no category: each names different jobs for different donors (PM is a portfolio, product or project
+  manager). HOME names no job and no company (`[CLEAR]`): filed as the employer beside CEO it said NOT EMPLOYED.
+  MARKET VP stays as filed (at Cox it runs a market). MD stays MEDICAL DOCTOR, true of most of its 657 filings; the
+  five donors who write it out as MANAGING DIRECTOR have one `filing_corrections.csv` row per filing, as do
+  TIPERMAS (PORTFOLIO MANAGER), KAHAN (PRODUCT MANAGER), ZUCKERBROT (DIETITIAN) and COPELAND (NON PROFIT), each
+  with the donor's own wording and an FEC link. Two filing corrections that wrote a job the filing does not name
+  (RITCH: TAG / FRAGILEPAK; AUERBACH: BOE) now clear the occupation, and LITT's two TRUSTEE filings keep TRUSTEE.
+- Five occupation rows whose text says self-employed had no status (17 filings now `self_employed`).
+- The employer row SCHECHTER to SAMANJO INC went: Schechter is his own firm (the `merge_keys` row says so).
+- BARZA, HAROLD: the source said "from memory"; it now cites his Martindale and Avvo pages (Quinn Emanuel, 90017).
+  The RUB `separate` note said Marta files alone at 21110 Biscayne; all those filings are BENY's.
+- BARRY, BARRY lost his given name: a first name equal to the surname now stays when it is the whole first name.
+- Code: `write_csv_atomic` writes LF line endings on every system (a Windows run wrote CRLF and turned CI red);
+  the loader stops in one line on a database error too; `categorize.py` keeps the answers of the other batches
+  when one answer is malformed; the README pulls the current period by default and says to take the closed period
+  in January; the schema says PostgreSQL 15 or later.
+
+Measured: 62 filings change (`changes.py --base main`), no donor joined or split. Left to the owner: about 96
+reviewed `merge_keys` rows that join on a rare name and a move in time with no shared fact; an employer with many
+donors (AMAZON) counted as proof within one state; 632 employer and 154 address rows applied while their source says
+the owner has not read them; FEC line 15 processing-fee offsets.
