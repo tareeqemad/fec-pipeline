@@ -162,3 +162,27 @@ Contact and recipient matching both use `proof.specific_occupation`.
 Employment status descriptions such as SELF EMPLOYED do not count as
 occupations, including changes in punctuation, spacing and case. A separate
 specific occupation may still support a self-employed donor.
+
+### Postal labels and possible splits
+
+Run `python -m fec.zip_review /path/to/cleaning/data/zip_code_database.csv`
+after cleaning. Supply the external reference locally. The reviewed snapshot was
+`tareeqemad/donor-etl-pipeline1` at `52a904b`, SHA-256
+`ab246c07c31cb412e7cc0db126ca78cc42a5227ac79f347cdb263732b357b67e`.
+It requires zip, state, primary_city, acceptable_cities and decommissioned.
+Use a five-digit text ZIP and comma-separated aliases. No city-to-ZIP inference.
+
+* `data/reports/postal_labels.csv` compares filed and displayed locations for
+  confirmed individual receipts. Sum signed amount once per sub_id. The donor
+  total repeats. Abbreviations (ST, FT, MT) are tentative. Retired codes
+  require historical review.
+* `data/reports/postal_pairs.csv` compares distinct keys with the same filed
+  surname, state and ZIP5, eligible city labels and either a shared first
+  initial or matching filed street and unit. Each pair has one example,
+  favoring different city labels, then matching first names, then sites.
+  A matching site may indicate relatives. Check every filing and separation
+  rule before considering a change. These overlapping pairs cannot be summed.
+  High means either signed donor total reaches $100,000. Crossing means
+  neither reaches it alone but the pair would together.
+* This diagnostic does not detect all splits across ZIPs, misspelled surnames,
+  or invalid postal records. It writes no identity rules or address corrections.
