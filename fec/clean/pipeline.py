@@ -11,7 +11,7 @@ import pandas as pd
 
 from fec import common, geocode, paths, publication, rules
 from fec.clean import addresses, names, organizations, work
-from fec.match import donor_names, phases, proof
+from fec.match import donor_names, phases, proof, recipients
 
 logger = common.get_logger(__name__)
 
@@ -175,6 +175,7 @@ def _clean_targets() -> list[Path]:
         paths.EMPLOYER_SPELLINGS_REPORT,
         paths.IDENTITY_PROPOSALS_REPORT,
         paths.NAME_FORMS_REPORT,
+        paths.REPORTS_DIR / "recipient_review.csv",
     ]
 
 
@@ -205,6 +206,7 @@ def write_reports(
                 output, unproven, geocode.read_geocode_cache(), reviewed_rules.identity.proposed_merges
             ),
         ),
+        (paths.REPORTS_DIR / "recipient_review.csv", "Recipient evidence for review", recipients.review(raw, output)),
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
     )
     for path, what, report in reports:

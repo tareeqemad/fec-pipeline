@@ -276,3 +276,54 @@ fec.reconcile command still requests identity review for those joins.
 Exactly 52 receipts change keys. Nine have display address and coordinate
 changes after alignment. No receipt, amount, status or entity type changed.
 All 1,011 filing separations and 170 name separations remain intact.
+
+#### Recipient and cumulative review after 7ce8113
+
+Each clean run publishes `data/reports/recipient_review.csv` beside the other
+review reports. The matching stage reads original, uncorrected filings and
+the confirmed individual assignments. Its only output is evidence. A
+reviewed `merge_keys` rule is still required to change an assignment.
+Keep the normal separation, generation, middle-name and unit checks in place.
+
+The offline reference `data/reference/recipient_receipts.csv` contains 3,538
+selected OpenFEC Schedule A individual earmark records. Coverage is partial.
+To extend it, query receiving committees for the relevant periods and donor
+spellings, keeping the columns named by the header and all competing 15E
+records for each signature. Preserve IDs and ZIP codes as text. Resolve
+conflicting copies by checking the current FEC filing. The reference is
+never appended to raw or counted as income.
+
+A possible counterpart requires a positive amount in exact cents, the same
+date, destination committee, period, surname and five-digit ZIP. The
+AIPAC source and recipient must each be unique within the available data.
+A different explicit conduit is ineligible. Family members can still share
+these details. Review both original filings before drawing conclusions.
+
+- `recipient_to_source` compares a recipient's name and site to a single
+  other source identity. Only side A has a counterpart here.
+- `recipient_site` finds a common recipient name and site across two keys.
+- `aggregate` checks adjacent matched receipts with distinct dates, the
+  same recipient name, committee, period and nonempty election code. The
+  prior reported total plus the later amount must equal the later total.
+  Missing history, simultaneous gifts and end-of-report totals can mislead.
+  Check for another key at the recipient's address even if the math works.
+
+Count distinct unordered key pairs. The rows are comparisons, so neither
+row counts nor summed comparison amounts measure contributions.
+
+The five pilot pairs (Tuchin, Medway, Felgoise, Dennis and Newman) stayed
+separate. The first two had matching totals but the recipients used units
+2699 and 906 respectively, each associated with a third key. The remaining
+three had conflicting names. Scanning 121,394 confirmed individual receipts
+found 3,434 possible counterparts covering 1,187 of 21,006 keys. Of 243
+candidate pairs, 15 had cumulative evidence and 147 had explicit filing
+separations. Only Michael Schuffler had a new reviewed join. The resulting
+report contains 242 remaining pairs, including 14 with cumulative evidence.
+
+Schuffler's two P2026 histories are recorded in the identity rule with
+recipient IDs and filing links. A third committee used the earlier address
+for a later gift. The two addresses have nonoverlapping source dates. The
+existing prior-employer correction cites 4081120211325635840, verified on
+[the 2021 filing](https://docquery.fec.gov/cgi-bin/fecimg/?202107159451496307).
+Ten assignments and 50 previous employer cells change. All other output
+cells are unchanged. The signed ledger remains $396,137,171.81.

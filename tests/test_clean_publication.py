@@ -39,7 +39,7 @@ def publish(files):
             source.write_text("new " + target.name)
 
 
-@pytest.mark.parametrize("index", range(9))
+@pytest.mark.parametrize("index", range(10))
 def test_clean_retry_completes_each_interrupted_replacement(targets, index, monkeypatch):
     replace = Path.replace
 
@@ -89,6 +89,7 @@ def test_report_failure_keeps_prior_generation(targets, monkeypatch):
     for func in ("list_namesakes", "list_new_occupations", "list_employer_spellings", "list_name_forms"):
         monkeypatch.setattr(pipeline, func, lambda *args: output)
     monkeypatch.setattr(pipeline.proof, "list_identity_proposals", lambda *args: output)
+    monkeypatch.setattr(pipeline.recipients, "review", lambda *args: output)
     monkeypatch.setattr(pipeline.geocode, "read_geocode_cache", dict)
     write = common.write_csv_atomic
 
