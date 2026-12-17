@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import time
 from itertools import combinations
+from pathlib import Path
 
 import pandas as pd
 
@@ -43,7 +44,9 @@ def main() -> None:
     """Clean the raw filings, check them and save."""
     start = time.perf_counter()
     common.load_env()
+    targets = _clean_targets()
     try:
+        publication.recover_clean(targets)
         publication.require_complete()
     except ValueError as error:
         raise SystemExit(str(error)) from error
@@ -71,10 +74,11 @@ def main() -> None:
         reviewed_rules.work_rules.company_names,
         common.get_employer_names(output),
     )
-    common.write_csv_atomic(cleaned, paths.CLEANED_FILINGS)
-    common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
-    _save_donor_keys(output)
-    write_reports(output, unproven, raw, reviewed_rules)
+    with publication.stage_clean(targets) as staged:
+        common.write_csv_atomic(cleaned, staged[paths.CLEANED_FILINGS])
+        common.write_csv_atomic(offices, staged[paths.CLEANED_OFFICES])
+        _save_donor_keys(output, staged[paths.DONOR_KEYS_CACHE])
+        write_reports(output, unproven, raw, reviewed_rules, staged)
     donors = output.loc[common.find_confirmed_people(output), "donor_key"].nunique()
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
@@ -159,13 +163,30 @@ def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ..
     return issues
 
 
-def _save_donor_keys(matched: pd.DataFrame) -> None:
+def _clean_targets() -> list[Path]:
+    """List the only destinations a clean journal can replace."""
+    return [
+        paths.CLEANED_FILINGS,
+        paths.CLEANED_OFFICES,
+        paths.DONOR_KEYS_CACHE,
+        paths.REPORTS_DIR / "organization_review.csv",
+        paths.REPORTS_DIR / "namesake_review.csv",
+        paths.NEW_OCCUPATIONS_REPORT,
+        paths.EMPLOYER_SPELLINGS_REPORT,
+        paths.IDENTITY_PROPOSALS_REPORT,
+        paths.NAME_FORMS_REPORT,
+    ]
+
+
+def _save_donor_keys(matched: pd.DataFrame, destination: Path) -> None:
     """Save each matched filing's donor key."""
     keys = matched.loc[matched["_matched_key"].notna(), ["sub_id", "_matched_key"]]
-    common.write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), paths.DONOR_KEYS_CACHE)
+    common.write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), destination)
 
 
-def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
+def write_reports(
+    output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules, staged: dict[Path, Path]
+) -> None:
     """Write each report and log its row count."""
     pending = output.loc[output["_organization_review"].notna(), ["sub_id", "donor_key", "_organization_review"]]
     reports = (
@@ -187,7 +208,7 @@ def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, revie
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
     )
     for path, what, report in reports:
-        common.write_csv_atomic(report, path)
+        common.write_csv_atomic(report, staged[path])
         if len(report):
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
 

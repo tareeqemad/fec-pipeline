@@ -102,8 +102,13 @@ It ends with `Database load committed.`
 ## 2. Each time you want new data
 
 Run these commands one at a time in the same checkout. Do not overlap pulls, cleaning or loads.
-A partial scan leaves the raw file in place. If publication was interrupted, retry the pull first.
+A partial scan leaves the raw file in place. If pull publication was interrupted, retry the pull first.
 It finishes the staged changes before the next scan. Do not delete `data/raw/.pull-pending.tmp`.
+If cleaning was interrupted during publication, rerun `python clean.py` first. Keep
+`data/raw/.clean-pending.tmp` intact. The command finishes the pending filings, offices,
+donor keys and six reports before reading the cache. Pipeline commands check for pending
+publication at startup. Readers already running and external CSV consumers must be stopped
+during publication. Keep an independent backup if you need to restore a prior release.
 A conflicting local edit requires reconciliation with the staged file before retrying.
 
 ```bash

@@ -8,7 +8,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import NamedTuple
 
-from fec import common, paths
+from fec import common, paths, publication
 from fec.match import aliases, proof
 
 VALID = {"primary", "accepted", "abbreviation"}
@@ -148,6 +148,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     args = parser.parse_args()
+    publication.require_complete()
     totals, labels, groups = collect(paths.RAW_FILINGS, paths.CLEANED_FILINGS, reference(args.reference))
     pairs = candidates(groups, totals)
     paths.REPORTS_DIR.mkdir(parents=True, exist_ok=True)

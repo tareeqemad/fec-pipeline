@@ -33,3 +33,4 @@ data/reports/
 
 # Interrupted FEC publications must be recovered locally.
 data/raw/.pull-*.tmp/
+data/raw/.clean-*.tmp/
