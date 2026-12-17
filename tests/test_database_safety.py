@@ -30,7 +30,7 @@ def test_held_groups_never_take_the_latest_name(monkeypatch):
     assert names.loc["y"].tolist() == ["C", "F"]
 
 
-@pytest.mark.parametrize("index", [2, 4, 5, 9, 11, 12, 13, 14, 15])
+@pytest.mark.parametrize("index", [3, 4, 8, 10, 11, 12, 13, 14])
 def test_wrong_details_for_same_donor_stop_load(index):
     df = pd.DataFrame(
         {
@@ -38,7 +38,6 @@ def test_wrong_details_for_same_donor_stop_load(index):
             "donor_key": ["x", "x"],
             "entity_type": ["INDIVIDUAL"] * 2,
             "identity_status": ["confirmed"] * 2,
-            "receipt_category": ["contribution", "refund"],
             "contributor_street_1": ["1 ELM ST", "2 MAIN ST"],
             "contributor_street_2": [None, "UNIT 3"],
             "contributor_city": ["BOSTON"] * 2,
@@ -57,7 +56,6 @@ def test_wrong_details_for_same_donor_stop_load(index):
         [
             1,
             "confirmed",
-            "contribution",
             "INDIVIDUAL",
             "1 Elm St",
             None,
@@ -75,7 +73,6 @@ def test_wrong_details_for_same_donor_stop_load(index):
         [
             2,
             "confirmed",
-            "refund",
             "INDIVIDUAL",
             "2 Main St",
             "Unit 3",
@@ -130,3 +127,20 @@ def test_office_coordinates_never_fill_a_receipt(monkeypatch):
     assert len(locations) == 3
     assert pd.isna(locations.at[df.at[0, "address_id"], "latitude"])
     assert locations.at[df.at[1, "address_id"], "latitude"] == 42.1
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_reset_only_removes_the_previous_pipeline_view(matches):
+    cursor = MagicMock()
+    cursor.fetchone.side_effect = [(load.DATABASE_OWNER,), (matches,)]
+    cursor.fetchall.return_value = [("donations", "VIEW", load.DATABASE_OWNER)]
+    if matches:
+        load.reset_schema(cursor)
+        assert any(
+            "DROP VIEW pg_temp.expected_legacy, public.donations" in call.args[0]
+            for call in cursor.execute.call_args_list
+        )
+    else:
+        with pytest.raises(RuntimeError, match="Unexpected public view"):
+            load.reset_schema(cursor)
+        assert all("DROP " not in call.args[0] for call in cursor.execute.call_args_list)

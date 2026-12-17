@@ -58,7 +58,6 @@ def test_swapped_amounts_pass_totals_but_stop_the_load():
 def test_incomplete_or_changed_pull_preserves_raw_file(tmp_path, monkeypatch):
     raw = tmp_path / "raw.csv"
     monkeypatch.setattr(paths, "RAW_FILINGS", raw)
-    monkeypatch.setattr(paths, "RECEIPT_TYPES", tmp_path / "types.csv")
     monkeypatch.setenv("FEC_API_KEY", "test")
     page = {"results": [test_hard_rules._filing("1")], "pagination": {"count": 1}}
     monkeypatch.setattr(pull, "iter_pages", lambda _: iter([page]))

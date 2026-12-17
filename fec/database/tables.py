@@ -22,7 +22,6 @@ EMPLOYMENT_COLUMNS = {
 CONTRIBUTION_COLUMNS = [
     "sub_id",
     "transaction_id",
-    "receipt_category",
     "donor_id",
     "committee_id",
     "donor_address_id",

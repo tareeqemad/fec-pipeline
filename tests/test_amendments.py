@@ -11,7 +11,6 @@ from tests import rule_rows, test_hard_rules
 @pytest.fixture
 def page(tmp_path, monkeypatch):
     """Keep all pull inputs and outputs in temporary storage."""
-    monkeypatch.setattr(paths, "RECEIPT_TYPES", tmp_path / "types.csv")
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "raw.csv")
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "history.csv")
     monkeypatch.setattr(paths, "RULES_DIR", tmp_path)
@@ -109,18 +108,3 @@ def test_escaped_apostrophe_is_not_a_correction(page, field):
     saved[field] = "O''EXAMPLE"
     reported = pull.build_raw_row("1", page["results"][0] | {field: "O'EXAMPLE"})
     pull.check_existing(saved, reported)
-
-
-def test_receipt_metadata_stays_outside_raw_and_tracks_replacements(page):
-    original = paths.RAW_FILINGS.read_bytes()
-    item = page["results"][0]
-    item.update(filing_form="F3X", line_number="15", line_number_label="Offsets ", memoed_subtotal=False)
-    pull.pull_committee("C00000001", 2026)
-    assert paths.RAW_FILINGS.read_bytes() == original
-    metadata = pull.read_receipt_types()
-    assert metadata["1"]["line_number_label"] == "Offsets "
-    assert metadata["1"]["memoed_subtotal"] == "False"
-    item.update(sub_id="2", line_number="11C", line_number_label="Contributions")
-    pull.pull_committee("C00000001", 2026)
-    assert list(pull.read_receipt_types()) == ["2"]
-    assert pull.read_receipt_types()["2"]["line_number"] == "11C"

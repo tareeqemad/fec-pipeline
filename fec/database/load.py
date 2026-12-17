@@ -8,7 +8,7 @@ from typing import Any
 import pandas as pd
 import psycopg2
 
-from fec import common, paths, receipts, rules
+from fec import common, paths, rules
 from fec.clean import pipeline
 from fec.database import display_names, tables
 from fec.match import keys
@@ -21,7 +21,6 @@ DATABASE_READER = "fec_app"
 
 RESET_SQL = """
     DROP MATERIALIZED VIEW IF EXISTS public.mv_donor_profile;
-    DROP VIEW IF EXISTS public.donations;
     DROP VIEW IF EXISTS public.giving, public.v_donor_profile, public.v_donor_current_address,
         public.v_donor_current_employment, public.v_donor_stats, public.v_latest_filing;
     DROP TABLE IF EXISTS public.contributions, public.donor_employments, public.donor_addresses,
@@ -99,9 +98,6 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
             raise FileNotFoundError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
-    classified = receipts.for_filings(df)
-    if not df["receipt_category"].fillna("").eq(classified["receipt_category"]).all():
-        raise ValueError("Cleaned receipt category differs from OpenFEC metadata")
     issues = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
@@ -168,7 +164,6 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     check_loaded_details(cursor, df)
     tables.set_id_sequences(cursor)
     refresh_donor_profiles(cursor)
-    check_profile_totals(cursor)
     grant_read_access(cursor)
 
 
@@ -222,10 +217,26 @@ def reset_schema(cursor: Any) -> None:
         raise RuntimeError(f"Ownership check failed. Expected {DATABASE_OWNER}: {', '.join(wrongly_owned[:5])}")
 
     known = set(re.findall(r"public\.(\w+)", RESET_SQL))
+    legacy = ("donations", "VIEW", DATABASE_OWNER) in objects
+    if legacy:
+        known.add("donations")
     unknown = [name for name, _, _ in objects if name not in known]
     if unknown:
         raise RuntimeError(f"Unexpected public objects: {', '.join(unknown[:5])}")
+    if legacy:
+        _drop_legacy_view(cursor)
     cursor.execute(RESET_SQL)
+
+
+def _drop_legacy_view(cursor: Any) -> None:
+    """Remove only the former filtered giving view during reset."""
+    cursor.execute("CREATE TEMP VIEW expected_legacy AS SELECT * FROM public.giving WHERE donation_amount IS NOT NULL")
+    cursor.execute("""
+        SELECT pg_get_viewdef('public.donations'::regclass) = pg_get_viewdef('pg_temp.expected_legacy'::regclass)
+    """)
+    if not cursor.fetchone()[0]:
+        raise RuntimeError("Unexpected public view: donations")
+    cursor.execute("DROP VIEW pg_temp.expected_legacy, public.donations")
 
 
 def create_schema(cursor: Any) -> None:
@@ -304,7 +315,6 @@ def check_loaded_details(cursor: Any, df: pd.DataFrame) -> None:
     columns = [
         "sub_id",
         "identity_status",
-        "receipt_category",
         "entity_type",
         *common.ADDRESS_COLUMNS,
         *common.POINT_COLUMNS,
@@ -326,8 +336,7 @@ def check_loaded_details(cursor: Any, df: pd.DataFrame) -> None:
     clean = details.astype(object).where(details.notna(), None)
     expected = {str(sid): tuple(row) for sid, *row in clean.itertuples(index=False, name=None)}
     cursor.execute("""
-        SELECT g.receipt_id, g.identity_status, g.receipt_category, g.entity_type,
-               g.street, a.street_2, g.city, g.state, g.zip,
+        SELECT g.receipt_id, g.identity_status, g.entity_type, g.street, a.street_2, g.city, g.state, g.zip,
                a.latitude, a.longitude, g.employer, g.occupation, g.occupation_category,
                g.employer_status, g.previous_employer
         FROM giving g JOIN contributions c ON c.sub_id = g.receipt_id
@@ -346,24 +355,6 @@ def refresh_donor_profiles(cursor: Any) -> None:
     cursor.execute("ANALYZE")
     cursor.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
     cursor.execute("ANALYZE mv_donor_profile")
-
-
-def check_profile_totals(cursor: Any) -> None:
-    """Reconcile receipt and donation totals separately for each profile."""
-    cursor.execute("""
-        WITH expected AS (
-            SELECT donor_id, count(*) AS receipts, sum(amount) AS gross,
-                   count(*) FILTER (WHERE receipt_category = 'contribution') AS gifts,
-                   coalesce(sum(amount) FILTER (WHERE receipt_category = 'contribution'), 0) AS donated
-            FROM contributions GROUP BY donor_id
-        )
-        SELECT donor_id FROM expected FULL JOIN mv_donor_profile USING (donor_id)
-        WHERE (receipts, gross, gifts, donated) IS DISTINCT FROM
-              (receipt_count, receipt_total, donation_count, total_amount)
-        LIMIT 1
-    """)
-    if mismatch := cursor.fetchone():
-        raise RuntimeError(f"Receipt or donation totals differ for donor {mismatch[0]}")
 
 
 def grant_read_access(cursor: Any) -> None:

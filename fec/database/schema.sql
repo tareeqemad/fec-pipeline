@@ -1,4 +1,4 @@
--- FEC database, schema v1.4 with zcta_county_rel
+-- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
 -- PostgreSQL 15+; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -84,10 +84,6 @@ CREATE TABLE contributions (
     donor_address_id    INT             NOT NULL REFERENCES donor_addresses(donor_address_id),
     donor_employment_id INT             REFERENCES donor_employments(donor_employment_id),
     amount              NUMERIC(15, 2)  NOT NULL,
-    receipt_category    TEXT NOT NULL CHECK (receipt_category IN
-        ('contribution', 'expense_offset', 'refund', 'other_receipt', 'memo', 'unclassified')),
-    donation_amount     NUMERIC(15, 2) GENERATED ALWAYS AS
-        (CASE WHEN receipt_category = 'contribution' THEN amount END) STORED,
     receipt_date        DATE            NOT NULL,
     election_cycle      INTEGER         NOT NULL
 );
@@ -160,14 +156,12 @@ JOIN donor_employments e ON e.donor_employment_id = f.donor_employment_id;
 CREATE OR REPLACE VIEW v_donor_stats AS
 SELECT
     c.donor_id,
-    COUNT(*) AS receipt_count,
-    SUM(c.amount) AS receipt_total,
-    COUNT(c.donation_amount) AS donation_count,
-    COALESCE(SUM(c.donation_amount), 0) AS total_amount,
-    AVG(c.donation_amount) AS avg_amount,
-    MIN(c.receipt_date) FILTER (WHERE c.donation_amount IS NOT NULL) AS first_donation,
-    MAX(c.receipt_date) FILTER (WHERE c.donation_amount IS NOT NULL) AS last_donation,
-    COUNT(DISTINCT c.election_cycle) FILTER (WHERE c.donation_amount IS NOT NULL) AS election_cycles
+    COUNT(c.sub_id)                  AS donation_count,
+    SUM(c.amount)                    AS total_amount,
+    AVG(c.amount)                    AS avg_amount,
+    MIN(c.receipt_date)              AS first_donation,
+    MAX(c.receipt_date)              AS last_donation,
+    COUNT(DISTINCT c.election_cycle) AS election_cycles
 FROM contributions c
 GROUP BY c.donor_id;
 
@@ -180,8 +174,6 @@ SELECT
     d.entity_type,
     d.first_name,
     d.last_name,
-    s.receipt_count,
-    s.receipt_total,
     s.donation_count,
     s.total_amount,
     s.avg_amount,
@@ -239,8 +231,6 @@ SELECT
     d.entity_type,
     cm.committee_short  AS committee,
     c.amount,
-    c.receipt_category,
-    c.donation_amount,
     c.receipt_date,
     c.election_cycle,
     a.state_code        AS state,
@@ -265,9 +255,6 @@ LEFT JOIN employers             e  ON e.employer_id  = de.employer_id
 LEFT JOIN employers             pe ON pe.employer_id = de.previous_employer_id
 LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id
 LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = a.zip_code;
-
-CREATE OR REPLACE VIEW donations AS
-SELECT * FROM giving WHERE donation_amount IS NOT NULL;
 
 -- Reference tables
 CREATE TABLE us_states (
@@ -305,14 +292,14 @@ COMMENT ON TABLE addresses             IS 'Shared donor and company addresses.';
 COMMENT ON TABLE employers             IS 'Companies and their default addresses.';
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';
 COMMENT ON TABLE donor_employments     IS 'Donor employment details.';
-COMMENT ON TABLE contributions         IS 'Schedule A receipts linked to donors, committees, addresses and employment.';
+COMMENT ON TABLE contributions         IS 'Contribution records linked to donors, committees, addresses and employment.';
 COMMENT ON TABLE leadership            IS 'Leaders and key accomplices from leadership.csv, one row per person and committee, not linked to donors.';
 COMMENT ON TABLE us_states             IS 'State FIPS codes, postal codes and names.';
 COMMENT ON TABLE zcta_state_rel        IS 'ZIP Code Tabulation Areas and the state FIPS code of their county (from zcta_county_rel).';
 COMMENT ON TABLE zip_centroids         IS 'ZIP coordinates for geocoding fallback.';
 COMMENT ON COLUMN zip_centroids.fetched_at IS 'When the loader filled the row: zip_centroids.csv carries no date.';
 COMMENT ON TABLE zcta_county_rel       IS 'ZIP Code Tabulation Areas and the county holding most of their land.';
-COMMENT ON VIEW giving                 IS 'All Schedule A receipts. Use donations for contribution totals.';
+COMMENT ON VIEW giving                 IS 'One row per contribution, flattened; the chatbot''s analyses read only this view.';
 
 COMMENT ON COLUMN contributions.sub_id IS 'FEC record identifier.';
 COMMENT ON COLUMN committees.committee_id IS 'Internal committee identifier.';

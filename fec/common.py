@@ -88,9 +88,8 @@ ADDRESS_COLUMNS = (
 )
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.
-OUTPUT_COLUMNS = (*CLEANED_COLUMNS, "receipt_category")
 _POINT_AT = CLEANED_COLUMNS.index("previous_employer") + 1
-LOADED_COLUMNS = (*CLEANED_COLUMNS[:_POINT_AT], *POINT_COLUMNS, *OUTPUT_COLUMNS[_POINT_AT:])
+LOADED_COLUMNS = (*CLEANED_COLUMNS[:_POINT_AT], *POINT_COLUMNS, *CLEANED_COLUMNS[_POINT_AT:])
 # An address as the database holds it.
 ADDRESS_TABLE_COLUMNS = ("street_1", "street_2", "city", "state_code", "zip_code")
 # What clean.py writes for each company office.
@@ -363,7 +362,7 @@ def show_names(df: pd.DataFrame) -> pd.Series:
     return last.where(first.eq(""), last + ", " + first)
 
 
-def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = OUTPUT_COLUMNS) -> None:
+def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEANED_COLUMNS) -> None:
     """Stop the command when a column it reads is missing."""
     found = set(columns)
     missing = [column for column in expected if column not in found]
