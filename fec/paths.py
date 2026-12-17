@@ -36,6 +36,7 @@ STATES = REFERENCE_DIR / "us_states.csv"
 
 DATABASE_SCHEMA = PROJECT_ROOT / "fec" / "database" / "schema.sql"
 
+RECEIPT_TYPES = CACHE_DIR / "receipt_types.csv"
 GEOCODE_CACHE = CACHE_DIR / "geocode_cache.json"
 DONOR_KEYS_CACHE = CACHE_DIR / "donor_keys.csv"
 

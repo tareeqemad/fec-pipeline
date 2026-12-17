@@ -275,6 +275,7 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     (tmp_path / "donor_keys.csv").write_text("sub_id,donor_key\n2,abc\n", encoding="utf-8")
     page = {"results": [_filing("1"), _filing("9", transaction_id="T2", contributor_name="FIXED, NAME")]}
     page["pagination"] = {"count": 2}
+    monkeypatch.setattr(paths, "RECEIPT_TYPES", tmp_path / "types.csv")
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
     monkeypatch.setattr(paths, "RULES_DIR", tmp_path / "rules")

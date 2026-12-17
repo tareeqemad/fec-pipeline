@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec import common, paths, publication, rules
+from fec import common, paths, publication, receipts, rules
 
 logger = common.get_logger(__name__)
 
@@ -48,7 +48,7 @@ SOURCE_FIELDS = {
     "fec_contributor_id": "contributor_id",
     "fec_image_number": "image_number",
 }
-FIELDS = RAW_FIELDS + list(SOURCE_FIELDS.values())  # what the API is asked for
+FIELDS = RAW_FIELDS + list(SOURCE_FIELDS.values()) + list(receipts.FIELDS)  # what the API is asked for
 COLUMNS = RAW_FIELDS + list(SOURCE_FIELDS)  # the columns of contributions.csv
 REPLACED_COLUMNS = ["old_sub_id", "new_sub_id", "committee_id", "period", "transaction_id", "replaced_on"]
 
@@ -85,9 +85,18 @@ def pull_committee(committee_id: str, period: int) -> None:
     """Publish one complete period without exposing partial pages."""
     query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
-    publication.recover([paths.REPLACED_FILINGS, *rules.find_rule_paths(), paths.DONOR_KEYS_CACHE, paths.RAW_FILINGS])
+    publication.recover(
+        [
+            paths.RECEIPT_TYPES,
+            paths.REPLACED_FILINGS,
+            *rules.find_rule_paths(),
+            paths.DONOR_KEYS_CACHE,
+            paths.RAW_FILINGS,
+        ]
+    )
     saved = read_saved_rows()
-    current = scan_period(iter_pages(query), committee_id, period)
+    types = {}
+    current = scan_period(iter_pages(query), committee_id, period, types)
     known = {row["sub_id"] for row in _select_period_rows(saved, committee_id, period)}
     if not current and known:
         raise PullError("Empty response for a saved period; verify withdrawals before replacing it")
@@ -99,12 +108,31 @@ def pull_committee(committee_id: str, period: int) -> None:
         if sid in current:
             check_existing(row, current[sid])
     gone = known - current.keys()
+    files = record_replacements(saved, committee_id, period, current) if gone else {}
+    cached = read_receipt_types()
+    if gone or any(cached.get(sid) != row for sid, row in types.items()):
+        for sid in gone:
+            cached.pop(sid, None)
+        cached.update(types)
+        paths.RECEIPT_TYPES.parent.mkdir(parents=True, exist_ok=True)
+        files[paths.RECEIPT_TYPES] = (receipts.COLUMNS, list(cached.values()))
     if gone or additions:
         kept = [row for row in saved if row["sub_id"] not in gone]
-        files = record_replacements(saved, committee_id, period, current) if gone else {}
         files[paths.RAW_FILINGS] = (COLUMNS, kept + list(additions.values()))
+    if files:
         publication.publish(files)
     logger.info("[DONE] %s / %s: new=%s removed=%s", committee_id, period, len(additions), len(gone))
+
+
+def read_receipt_types() -> dict[str, dict]:
+    """Read existing transaction metadata without changing raw filings."""
+    if not paths.RECEIPT_TYPES.exists():
+        return {}
+    rows = common.read_rows(paths.RECEIPT_TYPES)
+    indexed = {row["sub_id"]: row for row in rows}
+    if len(indexed) != len(rows) or (rows and list(rows[0]) != receipts.COLUMNS):
+        raise PullError("Invalid receipt metadata cache")
+    return indexed
 
 
 def _source_text(field: str, value: object) -> str:
@@ -234,7 +262,7 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
         return backoff
 
 
-def scan_period(pages: Iterator[dict], committee: str, period: int) -> dict[str, dict]:
+def scan_period(pages: Iterator[dict], committee: str, period: int, types: dict | None = None) -> dict[str, dict]:
     """Check the complete scan before writing any filings."""
     current = {}
     expected = None
@@ -263,9 +291,18 @@ def scan_period(pages: Iterator[dict], committee: str, period: int) -> dict[str,
                     raise PullError(f"Missing or duplicate transaction for sub_id {sid}")
                 transactions.add(transaction)
                 current[sid] = build_raw_row(sid, result)
+                if types is not None:
+                    types[sid] = receipt_metadata(sid, result)
     if len(current) != expected:
         raise PullError(f"Incomplete scan: saw {len(current)} of {expected} filings")
     return current
+
+
+def receipt_metadata(sid: str, result: dict) -> dict:
+    """Preserve classification fields exactly, including false and zero."""
+    return {"sub_id": sid} | {
+        field: "" if result.get(field) is None else str(result[field]) for field in receipts.FIELDS
+    }
 
 
 def build_raw_row(sub_id: str, result: dict) -> dict:

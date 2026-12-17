@@ -129,10 +129,31 @@ After changing any rules, repeat cleaning, geocoding and change review before lo
 
 ### Reading donor totals
 
-Use `WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'` when counting individual donor keys in
-`giving`. Use `COUNT(DISTINCT donor_key)`. These are analytical groups. A person may have multiple keys. Keep the `held` rows in financial reconciliation and show their amount separately. Each held key is an
-unresolved group. Names of held groups are NULL in PostgreSQL. The latest profile uses the latest filing by date and then sub_id. The `giving` view always
-uses the address and employment on that filing.
+Use `donations` for contribution queries. Use `giving` for all Schedule A rows,
+including memos, expense offsets, refunds and other receipts. Both views retain
+the signed amount. Only contributions have a non-null `donation_amount`.
+Profiles use contributions for `donation_count`, `total_amount`, averages, dates
+and cycle counts. They expose all rows through `receipt_count` and `receipt_total`.
+The latest profile still uses the latest filing by date and then sub_id.
+
+The raw CSV keeps its original schema. Pulls maintain
+`data/cache/receipt_types.csv` by sub_id with the original OpenFEC form, line,
+label, transaction type and description, memo code and memo subtotal flag.
+Keep this file with its matching snapshot. Cleaning adds only `receipt_category`
+to the output. Missing, extra or duplicate IDs block publication of cleaned data.
+
+For F3X, lines 11AI, 11B and 11C are contribution lines. Lines 15, 16 and 17
+are expense offsets, refunds and other receipts respectively. Memo code X or
+a true memo subtotal flag takes priority. Unknown lines and forms stay
+unclassified. This line-based measure includes earmarked and non-federal
+transactions reported on contribution lines, including types 24T and 10.
+It does not measure direct federal giving or net cash raised.
+
+Count confirmed keys after summing amounts across the selected periods and
+committees. See [the threshold query](docs/delivery.md). An organization can
+be a company, trust or other entity. One person may have multiple keys. Held
+groups contribute to financial reconciliation but have masked names and are
+excluded from counts of confirmed donors.
 
 A job change at the same address can retain the same key. A shared employer in
 the same state can link a move. Matching uses standardized filing details before

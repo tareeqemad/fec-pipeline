@@ -7,7 +7,7 @@ to verify the branch. Do not run the reset command against a shared application 
 ## What was tested
 
 A fresh checkout and Python 3.12 environment installed the pinned dependencies, ran the tests
-and rebuilt the snapshot from the committed raw CSV using the geocode cache. The load used
+and rebuilt the snapshot from the committed raw CSV using the receipt metadata and geocode caches. The load used
 a new PostgreSQL 17 database. No live pull, occupation classification or new geocoding
 is needed to reproduce the committed figures.
 
@@ -22,33 +22,38 @@ SELECT count(*) AS receipts, count(DISTINCT receipt_id) AS unique_receipts,
        sum(amount) FILTER (WHERE identity_status = 'held') AS held_dollars
 FROM giving;
 
-SELECT count(*) AS profiles, sum(donation_count) AS receipts,
-       sum(total_amount) AS dollars
+SELECT count(*) AS profiles, sum(receipt_count) AS receipts, sum(receipt_total) AS dollars,
+       sum(donation_count) AS contributions, sum(total_amount) AS contributed
 FROM mv_donor_profile;
 
 SELECT count(DISTINCT donor_key) AS individual_keys
 FROM giving
 WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed';
 
-SELECT count(*) AS individual_keys_at_least_500
+SELECT entity_type, count(*) AS eligible_keys
 FROM (
-    SELECT donor_key
-    FROM giving
-    WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed'
-    GROUP BY donor_key
+    SELECT entity_type, donor_key
+    FROM donations
+    WHERE identity_status = 'confirmed'
+    GROUP BY entity_type, donor_key
     HAVING sum(amount) >= 500
-) AS eligible;
+) AS eligible
+GROUP BY entity_type;
 ```
 
 | Check | Expected for this snapshot |
 | --- | ---: |
 | Receipts and unique receipt IDs | 228,100 |
-| Total in either view | $396,137,171.81 |
+| All receipt amounts including memo entries | $396,137,171.81 |
 | Held receipts included in total | 87 |
 | Held amount | $78,619.00 |
 | Profiles including organizations and held groups | 21,582 |
 | Confirmed individual keys | 20,865 |
-| Confirmed individual keys totaling at least $500 | 13,559 |
+| Contribution rows including held | 121,488 |
+| Contribution amounts including held | $356,582,860.62 |
+| Confirmed individual keys contributing at least $500 | 13,500 |
+| Committee/PAC keys contributing at least $500 | 22 |
+| Organization keys contributing at least $500 | 124 |
 
 For a later pull, reconcile changes against that pull's raw snapshot. Do not enforce these
 historical counts on new data. A complete load checks dates, amounts, filing IDs, transaction IDs,
@@ -143,5 +148,5 @@ earlier review snapshot only for the approved links.
 
 Run `python changes.py --base beda548`. Exactly 21 receipts changed donor key.
 All 1,030 filing separations still hold. No receipt changed amount, name or
-identity status. The $500 threshold counts 11,957 keys above it and 1,602
+identity status. Using all receipts at `12ef11b`, the $500 threshold counted 11,957 keys above it and 1,602
 exactly at it, across all committees and periods in the snapshot.

@@ -8,7 +8,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec import common, geocode, paths, publication, rules
+from fec import common, geocode, paths, publication, receipts, rules
 from fec.clean import addresses, names, work
 from fec.match import donor_names, phases, proof
 
@@ -59,7 +59,8 @@ def main() -> None:
         logger.error("%s", error)
         raise SystemExit(1) from error
     logger.info("[6/6] Checking data and saving")
-    cleaned = output[list(common.CLEANED_COLUMNS)]
+    cleaned = output[list(common.CLEANED_COLUMNS)].copy()
+    cleaned["receipt_category"] = receipts.for_filings(cleaned)["receipt_category"]
     issues = run_quality_gates(cleaned, reviewed_rules.named_filings)
     if issues:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", paths.CLEANED_FILINGS)

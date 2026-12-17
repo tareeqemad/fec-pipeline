@@ -30,7 +30,7 @@ def test_held_groups_never_take_the_latest_name(monkeypatch):
     assert names.loc["y"].tolist() == ["C", "F"]
 
 
-@pytest.mark.parametrize("index", [3, 4, 8, 10, 11, 12, 13, 14])
+@pytest.mark.parametrize("index", [2, 4, 5, 9, 11, 12, 13, 14, 15])
 def test_wrong_details_for_same_donor_stop_load(index):
     df = pd.DataFrame(
         {
@@ -38,6 +38,7 @@ def test_wrong_details_for_same_donor_stop_load(index):
             "donor_key": ["x", "x"],
             "entity_type": ["INDIVIDUAL"] * 2,
             "identity_status": ["confirmed"] * 2,
+            "receipt_category": ["contribution", "refund"],
             "contributor_street_1": ["1 ELM ST", "2 MAIN ST"],
             "contributor_street_2": [None, "UNIT 3"],
             "contributor_city": ["BOSTON"] * 2,
@@ -56,6 +57,7 @@ def test_wrong_details_for_same_donor_stop_load(index):
         [
             1,
             "confirmed",
+            "contribution",
             "INDIVIDUAL",
             "1 Elm St",
             None,
@@ -73,6 +75,7 @@ def test_wrong_details_for_same_donor_stop_load(index):
         [
             2,
             "confirmed",
+            "refund",
             "INDIVIDUAL",
             "2 Main St",
             "Unit 3",
