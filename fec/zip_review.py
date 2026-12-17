@@ -81,8 +81,13 @@ def collect(raw: Path, cleaned: Path, lookup: dict) -> tuple:
     totals = Counter()
     labels = []
     groups = defaultdict(dict)
+    seen = set()
     with raw.open(newline="", encoding="utf-8-sig") as a, cleaned.open(newline="", encoding="utf-8-sig") as b:
         for filed, row in zip(csv.DictReader(a), csv.DictReader(b), strict=True):
+            sid = row["sub_id"]
+            if not sid.strip() or sid in seen:
+                raise ValueError(f"Missing or repeated receipt: {sid}")
+            seen.add(sid)
             amount = common.exact_amount(row["contribution_receipt_amount"])
             if filed["sub_id"] != row["sub_id"] or amount != common.exact_amount(filed["contribution_receipt_amount"]):
                 raise ValueError(f"Receipt mismatch: {row['sub_id']}")
@@ -96,14 +101,15 @@ def collect(raw: Path, cleaned: Path, lookup: dict) -> tuple:
             name = proof.read_filed_name(filed["contributor_name"])
             if status in VALID and name.first and name.last:
                 signature = (key, filed["contributor_name"], city, status, aliases._site(filed))
-                groups[state, code, name.last].setdefault(signature, row["sub_id"])
-    return totals, labels, groups
+                examples = groups[state, code, name.last]
+                examples[signature] = min(sid, examples.get(signature, sid))
+    return totals, sorted(labels), groups
 
 
 def candidates(groups: dict, totals: Counter) -> list:
     """Keep one example per pair, prioritizing differing city labels."""
     best = {}
-    for (state, code, _), examples in groups.items():
+    for (state, code, _), examples in sorted(groups.items()):
         for ((a, na, ca, sa, site_a), ida), ((b, nb, cb, sb, site_b), idb) in combinations(sorted(examples.items()), 2):
             if a == b:
                 continue

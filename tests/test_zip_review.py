@@ -48,3 +48,20 @@ def test_filed_evidence(tmp_path):
     assert pair[0] == "crossing"
     assert pair[13:18] == (True, True, False, "JR", "SR")
     assert path.read_bytes() == before
+    header, *lines = path.read_text().splitlines()
+    path.write_text("\n".join([header, *reversed(lines)]))
+    again, reordered, examples = zip_review.collect(path, path, {"00501": PLACE})
+    assert labels == reordered
+    assert [pair] == zip_review.candidates(examples, again)
+    path.write_text("\n".join([header, *lines, lines[0]]))
+    with pytest.raises(ValueError, match="repeated receipt"):
+        zip_review.collect(path, path, {"00501": PLACE})
+
+
+def test_equal_evidence_across_zips_has_stable_representative():
+    example = {("a", "DOE, JOHN", "EXAMPLE", "primary", ()): "1", ("b", "DOE, JOHN", "EXAMPLE", "primary", ()): "2"}
+    groups = {("NY", zipcode, "DOE"): example for zipcode in ["00502", "00501"]}
+    totals = Counter(a=100000, b=100)
+    ordered = zip_review.candidates(groups, totals)
+    assert ordered == zip_review.candidates(dict(reversed(groups.items())), totals)
+    assert ordered[0][8] == "00501"
