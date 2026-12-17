@@ -37,8 +37,8 @@ WHERE entity_type = 'INDIVIDUAL' AND identity_status = 'confirmed';
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 87 |
 | Held amount | $78,619.00 |
-| Profiles including organizations and held groups | 21,590 |
-| Confirmed individual keys | 20,873 |
+| Profiles including organizations and held groups | 21,587 |
+| Confirmed individual keys | 20,870 |
 
 For a later pull, reconcile changes against that pull's raw snapshot. Do not enforce these
 historical counts on new data. A complete load checks dates, amounts, filing IDs, transaction IDs,
@@ -80,14 +80,29 @@ address proposals and all 199 display name proposals are inactive.
 
 ## Matching review
 
-Relative to `b9d827b`, 488 groups split into 1,102 groups covering 8,565 receipts
-and $19,598,356.64. No previously separate keys joined. Of the 6,177 groups split in
-`88d9cef`, 5,689 returned to a single key. All 641 reviewed filing separations
-still hold. Identical filings may be indistinguishable even with these checks.
+Relative to `b9d827b`, 485 groups split into 1,096 groups covering 8,152 receipts
+and $19,421,006.64. No previously separate keys joined. Of the 6,177 groups split in
+`88d9cef`, 5,692 returned to a single key. All 1,030 reviewed filing separations
+still hold. Run `python changes.py --base b9d827b` to inspect the differences.
 
-Run `python changes.py --base b9d827b` to inspect the differences. The command
-exits with status 1 for 210 splits requiring documented review. The remaining
-278 lack shared proof. The 488 splits are not confirmed counts of different people.
+Relative to `44439d2`, only cases 18, 35 and 183 of the 210-case review joined.
+Seven receipts changed keys. Regrouping populated previous_employer on five of
+those receipts. All amounts stayed unchanged. The other 207 cases have 389 explicit
+filing-pair protections in identity_rules.csv. Separation preserves uncertainty.
+
+The [278 remaining cases](review_278.csv) use independent case numbers. Each row
+lists a baseline key, one source Schedule A sub_id per current key and the count
+of key pairs checked. All 4,168 source receipts matched OpenFEC by sub_id,
+including $10,945,987.89 in amounts. All 606 keys remain separate. The table
+records the review without adding active rules for these 278 cases.
+
+For 64 cases we also checked one shared recipient committee per case. A unique
+name, date and amount match within that search yielded 93 candidate receipts in
+50 cases. These are supporting records only. Eleven cases had a matching recipient
+address across keys. Ten span different election cycles. In case 16, committee
+C00795211 reported $1,000 in [July](https://docquery.fec.gov/cgi-bin/fecimg/?202410159685333670)
+and another $1,000 in [October](https://docquery.fec.gov/cgi-bin/fecimg/?202412059739709979)
+with a $2,000 cumulative amount for G2024. This warrants review before any merge.
 
 The full runs with and without display address rules produced identical receipt
 IDs, keys, names, identity statuses and amounts. The cache lacks 18 addresses.
