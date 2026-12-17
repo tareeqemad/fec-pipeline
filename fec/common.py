@@ -209,7 +209,7 @@ def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
     path = str(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     temp_path = path + ".tmp"
-    df.to_csv(temp_path, index=False)
+    df.to_csv(temp_path, index=False, lineterminator="\n")
     replace_file(temp_path, path)
 
 

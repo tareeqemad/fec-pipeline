@@ -336,7 +336,7 @@ BIOTECH,,,TECHNOLOGY,"model answer (gpt-5.6-sol), read and kept in the manual re
 BIOTECH R&D,,,TECHNOLOGY,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 BIOTECH R+D,,,TECHNOLOGY,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 BIOTECH VENTURE,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-BIS,BUSINESS,,BUSINESS / ENTREPRENEUR,occupation_corrections.csv: spelling
+BIS,BIS,,,"reviewed: kept as filed with no category; one filing, too short to read as BUSINESS for everyone"
 BIZ,BUSINESS,,BUSINESS / ENTREPRENEUR,occupation_corrections.csv: spelling
 BIZ DEV,BUSINESS DEVELOPMENT,,SALES / MARKETING,occupation_corrections.csv: spelling
 BIZ EXEC,BUSINESS EXECUTIVE,,EXECUTIVE / C-SUITE,occupation_corrections.csv: spelling
@@ -838,7 +838,7 @@ CONULTING,CONSULTING,,CONSULTING,occupation_corrections.csv: typo
 COO,,,EXECUTIVE / C-SUITE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 COO US LIFE,,,EXECUTIVE / C-SUITE,as COO; read in the review of 2026-11-14 (September pull)
 COO- WEALTH MANAGEMENT,,,EXECUTIVE / C-SUITE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-COO/SELF-EMPLOYED,,,EXECUTIVE / C-SUITE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
+COO/SELF-EMPLOYED,,SELF-EMPLOYED,EXECUTIVE / C-SUITE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11 | reviewed: the text says self-employed, so the status is SELF-EMPLOYED"
 COOK,,,FOOD / HOSPITALITY,as CHEF; read in the review of 2026-11-14 (September pull)
 COOKING INSTRUCTOR,,,EDUCATION,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 COORDINATOR,,,MANAGEMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
@@ -1647,7 +1647,7 @@ HOLISTIC HEALTH AND WELLNESS COACH,,,MEDICAL / HEALTHCARE,"model answer (gpt-5.6
 HOLISTIC NUTRITION,,,MEDICAL / HEALTHCARE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 HOLISTIC NUTRITIONIST,,,MEDICAL / HEALTHCARE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 HOLISTIC WEALTH AND PHILANTHROPIC COAC,,,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-HOME,HOMEMAKER,,HOMEMAKER,occupation_corrections.csv: spelling
+HOME,[CLEAR],,,"reviewed: names no job and no company; filed as the employer beside CEO (RIMOKH, JASON) or PRIVATE WEALTH ADVISOR (MILLER, ROBERT) it is where they work, not a homemaker"
 HOME BUILDER,,,CONSTRUCTION / TRADES,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 HOME CARE,,,MEDICAL / HEALTHCARE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 HOME DEVELOPER,,,REAL ESTATE,"develops homes (LEVINE PROPERTY INVESTMENTS), as LAND DEVELOPER; was CONSTRUCTION / TRADES (manual review, 2026-11-11)"
@@ -1815,7 +1815,7 @@ INVESTMENT SALES,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and ke
 INVESTMENT SERVICES,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 INVESTMENT STRATEGIST,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 INVESTMENTS,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-INVESTMENTS (SELF EMPLOYED),,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
+INVESTMENTS (SELF EMPLOYED),,SELF-EMPLOYED,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11 | reviewed: the text says self-employed, so the status is SELF-EMPLOYED"
 INVESTO,INVESTOR,,FINANCE / INVESTMENT,occupation_corrections.csv: typo
 INVESTOR,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 INVESTOR & ATTY,,,LEGAL,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
@@ -2060,7 +2060,7 @@ MARKET RESEARCH,,,SALES / MARKETING,"model answer (gpt-5.6-sol), read and kept i
 MARKET RESEARCH CONSULTANT,,,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 MARKET RESEARCH PROFESSIONAL,,,SALES / MARKETING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 MARKET RESEARCH/CONSULTING,,,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-MARKET VP,VP OF MARKETING,,EXECUTIVE / C-SUITE,occupation_corrections.csv: filed abbreviation or placeholder
+MARKET VP,,,EXECUTIVE / C-SUITE,"reviewed: kept as filed; at Cox Communications a market VP runs a market, not marketing (LOVALLO, LISA also files MARKET MANAGER)"
 MARKETER,,,SALES / MARKETING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 MARKETIBG,MARKETING,,SALES / MARKETING,occupation_corrections.csv: typo
 MARKETING,,,SALES / MARKETING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
@@ -2252,7 +2252,7 @@ NEW HOME SALES PROFESSIONAL,,,SALES / MARKETING,"model answer (gpt-5.6-sol), rea
 NGO HUMAN RIGHTS,,,NONPROFIT / PHILANTHROPY,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 NINE,,,OTHER,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 NIST,[CLEAR],,,occupation_corrections.csv: a legal form or an acronym alone names no occupation
-NON,NONPROFIT,,NONPROFIT / PHILANTHROPY,occupation_corrections.csv: filed abbreviation or placeholder
+NON,NON,,,"reviewed: kept as filed with no category; NON is NON PROFIT for COPELAND, JILLIAN and a refusal beside the employer NO for JAMIE, LOWSKY"
 NON PRACTICING ATTORNEY- OFFICE MANAGE,,,MANAGEMENT,"an office manager now (COMPREHENSIVE PAIN MANAGEMENT); was LEGAL (manual review, 2026-11-11)"
 NON-EXECUTIVE CHAIRMAN,,,EXECUTIVE / C-SUITE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 NON-EXECUTIVE DIRECTOR,,,EXECUTIVE / C-SUITE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
@@ -2543,7 +2543,7 @@ PLANNING OPERATIONS,,,MANAGEMENT,"model answer (gpt-5.6-sol), read and kept in t
 PLASTIC SURGEON,,,MEDICAL / HEALTHCARE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 PLLC,[CLEAR],,,occupation_corrections.csv: a legal form or an acronym alone names no occupation
 PLUMBER,,,CONSTRUCTION / TRADES,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-PM,PROJECT MANAGER,,MANAGEMENT,occupation_corrections.csv: filed abbreviation or placeholder
+PM,PM,,,"reviewed: kept as filed with no category; PM is a portfolio, product or project manager (TIPERMAS files PORTFOLIO MANAGER, KAHAN PRODUCT MANAGER), so no one reading holds for all"
 PO,[CLEAR],,,occupation_corrections.csv: filed abbreviation or placeholder
 PODCAST COHOST,,,ARTS / ENTERTAINMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 PODCASTER,,,ARTS / ENTERTAINMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
@@ -2823,7 +2823,7 @@ RADIOLOGIST/PHYSICIAN,,,MEDICAL / HEALTHCARE,"model answer (gpt-5.6-sol), read a
 RAL ESTATE,REAL ESTATE,,REAL ESTATE,occupation_corrections.csv: spelling
 RANCHER,,,AGRICULTURE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 RANGE OPS TECH,,,TECHNOLOGY,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-RD,RESEARCH & DEVELOPMENT,,SCIENCE / RESEARCH,occupation_corrections.csv: filed abbreviation or placeholder
+RD,RD,,,"reviewed: kept as filed with no category; RD is a registered dietitian for ZUCKERBROT, TANYA (she files DIETITIAN at F-FACTOR), not research and development"
 RDH,DENTAL HYGIENIST,,MEDICAL / HEALTHCARE,occupation_corrections.csv: filed abbreviation or placeholder
 RE,REAL ESTATE,,REAL ESTATE,occupation_corrections.csv: real estate
 RE ASSOCIATE,REAL ESTATE ASSOCIATE,,REAL ESTATE,occupation_corrections.csv: spelling
@@ -3165,15 +3165,15 @@ SEFL EMPLOYED,SELF-EMPLOYED,,SELF-EMPLOYED,occupation_corrections.csv: spelling
 SELF,SELF-EMPLOYED,SELF-EMPLOYED,SELF-EMPLOYED,status_spellings.csv: self-employed
 SELF EMPLOY,SELF-EMPLOYED,,SELF-EMPLOYED,occupation_corrections.csv: spelling
 SELF EMPLOYED COMPANY OWNER,SELF-EMPLOYED,SELF-EMPLOYED,SELF-EMPLOYED,status_spellings.csv: no note
-SELF EMPLOYED CONSULTANT,,,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
+SELF EMPLOYED CONSULTANT,,SELF-EMPLOYED,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11 | reviewed: the text says self-employed, so the status is SELF-EMPLOYED"
 SELF EMPLOYED EMPLOYED,SELF-EMPLOYED,,SELF-EMPLOYED,occupation_corrections.csv: self-employed typos in the occupation field
-"SELF EMPLOYED, EXECUTIVE COACH",,,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
+"SELF EMPLOYED, EXECUTIVE COACH",,SELF-EMPLOYED,CONSULTING,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11 | reviewed: the text says self-employed, so the status is SELF-EMPLOYED"
 SELF REAL ESTATE,,,REAL ESTATE,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
 SELF RETIRED,RETIRED,RETIRED,RETIRED,"status_spellings.csv: moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15)"
 SELF STG MGMT & DVLPMT,,,REAL ESTATE,"manages and develops self-storage properties (SHADER BROTHERS CORP); was MANAGEMENT (manual review, 2026-11-11)"
 SELF-EMPLOY,SELF-EMPLOYED,,SELF-EMPLOYED,occupation_corrections.csv: spelling
 SELF-EMPLOYED,,,SELF-EMPLOYED,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"
-SELF-EMPLOYED CONSULTANT,CONSULTANT,,CONSULTING,"occupation_corrections.csv: same job, one wording"
+SELF-EMPLOYED CONSULTANT,CONSULTANT,SELF-EMPLOYED,CONSULTING,"occupation_corrections.csv: same job, one wording | reviewed: the text says self-employed, so the status is SELF-EMPLOYED"
 SELF-EMPLOYED PROGRAM,SELF-EMPLOYED,SELF-EMPLOYED,SELF-EMPLOYED,"status_spellings.csv: moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15; reviewed: employment_status_normalization)"
 "SELF-EMPLOYED, CONSULTANT FOR WITHIN H",SELF-EMPLOYED,SELF-EMPLOYED,SELF-EMPLOYED,"status_spellings.csv: moved from employer_name_rules.csv, where it stood as a company rename (2026-12-15; reviewed: employment_status_normalization)"
 SELF-FAMILY OFFICE,,,FINANCE / INVESTMENT,"model answer (gpt-5.6-sol), read and kept in the manual review of 2026-11-11"

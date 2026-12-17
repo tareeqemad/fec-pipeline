@@ -52,7 +52,7 @@ def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | N
     surname_words = surname.split()
     own = {token for last in lasts for token in _split_tokens(last)} | set(surname_words)
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
-    given = [" ".join(word for word in first.split() if word not in surname_words) for first in firsts]
+    given = [" ".join(word for word in first.split() if word not in surname_words) or first for first in firsts]
     groups = _group_given_names(given, own, asides)
     if len(groups) > 1:
         filed = Counter()

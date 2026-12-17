@@ -1,5 +1,5 @@
 -- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
--- PostgreSQL 18+; pg_trgm, cube, earthdistance.
+-- PostgreSQL 15 or later; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
 CREATE TABLE occupation_categories (

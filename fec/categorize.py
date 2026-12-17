@@ -55,9 +55,6 @@ def main() -> None:
     except anthropic.APIError as error:
         logger.error("The Claude API refused the request: %s", error)
         raise SystemExit(1) from error
-    except (KeyError, TypeError, ValueError) as error:
-        logger.error("%s gave an answer that is not the asked format: %s", SONNET, error)
-        raise SystemExit(1) from error
     for text in texts:
         logger.info("  %-40s %s", text[:40], answers.get(text, "no row: unsure or no answer"))
     if trial:
@@ -141,11 +138,21 @@ def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> 
         if message.stop_reason != "end_turn":
             logger.warning("  %s gave no answer for %s texts (%s)", SONNET, len(batch), message.stop_reason)
             continue
-        text = next((block.text for block in message.content if block.type == "text"), "")
-        for answer in json.loads(text)["answers"]:
-            if 0 <= answer["id"] < len(batch) and answer["category"] != UNSURE:
-                answers[batch[answer["id"]]] = answer["category"]
+        try:
+            answers |= _read_batch_answers(message, batch)
+        except (KeyError, TypeError, ValueError) as error:
+            logger.warning("  %s gave an answer that is not the asked format: %s", SONNET, error)
     return answers
+
+
+def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> dict[str, str]:
+    """Return the categories one answer gives its batch."""
+    text = next((block.text for block in message.content if block.type == "text"), "")
+    return {
+        batch[answer["id"]]: answer["category"]
+        for answer in json.loads(text)["answers"]
+        if 0 <= answer["id"] < len(batch) and answer["category"] != UNSURE
+    }
 
 
 def append_table_rows(answers: dict[str, str], source: str) -> None:
