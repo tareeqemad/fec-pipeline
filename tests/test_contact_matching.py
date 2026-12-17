@@ -102,3 +102,23 @@ def test_recorded_review_cannot_force_join() -> None:
     assert rules.reviewed_contacts == (("1", "2"),)
     result, _ = phases.match_donors(people, rules, raw)
     assert result["donor_key"].nunique() == 2
+
+
+@pytest.mark.parametrize("field", ["contributor_street_1", "contributor_street_2"])
+def test_embedded_contact_conflict(field: str) -> None:
+    """Check embedded mailbox mentions across both address fields."""
+    df = _rows()
+    df.loc[2] = df.iloc[0]
+    df.loc[2, "sub_id"] = "3"
+    df.loc[2, "contributor_name"] = "EXAMPLE, OTHER"
+    df.loc[2, "contributor_street_1"] = "123 MAIN STREET"
+    df.loc[2, field] = "Contact <EXAMPLE@EXAMPLE.ORG>"
+    assert not contacts.candidates(df)
+
+
+@pytest.mark.parametrize(
+    "job", ["SELF EMPLOYED", "Self-employed", "SELF.EMPLOYED", "selfemployed", "N/A", "NOT EMPLOYED"]
+)
+def test_status_is_not_occupation(job: str) -> None:
+    """Never count generic work status as occupational evidence."""
+    assert not contacts.candidates(_rows().assign(contributor_occupation=job))

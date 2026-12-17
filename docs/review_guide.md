@@ -149,10 +149,16 @@ can still refer to one person. The review only covers those groups.
 
 When a street is unusable, the matcher initially isolates the filing.
 The final contact check considers an exact mailbox in the original first
-street field. The local part must correspond to the filed name. Every use
+street field. An embedded occurrence in the first field or any occurrence
+in the second field disqualifies that mailbox across the ledger. The local part must correspond to the filed name. Every use
 must agree on full name, city, state, employer and specific occupation.
 Require two dates, a common ZIP5 and no conflicting postal extensions.
 A generation suffix, another person's use, a held filing, an existing
 multi-receipt group or a reviewed separation blocks the contact join.
 The mailbox stays out of the cleaned address and identity key. Review the
 source filings whenever the change report flags such an automatic join.
+
+Contact and recipient matching both use `proof.specific_occupation`.
+Employment status descriptions such as SELF EMPLOYED do not count as
+occupations, including changes in punctuation, spacing and case. A separate
+specific occupation may still support a self-employed donor.

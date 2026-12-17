@@ -46,9 +46,9 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,582 |
-| Confirmed individual keys | 20,844 |
-| Confirmed individual keys totaling at least $500 | 13,550 |
+| Profiles including organizations and held groups | 21,573 |
+| Confirmed individual keys | 20,835 |
+| Confirmed individual keys totaling at least $500 | 13,541 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
@@ -234,3 +234,37 @@ confirmed key each in 274d0df, 980 mapped to multiple confirmed keys and
 21 had only held receipts. Compare on the same receipt IDs. After the
 contact check 979 of those 980 groups still map to multiple keys. Keep
 held receipts out of the confirmed counts.
+
+## Recipient review after cc79869
+
+The cohort contains 180 main groups with overlapping filed addresses and
+employment. The 4,117 source receipts include one held receipt of $7,000.
+All source amounts matched saved OpenFEC Schedule A records by sub_id.
+26 names needed the standard doubled-apostrophe comparison. No source
+values changed. Targeted and archived recipient records yielded 594 unique
+transfer matches across 165 groups. The recipient search was not exhaustive.
+
+Nine pairs passed repeated transfer checks on 23 source and recipient pairs.
+The original IDs and FEC image links are in identity_rules.csv. Recheck
+the transfers offline using alias_receipts.csv. Run
+`python changes.py --base cc79869` to inspect changes to 390 receipts
+totaling $1,155,355. Both keys in each accepted pair previously qualified
+at $500. The 1,013 remaining separation rules still apply.
+
+| Filed first names and surname | Matched transfers | Combined dollars |
+| --- | ---: | ---: |
+| Doug / Douglas Gessner | 5 | 388,855 |
+| Brad / Bradley Birnberg (one pair only) | 2 | 32,500 |
+| Phil / Philip Roberts | 2 | 57,680 |
+| Sam / Samuel Jacob | 4 | 39,000 |
+| Sam / Samuel Menaged | 2 | 30,400 |
+| Steve / Steven Korol | 2 | 37,920 |
+| Jimmy / James Lustig | 2 | 3,750 |
+| Dan / Daniel Kully | 2 | 8,250 |
+| Joe / Joseph Weinberg | 2 | 557,000 |
+
+Jeff and Jeffrey Wellek remain separate. One transfer met the strict
+criteria. Both names also appear on March 16, 2022 for $500 each. Keep
+both receipts. John and Jack Benvent had two alternate-name transfers,
+but neither source transfer carried the full address and employment
+combination shared by the keys.

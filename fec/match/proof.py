@@ -164,6 +164,16 @@ def _get_street_as_proof(street: str, *, with_type: bool = True) -> str:
     return addresses.get_street_reading(street, with_type=with_type) if addresses.get_house_number(street) else street
 
 
+def specific_occupation(text: str | None) -> str:
+    """Exclude employment statuses and placeholders from identity evidence."""
+    letters = common.keep_letters((text or "").upper())
+    if not letters or work.read_status_word(letters):
+        return ""
+    if letters in {"SELF", "NONE", "NA", "UNKNOWN", "UNEMPLOYED", "INFORMATIONREQUESTED", "NOTAPPLICABLE"}:
+        return ""
+    return letters
+
+
 def normalize_employer(employer: str) -> str:
     """Return the employer as matching compares it."""
     return work.make_company_spelling_key(employer.replace("'", ""))

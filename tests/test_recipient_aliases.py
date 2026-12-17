@@ -89,3 +89,11 @@ def test_single_day() -> None:
     rows, owners, receipts = _example()
     rows["2"]["contribution_receipt_date"] = receipts[1]["contribution_receipt_date"] = "2024-01-01"
     assert not aliases.find_links(rows, owners, receipts)
+
+
+def test_occupation_status_cannot_corroborate_alias() -> None:
+    """Require specific work beyond matching employment status."""
+    rows, owners, receipts = _example()
+    for row in rows.values():
+        row["contributor_occupation"] = "Self employed"
+    assert not aliases.find_links(rows, owners, receipts)

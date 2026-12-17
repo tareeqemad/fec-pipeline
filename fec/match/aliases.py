@@ -62,10 +62,10 @@ def _compatible(rows: list[dict], left: str, right: str) -> bool:
 
 def _facts(row: dict) -> tuple:
     """Require a complete address and specific work together."""
-    job = _text(row["contributor_occupation"])
+    job = proof.specific_occupation(row["contributor_occupation"])
     postal = _text(row["contributor_zip"])
     site = _site(row)
-    if not site or len(postal) != 9 or not _work(row) or job in {"", "NA", "NONE", "RETIRED", "UNKNOWN", "NOTEMPLOYED"}:
+    if not site or len(postal) != 9 or not _work(row) or not job:
         return ()
     return site, postal, _work(row), job
 
