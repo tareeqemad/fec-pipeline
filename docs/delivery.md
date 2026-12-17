@@ -46,9 +46,10 @@ FROM (
 | Total in either view | $396,137,171.81 |
 | Held receipts included in total | 124 |
 | Held amount | $1,684,669.00 |
-| Profiles including organizations and held groups | 21,573 |
-| Confirmed individual keys | 20,835 |
-| Confirmed individual keys totaling at least $500 | 13,541 |
+| Profiles including organizations and held groups | 21,570 |
+| Confirmed individual keys | 20,832 |
+| Confirmed individual keys totaling at least $500 | 13,538 |
+| Confirmed individual keys totaling at least $100,000 | 525 |
 | Confirmed organization keys | 136 |
 | Confirmed organization keys totaling at least $500 | 135 |
 
@@ -268,3 +269,34 @@ criteria. Both names also appear on March 16, 2022 for $500 each. Keep
 both receipts. John and Jack Benvent had two alternate-name transfers,
 but neither source transfer carried the full address and employment
 combination shared by the keys.
+
+## Review of 25 groups at the $100,000 threshold
+
+Compared with e200e3f, 14 groups each had multiple qualifying keys and
+11 groups had no qualifying key despite combined totals at or above
+$100,000. The 68 keys spanned 1,532 confirmed receipts for $13,068,337.33.
+All source amounts were checked against OpenFEC by sub_id. Comparisons
+of 76 pairs used targeted recipient reports as corroboration.
+
+| Pair | Before | After | Change in qualifying keys |
+| --- | ---: | ---: | ---: |
+| Yehuda Neuberger | $181,850 + $113,850 | $295,700 | −1 |
+| Ron / Ronald Lieberman | $81,708 + $38,242 | $119,950 | +1 |
+| Rick / Richard Cornfeld | $41,800 + $40,250 | $82,050 | 0 |
+
+The Neuberger decision is a manual filing-specific merge. Fourteen
+same-name transfers link two addresses in both directions across
+different dates and committees. The filed occupation agrees and the
+two keys have no shared filing dates. Keep the other four keys separate.
+The two nickname decisions recheck five and four transfers respectively.
+Three other Cornfeld keys remain separate. Do not infer identity across
+all addresses in a group. The overlapping Friedkin evidence includes
+a postal extension conflict and does not establish the third key.
+
+Run `python changes.py --base e200e3f`. Check the 1,011 remaining
+separations. Receipt amounts are counted once from the source ledger.
+
+Across the three pairs, 104 receipts changed donor key and 44 changed
+display first name. City alignment changed 17 Cornfeld display values
+from SAINT LOUIS to CREVE COEUR. Filed data is unchanged. The 525
+qualifying keys now sum to $197,023,101.57.
