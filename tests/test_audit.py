@@ -1,8 +1,14 @@
 """Regression checks for committee identities and transaction amounts."""
 
-import pandas as pd
+from decimal import Decimal
 
+import pandas as pd
+import pytest
+
+from fec import paths, pull
+from fec.database import load
 from fec.match import keys
+from tests import test_hard_rules
 
 
 def test_candidate_committee_ids_survive_renames_and_name_collisions():
@@ -18,3 +24,44 @@ def test_candidate_committee_ids_survive_renames_and_name_collisions():
     assert rep == renamed
     assert pac == missing
     assert len({dem, rep, pac}) == 3
+
+
+def test_swapped_amounts_pass_totals_but_stop_the_load():
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2"],
+            "transaction_id": ["A", "B"],
+            "committee_id": [1, 1],
+            "recipient_committee": ["AIPAC"] * 2,
+            "two_year_transaction_period": [2024] * 2,
+            "contribution_receipt_amount": [100.21, 200.32],
+            "donor_key": ["x", "y"],
+        }
+    )
+    load.check_loaded_totals(test_hard_rules.TotalsCursor([(1, 2024, 2, Decimal("300.53"))]), df)
+    rows = [(1, "A", "AIPAC", 2024, Decimal("100.21"), "x"), (2, "B", "AIPAC", 2024, Decimal("200.32"), "y")]
+    load.check_loaded_filings(test_hard_rules.TotalsCursor(rows), df)
+    with pytest.raises(RuntimeError, match="sub_id 1"):
+        load.check_loaded_filings(
+            test_hard_rules.TotalsCursor(rows), df.iloc[::-1].assign(contribution_receipt_amount=[100.21, 200.32])
+        )
+
+
+def test_incomplete_or_changed_pull_preserves_raw_file(tmp_path, monkeypatch):
+    raw = tmp_path / "raw.csv"
+    monkeypatch.setattr(paths, "RAW_FILINGS", raw)
+    monkeypatch.setenv("FEC_API_KEY", "test")
+    page = {"results": [test_hard_rules._filing("1")], "pagination": {"count": 1}}
+    monkeypatch.setattr(pull, "iter_pages", lambda _: iter([page]))
+    pull.pull_committee("C00000001", 2026)
+    original = raw.read_bytes()
+    page["results"].append(test_hard_rules._filing("2"))
+    page["pagination"]["count"] = 3
+    with pytest.raises(pull.PullError, match="Incomplete"):
+        pull.pull_committee("C00000001", 2026)
+    assert raw.read_bytes() == original
+    page["pagination"]["count"] = 2
+    page["results"][0]["contribution_receipt_amount"] = 10.01
+    with pytest.raises(pull.PullError, match="amount"):
+        pull.pull_committee("C00000001", 2026)
+    assert raw.read_bytes() == original

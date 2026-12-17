@@ -82,22 +82,36 @@ def main() -> None:
 
 
 def pull_committee(committee_id: str, period: int) -> None:
-    """Append new filings, then drop those the FEC dropped."""
+    """Publish one complete period without exposing partial pages."""
     query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
-    known = read_saved_ids(committee_id, period)
-    logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(known):,}")
-    logger.info("[START] %s / %s -> %s", committee_id, period, paths.RAW_FILINGS)
-    pages = iter_pages(query)
-    counts, current_ids, filings_in_period = _append_new_filings(pages, known, f"{committee_id}/{period}")
-    if filings_in_period and len(current_ids) == filings_in_period:
-        drop_replaced(committee_id, period, current_ids)
-    else:
-        logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), filings_in_period)
-    summary = f"new={counts['new']:,} skipped={counts['skipped']:,} no_sub_id={counts['no_sub_id']:,}"
-    logger.info(
-        "[DONE] %s / %s: %s pages=%s file=%s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
-    )
+    saved = read_saved_rows()
+    current = scan_period(iter_pages(query), committee_id, period)
+    known = {row["sub_id"] for row in _select_period_rows(saved, committee_id, period)}
+    if not current and known:
+        raise PullError("Empty response for a saved period; verify withdrawals before replacing it")
+    additions = {sid: row for sid, row in current.items() if sid not in known}
+    for row in saved:
+        sid = row["sub_id"]
+        if sid in additions:
+            raise PullError(f"sub_id {sid} already belongs to another committee or period")
+        if sid in current:
+            check_existing(row, current[sid])
+    gone = known - current.keys()
+    if gone:
+        record_replacements(saved, committee_id, period, current)
+    if gone or additions:
+        kept = [row for row in saved if row["sub_id"] not in gone]
+        common.write_rows_atomic(paths.RAW_FILINGS, COLUMNS, kept + list(additions.values()))
+    logger.info("[DONE] %s / %s: new=%s removed=%s", committee_id, period, len(additions), len(gone))
+
+
+def check_existing(saved: dict, reported: dict) -> None:
+    """Reject conflicting transactions before publishing any changes."""
+    sid = saved["sub_id"]
+    amount = "contribution_receipt_amount"
+    if read_amount(sid, saved[amount]) != reported[amount] or saved["transaction_id"] != reported["transaction_id"]:
+        raise PullError(f"sub_id {sid} changed transaction or amount; review before updating")
 
 
 def _build_query(committee_id: str, period: int) -> dict:
@@ -115,15 +129,15 @@ def _build_query(committee_id: str, period: int) -> dict:
     }
 
 
-def read_saved_ids(committee_id: str, period: int) -> set[str]:
-    """Return the filing IDs saved for this committee and period."""
-    if not paths.RAW_FILINGS.exists() or paths.RAW_FILINGS.stat().st_size == 0:
-        return set()
+def read_saved_rows() -> list[dict]:
+    """Read saved filings after checking the header."""
+    if not paths.RAW_FILINGS.exists() or not paths.RAW_FILINGS.stat().st_size:
+        return []
     with open(paths.RAW_FILINGS, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames != COLUMNS:
-            raise PullError(f"{paths.RAW_FILINGS} has other columns than a pulled row: {reader.fieldnames}")
-        return {row["sub_id"] for row in _select_period_rows(list(reader), committee_id, period)}
+            raise PullError(f"Unexpected columns in {paths.RAW_FILINGS}: {reader.fieldnames}")
+        return list(reader)
 
 
 def _select_period_rows(rows: list[dict], committee_id: str, period: int) -> list[dict]:
@@ -203,41 +217,35 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
         return backoff
 
 
-def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
-    """Append new filings; return counts, listed IDs, the FEC's count."""
-    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
-    current_ids, filings_in_period = set(), None
-    with open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
-        writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
-        if handle.tell() == 0:
-            writer.writeheader()
+def scan_period(pages: Iterator[dict], committee: str, period: int) -> dict[str, dict]:
+    """Check the complete scan before writing any filings."""
+    current = {}
+    expected = None
+    transactions = set()
+    with tqdm(desc=f"{committee}/{period}", unit="pg") as progress:
         for page in pages:
-            filings_in_period = (page.get("pagination") or {}).get("count") or filings_in_period
-            if filings_in_period:
-                progress.total = math.ceil(filings_in_period / PER_PAGE)
+            count = (page.get("pagination") or {}).get("count")
+            if not isinstance(count, int) or (expected is not None and count != expected):
+                raise PullError("Missing or changing FEC count")
+            expected = count
+            progress.total = math.ceil(count / PER_PAGE)
             progress.update(1)
-            counts["pages"] += 1
-            _write_page(page.get("results", []), writer, known, counts, current_ids)
-            handle.flush()
-    return counts, current_ids, filings_in_period
-
-
-def _write_page(
-    results: list[dict], writer: csv.DictWriter, known: set[str], counts: dict, current_ids: set[str]
-) -> None:
-    """Write one page's new filings; count the others."""
-    for result in results:
-        sub_id = str(result.get("sub_id") or "").strip()
-        if not sub_id:
-            counts["no_sub_id"] += 1
-            continue
-        current_ids.add(sub_id)
-        if sub_id in known:
-            counts["skipped"] += 1
-        else:
-            known.add(sub_id)
-            writer.writerow(build_raw_row(sub_id, result))
-            counts["new"] += 1
+            for result in page.get("results", []):
+                sid = str(result.get("sub_id") or "").strip()
+                if not sid or sid in current:
+                    raise PullError(f"Missing or duplicate sub_id {sid}")
+                if result.get("committee_id") != committee or str(result.get("two_year_transaction_period")) != str(
+                    period
+                ):
+                    raise PullError(f"Unexpected committee or period for sub_id {sid}")
+                transaction = result.get("transaction_id")
+                if not transaction or transaction in transactions:
+                    raise PullError(f"Missing or duplicate transaction for sub_id {sid}")
+                transactions.add(transaction)
+                current[sid] = build_raw_row(sid, result)
+    if len(current) != expected:
+        raise PullError(f"Incomplete scan: saw {len(current)} of {expected} filings")
+    return current
 
 
 def build_raw_row(sub_id: str, result: dict) -> dict:
@@ -262,14 +270,15 @@ def read_amount(sub_id: str, amount: object) -> Decimal:
         raise PullError(f"sub_id {sub_id} has the amount {amount!r}, not a number") from error
     if not value.is_finite():
         raise PullError(f"sub_id {sub_id} has the amount {amount!r}, not a number")
+    if value != value.quantize(Decimal("0.01")):
+        raise PullError(f"sub_id {sub_id} has a fractional cent")
     return value
 
 
-def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:
-    """Drop saved filings the FEC no longer lists."""
-    saved = common.read_rows(paths.RAW_FILINGS)
+def record_replacements(saved: list[dict], committee_id: str, period: int, current_ids: dict[str, dict]) -> None:
+    """Record withdrawals and move anchors to replacement transactions."""
     in_period = _select_period_rows(saved, committee_id, period)
-    successor = {row["transaction_id"]: row["sub_id"] for row in in_period if row["sub_id"] in current_ids}
+    successor = {row["transaction_id"]: sid for sid, row in current_ids.items()}
     gone = [row for row in in_period if row["sub_id"] not in current_ids]
     if not gone:
         return
@@ -286,7 +295,6 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
                 [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
             )
     _move_anchors({old: new for old, new in new_id_of.items() if new})
-    common.write_rows_atomic(paths.RAW_FILINGS, COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 

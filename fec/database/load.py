@@ -2,6 +2,7 @@
 
 import argparse
 import time
+from decimal import Decimal
 from typing import Any
 
 import pandas as pd
@@ -143,6 +144,7 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
 
     logger.info("[5/5] Checking totals, updating views and read access")
     check_loaded_totals(cursor, df)
+    check_loaded_filings(cursor, df)
     tables.set_id_sequences(cursor)
     refresh_donor_profiles(cursor)
     grant_read_access(cursor)
@@ -210,13 +212,48 @@ def check_loaded_totals(cursor: Any, df: pd.DataFrame) -> None:
     cursor.execute(
         "SELECT committee_id, election_cycle, count(*), sum(amount) FROM contributions GROUP BY 1, 2 ORDER BY 1, 2"
     )
-    loaded = [(committee, cycle, count, round(float(total), 2)) for committee, cycle, count, total in cursor.fetchall()]
-    totals = df.groupby(["committee_id", "two_year_transaction_period"])["contribution_receipt_amount"].agg(
-        ["count", "sum"]
+    loaded = cursor.fetchall()
+    totals = (
+        df.assign(amount=df["contribution_receipt_amount"].map(exact_amount))
+        .groupby(["committee_id", "two_year_transaction_period"])["amount"]
+        .agg(["count", "sum"])
     )
-    filed = [(*group, count, round(total, 2)) for group, count, total in totals.itertuples(name=None)]
+    filed = [(*group, count, total) for group, count, total in totals.itertuples(name=None)]
     if loaded != filed:
         raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")
+
+
+def exact_amount(value: object) -> Decimal:
+    """Keep the signed amount, rejecting fractions of cents."""
+    amount = Decimal(str(value))
+    if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):
+        raise ValueError(f"Invalid amount: {value}")
+    return amount
+
+
+def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
+    """Match every loaded transaction to its cleaned source."""
+    columns = [
+        "sub_id",
+        "transaction_id",
+        "recipient_committee",
+        "two_year_transaction_period",
+        "contribution_receipt_amount",
+        "donor_key",
+    ]
+    expected = {
+        str(sid): (transaction, committee, int(period), exact_amount(amount), key)
+        for sid, transaction, committee, period, amount, key in df[columns].itertuples(index=False, name=None)
+    }
+    cursor.execute("""
+        SELECT c.sub_id, c.transaction_id, cm.committee_short, c.election_cycle, c.amount, d.donor_key
+        FROM contributions c JOIN committees cm USING (committee_id) JOIN donors d USING (donor_id)
+    """)
+    for sid, *actual in cursor.fetchall():
+        if expected.pop(str(sid), None) != tuple(actual):
+            raise RuntimeError(f"Loaded filing differs from cleaned sub_id {sid}")
+    if expected:
+        raise RuntimeError(f"Missing loaded sub_id {next(iter(expected))}")
 
 
 def refresh_donor_profiles(cursor: Any) -> None:
