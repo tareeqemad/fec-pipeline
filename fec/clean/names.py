@@ -101,7 +101,9 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
     first = re.sub(r"\b([A-Z])\.(?=[A-Z]{2})", r"\1. ", first)
     parts = [part.strip() for part in name.split(",")]
     last, first = _read_surname_and_given_name(parts, last, first)
-    given = _drop_titles(first.split())
+    given = first.split()
+    while len(given) > 1 and given[0].replace(".", "") in _TITLES:
+        given.pop(0)
     first = " ".join(given)
     last = _drop_endings(last)
     if first == last and " " in first:
@@ -129,13 +131,6 @@ def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tup
     if not last and len(parts) == 2:
         return parts[0], first
     return last, first
-
-
-def _drop_titles(given: list[str]) -> list[str]:
-    """Drop a title before the given name."""
-    while len(given) > 1 and given[0].replace(".", "") in _TITLES:
-        given.pop(0)
-    return given
 
 
 def _drop_endings(last: str) -> str:
@@ -183,13 +178,11 @@ def _name_businesses(names: pd.Series, kinds: pd.Series, company_names: work.Com
 
 def _name_business(name: str, kind: str, organization: bool, company_names: work.CompanyNames) -> str:
     """Return one organization's or committee's reviewed name."""
+    if organization:
+        return work.get_reviewed_employer_name(name, company_names) or name
     reviewed = work.get_documented_employer_name(name, company_names)
     if reviewed is not None:
-        named = reviewed
-    elif organization:
-        named = work.get_reviewed_employer_name(name, company_names)
-    elif kind == "COMMITTEE/PAC" and not _FOR_STATE_RE.search(name):
-        named = common.LEGAL_SUFFIX_RE.sub("", name).strip()
-    else:
-        named = name
-    return named or name
+        return reviewed or name
+    if kind == "COMMITTEE/PAC" and not _FOR_STATE_RE.search(name):
+        return common.LEGAL_SUFFIX_RE.sub("", name).strip() or name
+    return name

@@ -1068,3 +1068,44 @@ copies. The committed 10,166-filing sample and its expected output stayed unchan
 
 The separate main reference run took 349.93 seconds and peaked at 806.32 MiB while other tests ran.
 Timing varied enough that these measurements do not establish a consistent speed improvement over a2974f3.
+
+## Matching and address audit (2026-12-18)
+
+One confirmed individual and one held group have the same cleaned street in two states within their
+respective groups. The confirmed case is the open question in the archive under "One street rule for
+matching and the proof" (2026-12-15). In the reference CSV it is records 100463 and 108700, counting
+the header as record 1. The raw name, committee and amount match. The two dates are 29 days apart,
+the occupations differ and the cached points are about 4,133 km apart. Shared street proof joined
+the profiles automatically. The house report groups by donor and state, so it misses this pair in
+both runs. Keep this case open for independent review. No decision about identity was made here.
+
+Before address alignment, 245 same-name ZIP profiles (3,258 receipts) had multiple street readings
+without a cross-street match on street proof or employer and state. Four automatic joins shared a
+PO box without a shared ZIP or matching employer. These are review signals, not measured errors.
+All 855 active merge rules have a source link. Eleven have notes and links but blank evidence cells.
+The new test checks link presence only. Six address fixes (CSV records 59 through 64) cite only
+the word census. No external evidence was revalidated.
+
+Five accepted Census points would fail the current house check on their cached non-exact text.
+Two omit a letter before or after the house digits (39 receipts), three differ in ZIP (3 receipts).
+Cache reuse does not repeat that check. For latest individual addresses, 19,281 have points, 443
+rely on ZIP centers and 12 have neither. The profile view does not distinguish the fallback.
+
+The frozen sample retains all 10,166 IDs from 9174616. Selection first diverged at 2d5bde3 when
+the rule references changed. The current selection shares 5,626 IDs, drops 4,540 and adds 4,614.
+The seed stayed at 7 but the targeted groups and remaining pool changed. A separate comparison
+of the frozen expected rows against the full output found six different donor key cells across four
+groups. Using the current key cache in memory removed all six differences. Group membership among
+the sampled receipts was unchanged. The fixtures were left intact.
+
+Shared street parsing, fewer repeated name comparisons and collecting donors only for missing map
+results reduced production Python from 5,184 to 5,160 lines and total McCabe from 796 to 790.
+One repeated three-line block remains. The tests grew from 809 to 816 lines. SQL stayed at 338.
+All 43 tests passed. The 2,576 successful profile joins, address alignment flags, 228,031 rows
+across 22 fields, five reports, 12 rejection messages and 406,891 prepared insert rows matched
+a2ced9c. The loader ran against a recording cursor. No live database was changed.
+
+| Clean and cached geocode, one run with overlapping audit tasks | a2ced9c | a4967ce | This pass |
+| --- | ---: | ---: | ---: |
+| Wall seconds | 440.09 | 190.22 | 169.71 |
+| Peak working set in MiB | 806.61 | 442.25 | 441.40 |

@@ -140,31 +140,24 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
     """Return each filing's facts as proof compares them."""
     streets = common.fill_text(filings["contributor_street_1"])
-    read = {street: _get_street_as_proof(street) for street in streets.unique()}
-    bare = {street: _get_street_as_proof(street, with_type=False) for street in streets.unique()}
+    distinct = streets.unique()
+    proof_streets = streets.map({street: addresses.get_street_reading(street) for street in distinct})
+    bare = streets.map({street: addresses.get_street_reading(street, with_type=False) for street in distinct})
     zip5s = common.fill_text(filings["contributor_zip"])
-    proof_streets = streets.map(read)
     employers = common.fill_text(employers)
     names = common.fill_text(filings["contributor_name"])
     return pd.DataFrame(
         {
             "streets": proof_streets,
             "zip5s": zip5s,
-            "employers": employers.map(lambda employer: normalize_employer(employer) if employer else ""),
-            "typed_streets_bare": streets.map(lambda street: "" if bare[street] == read[street] else bare[street]),
+            "employers": employers.map(normalize_employer),
+            "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
             "states": common.fill_text(filings["contributor_state"]),
             "first_names": names.map(lambda name: read_filed_name(name).first),
             "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
         index=filings.index,
     )
-
-
-def _get_street_as_proof(street: str, *, with_type: bool = True) -> str:
-    """Read a street as proof: house number and reading."""
-    if street.isdigit():
-        return ""
-    return addresses.get_street_reading(street, with_type=with_type) if addresses.get_house_number(street) else street
 
 
 @cache
@@ -181,11 +174,11 @@ def may_first_names_match(name_key_a: str, name_key_b: str) -> bool:
         return False
     if share_a_full_name(first_a, first_b):
         return True
-    distance = Levenshtein.distance(first_a, first_b)
-    if distance <= 1 and min(len(first_a), len(first_b)) >= SHORTEST_FIRST_NAME_COMPARED:
-        return True
-    short, long = (first_a, first_b) if len(first_a) <= len(first_b) else (first_b, first_a)
-    return len(short) >= SHORTEST_FIRST_NAME_COMPARED and long.startswith(short) and distance == SHORT_FORM_LETTERS_LESS
+    short, long = sorted((first_a, first_b), key=len)
+    if len(short) < SHORTEST_FIRST_NAME_COMPARED:
+        return False
+    distance = Levenshtein.distance(short, long)
+    return distance <= 1 or (long.startswith(short) and distance == SHORT_FORM_LETTERS_LESS)
 
 
 def share_a_full_name(first_a: str, first_b: str) -> bool:

@@ -274,11 +274,12 @@ def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:
         return True
     if len(rest) < SHORTEST_PLACE_TEXT:
         return False
-    for name in (city, *_get_zip_city_names(zipcode)):
-        cut_word = any(word.startswith(rest) for word in name.split())
-        if cut_word or name.endswith(rest) or common.keep_letters(name).startswith(letters):
-            return True
-    return False
+    return any(
+        any(word.startswith(rest) for word in name.split())
+        or name.endswith(rest)
+        or common.keep_letters(name).startswith(letters)
+        for name in (city, *_get_zip_city_names(zipcode))
+    )
 
 
 def _is_unit_with_id(text: str, state: str, zipcode: str) -> bool:
@@ -540,6 +541,10 @@ def is_city_in_zip(city: str, zipcode: str) -> bool:
 
 def get_street_reading(street: str, *, with_type: bool = True) -> str:
     """Read a street so two spellings read the same."""
+    if street.isdigit():
+        return ""
+    if not get_house_number(street):
+        return street
     first_word, *filed_words = street.split()
     number = common.keep_letters_and_digits(first_word)
     digits = re.match(r"\d*", number).group()
@@ -610,7 +615,7 @@ def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> 
 
 def _make_house_key(place: pd.Series, street: pd.Series) -> pd.Series:
     """Return each filing's place and street reading as one key."""
-    readings = {text: get_street_reading(text) if get_house_number(text) else text for text in street.unique()}
+    readings = {text: get_street_reading(text) for text in street.unique()}
     key = place + "|" + street.map(readings)
     return key.where(~place.str.contains("||", regex=False) & street.ne("") & ~street.str.isdigit(), "")
 
@@ -653,13 +658,11 @@ def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
 
 
 def _take_most_filed(
-    df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series, preferred: pd.Series | None = None
+    df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series, preferred: pd.Series | bool = False
 ) -> None:
     """Give filings sharing a key the spelling filed most."""
     values = common.fill_text(df[column])
     filed = eligible & values.ne("")
-    if preferred is None:
-        preferred = pd.Series(False, index=df.index)
     counts = pd.DataFrame({"key": key, "value": values, "preferred": preferred})[filed]
     counts = counts.value_counts().rename("n").reset_index()
     counts["length"] = counts["value"].str.len()

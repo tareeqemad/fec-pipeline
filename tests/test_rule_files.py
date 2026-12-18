@@ -28,6 +28,13 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
     )
 
 
+def test_every_active_merge_has_a_source_link():
+    rows = rules.read_rule_rows(paths.IDENTITY_RULES)
+    for row in common.select_action_rows(rows, "merge_keys"):
+        if row["review_status"] != "proposed":
+            assert re.search(r"https?://[^/\s]+", row["source"]), row["where"]
+
+
 def test_every_link_to_the_fec_individual_contributions_names_its_period():
     for name in rules.RULE_FILES:
         for row in rules.read_rule_rows(paths.RULES_DIR / name):

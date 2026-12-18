@@ -130,28 +130,20 @@ def _combine_abbreviations(groups: dict, words: list[list[str]]) -> None:
     first_words = [tokens[0] if tokens else "" for tokens in words]
     for key in sorted(groups, key=lambda group_key: len(group_key[1])):
         initials = {token for position in groups[key] for token in words[position][1:] if len(token) == 1}
-        fuller = [
-            other
-            for other in groups
-            if other[0] == key[0] and key[1] < other[1] and all(word[0] in initials for word in other[1] - key[1])
-        ]
-        if not fuller and not initials:
-            fuller = _find_fuller_form_filed_often(key, groups, first_words)
+        candidates = [other for other in groups if other[0] == key[0] and key[1] < other[1]]
+        if initials:
+            fuller = [other for other in candidates if all(word[0] in initials for word in other[1] - key[1])]
+        else:
+            fuller = _find_fuller_form_filed_often(key, candidates, groups, first_words)
         if fuller:
             groups[max(fuller, key=lambda group_key: len(groups[group_key]))] += groups.pop(key)
 
 
-def _find_fuller_form_filed_often(key: tuple, groups: dict, first_words: list[str]) -> list:
+def _find_fuller_form_filed_often(key: tuple, candidates: list, groups: dict, first_words: list[str]) -> list:
     """Return the one fuller form the donor files often."""
     own_first_words = {first_words[position] for position in groups[key]}
     other_first_words = set(first_words) - own_first_words
-    fuller = [
-        other
-        for other in groups
-        if other[0] == key[0]
-        and key[1] < other[1]
-        and own_first_words & {first_words[position] for position in groups[other]}
-    ]
+    fuller = [other for other in candidates if any(first_words[i] in own_first_words for i in groups[other])]
     if len(fuller) != 1:
         return []
     added_words = fuller[0][1] - key[1]
@@ -179,9 +171,7 @@ def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dic
     best = max(rank, key=rank.get)
     plain_best = _drop_repeated_asides(best, asides)
     balanced_aside = "(" in best and _strip_asides(best) == plain_best and best.count("(") == best.count(")")
-    if plain_best == best or balanced_aside:
-        return best
-    return plain_best
+    return best if balanced_aside else plain_best
 
 
 def _choose_first_word(first_words: list[str]) -> str:

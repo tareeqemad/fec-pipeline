@@ -157,9 +157,7 @@ def check_with_census(address_keys: list[str], cache: dict) -> None:
 def ask_census_batch(address_keys: list[str]) -> dict[str, dict]:
     """Check addresses in one Census batch request."""
     lines = io.StringIO()
-    writer = csv.writer(lines)
-    for number, key in enumerate(address_keys):
-        writer.writerow([number, *key.split("|")])
+    csv.writer(lines).writerows([number, *key.split("|")] for number, key in enumerate(address_keys))
     files = {"addressFile": ("addresses.csv", lines.getvalue(), "text/csv")}
     data = {"benchmark": "Public_AR_Current"}
     response = _send_request(
@@ -371,14 +369,14 @@ def _find_addresses_no_map_found(
     read = {common.join_address_key(row["street"], row["city"], row["state"], row["zip"]) for row in left_as_filed}
     first_sub_id = df.loc[address_keys.index, "sub_id"].groupby(address_keys).first()
     donors_at = df.loc[address_keys.index, "donor_key"].groupby(address_keys)
-    donors = donors_at.agg(lambda found: " ".join(sorted(set(found))))
     rows = []
     for key in filings.index:
         entry = cache.get(key, {})
         missed = entry.get("lookup_status") == "not_found" or entry.get("census_check") in CENSUS_MISSES
         if missed and can_have_point(key) and key not in read and get_accepted_coordinates(key, entry) is None:
             place = dict(zip(("street", "city", "state", "zip"), key.split("|"), strict=True))
-            found_by = {"filings": filings[key], "donor_keys": donors[key], "sub_id": first_sub_id[key]}
+            donors = " ".join(sorted(set(donors_at.get_group(key))))
+            found_by = {"filings": filings[key], "donor_keys": donors, "sub_id": first_sub_id[key]}
             rows.append({"reason": "no_map", **place, **_get_census_result(entry), **found_by})
     return rows
 

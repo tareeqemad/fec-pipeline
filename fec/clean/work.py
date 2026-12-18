@@ -338,11 +338,10 @@ def read_status_word(text: str) -> str | None:
 
 def _names_the_filer(text: str, first: str, last: str) -> bool:
     """Say whether a text is the filer's own name."""
-    own = common.get_name_words_without_initials(first, last)
+    given = common.get_name_words_without_initials(first)
+    own = given | common.get_name_words_without_initials(last)
     return (
-        bool(common.get_name_words_without_initials(first))
-        and common.get_name_words_without_initials(text) == own
-        and (not common.LEGAL_SUFFIX_RE.search(text))
+        bool(given) and common.get_name_words_without_initials(text) == own and not common.LEGAL_SUFFIX_RE.search(text)
     )
 
 
