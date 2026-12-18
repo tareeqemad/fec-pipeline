@@ -78,11 +78,7 @@ _TYPE_TOKENS = common.get_words("type_tokens")
 # NORTH and N are one direction, written N.
 _DIRECTIONS = {**DIRECTIONAL_REPLACEMENTS, **{short: short for short in DIRECTIONAL_REPLACEMENTS.values()}}
 _SHORT_DIRECTIONS = sorted(set(DIRECTIONAL_REPLACEMENTS.values()), key=len, reverse=True)
-_STREET_WORDS = {
-    **common.get_word_map("address_number"),
-    **common.get_word_map("address_ordinal"),
-    **common.get_word_map("address_street_word"),
-}
+_STREET_WORDS = {**_NUMBERS, **_ORDINALS, **common.get_word_map("address_street_word")}
 
 _UNIT_DESIGNATOR_RE = re.compile(r"#|\b(?:" + "|".join(common.get_ordered_words("unit_designators")) + r")\b\.?")
 _FLOOR_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("floor_words")) + r")\b\.?")
@@ -220,10 +216,10 @@ def look_up_zip(zipcode: str) -> tuple[str, tuple[str, ...]]:
 
 def _is_shortening(short: str, full: str) -> bool:
     """Say whether one city name shortens another."""
-    pairs = list(zip(short.split(), full.split(), strict=False))
-    if len(short.split()) != len(full.split()) or short == full:
+    words, full_words = short.split(), full.split()
+    if len(words) != len(full_words) or short == full:
         return False
-    for word, whole in pairs:
+    for word, whole in zip(words, full_words, strict=True):
         letters = iter(whole)
         if word[0] != whole[0] or not all(char in letters for char in word):
             return False
@@ -247,10 +243,17 @@ def standardize_street(street_1: str, street_2: str, city: str, state: str, zipc
         return second
     one = first if first is not None else (street_1, "")
     two = second if second is not None else _read_unnamed_second_line(street_2)
-    if one[0] and two[0] and two[0] != one[0]:
-        return one[0], " ".join(part for part in (one[1], *two) if part)
-    units = dict.fromkeys((one[1], two[1]))
-    return one[0] or two[0], " ".join(part for part in units if part)
+    return _combine_lines(one, two)
+
+
+def _combine_lines(one: tuple[str, str], two: tuple[str, str]) -> tuple[str, str]:
+    """Keep distinct streets and remove repeated units."""
+    street, unit = one
+    other_street, other_unit = two
+    if street and other_street and street != other_street:
+        return street, " ".join(filter(None, (unit, other_street, other_unit)))
+    units = dict.fromkeys((unit, other_unit))
+    return street or other_street, " ".join(filter(None, units))
 
 
 def _has_unit_word(text: str) -> bool:
@@ -329,17 +332,15 @@ def parse_line(line: str) -> tuple[str, str] | None:
     text, _, after_hash = text.partition("#")
     tagged = [(word.strip(" ,.;"), label) for word, label in usaddress.parse(text.strip())]
     cut = _find_street_end(tagged)
-    street_words = [(word, "StreetName" if label == "StreetNameNumber" else label) for word, label in tagged[:cut]]
+    street_words, unit_words = tagged[:cut], tagged[cut:]
+    if any(not label.startswith(("Occupancy", "Subaddress")) for _, label in unit_words):
+        return None
     street = _build_street(street_words)
-    unit_words = [word for word, _ in tagged[cut:]]
+    if street is None:
+        return None
     hash_unit = "#" + after_hash if after_hash.strip() else ""
-    unit = _build_unit(" ".join([*unit_words, hash_unit]))
-    has_number = any(label == "AddressNumber" for _, label in tagged[:cut])
-    if (
-        street is None
-        or any(not label.startswith(("Occupancy", "Subaddress")) for _, label in tagged[cut:])
-        or (street and unit and not has_number)
-    ):
+    unit = _build_unit(" ".join([word for word, _ in unit_words] + [hash_unit]))
+    if street and unit and not any(label == "AddressNumber" for _, label in street_words):
         return None
     return (street, unit) if street or unit else None
 
@@ -370,39 +371,41 @@ def _find_street_end(tagged: list[tuple[str, str]]) -> int:
     return cut + 1
 
 
-def _build_street(tagged: list) -> str | None:
+def _build_street(tagged: list[tuple[str, str]]) -> str | None:
     """Write the street from parsed words, or None."""
-    labels = [label for _, label in tagged]
-    street_words = [word for word, _ in tagged]
+    labels = ["StreetName" if label == "StreetNameNumber" else label for _, label in tagged]
     if any(not label.startswith(("AddressNumber", "StreetName")) for label in labels):
         return None
-    if (
-        "StreetNamePostType" not in labels
-        and labels[-2:] == ["StreetName", "StreetName"]
-        and street_words[-1] in STREET_TYPE_ABBREVIATIONS
-    ):
+    ends_in_type = bool(tagged) and tagged[-1][0] in STREET_TYPE_ABBREVIATIONS
+    if ends_in_type and "StreetNamePostType" not in labels and labels[-2:] == ["StreetName", "StreetName"]:
         labels[-1] = "StreetNamePostType"
-    direction_is_name = (
-        len(street_words) - labels.count("AddressNumber") == 2 and street_words[-1] in STREET_TYPE_ABBREVIATIONS
-    )
-    for position, label in enumerate(labels):
-        last_of_run = position + 1 == len(labels) or labels[position + 1] != label
-        if label == "AddressNumber":
-            street_words[position] = _NUMBERS.get(street_words[position], street_words[position])
-        elif label.endswith("Directional") and "StreetName" in labels and not direction_is_name:
-            street_words[position] = DIRECTIONAL_REPLACEMENTS.get(street_words[position], street_words[position])
-        elif label.endswith("Type") and last_of_run:
-            if not (label == "StreetNamePreType" and street_words[position] in _NAME_WORDS_READ_AS_TYPES):
-                street_words[position] = STREET_TYPE_ABBREVIATIONS.get(street_words[position], street_words[position])
-        elif (
-            label == "StreetName"
-            and labels[position + 1 : position + 2] == ["StreetNamePostType"]
-            and "StreetNamePreType" not in labels
-            and position
-            and labels[position - 1] != "StreetName"
-        ):
-            street_words[position] = _write_ordinal(street_words[position])
-    return " ".join(_drop_type_typed_twice(street_words))
+    direction_is_name = ends_in_type and len(tagged) - labels.count("AddressNumber") == 2
+    shorten_direction = "StreetName" in labels and not direction_is_name
+    words = [_street_word(word, labels, i, shorten_direction) for i, (word, _) in enumerate(tagged)]
+    return " ".join(_drop_type_typed_twice(words))
+
+
+def _street_word(word: str, labels: list[str], i: int, shorten_direction: bool) -> str:
+    """Normalize one street word according to its neighbors."""
+    label = labels[i]
+    if label == "AddressNumber":
+        return _NUMBERS.get(word, word)
+    if label.endswith("Directional") and shorten_direction:
+        return DIRECTIONAL_REPLACEMENTS.get(word, word)
+    following = labels[i + 1] if i + 1 < len(labels) else None
+    if label.endswith("Type") and following != label:
+        if label == "StreetNamePreType" and word in _NAME_WORDS_READ_AS_TYPES:
+            return word
+        return STREET_TYPE_ABBREVIATIONS.get(word, word)
+    if (
+        label == "StreetName"
+        and following == "StreetNamePostType"
+        and i
+        and labels[i - 1] != "StreetName"
+        and "StreetNamePreType" not in labels
+    ):
+        return _write_ordinal(word)
+    return word
 
 
 def _write_ordinal(number: str) -> str:

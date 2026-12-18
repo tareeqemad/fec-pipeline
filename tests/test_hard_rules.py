@@ -6,9 +6,9 @@ from decimal import Decimal
 import pandas as pd
 import pytest
 
-from fec import changes, paths, pull
+from fec import changes, geocode, paths, pull
 from fec.database import load
-from fec.match import phases, proof
+from fec.match import donor_names, phases, proof
 from tests import rule_rows
 
 
@@ -287,3 +287,19 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"
+
+
+@pytest.mark.parametrize("firsts", [["SAM J", "SAM K"], ["SAM K", "SAM J"]])
+def test_equally_frequent_name_spellings_keep_the_first_filed(firsts):
+    assert donor_names.choose_donor_name(["SMITH", "SMITH"], firsts) == ("SMITH", firsts[0], "")
+
+
+def test_residential_building_is_a_house_but_a_residential_area_is_not():
+    address = {"house_number": "12", "state_code": "US-NY", "postcode": "10001"}
+    result = {"type": "residential", "address": address, "lat": "40.7", "lon": "-74.0"}
+    query = ("12 MAIN ST", "NY", "10001")
+    assert geocode._read_nominatim_answer([result], *query) is None
+    building = {**result, "category": "building"}
+    point = geocode._read_nominatim_answer([building], *query)
+    assert (point["lat"], point["lng"]) == (40.7, -74.0)
+    assert geocode._read_nominatim_answer([building], "13 MAIN ST", "NY", "10001") is None

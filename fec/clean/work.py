@@ -34,6 +34,7 @@ _SHORTEST_NAME_WITH_A_SLIP = 7
 _SHORTEST_NAME_WITH_TWO_SLIPS = 12
 # A box text this short or shorter names nothing.
 _LONGEST_TEXT_NAMING_NOTHING = 2
+_NON_JOB_VALUES = common.STATUS_WORDS | {""}
 
 
 @dataclass(frozen=True)
@@ -210,10 +211,13 @@ def build_occupations(rows: list[dict]) -> Occupations:
 
 def get_reviewed_employer_name(name: str, company_names: CompanyNames) -> str:
     """Return the reviewed spelling of an employer name."""
-    key = make_employer_rule_key(name)
-    if key in company_names.aliases:
-        return company_names.aliases[key]
-    return _tidy_employer_name(name)
+    return _employer_spelling(name, make_employer_rule_key(name), company_names)
+
+
+def _employer_spelling(name: str, key: str, company_names: CompanyNames) -> str:
+    """Prefer a reviewed alias to punctuation cleanup."""
+    alias = company_names.aliases.get(key)
+    return alias if alias is not None else _tidy_employer_name(name)
 
 
 def get_documented_employer_name(name: str, company_names: CompanyNames) -> str | None:
@@ -266,7 +270,7 @@ def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], wor
     status = _choose_status({in_employer.status, in_occupation.status})
     company = in_employer.company or in_occupation.company
     shown = in_occupation
-    if in_occupation.job in ("", *common.STATUS_WORDS) and in_employer.job not in ("", *common.STATUS_WORDS):
+    if in_occupation.job in _NON_JOB_VALUES and in_employer.job not in _NON_JOB_VALUES:
         shown = in_employer
     if shown.job:
         return company, shown.job, shown.category, status
@@ -279,12 +283,23 @@ def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str,
         return BoxReading()
     key = make_employer_rule_key(text)
     names_nothing = len(text) <= _LONGEST_TEXT_NAMING_NOTHING or not re.search(r"[A-Z]", text) or "@" in text
-    company = ""
-    if key in work_rules.company_names.companies or (
-        employer and not names_nothing and key in work_rules.company_names.employer_names
-    ):
-        company = get_reviewed_employer_name(text, work_rules.company_names)
-    occupations = work_rules.occupations
+    names = work_rules.company_names
+    known = key in names.companies or (employer and not names_nothing and key in names.employer_names)
+    company = _employer_spelling(text, key, names) if known else ""
+    occupation = _read_occupation(text, company, work_rules.occupations)
+    if occupation is not None:
+        return occupation
+    if company or names_nothing:
+        return BoxReading(company)
+    if _names_the_filer(text, *filer):
+        return BoxReading(status="SELF-EMPLOYED")
+    if employer:
+        return BoxReading(_employer_spelling(text, key, names))
+    return BoxReading(job=text)
+
+
+def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxReading | None:
+    """Read occupation rules before considering misspelled statuses."""
     if text in occupations.readings or text in occupations.statuses or text in occupations.categories:
         job = occupations.readings.get(text, "" if company else text)
         category = occupations.categories.get(text, "")
@@ -296,13 +311,7 @@ def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str,
     if slip:
         slip = occupations.statuses.get(slip, slip)
         return BoxReading(company, slip, slip, occupations.categories.get(slip, ""))
-    if company or names_nothing:
-        return BoxReading(company)
-    if _names_the_filer(text, *filer):
-        return BoxReading(status="SELF-EMPLOYED")
-    if employer:
-        return BoxReading(get_reviewed_employer_name(text, work_rules.company_names))
-    return BoxReading(job=text)
+    return None
 
 
 @cache
@@ -399,10 +408,11 @@ def _check_donor_rules(
 ) -> None:
     """Stop on donor rows that contradict other rows."""
     for (donor, variant), name in donor_rules.items():
-        pair = frozenset((variant, make_employer_rule_key(name)))
+        canonical = make_employer_rule_key(name)
+        pair = frozenset((variant, canonical))
         if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
             raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
-        if donor_rules.get((donor, make_employer_rule_key(name)), name) != name:
+        if donor_rules.get((donor, canonical), name) != name:
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
@@ -413,11 +423,10 @@ def _find_names_kept_apart_for_donors(anchors: dict[str, str], company_names: Co
 
 def _find_scoped_name(key: str, donor_key: str, scoped: dict[tuple[str, str], str], aliases: dict) -> str | None:
     """Return a donor's own reviewed name for a spelling."""
-    for spelling in (key, make_employer_rule_key(aliases.get(key, key))):
-        target = scoped.get((donor_key, spelling))
-        if target:
-            return target
-    return None
+    direct = scoped.get((donor_key, key))
+    if direct or key not in aliases:
+        return direct or None
+    return scoped.get((donor_key, make_employer_rule_key(aliases[key]))) or None
 
 
 def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> None:

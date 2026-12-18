@@ -168,7 +168,8 @@ def ask_census_batch(address_keys: list[str]) -> dict[str, dict]:
     results = {}
     for row in csv.reader(io.StringIO(response.text)):
         if len(row) >= 3 and row[0].isdigit():
-            results[address_keys[int(row[0])]] = _read_census_batch_row(row, address_keys[int(row[0])])
+            key = address_keys[int(row[0])]
+            results[key] = _read_census_batch_row(row, key)
     return results
 
 
@@ -182,9 +183,9 @@ def _send_request(
             response = requests.request(method, url, timeout=timeout, **request)
             if response.ok:
                 return response
-            if response.status_code != 429 and response.status_code < 500:
-                raise GeocoderUnavailableError(f"{service} HTTP {response.status_code}")
             last_error = f"{service} HTTP {response.status_code}"
+            if response.status_code != 429 and response.status_code < 500:
+                raise GeocoderUnavailableError(last_error)
         except requests.exceptions.RequestException as error:
             last_error = f"{service} {type(error).__name__}"
         if attempt < RETRIES:
@@ -267,10 +268,7 @@ def _look_up_and_record(key: str, cache: dict) -> str:
     else:
         entry = entry if get_accepted_coordinates(key, entry) is not None else None
         outcome = "found" if entry else "not_found"
-    recorded = dict(cache.get(key, {}))
-    recorded.update(entry or {})
-    recorded["lookup_status"] = outcome
-    cache[key] = recorded
+    cache[key] = {**cache.get(key, {}), **(entry or {}), "lookup_status": outcome}
     return outcome
 
 
@@ -317,18 +315,25 @@ def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str)
     if not results:
         return None
     result = results[0]
-    category, kind = result.get("category", result.get("class", "")), result.get("type", "")
-    address_type = result.get("addresstype", "")
     address = result.get("address") or {}
     number = str(address.get("house_number") or "")
-    if category in _AREA_CATEGORIES or address_type in _AREA_TYPES or (kind in _AREA_TYPES and category != "building"):
+    if not _is_nominatim_house(result, number):
         return None
-    is_house = number or category in _PLACE_CATEGORIES or kind in _HOUSE_TYPES or address_type in _HOUSE_ADDRESS_TYPES
     found = (number, address.get("ISO3166-2-lvl4") or address.get("state_code"), address.get("postcode"))
-    if not is_house or not _is_same_house(street, state, zipcode, found):
+    if not _is_same_house(street, state, zipcode, found):
         return None
     country = str(address.get("country_code") or "").upper() or None
     return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": NOMINATIM_SOURCE, "country": country}
+
+
+def _is_nominatim_house(result: dict, number: str) -> bool:
+    """Reject area matches even when they carry house numbers."""
+    category = result.get("category", result.get("class", ""))
+    kind = result.get("type", "")
+    address_type = result.get("addresstype", "")
+    if category in _AREA_CATEGORIES or address_type in _AREA_TYPES or (kind in _AREA_TYPES and category != "building"):
+        return False
+    return bool(number) or category in _PLACE_CATEGORIES or kind in _HOUSE_TYPES or address_type in _HOUSE_ADDRESS_TYPES
 
 
 def apply_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) -> None:
@@ -385,17 +390,23 @@ def _get_census_result(entry: dict) -> dict:
     return {column: entry.get(column, "") for column in ("lookup_status", "census_check", "census_address")}
 
 
-def _find_houses_under_two_places(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
-) -> list[dict]:
-    """List one donor's house filed under two places."""
+def _reviewed_house_pairs(df: pd.DataFrame, left_as_filed: tuple[dict, ...]) -> set:
+    """Index reviewed house pairs regardless of filing order."""
     donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
     read = set()
     for row in left_as_filed:
         if row["other_street"]:
             donor, other_zip = donor_of_filing.get(row["anchor_sub_id"], ""), row["other_zip"] or row["zip"]
-            read |= {(donor, row["street"], row["zip"], row["other_street"], other_zip)}
-            read |= {(donor, row["other_street"], other_zip, row["street"], row["zip"])}
+            pair = frozenset(((row["street"], row["zip"]), (row["other_street"], other_zip)))
+            read.add((donor, pair))
+    return read
+
+
+def _find_houses_under_two_places(
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
+) -> list[dict]:
+    """List one donor's house filed under two places."""
+    read = _reviewed_house_pairs(df, left_as_filed)
     house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
     has_house = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
     filings = df[has_house].assign(key=address_keys[has_house])
@@ -404,7 +415,7 @@ def _find_houses_under_two_places(
         places = list(own.groupby(["contributor_street_1", "contributor_zip"]))
         places.sort(key=lambda place: (-len(place[1]), place[0]))
         for (place_a, filed_a), (place_b, filed_b) in combinations(places, 2):
-            if not _is_one_house_number(place_a[0], place_b[0]) or (donor, *place_a, *place_b) in read:
+            if not _is_one_house_number(place_a[0], place_b[0]) or (donor, frozenset((place_a, place_b))) in read:
                 continue
             first = filed_a.iloc[0]
             rows.append(

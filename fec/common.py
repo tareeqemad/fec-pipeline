@@ -53,36 +53,34 @@ NOT_A_LETTER_OR_DIGIT_RE = re.compile(r"[^A-Z0-9]")
 
 RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
 
-# The cleaned columns, in this order: what clean.py writes.
-CLEANED_COLUMNS = (
-    "sub_id",
-    "transaction_id",
-    "two_year_transaction_period",
-    "recipient_committee",
-    # who the donor is, from donor matching
-    "donor_key",
-    "entity_type",
-    "contributor_first_name",
-    "contributor_last_name",
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_city",
-    "contributor_state",
-    "contributor_zip",
-    "contributor_employer",
-    "contributor_occupation",
-    "occupation_category",
-    "contribution_receipt_date",
-    "contribution_receipt_amount",
-    "previous_employer",
-    "employer_status",
-)
+FILING_COLUMNS = ("sub_id", "transaction_id", "two_year_transaction_period")
 ADDRESS_COLUMNS = (
     "contributor_street_1",
     "contributor_street_2",
     "contributor_city",
     "contributor_state",
     "contributor_zip",
+)
+CONTRIBUTOR_COLUMNS = (
+    "contributor_first_name",
+    "contributor_last_name",
+    *ADDRESS_COLUMNS,
+    "contributor_employer",
+    "contributor_occupation",
+)
+RECEIPT_COLUMNS = ("contribution_receipt_date", "contribution_receipt_amount")
+
+# The cleaned columns, in this order: what clean.py writes.
+CLEANED_COLUMNS = (
+    *FILING_COLUMNS,
+    "recipient_committee",
+    "donor_key",
+    "entity_type",
+    *CONTRIBUTOR_COLUMNS,
+    "occupation_category",
+    *RECEIPT_COLUMNS,
+    "previous_employer",
+    "employer_status",
 )
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.

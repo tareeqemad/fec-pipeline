@@ -110,11 +110,11 @@ def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
 def check_leadership(people: pd.DataFrame) -> None:
     """Stop on a leadership.csv row that breaks a check."""
     names = people["first_name"] + " " + people["last_name"]
-    issues = [
-        f"{must_hold}: not for {names[breaking(people)].tolist()}"
-        for must_hold, breaking in LEADERSHIP_CHECKS
-        if breaking(people).any()
-    ]
+    issues = []
+    for must_hold, breaking in LEADERSHIP_CHECKS:
+        invalid = breaking(people)
+        if invalid.any():
+            issues.append(f"{must_hold}: not for {names[invalid].tolist()}")
     if issues:
         raise ValueError("leadership.csv: " + "; ".join(issues))
 

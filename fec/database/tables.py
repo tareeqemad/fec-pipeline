@@ -103,8 +103,9 @@ def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address
     employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
     employers["address_id"] = find_ids(employers[["name"]], offices[["employer_name", "address_id"]])
     insert_rows(cursor, "employers", employers)
-    df["employer_id"] = find_ids(df[["contributor_employer"]], employers[["name", "employer_id"]])
-    df["previous_employer_id"] = find_ids(df[["previous_employer"]], employers[["name", "employer_id"]])
+    employer_ids = employers[["name", "employer_id"]]
+    df["employer_id"] = find_ids(df[["contributor_employer"]], employer_ids)
+    df["previous_employer_id"] = find_ids(df[["previous_employer"]], employer_ids)
 
 
 def load_donor_links(cursor: Any, df: pd.DataFrame) -> None:

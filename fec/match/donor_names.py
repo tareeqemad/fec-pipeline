@@ -53,17 +53,23 @@ def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | N
     own = {token for last in lasts for token in _split_tokens(last)} | set(surname_words)
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
     given = [" ".join(word for word in first.split() if word not in surname_words) or first for first in firsts]
-    groups = _group_given_names(given, own, asides)
-    if len(groups) > 1:
-        filed = Counter()
-        for positions in groups.values():
-            filed[_choose_fullest_spelling([given[position] for position in positions], asides)] += len(positions)
-        shown_name = _choose_most_filed(filed, filed)
-    else:
-        shown_name = _choose_fullest_spelling([name for name in given if name], asides)
-    if initial and not (shown_name and initial[0] in _split_tokens(shown_name)):
+    first_words = {name: _get_first_word(name) for name in set(given)}
+    shown_name = _choose_given_name(given, own, asides, first_words)
+    if initial and initial not in _split_tokens(shown_name or ""):
         shown_name = f"{shown_name or ''} {initial}".strip()
-    return surname, shown_name, list_unlinked_first_names([_get_first_word(name) for name in given])
+    return surname, shown_name, list_unlinked_first_names([first_words[name] for name in given])
+
+
+def _choose_given_name(given: list[str], own: set, asides: set, first_words: dict[str, str]) -> str | None:
+    """Choose the fullest spelling from the most filed group."""
+    groups = _group_given_names(given, own | asides)
+    if len(groups) <= 1:
+        return _choose_fullest_spelling([name for name in given if name], asides, first_words)
+    filed = Counter()
+    for positions in groups.values():
+        spellings = [given[position] for position in positions]
+        filed[_choose_fullest_spelling(spellings, asides, first_words)] += len(positions)
+    return _choose_most_filed(filed, filed)
 
 
 def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
@@ -105,21 +111,25 @@ def _split_tokens(text: str) -> list:
     return common.WORD_TOKEN_RE.findall(text.upper())
 
 
-def _group_given_names(given: list[str], own: set, asides: set) -> dict:
+def _group_given_names(given: list[str], excluded: set) -> dict:
     """Group the given names by initial and other words."""
     groups = defaultdict(list)
-    for position, first in enumerate(given):
-        tokens = _split_tokens(first)
+    words = [_split_tokens(first) for first in given]
+    for position, tokens in enumerate(words):
         if not tokens:
             continue
-        others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in own and token not in asides)
+        others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in excluded)
         initial = min(proof.FULL_NAMES.get(tokens[0], {tokens[0]}))[0]
         groups[(initial, others)].append(position)
-    first_words = [(_split_tokens(first) or [""])[0] for first in given]
+    _combine_abbreviations(groups, words)
+    return groups
+
+
+def _combine_abbreviations(groups: dict, words: list[list[str]]) -> None:
+    """Fold abbreviated groups into fuller forms when supported."""
+    first_words = [tokens[0] if tokens else "" for tokens in words]
     for key in sorted(groups, key=lambda group_key: len(group_key[1])):
-        initials = {
-            token for position in groups[key] for token in _split_tokens(given[position])[1:] if len(token) == 1
-        }
+        initials = {token for position in groups[key] for token in words[position][1:] if len(token) == 1}
         fuller = [
             other
             for other in groups
@@ -129,7 +139,6 @@ def _group_given_names(given: list[str], own: set, asides: set) -> dict:
             fuller = _find_fuller_form_filed_often(key, groups, first_words)
         if fuller:
             groups[max(fuller, key=lambda group_key: len(groups[group_key]))] += groups.pop(key)
-    return groups
 
 
 def _find_fuller_form_filed_often(key: tuple, groups: dict, first_words: list[str]) -> list:
@@ -151,13 +160,12 @@ def _find_fuller_form_filed_often(key: tuple, groups: dict, first_words: list[st
     return fuller if filed_often and not names_another else []
 
 
-def _choose_fullest_spelling(spellings: list[str], asides: set) -> str | None:
+def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dict[str, str]) -> str | None:
     """Return the most filed first name, fullest middle names."""
     if not spellings:
         return None
-    first = _choose_first_word([_get_first_word(spelling) for spelling in spellings])
-    kept = [_replace_first_word(spelling, first) for spelling in spellings]
-    filed = Counter(kept)
+    first = _choose_first_word([first_words[name] for name in spellings])
+    filed = Counter(_replace_first_word(name, first_words[name], first) for name in spellings)
 
     rank = {}
     for spelling in filed:
@@ -167,7 +175,6 @@ def _choose_fullest_spelling(spellings: list[str], asides: set) -> str | None:
             plain == spelling,
             len(spelling) if plain == spelling else 0,
             filed[spelling],
-            -kept.index(spelling),
         )
     best = max(rank, key=rank.get)
     plain_best = _drop_repeated_asides(best, asides)
@@ -207,17 +214,20 @@ def _strip_asides(first: str) -> str:
     return " ".join(_ASIDE_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
 
 
-def _replace_first_word(spelling: str, first: str) -> str:
+def _replace_first_word(spelling: str, old: str, first: str) -> str:
     """Return the spelling with its first word replaced, initials aside."""
-    old = _get_first_word(spelling)
     return first + spelling[len(old) :] if first and len(old) > 1 and spelling.startswith(old) else spelling
 
 
 def _drop_repeated_asides(spelling: str, asides: set) -> str:
     """Drop words of a given name that repeat asides."""
     first, *rest = _strip_asides(spelling).split() or [""]
-    kept_words = (word for word in rest if not set(_split_tokens(word)) <= asides or not _split_tokens(word))
-    return " ".join([first, *kept_words])
+    kept = [first]
+    for word in rest:
+        tokens = _split_tokens(word)
+        if not tokens or not set(tokens) <= asides:
+            kept.append(word)
+    return " ".join(kept)
 
 
 def list_unlinked_first_names(first_words: list[str]) -> str:
