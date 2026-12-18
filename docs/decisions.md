@@ -954,3 +954,18 @@ Measured: 62 filings change (`changes.py --base main`), no donor joined or split
 reviewed `merge_keys` rows that join on a rare name and a move in time with no shared fact; an employer with many
 donors (AMAZON) counted as proof within one state; 632 employer and 154 address rows applied while their source says
 the owner has not read them; FEC line 15 processing-fee offsets.
+
+## The company and address rows nobody had read (2026-12-18)
+
+632 rows of `employer_rules.csv` and 154 of `address_rules.csv` were applied while their source said the owner had
+not read them. Four agents read each against the filings of the donor it names (who files each text, in which
+city, with which job; for an address, the forms the donor files at that number and ZIP), as the owner asked Fable
+to decide for him: what the filings prove stays, with `reviewed: <reason> <link>` added to its source; what is in
+doubt goes, and the filing stays as filed. Kept: 626 company rows and 152 address rows. Removed, in doubt: BNB REAL
+ESTATE into BNB REALTY PARTNERS, DELTA CHILDREN into DELTA ENTERPRISE, HARTFORD HEALTHCARE into its medical group
+(a system and its unit), JB CONSULTING ADVISORY into JB CONSULTING STRATEGIES, BURLINGTON into BURLINGTON STORES
+(one filing each, two jobs), RELATIVITY into RELATIVITY ODA LLC; the house number 76 on GOLDSTEIN, CHAVA's three
+CALLE ACE filings (one filing against three), and GOODSNYDER's Chicago filing moved to Deerfield (one filing). Six
+rows the agents first read as matching no filing do act, through the occupation box or another row (MARC BERN AND
+PARTNERS, SKY MANAGEMENT, ROCHESTER, EYE PHYSICIANS OF ORANGE COUNTY, two CEDARS-SINAI): they were read again and
+kept. Measured: 20 filings change (16 employers, 4 addresses), no donor joined or split.
