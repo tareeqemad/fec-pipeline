@@ -58,12 +58,12 @@ def number_rows(frame: pd.DataFrame, key: list[str], id_column: str) -> pd.DataF
 
 def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
     """Insert a frame into a table, names in normal capitals."""
-    rows = frame.copy()
+    rows = frame.copy(deep=False)
     for column in display_names.CASED_COLUMNS.get(table, ()):
         rows[column] = rows[column].map(display_names.case_name)
     values = rows.astype(object).where(rows.notna(), None).itertuples(index=False, name=None)
     sql = f"INSERT INTO {table} ({', '.join(rows.columns)}) VALUES %s"
-    execute_values(cursor, sql, list(values), page_size=ROWS_PER_STATEMENT)
+    execute_values(cursor, sql, values, page_size=ROWS_PER_STATEMENT)
 
 
 def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:

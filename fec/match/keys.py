@@ -2,7 +2,7 @@
 
 import hashlib
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, product
 
 import pandas as pd
 
@@ -11,6 +11,7 @@ from fec import common
 logger = common.get_logger(__name__)
 
 KEY_LENGTH = 12  # hex characters of a donor key
+_PLACE_COLUMNS = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
 
 
 @dataclass(frozen=True)
@@ -108,8 +109,7 @@ def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Seri
 
 def read_filed_places(filings: pd.DataFrame) -> pd.Series:
     """Return each filing's name, city, state and ZIP5."""
-    columns = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
-    places = filings[columns].map(common.uppercase_text)
+    places = filings[_PLACE_COLUMNS].map(common.uppercase_text)
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
 
@@ -153,36 +153,29 @@ def find_held_keys(identity_rules: IdentityRules) -> set[str]:
 
 def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """Stop on a donor with JR and SR, or separated."""
-    people = df[df["entity_type"].eq("INDIVIDUAL")]
+    columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]
+    people = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
     suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
-    for donor_key, filings in people.groupby("donor_key"):
-        pair = find_separated_places(filings, identity_rules)
-        if pair:
-            raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
-
-
-def find_separated_places(filings: pd.DataFrame, identity_rules: IdentityRules) -> tuple | None:
-    """Return two places of these filings kept apart, or None."""
-    for place_a, place_b in combinations(sorted(set(read_filed_places(filings))), 2):
-        if are_places_kept_apart({place_a}, {place_b}, identity_rules):
-            return place_a, place_b
-    return None
+    places = read_filed_places(people)
+    for donor_key, group in places.groupby(people["donor_key"]):
+        for pair in combinations(sorted(set(group)), 2):
+            if are_places_kept_apart({pair[0]}, {pair[1]}, identity_rules):
+                raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
 
 
 def are_places_kept_apart(places_a: set, places_b: set, identity_rules: IdentityRules) -> bool:
     """Say whether a separate row names a place per side."""
-    for place_a in places_a:
-        for place_b in places_b:
-            in_city = frozenset(((*place_a[:3], ""), (*place_b[:3], "")))
-            if (
-                frozenset((place_a[0], place_b[0])) in identity_rules.separate_names
-                or in_city in identity_rules.separate_places
-                or frozenset((place_a, place_b)) in identity_rules.separate_places
-            ):
-                return True
+    for place_a, place_b in product(places_a, places_b):
+        in_city = frozenset(((*place_a[:3], ""), (*place_b[:3], "")))
+        if (
+            frozenset((place_a[0], place_b[0])) in identity_rules.separate_names
+            or in_city in identity_rules.separate_places
+            or frozenset((place_a, place_b)) in identity_rules.separate_places
+        ):
+            return True
     return False
 
 

@@ -475,29 +475,19 @@ def clear_non_street(df: pd.DataFrame) -> None:
 def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
     """Apply each address rule to the filings it names."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
-    sub_ids = df["sub_id"]
-    before = df[list(FIXED.values())].fillna("")
-    written = pd.DataFrame(False, index=df.index, columns=list(FIXED.values()))
+    named = df["sub_id"].isin(address_rules["match_sub_id"])
+    street = df[FIXED["street"]].fillna("").isin(address_rules["match_street"])
+    before = df.loc[named | street, ["sub_id", *FIXED.values()]].fillna("")
+    written = pd.DataFrame(False, index=before.index, columns=list(FIXED.values()))
     unused, moved, idle = [], [], []
     for rule in address_rules.itertuples(index=False):
-        mask = _find_rule_filings(before, rule, sub_ids)
-        if not mask.any():
+        rows = _find_rule_filings(before, rule)
+        if rows.empty:
             unused.append(_describe(rule))
             continue
-        if rule.match_sub_id and not before.loc[mask, FIXED["street"]].eq(rule.match_street).all():
+        if rule.match_sub_id and not before.loc[rows, FIXED["street"]].eq(rule.match_street).all():
             moved.append(_describe(rule))
-        changes_a_cell = False
-        for field, column in FIXED.items():
-            value = getattr(rule, field)
-            if not value:
-                continue
-            if (mask & written[column]).any():
-                raise ValueError(f"{rule.where} writes {column} of a filing another rule writes")
-            written.loc[mask, column] = True
-            new = "" if value == common.CLEAR else value
-            changes_a_cell = changes_a_cell or before.loc[mask, column].ne(new).any()
-            df.loc[mask, column] = pd.NA if value == common.CLEAR else value
-        if not changes_a_cell:
+        if not _apply_address_fix(df, before, written, rows, rule):
             idle.append(_describe(rule))
     for message, rows in (
         ("%s address rules matched no filing: %s", unused),
@@ -508,18 +498,36 @@ def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
             logger.warning(message, len(rows), "; ".join(rows[:5]))
 
 
-def _find_rule_filings(standard_addresses: pd.DataFrame, rule: tuple, sub_ids: pd.Series) -> pd.Series:
+def _find_rule_filings(before: pd.DataFrame, rule: tuple) -> pd.Index:
     """Return the filings one address rule names."""
     if rule.match_sub_id:
-        return sub_ids.eq(rule.match_sub_id)
+        return before.index[before["sub_id"].eq(rule.match_sub_id)]
     mask = (
-        standard_addresses[FIXED["street"]].eq(rule.match_street)
-        & standard_addresses[FIXED["state"]].eq(rule.match_state)
-        & standard_addresses[FIXED["zip"]].eq(rule.match_zip)
+        before[FIXED["street"]].eq(rule.match_street)
+        & before[FIXED["state"]].eq(rule.match_state)
+        & before[FIXED["zip"]].eq(rule.match_zip)
     )
     if rule.match_unit:
-        mask &= standard_addresses[FIXED["unit"]].eq(rule.match_unit)
-    return mask
+        mask &= before[FIXED["unit"]].eq(rule.match_unit)
+    return before.index[mask]
+
+
+def _apply_address_fix(
+    df: pd.DataFrame, before: pd.DataFrame, written: pd.DataFrame, rows: pd.Index, rule: tuple
+) -> bool:
+    """Write one fix and report whether any cell changed."""
+    changed = False
+    for field, column in FIXED.items():
+        value = getattr(rule, field)
+        if not value:
+            continue
+        if written.loc[rows, column].any():
+            raise ValueError(f"{rule.where} writes {column} of a filing another rule writes")
+        written.loc[rows, column] = True
+        new = "" if value == common.CLEAR else value
+        changed = changed or before.loc[rows, column].ne(new).any()
+        df.loc[rows, column] = pd.NA if value == common.CLEAR else value
+    return changed
 
 
 def _describe(rule: tuple) -> str:
@@ -635,12 +643,12 @@ def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     house = _make_house_key(at_zip, street)
     _take_most_filed(df, "contributor_street_1", house, home & house.ne(""))
     street = common.fill_text(df["contributor_street_1"])
-    named = home & _make_house_key(at_zip, street).ne("") & street.map(get_house_number).ne("")
+    named = home & house.ne("") & street.map(get_house_number).ne("")
     named_streets = street[named].unique()
     readings = {text: get_street_reading(text) for text in named_streets}
-    typeless_readings = {text: get_street_reading(text, with_type=False) for text in named_streets}
-    typeless = at_zip + street.map(typeless_readings).fillna("")
-    typed = named & street.map(readings).ne(street.map(typeless_readings))
+    bare = street.map({text: get_street_reading(text, with_type=False) for text in named_streets})
+    typeless = at_zip + bare.fillna("")
+    typed = named & street.map(readings).ne(bare)
     typed_street = _find_the_one_value(typeless, street, typed)
     fill = named & ~typed & typed_street.notna()
     df.loc[fill, "contributor_street_1"] = typed_street[fill]

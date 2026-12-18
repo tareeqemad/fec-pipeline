@@ -7,8 +7,9 @@ import pandas as pd
 import pytest
 
 from fec import changes, geocode, paths, pull
-from fec.database import load
-from fec.match import donor_names, phases, proof
+from fec.clean import addresses
+from fec.database import load, tables
+from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
 
 
@@ -141,6 +142,39 @@ def test_a_held_filing_counts_toward_nobody():
     donor_keys, status = _keys(rows, {"action": "hold", "sub_id": "3", "group": "GOLDSTEIN, RICHARD | unproven"})
     assert donor_keys["1"] == donor_keys["2"] != donor_keys["3"]
     assert status == {"1": "confirmed", "2": "confirmed", "3": "held"}
+
+
+def test_separation_check_compares_places_only_within_each_donor():
+    filings = pd.DataFrame(_two_cities(), index=[8, 3])
+    separate = {"action": "separate", "name_a": "QUILLBERG, ROCHELLE", "name_b": "QUILLBERG, ROCHELLE"}
+    rules = rule_rows.identity_rules(separate)
+    keys.validate_donors(filings.assign(donor_key=["A", "B"]), rules)
+    with pytest.raises(ValueError, match="separation pair under A"):
+        keys.validate_donors(filings.assign(donor_key="A"), rules)
+
+
+def test_address_fixes_match_original_streets_and_explicit_filings():
+    filings = pd.DataFrame(_two_cities(), index=[7, 0])
+    fix = {"action": "fix", "match_state": "CA", "match_zip": "91316", "source": "test"}
+    first = fix | {"match_street": "1 ELM ST", "street": "3 ELM ST"}
+    later = fix | {"match_street": "3 ELM ST", "street": "5 ELM ST"}
+    moved = fix | {"match_street": "9 OAK ST", "match_sub_id": "602", "street": "4 OAK ST"}
+    rows = rule_rows.rule_rows("address_rules.csv", first, later, moved)
+    addresses.apply_address_rules(filings, addresses.build_address_fixes(rows))
+    assert filings["contributor_street_1"].tolist() == ["3 ELM ST", "4 OAK ST"]
+    conflict = first | {"match_sub_id": "601"}
+    rows = rule_rows.rule_rows("address_rules.csv", later, conflict)
+    with pytest.raises(ValueError, match="another rule writes"):
+        addresses.apply_address_rules(filings, addresses.build_address_fixes(rows))
+
+
+def test_insert_preserves_source_values_and_sends_sql_nulls(monkeypatch):
+    sent = []
+    monkeypatch.setattr(tables, "execute_values", lambda cursor, sql, rows, page_size: sent.extend(rows))
+    frame = pd.DataFrame({"first_name": ["JANE", pd.NA], "last_name": ["SMITH", "JONES"]})
+    tables.insert_rows(None, "donors", frame)
+    assert sent == [("Jane", "Smith"), (None, "Jones")]
+    assert frame.at[0, "first_name"] == "JANE"
 
 
 def _cleaned(*filings):

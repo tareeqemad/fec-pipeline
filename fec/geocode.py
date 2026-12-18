@@ -392,7 +392,7 @@ def _get_census_result(entry: dict) -> dict:
 
 def _reviewed_house_pairs(df: pd.DataFrame, left_as_filed: tuple[dict, ...]) -> set:
     """Index reviewed house pairs regardless of filing order."""
-    donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
+    donor_of_filing = common.map_donor_keys(df)
     read = set()
     for row in left_as_filed:
         if row["other_street"]:
@@ -410,8 +410,11 @@ def _find_houses_under_two_places(
     house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
     has_house = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
     filings = df[has_house].assign(key=address_keys[has_house])
+    by_state = ["donor_key", "contributor_state"]
+    places_per_donor = filings.groupby(by_state)[["contributor_street_1", "contributor_zip"]].transform("nunique")
+    multiple = filings[places_per_donor.gt(1).any(axis=1)]
     rows = []
-    for (donor, state), own in filings.groupby(["donor_key", "contributor_state"]):
+    for (donor, state), own in multiple.groupby(by_state):
         places = list(own.groupby(["contributor_street_1", "contributor_zip"]))
         places.sort(key=lambda place: (-len(place[1]), place[0]))
         for (place_a, filed_a), (place_b, filed_b) in combinations(places, 2):

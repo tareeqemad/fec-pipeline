@@ -983,3 +983,54 @@ as two donors until proof comes (54): the name and the timing alone, a common jo
 same-amount gift with no earmark memo (BARZA, REINES), a page that ties only one side, two places filing at the same
 time. Measured: 50 donor keys split, 625 filings and $1,116,471 take a second key; nothing joins. The 54 rows wait in
 `identity_proposals.csv` as `proposed_merge`.
+
+## Refactoring and output comparison (2026-12-18)
+
+Three reviewers checked cleaning, matching and database loading independently. The comparison used
+`origin/main` at `a2ced9c` and the starting point of this pass, `f688967`. The local `main` was older.
+
+- Address fixes use the original street or an explicit filing ID to select candidates. The full match still
+  runs on the original fields. A later fix cannot match a street written by an earlier one. Two writes to
+  the same cell still stop the run.
+- Names and work boxes reuse readings within a run. Donor-specific company rules only need filings of
+  the donors their anchors name. The separation guard compares distinct tuples of donor, suffix, name
+  and place. The matching criteria and the order of reviewed decisions stay the same.
+- The key cache takes the keys of confirmed people directly. Reports fetch groups on demand. The house
+  report skips donor and state groups with only one street and ZIP combination, which yield no pairs.
+- The quality gates pair each requirement with its failing rows and parse dates once. Synthetic invalid
+  input triggered the same 12 messages in the same order, including the missing rule anchor.
+- The loader passes an iterator to psycopg2 for paging. A capture in place of `execute_values` compared
+  the SQL and ordered values of 406,891 rows in 12 table loads, including the IDs and their lookup tables.
+  No live database was reset. SQL stayed unchanged. Latest address and latest employment have separate
+  selection and tie rules.
+
+| Measure | a2ced9c | f688967 | This pass |
+| --- | ---: | ---: | ---: |
+| Python lines in root commands and fec/ | 5,243 | 5,268 | 5,249 |
+| Python lines in tests/ | 814 | 832 | 866 |
+| SQL lines | 338 | 338 | 338 |
+| Highest McCabe complexity | 10 | 10 | 8 |
+| Sum of function complexities | 802 | 816 | 809 |
+| Distinct repeated three-line blocks | 11 | 3 | 2 |
+| Tests passed | 36 | 39 | 42 |
+| Clean, seconds | 179.66 | 202.66 | 51.43 |
+| Geocode from cache, seconds | 59.31 | 29.78 | 16.36 |
+| Peak clean working set, MiB | 806.43 | 806.85 | 442.03 |
+| Peak geocode working set, MiB | 311.47 | 303.36 | 281.57 |
+
+Line counts include comments and blanks. Complexity uses Ruff C901 with a threshold of zero on production
+Python. Repeated blocks count distinct overlapping windows within files that occur twice or more across
+production Python. Strip surrounding whitespace and skip blank, comment, import and docstring lines.
+The remaining repeats open error handlers and two name comparisons with different conditions.
+
+Timings are one sequential run per version on Windows with Python 3.12.10 and pandas 3.0.3, using the
+same raw data, key cache and map cache. Wall time includes module imports. Windows PeakWorkingSetSize
+was measured inside each Python process. Machine load varied, so the timings are indicative.
+The loader capture excludes PostgreSQL execution and is outside these timings.
+
+After the processing changes and again after the quality gate changes, `clean.py` and
+`geocode.py --cache-only` reproduced the reference file byte for byte. All 22 fields matched on 228,031
+unique sub_ids. The key cache, cleaned offices and five generated review reports matched as well.
+`changes.py` found no changes. The total was $396,083,128.81 using Decimal. Grouping INDIVIDUAL
+receipts by donor_key gave 19,736 keys, of which 12,616 totalled at least $500.
+The reference CSV SHA-256 was `21a2bc779766522370d26b538d893241171bb75fa5db944ea03e120d72a23b84`.

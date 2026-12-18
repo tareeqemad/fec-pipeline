@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import cache
 
 import numpy as np
 import pandas as pd
@@ -57,7 +58,8 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     """Write each filing's name, name boxes and entity type."""
     filed_type = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
     boxes = zip(*(common.uppercase_series(df[column]) for column in _NAME_COLUMNS), filed_type, strict=True)
-    read = pd.DataFrame([_read_filed_name(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
+    read_once = cache(_read_filed_name)
+    read = pd.DataFrame([read_once(*filed) for filed in boxes], index=df.index, columns=_NAME_COLUMNS)
     by_name = read["contributor_name"].map(name_rules.by_name)
     reviewed = df["sub_id"].map(name_rules.by_sub_id).combine_first(by_name).dropna()
     reviewed_name = reviewed.map(lambda rule: rule.name).astype(object)

@@ -167,6 +167,7 @@ def _get_street_as_proof(street: str, *, with_type: bool = True) -> str:
     return addresses.get_street_reading(street, with_type=with_type) if addresses.get_house_number(street) else street
 
 
+@cache
 def normalize_employer(employer: str) -> str:
     """Return the employer as matching compares it."""
     return work.make_company_spelling_key(employer.replace("'", ""))
@@ -224,14 +225,14 @@ def list_identity_proposals(
     points = {
         key: geocode.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
     }
-    by_key = dict(tuple(people.groupby("donor_key")))
-    key_of = dict(zip(people["sub_id"], people["donor_key"], strict=True))
+    by_key = people.groupby("donor_key")
+    key_of = common.map_donor_keys(people)
     rows, listed = [], set()
     for proposal in proposed_merges:
         key_a, key_b = key_of.get(proposal["sub_id_a"]), key_of.get(proposal["sub_id_b"])
         if key_a and key_b and key_a != key_b:
             listed.add(tuple(sorted((key_a, key_b))))
-            sides = (by_key[key_a], by_key[key_b])
+            sides = (by_key.get_group(key_a), by_key.get_group(key_b))
             rows.append(_build_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
     unjoined = {}
     for sub_id_a, sub_id_b, kind, evidence in sorted(unproven, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
@@ -240,7 +241,7 @@ def list_identity_proposals(
             unjoined.setdefault(tuple(sorted((key_a, key_b))), (kind, evidence))
     for (key_a, key_b), (kind, evidence) in sorted(unjoined.items()):
         if (key_a, key_b) not in listed:
-            rows.append(_build_proposal_row(kind, by_key[key_a], by_key[key_b], points, evidence))
+            rows.append(_build_proposal_row(kind, by_key.get_group(key_a), by_key.get_group(key_b), points, evidence))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Iterator
 from itertools import combinations
 
 import pandas as pd
@@ -81,7 +82,7 @@ def main() -> None:
 
 def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
     """Return the cleaned filings and the unproven pairs."""
-    df = _read_filings(raw.copy())
+    df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
@@ -120,15 +121,14 @@ def _read_earlier_donor_keys() -> dict:
     """Read the donor key cache, or empty."""
     if not paths.DONOR_KEYS_CACHE.exists():
         return {}
-    keys = common.read_text_csv(paths.DONOR_KEYS_CACHE)
-    return dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
+    return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
 def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
     """Run every quality check and return what broke."""
     issues = []
-    for must_hold, breaking in CHECKS:
-        broken = df.loc[breaking(df), "sub_id"]
+    for must_hold, breaking in _find_broken_checks(df):
+        broken = df.loc[breaking, "sub_id"]
         if len(broken):
             issues.append(
                 f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5).astype(str))}"
@@ -140,10 +140,41 @@ def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ..
     return issues
 
 
+def _find_broken_checks(df: pd.DataFrame) -> Iterator[tuple[str, pd.Series]]:
+    """Yield each requirement and the rows breaking it."""
+    invalid_id = ~common.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
+    yield "sub_id is a unique number", invalid_id
+    yield "transaction_id is unique", df["transaction_id"].duplicated()
+
+    amounts = pd.to_numeric(df["contribution_receipt_amount"], errors="coerce")
+    dates = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
+    yield "every contribution has a readable amount", amounts.isna()
+    yield "every contribution has a readable date", dates.isna()
+    latest = pd.Timestamp.now() + pd.Timedelta(days=MOST_DAYS_DATED_AHEAD)
+    yield f"no contribution is dated more than {MOST_DAYS_DATED_AHEAD} days ahead", dates > latest
+    periods = pd.to_numeric(df["two_year_transaction_period"], errors="coerce")
+    yield "every two-year period is a number", periods.isna()
+
+    known = {row["committee_short"] for row in common.read_committees() if row["committee_short"]}
+    unknown = ~common.strip_text(df["recipient_committee"]).isin(known)
+    yield "the recipient is a committee of data/reference/committees.csv", unknown
+
+    names = common.strip_text(df["contributor_first_name"]) + " " + common.strip_text(df["contributor_last_name"])
+    yield "no name holds ` ; [ ] or @", names.str.contains(r"[`;\[\]@]")
+    yield "every ZIP is five digits or empty", ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")
+    yield "every filing has an entity type, the FEC's code or a reviewed row's", df["entity_type"].isna()
+
+    no_company = (common.STATUS_WORDS | common.MISSING_VALUES) - {""}
+    current = common.strip_text(df["contributor_employer"])
+    previous = common.strip_text(df["previous_employer"])
+    invalid = df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
+    yield "an employer or previous employer is not a work status or no answer", invalid
+
+
 def _save_donor_keys(matched: pd.DataFrame) -> None:
     """Save each matched filing's donor key."""
-    keys = matched.loc[matched["_matched_key"].notna(), ["sub_id", "_matched_key"]]
-    common.write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), paths.DONOR_KEYS_CACHE)
+    keys = matched.loc[common.find_confirmed_people(matched), ["sub_id", "donor_key"]]
+    common.write_csv_atomic(keys, paths.DONOR_KEYS_CACHE)
 
 
 def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
@@ -200,12 +231,12 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
-    a_filing = confirmed.groupby("donor_key")["sub_id"].min()
-    donors = dict(tuple(confirmed.groupby("donor_key")))
+    donors = confirmed.groupby("donor_key")
+    a_filing = donors["sub_id"].min()
     for donor, name, other, kind in work.find_own_spelling_pairs(output, company_names):
         if kind == "legal form":
             continue
-        own = _describe_names(donors[donor])
+        own = _describe_names(donors.get_group(donor))
         rows.append(
             {
                 "kind": kind,
@@ -267,64 +298,3 @@ def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     )
     columns = ["kind", "donor_key", "shown_name", "forms", "filings", "money", "anchor_sub_id"]
     return report[columns].sort_values(["money", "donor_key"], ascending=[False, True])
-
-
-def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
-    """Find sub_ids that are not unique numbers."""
-    return ~common.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
-
-
-def _find_unreadable_amount(df: pd.DataFrame) -> pd.Series:
-    """Find amounts that are not numbers."""
-    return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").isna()
-
-
-def _find_unreadable_period(df: pd.DataFrame) -> pd.Series:
-    """Find periods that are not numbers."""
-    return pd.to_numeric(df["two_year_transaction_period"], errors="coerce").isna()
-
-
-def _find_unreadable_date(df: pd.DataFrame) -> pd.Series:
-    """Find dates that cannot be read."""
-    return pd.to_datetime(df["contribution_receipt_date"], errors="coerce").isna()
-
-
-def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
-    """Find filings dated further ahead than the gate allows."""
-    dates = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    return dates > pd.Timestamp.now() + pd.Timedelta(days=MOST_DAYS_DATED_AHEAD)
-
-
-def _find_unknown_committee(df: pd.DataFrame) -> pd.Series:
-    """Find committees not in the committee list."""
-    known = {committee["committee_short"] for committee in common.read_committees() if committee["committee_short"]}
-    return ~common.strip_text(df["recipient_committee"]).isin(known)
-
-
-def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
-    """Find name boxes holding characters no name has."""
-    full_names = common.strip_text(df["contributor_first_name"]) + " " + common.strip_text(df["contributor_last_name"])
-    return full_names.str.contains(r"[`;\[\]@]")
-
-
-def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
-    """Find employers that are a work status."""
-    no_company = (common.STATUS_WORDS | common.MISSING_VALUES) - {""}
-    current, previous = common.strip_text(df["contributor_employer"]), common.strip_text(df["previous_employer"])
-    return df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
-
-
-# What must hold, and the filings that break it.
-CHECKS = (
-    ("sub_id is a unique number", _find_not_a_unique_number),
-    ("transaction_id is unique", lambda df: df["transaction_id"].duplicated()),
-    ("every contribution has a readable amount", _find_unreadable_amount),
-    ("every contribution has a readable date", _find_unreadable_date),
-    (f"no contribution is dated more than {MOST_DAYS_DATED_AHEAD} days ahead", _find_dated_ahead),
-    ("every two-year period is a number", _find_unreadable_period),
-    ("the recipient is a committee of data/reference/committees.csv", _find_unknown_committee),
-    ("no name holds ` ; [ ] or @", _find_odd_name_characters),
-    ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
-    ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
-    ("an employer or previous employer is not a work status or no answer", _find_not_an_employer),
-)

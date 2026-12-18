@@ -113,8 +113,7 @@ def build_report(
     """Compare two cleaned files and return the report rows."""
     before = add_status_and_name(before, keys.find_held_keys(earlier_rules))
     after = add_status_and_name(after, keys.find_held_keys(identity_rules))
-    earlier_per_key = _map_keys_of_confirmed(before, after, "after", "before")
-    now_per_key = _map_keys_of_confirmed(before, after, "before", "after")
+    earlier_per_key, now_per_key = _map_keys_of_confirmed(before, after)
     reviewed = _group_reviewed_joins(before, identity_rules.merges)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
     rows = [
@@ -141,14 +140,16 @@ def add_status_and_name(cleaned: pd.DataFrame, held_keys: set[str]) -> pd.DataFr
     return cleaned.assign(identity_status=status, contributor_name=common.show_names(cleaned))
 
 
-def _map_keys_of_confirmed(before: pd.DataFrame, after: pd.DataFrame, by: str, other: str) -> pd.Series:
-    """Return, per key of one side, the other side's keys."""
+def _map_keys_of_confirmed(before: pd.DataFrame, after: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Map confirmed donor keys in both directions."""
     old = before.index.intersection(after.index)
     confirmed = old[
         before.loc[old, "identity_status"].eq("confirmed") & after.loc[old, "identity_status"].eq("confirmed")
     ]
     moves = pd.DataFrame({"before": before.loc[confirmed, "donor_key"], "after": after.loc[confirmed, "donor_key"]})
-    return moves.groupby(by)[other].unique().map(sorted)
+    earlier = moves.groupby("after")["before"].unique().map(sorted)
+    now = moves.groupby("before")["after"].unique().map(sorted)
+    return earlier, now
 
 
 def _group_reviewed_joins(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> common.UnionFind:

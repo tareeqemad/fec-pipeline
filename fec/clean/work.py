@@ -4,7 +4,7 @@ import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from itertools import combinations
 
 import numpy as np
@@ -228,14 +228,15 @@ def get_documented_employer_name(name: str, company_names: CompanyNames) -> str 
 def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.Series) -> None:
     """Set every person's company, occupation, category and status."""
     rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
-    employers = df.loc[rows, "contributor_employer"].map(lambda text: tidy_box_text(text, employer=True))
-    occupations = df.loc[rows, "contributor_occupation"].map(lambda text: tidy_box_text(text, employer=False))
+    tidy = cache(tidy_box_text)
+    employers = df.loc[rows, "contributor_employer"].map(lambda text: tidy(text, employer=True))
+    occupations = df.loc[rows, "contributor_occupation"].map(lambda text: tidy(text, employer=False))
     first = common.fill_text(df.loc[rows, "contributor_first_name"])
     last = common.fill_text(df.loc[rows, "contributor_last_name"])
-    keys = list(zip(employers, occupations, zip(first, last, strict=True), strict=True))
-    read = {key: read_filing_work(*key, work_rules) for key in set(keys)}
+    keys = zip(employers, occupations, zip(first, last, strict=True), strict=True)
+    read = cache(partial(read_filing_work, work_rules=work_rules))
     columns = ["_company", "contributor_occupation", "occupation_category", "_work_status"]
-    readings = pd.DataFrame([read[key] for key in keys], index=rows, columns=columns)
+    readings = pd.DataFrame([read(*key) for key in keys], index=rows, columns=columns)
     reviewed = df.loc[rows, "sub_id"].map(reviewed_categories).dropna()
     readings.loc[reviewed.index, "occupation_category"] = reviewed
     readings["contributor_occupation"] = readings["contributor_occupation"].replace("", np.nan)
@@ -367,7 +368,8 @@ def make_company_spelling_key(name: str) -> str:
 def _apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
     """Return each filing's company, the donor's own rows applied."""
     scoped = _get_scoped_employer_rules(df, company_names)
-    rows = df.index[common.find_confirmed_people(df)]
+    named = df["donor_key"].isin({donor for donor, _ in scoped})
+    rows = df.index[named & common.find_confirmed_people(df)]
     texts = df.loc[rows, "_company"].where(df.loc[rows, "_company"].ne(""), df.loc[rows, "_employer_text"])
     donors = df.loc[rows, "donor_key"]
     found = [
@@ -400,7 +402,7 @@ def _get_scoped_employer_rules(df: pd.DataFrame, company_names: CompanyNames) ->
 def _map_anchor_donors(df: pd.DataFrame) -> dict[str, str]:
     """Map each anchor sub_id to its donor key."""
     confirmed = common.find_confirmed_people(df)
-    return dict(zip(df.loc[confirmed, "sub_id"], df.loc[confirmed, "donor_key"], strict=True))
+    return common.map_donor_keys(df.loc[confirmed, ["sub_id", "donor_key"]])
 
 
 def _check_donor_rules(
@@ -446,7 +448,7 @@ def find_previous_employers(
     people = df["entity_type"].eq("INDIVIDUAL")
     own = company.where(people & status.ne("not_employed"), "")
     earlier = _find_company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
-    donor_of_filing = dict(zip(df["sub_id"], df["donor_key"], strict=True))
+    donor_of_filing = common.map_donor_keys(df)
     reviewed = df["donor_key"].map(_get_reviewed_previous_employers(reviewed_rows, donor_of_filing, work_rules))
     choices = [
         (~people | status.ne("retired"), ""),
@@ -460,14 +462,8 @@ def find_previous_employers(
 
 def _find_company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
     """Return the company the donor's last earlier filing names."""
-    ordered = pd.DataFrame(
-        {
-            "donor_key": df["donor_key"],
-            "date": df["contribution_receipt_date"],
-            "sub_id": df["sub_id"],
-            "company": named.replace("", pd.NA),
-        }
-    ).sort_values(["date", "sub_id"])
+    filings = df[["donor_key", "contribution_receipt_date", "sub_id"]].assign(company=named.replace("", pd.NA))
+    ordered = filings.sort_values(["contribution_receipt_date", "sub_id"])
     named_so_far = ordered.groupby("donor_key")["company"].ffill()
     named_before = named_so_far.groupby(ordered["donor_key"]).shift()
     return named_before.reindex(df.index).fillna("")
