@@ -234,7 +234,7 @@ What holds:
   split a donor (FRIEDMAN, HOWARD). That rule split 262 donors (666 filings, $7.29M).
   [No join without proof](decisions_archive.md#no-join-without-proof-2026-12-14),
   [How rare a name is](decisions_archive.md#how-rare-a-name-is-the-census-not-this-file-2026-12-15).
-- **Proof proves one person** (`share_proof`, 2026-12-16, branch 19, the one definition matching, the proposals and
+- **Automatic evidence** (`rank_proof`, 2026-12-16, branch 19, the one definition matching, the proposals and
   `changes.py` read): a street is proof (read by `get_street_reading`; a street without its type is the street
   with it; a house number alone is not); a ZIP5 is proof unless the sides file two different first names and each
   files a street in that ZIP5 the other does not; an employer is proof only when the sides also share a state (a
@@ -263,8 +263,10 @@ What holds:
   77 with a page joined, the rest wait; its 58 "two people" verdicts are `separate` rows.
   [Proposed identity rows join nobody](decisions_archive.md#proposed-identity-rows-join-nobody-2026-12-15),
   [The owner's reading of Fable's review](decisions_archive.md#the-owners-reading-of-fables-review-2026-12-16).
-- A filing whose owner is in doubt is held and counts toward nobody: joint names of two people, the open cases of
-  CLAUDE.md (84 held on 2026-12-16). An earlier "first-named person" rule was withdrawn by the owner.
+- When two filings may describe different people, keep independent donor keys. Both receipts count and
+  reach the loader. Use a reviewed `separate` row when automatic evidence would otherwise join them.
+  Existing holds cover a different question, whether to attribute a filing at all. Examples include joint names
+  and the open cases of CLAUDE.md (84 held on 2026-12-16). The owner withdrew the earlier first-named person rule.
   [The rule gaps closed on 2026-12-07](decisions_archive.md#the-rule-gaps-closed-on-2026-12-07),
   [SEATTLE held](decisions_archive.md#seattle-held-a-court-receiver-is-other-the-owner-2026-12-15).
 - Two people of one name are told apart by the FEC's filings to every committee: two addresses filing in the same
@@ -1109,3 +1111,47 @@ a2ced9c. The loader ran against a recording cursor. No live database was changed
 | --- | ---: | ---: | ---: |
 | Wall seconds | 440.09 | 190.22 | 169.71 |
 | Peak working set in MiB | 806.61 | 442.25 | 441.40 |
+
+### Three independent donor pairs (2026-12-18)
+
+The owner requested separate keys for three uncertain links. The two-state pair shared a street
+but the second location could not be corroborated. Rule 84 had an initial compatible with more than
+one first name. Rule 1398 linked a postal box to a street without establishing a unique person.
+The corresponding `separate` rows in `identity_rules.csv` include the FEC sources. These rules
+match the filed names and locations. No global street or nickname rule changed.
+
+Compared with f9c99d4, the 11 receipts in these three groups now belong to six keys. Three receipts
+changed key and six changed displayed first name after alignment, affecting eight distinct receipts.
+The full output contains 228,031 receipts and 19,739 individual keys. The count at $500 or more
+remains 12,616 and the total remains $396,083,128.81. The raw file and holds are unchanged.
+
+The middle-name check applies to direct candidates. A third profile lacking a middle name can
+connect two profiles with conflicting initials. One automatic group exhibited this pattern during
+the review. It needs separate investigation before changing its membership.
+
+### Following a match (2026-12-18)
+
+The [code map](code_map.md#trace-two-receipts-through-matching) follows a pair from candidate selection
+through automatic joins, reviewed decisions and key reuse. Profiles retain their first receipt ID for
+the review report. Exact name buckets enumerate each unordered pair once. The final place check skips
+donors with a single distinct filing pattern because there is no second place to compare.
+
+The comparison baseline for this refactor is a75d465, after the three splits. All 4,935 candidate
+pairs and 925 unresolved pairs matched before applying manual merges. All 46 tests passed. The 22
+output columns, seven reports, donor key cache and employer offices matched the baseline byte for byte.
+The loader prepared 406,895 rows with a recording cursor. No live database was modified.
+
+| Measure | After separations | After simplification |
+| --- | ---: | ---: |
+| Production Python lines | 5,160 | 5,153 |
+| Sum of McCabe complexity | 790 | 788 |
+| Highest complexity | 8 | 8 |
+| Distinct repeated three-line blocks | 1 | 1 |
+| Test lines | 816 | 843 |
+| SQL lines | 338 | 338 |
+| Matching seconds | 26.14 | 12.43 |
+| In-memory cleaning seconds including matching | 67.07 | 57.10 |
+| Peak working set in MiB | 443.83 | 441.86 |
+
+Timing covers one run per version on the same inputs, including reading inputs and excluding
+writing reports and geocoding. Machine load varied, so these measurements are indicative.

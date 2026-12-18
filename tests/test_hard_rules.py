@@ -138,6 +138,33 @@ def test_a_separate_row_keeps_two_people_apart_in_either_row_order(reverse):
     assert donor_keys["721"] == donor_keys["722"] != donor_keys["723"]
 
 
+@pytest.mark.parametrize(
+    ("first", "other", "state", "zip5", "street"),
+    [
+        ("RON", "RON", "CA", "94105", "1 ELM ST"),
+        ("RON", "R", "NY", "10001", "1 ELM ST"),
+        ("RONALD", "RON", "NY", "10001", "PO BOX 2"),
+    ],
+)
+def test_reviewed_split_preserves_both_donors_and_their_keys(first, other, state, zip5, street):
+    rows = [
+        _row("1", f"EXAMPLE, {first}", "CITY", "NY", "10001", "1 ELM ST"),
+        _row("2", f"EXAMPLE, {first}", "CITY", "NY", "10001", "1 ELM ST"),
+        _row("3", f"EXAMPLE, {other}", "CITY", state, zip5, street),
+    ]
+    separate = {"action": "separate"}
+    for side, row in (("a", rows[0]), ("b", rows[2])):
+        for field in ("name", "city", "state", "zip"):
+            separate[f"{field}_{side}"] = row[f"contributor_{field}"]
+    identity = rule_rows.identity_rules(separate)
+    split, _ = phases.identify_donors(pd.DataFrame(rows), identity, dict.fromkeys("123", "original"))
+    assert split["identity_status"].eq("confirmed").all()
+    assigned = common.map_donor_keys(split)
+    assert assigned["1"] == assigned["2"] == "original" != assigned["3"]
+    repeated, _ = phases.identify_donors(pd.DataFrame(rows[::-1]), identity, assigned)
+    assert common.map_donor_keys(repeated) == assigned
+
+
 def test_a_held_filing_counts_toward_nobody():
     rows = [_row(sub_id, "GOLDSTEIN, RICHARD", "BOCA RATON", "FL", "33432", "9 OTHER ST") for sub_id in "123"]
     donor_keys, status = _keys(rows, {"action": "hold", "sub_id": "3", "group": "GOLDSTEIN, RICHARD | unproven"})

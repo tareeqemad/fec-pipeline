@@ -33,7 +33,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | names | `names.read_names` (`fec/clean/names.py`) | Name, name boxes and entity type: a reviewed row, else the FEC code of the filing; a filing with neither stops at a gate |
 | addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone, in this order: `mark_foreign` (filings abroad are left out of the rest), `clear_non_street`, `standardize_addresses` (USPS form, ZIP5, state and ZIP: `standardize_address`, `standardize_street`, `standardize_city`), `apply_address_rules` (rows of `address_rules.csv`) |
 | work | `work.read_work` (`fec/clean/work.py`) | Each box looked up in `occupations.csv` and `employer_rules.csv` (`read_filing_work`, `read_box`, `read_status_word`) |
-| match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), joins on proof (`proof.share_proof`), reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.validate_donors`) |
+| match | `phases.identify_donors` (`fec/match/phases.py`) | Resolve holds, run `match_donors` for the remaining individuals, reuse earlier keys, then validate groups |
 | by donor | `pipeline._align_donors` | `donor_names.name_donors` (the shown name, `choose_donor_name`), `addresses.align_donor_addresses` (one spelling per house). Here a held filing becomes a donor of its own: the pass groups by `donor_key` for a confirmed filing and by `donor_key|sub_id` for a held one, because the filings of one hold group (one joint name) are not proven to be one person's, so no name, company or address of one may be written on another |
 | employers | `work.resolve_employers` | A donor's own company rows (`_apply_donor_company_rows`), `employer_status` (what the filing states: retired, not_employed, self_employed, else empty), a retired filing's company to `previous_employer` (`find_previous_employers`) |
 | gates | `pipeline.run_quality_gates` | `_find_broken_checks` pairs each requirement with the rows that fail it. A failed gate stops the run and keeps the old file |
@@ -47,6 +47,22 @@ phases and the joins; `identify_donors` gives a held filing the status `held` an
 `fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`, `find_held_keys`, which
 `geocode.py` and `changes.py` read), keys, `separate` rows, `validate_donors`), `fec/match/donor_names.py` (one shown
 name per donor).
+
+### Trace two receipts through matching
+
+Start in [match_donors](../fec/match/phases.py) with the two `sub_id` values. Use the same inputs as the run.
+
+1. Inspect `profile_ids` for their rows. Equal values mean the filings already share a profile.
+2. Look for the sorted pair of profile IDs in `candidates`. A shared street alone cannot put every name on this list.
+3. Step into `join_on_proof`. A middle-name conflict excludes a direct pair from `ranks`. A rank of
+   `None` means insufficient evidence. Street has rank zero. For each rank, `may_join` checks existing
+   groups and `_drop_conflicting_pairs` checks the proposed batch before any join in that batch.
+4. Compare `matcher.groups.find(a)` and `matcher.groups.find(b)` before and after `apply_reviewed_merges`.
+   Equal roots mean a shared group, possibly through another profile. A reviewed merge can join a pair
+   absent from the candidates. The proposal report filters out pairs sharing a final key.
+5. Back in `identify_donors`, `keep_earlier_keys` assigns keys to the resulting groups. On a split, only
+   one group keeps the old key. `confirmed` means the receipt is outside a hold. It records no evidence.
+   The cleaning pipeline aligns displayed names after this step.
 
 ## 2b. `categorize.py` (`fec/categorize.py`): new occupations to proposed rows
 

@@ -25,12 +25,13 @@ def identify_donors(
     df = df.reset_index(drop=True)
     hold_group = keys.find_held_groups(df, identity_rules)
     held = hold_group.ne("")
-    person = df["entity_type"].eq("INDIVIDUAL") & ~held
-    match, unproven = match_donors(df[person], identity_rules)
-    person_keys, lost = keys.keep_earlier_keys(match, df.loc[person, "sub_id"], earlier_keys)
+    individual = df["entity_type"].eq("INDIVIDUAL")
+    people = df[individual & ~held]
+    match, unproven = match_donors(people, identity_rules)
+    person_keys, lost = keys.keep_earlier_keys(match, people["sub_id"], earlier_keys)
     if lost:
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
-    organization = ~df["entity_type"].eq("INDIVIDUAL") & ~held
+    organization = ~individual & ~held
     organization_keys = keys.build_organization_keys(df.loc[organization, "contributor_name"])
     held_keys = hold_group[held].map(keys.build_hold_key)
     df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
@@ -43,21 +44,14 @@ def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) 
     """Return each filing's key and the unproven pairs of filings."""
     profiles, profile_ids = proof.build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
-    left_apart = matcher.join_on_proof(sorted(find_candidate_pairs(profiles)))
-    profile_of_filing = dict(zip(individuals["sub_id"], profile_ids, strict=True))
-    unmatched = 0
-    for sub_id_a, sub_id_b in identity_rules.merges:
-        if sub_id_a in profile_of_filing and sub_id_b in profile_of_filing:
-            matcher.groups.join(profile_of_filing[sub_id_a], profile_of_filing[sub_id_b])
-        else:
-            unmatched += 1
-    if unmatched:
-        logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
+    candidates = sorted(find_candidate_pairs(profiles))
+    left_apart = matcher.join_on_proof(candidates)
+    matcher.apply_reviewed_merges(dict(zip(individuals["sub_id"], profile_ids, strict=True)))
 
-    key_of_profile = {profile_id: keys.build_group_key(matcher.groups.find(profile_id)) for profile_id in profiles}
-    first_filing = ~profile_ids.duplicated()
-    first_sub_id = dict(zip(profile_ids[first_filing], individuals["sub_id"][first_filing], strict=True))
-    unproven = [(first_sub_id[id_a], first_sub_id[id_b], kind, evidence) for id_a, id_b, kind, evidence in left_apart]
+    key_of_profile = {pid: keys.build_group_key(matcher.groups.find(pid)) for pid in profiles}
+    unproven = [
+        (profiles[a].first_sub_id, profiles[b].first_sub_id, kind, evidence) for a, b, kind, evidence in left_apart
+    ]
     return profile_ids.map(key_of_profile), unproven
 
 
@@ -66,33 +60,33 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
     ids_of_name = defaultdict(list)
     for profile_id, profile in profiles.items():
         ids_of_name[profile.filed.key].append(profile_id)
-    name_pairs = [(name, name, None) for name in ids_of_name]
-    name_pairs += _find_variant_name_pairs(ids_of_name)
-    name_pairs += _find_compound_surname_pairs(ids_of_name)
-    pairs = set()
-    for name_a, name_b, profiles_match in name_pairs:
-        for id_a, id_b in product(ids_of_name[name_a], ids_of_name[name_b]):
-            if id_a != id_b and (profiles_match is None or profiles_match(profiles[id_a].proof, profiles[id_b].proof)):
-                pairs.add(tuple(sorted((id_a, id_b))))
-    return pairs | _find_name_format_pairs(profiles)
+    pairs = _find_name_format_pairs(profiles)
+    for ids in ids_of_name.values():
+        pairs.update(combinations(sorted(ids), 2))
+    variants = _find_variant_name_pairs(ids_of_name) + _find_compound_surname_pairs(ids_of_name)
+    for name_a, name_b, required_proof in variants:
+        for a, b in product(ids_of_name[name_a], ids_of_name[name_b]):
+            if required_proof is None or required_proof(profiles[a].proof, profiles[b].proof):
+                pairs.add(tuple(sorted((a, b))))
+    return pairs
 
 
 def _find_variant_name_pairs(ids_of_name: dict) -> list[tuple]:
     """Pair names whose first names or surnames may be one."""
-    by_last, by_first = defaultdict(set), defaultdict(set)
+    by_last, by_first = defaultdict(list), defaultdict(list)
     for name in ids_of_name:
-        if "|" in name:
-            last, first = name.split("|", 1)
-            by_last[last].add(name)
-            if first and last:
-                by_first[first].add(name)
+        last, separator, first = name.partition("|")
+        if separator:
+            by_last[last].append(name)
+        if first and last:
+            by_first[first].append(name)
     pairs = []
-    for same_last in by_last.values():
-        pairs += [(a, b, None) for a, b in combinations(sorted(same_last), 2) if proof.may_first_names_match(a, b)]
-    for same_first in by_first.values():
-        for name_a, name_b in combinations(sorted(same_first), 2):
-            if proof.is_surname_variant(name_a.split("|", 1)[0], name_b.split("|", 1)[0]):
-                pairs.append((name_a, name_b, _share_street_or_zip_and_employer))
+    for names in by_last.values():
+        pairs.extend((a, b, None) for a, b in combinations(names, 2) if proof.may_first_names_match(a, b))
+    for names in by_first.values():
+        for a, b in combinations(names, 2):
+            if proof.is_surname_variant(a.partition("|")[0], b.partition("|")[0]):
+                pairs.append((a, b, _share_street_or_zip_and_employer))
     return pairs
 
 
@@ -105,26 +99,22 @@ def _share_street_or_zip_and_employer(proof_a: proof.Proof, proof_b: proof.Proof
 
 def _find_compound_surname_pairs(ids_of_name: dict) -> list[tuple]:
     """Pair a compound surname with the shorter one it holds."""
-    tokens_of, first_tokens_of, names_with_token = {}, {}, defaultdict(set)
+    tokens_of, names_with_token = {}, defaultdict(set)
     for name in ids_of_name:
-        if "|" not in name:
-            continue
-        last, _, first = name.partition("|")
+        last, separator, first = name.partition("|")
         tokens = _get_long_tokens(f"{last.replace('-', ' ')} {first}")
-        if len(tokens) >= 2:
-            tokens_of[name], first_tokens_of[name] = tokens, _get_long_tokens(first)
+        if separator and len(tokens) >= 2:
+            tokens_of[name] = tokens
             for token in tokens:
                 names_with_token[token].add(name)
     pairs = []
     for short_name, short_tokens in tokens_of.items():
-        for long_name in set.intersection(*(names_with_token[token] for token in short_tokens)):
+        if not _get_long_tokens(short_name.partition("|")[2]):
+            continue
+        containing_all_words = set.intersection(*(names_with_token[token] for token in short_tokens))
+        for long_name in containing_all_words:
             extra = tokens_of[long_name] - short_tokens
-            if (
-                short_tokens < tokens_of[long_name]
-                and len(extra) <= MOST_EXTRA_SURNAME_WORDS
-                and not extra <= proof.GENERATION_SUFFIXES
-                and first_tokens_of[short_name] & tokens_of[long_name]
-            ):
+            if len(extra) <= MOST_EXTRA_SURNAME_WORDS and extra - proof.GENERATION_SUFFIXES:
                 pairs.append((short_name, long_name, proof.share_street))
     return pairs
 
@@ -144,13 +134,10 @@ def _find_name_format_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str
                 buckets[words].add(profile_id)
     pairs = set()
     for profile_ids in buckets.values():
-        for id_a, id_b in combinations(sorted(profile_ids), 2):
-            profile_a, profile_b = profiles[id_a], profiles[id_b]
-            shared_place = (
-                proof.share_street(profile_a.proof, profile_b.proof) or profile_a.proof.zip5s & profile_b.proof.zip5s
-            )
-            if profile_a.filed.key != profile_b.filed.key and shared_place:
-                pairs.add((id_a, id_b))
+        for a, b in combinations(sorted(profile_ids), 2):
+            left, right = profiles[a].proof, profiles[b].proof
+            if proof.share_street(left, right) or left.zip5s & right.zip5s:
+                pairs.add((a, b))
     return pairs
 
 
@@ -159,10 +146,10 @@ def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile)
     middle_a, middle_b = profile_a.filed.middle, profile_b.filed.middle
     if profile_a.filed.words == profile_b.filed.words or not middle_a or not middle_b:
         return False
-    if middle_a[0] == middle_b[0] and (len(middle_a) == 1 or len(middle_b) == 1):
-        return False
-    if len(middle_a) == 1 and len(middle_b) == 1:
+    if len(middle_a) == len(middle_b) == 1:
         return middle_a != middle_b
+    if middle_a[0] == middle_b[0] and min(len(middle_a), len(middle_b)) == 1:
+        return False
     return Levenshtein.distance(middle_a, middle_b) > 1
 
 
@@ -175,62 +162,73 @@ class _Matcher:
         self.rules = identity_rules
         self.groups = common.UnionFind()
 
+    def apply_reviewed_merges(self, profile_of: dict[str, str]) -> None:
+        """Join reviewed pairs whose filings both entered matching."""
+        matched = [(profile_of[a], profile_of[b]) for a, b in self.rules.merges if a in profile_of and b in profile_of]
+        for a, b in matched:
+            self.groups.join(a, b)
+        unmatched = len(self.rules.merges) - len(matched)
+        if unmatched:
+            logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
+
     def _get_suffixes(self, root: str) -> set[str]:
         """Return the generation suffixes of a group."""
-        return {self.profiles[profile_id].filed.suffix for profile_id in self.groups.members[root]} - {""}
+        return {self.profiles[pid].filed.suffix for pid in self.groups.members[root]} - {""}
 
     def _is_kept_apart(self, root_a: str, root_b: str) -> bool:
-        """Say whether a separation names a profile of each group."""
-        places_a = {place for profile_id in self.groups.members[root_a] for place in self.profiles[profile_id].places}
-        places_b = {place for profile_id in self.groups.members[root_b] for place in self.profiles[profile_id].places}
+        """Check reviewed separations across both groups."""
+        members = self.groups.members
+        places_a = {place for pid in members[root_a] for place in self.profiles[pid].places}
+        places_b = {place for pid in members[root_b] for place in self.profiles[pid].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
 
-    def may_join(self, profile_id_a: str, profile_id_b: str) -> bool:
+    def may_join(self, a: str, b: str) -> bool:
         """Say whether two profiles' groups may join."""
-        root_a, root_b = self.groups.find(profile_id_a), self.groups.find(profile_id_b)
+        root_a, root_b = self.groups.find(a), self.groups.find(b)
         suffixes_a, suffixes_b = self._get_suffixes(root_a), self._get_suffixes(root_b)
         if len(suffixes_a | suffixes_b) > 1:
             return False
         one_side_only = bool(suffixes_a) != bool(suffixes_b)
-        if one_side_only and not proof.share_street(
-            self.profiles[profile_id_a].proof, self.profiles[profile_id_b].proof
-        ):
+        if one_side_only and not proof.share_street(self.profiles[a].proof, self.profiles[b].proof):
             return False
         return not self._is_kept_apart(root_a, root_b)
 
     def join_on_proof(self, candidates: list) -> list[tuple[str, str, str, str]]:
         """Join pairs on proof, strongest first; return those left apart."""
-        by_strength, strength_of = [[], [], []], {}
-        for id_a, id_b in candidates:
-            profile_a, profile_b = self.profiles[id_a], self.profiles[id_b]
-            if not has_middle_name_conflict(profile_a, profile_b):
-                strength_of[id_a, id_b] = proof.rank_proof(profile_a.proof, profile_b.proof)
-                if strength_of[id_a, id_b] is not None:
-                    by_strength[strength_of[id_a, id_b]].append((id_a, id_b))
-        find = self.groups.find
-        for same_strength in by_strength:
-            pairs = [pair for pair in same_strength if find(pair[0]) != find(pair[1]) and self.may_join(*pair)]
-            for id_a, id_b in self._drop_conflicting_pairs(pairs):
-                self.groups.join(id_a, id_b)
-        left_apart = []
-        for (id_a, id_b), strength in strength_of.items():
-            reason = None if find(id_a) == find(id_b) else self._describe_left_apart(id_a, id_b, strength)
-            if reason:
-                left_apart.append((id_a, id_b, *reason))
-        return left_apart
+        profiles = self.profiles
+        ranks = {
+            (a, b): proof.rank_proof(profiles[a].proof, profiles[b].proof)
+            for a, b in candidates
+            if not has_middle_name_conflict(profiles[a], profiles[b])
+        }
 
-    def _describe_left_apart(self, id_a: str, id_b: str, strength: int | None) -> tuple[str, str] | None:
-        """Return why a pair left apart is read, or None."""
-        profile_a, profile_b = self.profiles[id_a], self.profiles[id_b]
-        if strength is not None:
-            kind, evidence = "proof_not_joined", ""
-        else:
-            evidence = proof.name_refused_proof(profile_a.proof, profile_b.proof)
-            kind = "proof_refused" if evidence else "no_shared_proof"
-        one_state = {place[2] for place in profile_a.places} & {place[2] for place in profile_b.places} - {""}
-        if (kind == "no_shared_proof" and not one_state) or not self.may_join(id_a, id_b):
-            return None
-        return kind, evidence
+        find = self.groups.find
+        for rank in (proof.STREET, proof.ZIP5, proof.EMPLOYER):
+            eligible = [
+                (a, b)
+                for (a, b), strength in ranks.items()
+                if strength == rank and find(a) != find(b) and self.may_join(a, b)
+            ]
+            for a, b in self._drop_conflicting_pairs(eligible):
+                self.groups.join(a, b)
+
+        return self._unproven_pairs(ranks)
+
+    def _unproven_pairs(self, ranks: dict) -> list[tuple[str, str, str, str]]:
+        """Explain unresolved candidates that remain eligible for review."""
+        find = self.groups.find
+        left_apart = []
+        for (a, b), rank in ranks.items():
+            if find(a) == find(b) or not self.may_join(a, b):
+                continue
+            left, right = self.profiles[a], self.profiles[b]
+            if rank is not None:
+                left_apart.append((a, b, "proof_not_joined", ""))
+            elif evidence := proof.name_refused_proof(left.proof, right.proof):
+                left_apart.append((a, b, "proof_refused", evidence))
+            elif {p[2] for p in left.places} & {p[2] for p in right.places} - {""}:
+                left_apart.append((a, b, "no_shared_proof", ""))
+        return left_apart
 
     def _drop_conflicting_pairs(self, pairs: list) -> list:
         """Return the pairs whose joins break no guard together."""

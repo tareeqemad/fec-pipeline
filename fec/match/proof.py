@@ -27,6 +27,7 @@ for _spelling, _other_spelling in _SPELLING_PAIRS:
 # First names: shortest compared, letters a short form drops.
 SHORTEST_FIRST_NAME_COMPARED = 3
 SHORT_FORM_LETTERS_LESS = 2
+STREET, ZIP5, EMPLOYER = range(3)
 # Proposal kinds, the one listed first.
 _KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
 # Surnames: shortest compared, edits allowed between two spellings.
@@ -102,6 +103,7 @@ def read_filed_name(name: str) -> FiledName:
 class Profile:
     """One name in one ZIP5 and its proof."""
 
+    first_sub_id: str
     filed: FiledName
     places: frozenset
     proof: Proof
@@ -114,22 +116,18 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     suffix = individuals["_generational_suffix"]
     place = "@" + proof["zip5s"]
     no_zip = proof["zip5s"].eq("")
-    place[no_zip] = (
-        common.fill_text(individuals["contributor_city"])
-        + "|"
-        + common.fill_text(individuals["contributor_state"])
-        + "|"
-        + proof["streets"]
-    )[no_zip]
+    city = common.fill_text(individuals.loc[no_zip, "contributor_city"])
+    place[no_zip] = city + "|" + proof.loc[no_zip, "states"] + "|" + proof.loc[no_zip, "streets"]
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
     sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
     places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset)
-    first_filing = ~profile_ids.duplicated()
+    first = ~profile_ids.duplicated()
     profiles = {}
-    first_filings = zip(profile_ids[first_filing], name[first_filing], suffix[first_filing], strict=True)
-    for profile_id, filed_name, filed_suffix in first_filings:
+    rows = zip(profile_ids[first], individuals["sub_id"][first], name[first], suffix[first], strict=True)
+    for profile_id, sub_id, filed_name, filed_suffix in rows:
         profiles[profile_id] = Profile(
+            first_sub_id=sub_id,
             filed=read_filed_name(filed_name)._replace(suffix=filed_suffix),
             places=places[profile_id],
             proof=Proof(**{column: sets[column].get(profile_id, frozenset()) for column in sets}),
@@ -201,9 +199,10 @@ def share_street(proof_a: Proof, proof_b: Proof) -> bool:
 def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
     """Tell whether a shared ZIP5 proves one person."""
     shared = proof_a.zip5s & proof_b.zip5s
-    if not shared or proof_a.first_names & proof_b.first_names:
+    if proof_a.first_names & proof_b.first_names:
         return bool(shared)
-    return bool(shared - (proof_a.zip5s_with_street & proof_b.zip5s_with_street))
+    both_have_streets = proof_a.zip5s_with_street & proof_b.zip5s_with_street
+    return bool(shared - both_have_streets)
 
 
 def list_identity_proposals(
@@ -286,8 +285,8 @@ def share_proof(proof_a: Proof, proof_b: Proof) -> bool:
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
     """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
     if share_street(proof_a, proof_b):
-        return 0
+        return STREET
     if share_zip5(proof_a, proof_b):
-        return 1
+        return ZIP5
     share_state = proof_a.states & proof_b.states
-    return 2 if proof_a.employers & proof_b.employers and share_state else None
+    return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None

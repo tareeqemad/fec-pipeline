@@ -93,19 +93,15 @@ def _get_held_address(row: dict) -> tuple[str, str, str]:
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
-    places = zip(
-        df["contributor_name"].map(common.uppercase_text),
-        df["contributor_street_1"].map(common.uppercase_text),
-        df["contributor_zip"].map(common.uppercase_text),
-        strict=True,
-    )
-    by_place = pd.Series([identity_rules.held_addresses.get(place, "") for place in places], index=df.index)
-    return groups.where(groups != "", by_place)
+    addresses = read_filed_places(df, street=True)
+    by_address = addresses.map(lambda address: identity_rules.held_addresses.get(address, ""))
+    return groups.where(groups != "", by_address)
 
 
-def read_filed_places(filings: pd.DataFrame) -> pd.Series:
-    """Return each filing's name, city, state and ZIP5."""
-    places = filings[_PLACE_COLUMNS].map(common.uppercase_text)
+def read_filed_places(filings: pd.DataFrame, *, street: bool = False) -> pd.Series:
+    """Normalize name and place for separation or address holds."""
+    columns = ["contributor_name", "contributor_street_1", "contributor_zip"] if street else _PLACE_COLUMNS
+    places = filings[columns].map(common.uppercase_text)
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
 
@@ -135,9 +131,9 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
         if new not in rename and old not in taken:
             rename[new] = old
             taken.add(old)
-    for new in set(new_keys) - set(rename):
-        if new in taken:
-            rename[new] = build_group_key(f"split|{new}")
+    collisions = (set(new_keys) & taken) - rename.keys()
+    for new in collisions:
+        rename[new] = build_group_key(f"split|{new}")
     return new_keys.map(lambda key: rename.get(key, key)), sorted(set(pairs["old"]) - taken)
 
 
@@ -155,8 +151,8 @@ def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
-    places = read_filed_places(people)
-    for donor_key, group in places.groupby(people["donor_key"]):
+    multiple = people[people["donor_key"].duplicated(keep=False)]
+    for donor_key, group in read_filed_places(multiple).groupby(multiple["donor_key"]):
         for pair in combinations(sorted(set(group)), 2):
             if are_places_kept_apart({pair[0]}, {pair[1]}, identity_rules):
                 raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
