@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from itertools import combinations
+from itertools import combinations, product
 
 import pandas as pd
 from rapidfuzz.distance import Levenshtein
@@ -71,12 +71,9 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
     name_pairs += _find_compound_surname_pairs(ids_of_name)
     pairs = set()
     for name_a, name_b, profiles_match in name_pairs:
-        for id_a in ids_of_name[name_a]:
-            for id_b in ids_of_name[name_b]:
-                if id_a != id_b and (
-                    profiles_match is None or profiles_match(profiles[id_a].proof, profiles[id_b].proof)
-                ):
-                    pairs.add(tuple(sorted((id_a, id_b))))
+        for id_a, id_b in product(ids_of_name[name_a], ids_of_name[name_b]):
+            if id_a != id_b and (profiles_match is None or profiles_match(profiles[id_a].proof, profiles[id_b].proof)):
+                pairs.add(tuple(sorted((id_a, id_b))))
     return pairs | _find_name_format_pairs(profiles)
 
 

@@ -167,7 +167,7 @@ def _read_names_kept_apart(rows: list[dict]) -> tuple[set[frozenset[str]], list[
     for_everyone, for_one_donor = set(), []
     for row in common.select_action_rows(rows, "apart"):
         variant, canonical, anchor, _action = _read_company_rule(row)
-        pair = frozenset((make_employer_rule_key(variant), make_employer_rule_key(canonical)))
+        pair = frozenset(map(make_employer_rule_key, (variant, canonical)))
         if len(pair) != 2:
             raise ValueError(f"{row['where']}: an apart row needs two different names")
         if anchor:
@@ -539,7 +539,7 @@ def find_own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> li
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         for name, other in combinations(sorted(names), 2):
-            pair = frozenset((make_employer_rule_key(name), make_employer_rule_key(other)))
+            pair = frozenset(map(make_employer_rule_key, (name, other)))
             if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
                 continue
             apart = _describe_what_parts(make_company_spelling_key(name), make_company_spelling_key(other))
@@ -552,7 +552,7 @@ def _describe_what_parts(key: str, other: str) -> str:
     """Return what parts two company names of one donor."""
     key, other = key.replace("'", ""), other.replace("'", "")
     if key == other:
-        return "legal form"
+        return ""
     if _is_slip(key, other):
         return "slip"
     if _differ_by_short_words(key, other):

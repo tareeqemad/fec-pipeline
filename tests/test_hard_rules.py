@@ -2,11 +2,12 @@
 
 import csv
 from decimal import Decimal
+from unittest.mock import ANY, Mock
 
 import pandas as pd
 import pytest
 
-from fec import changes, geocode, paths, pull
+from fec import changes, common, geocode, paths, pull
 from fec.clean import addresses
 from fec.database import load, tables
 from fec.match import donor_names, keys, phases, proof
@@ -211,21 +212,6 @@ def test_a_join_or_split_of_earlier_donors_stops_until_a_reviewed_row_says_why()
     changes.stop_on_unreviewed(changes.build_report(before, after, reviewed, reviewed))
 
 
-class TotalsCursor:
-    """A cursor that returns fixed totals."""
-
-    def __init__(self, rows):
-        """Keep the rows to return."""
-        self.rows = rows
-
-    def execute(self, _sql):
-        """Run nothing."""
-
-    def fetchall(self):
-        """Return the fixed totals."""
-        return self.rows
-
-
 def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
     df = pd.DataFrame(
         {
@@ -237,42 +223,16 @@ def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
             "contributor_last_name": ["DOE", "DOE", "DOE"],
         }
     )
-    load.check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]), df)
+    cursor = Mock(spec_set=["execute", "fetchall"])
+    totals = [(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]
+    cursor.fetchall.return_value = totals
+    load.check_loaded_totals(cursor, df)
+    cursor.fetchall.return_value = totals[:1]
     with pytest.raises(RuntimeError, match="differ from the cleaned file"):
-        load.check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00"))]), df)
+        load.check_loaded_totals(cursor, df)
     load.check_one_name_per_donor(df, {"b"})
     with pytest.raises(ValueError, match="1 donors are shown under two names, the first b"):
         load.check_one_name_per_donor(df, set())
-
-
-class Answer:
-    """An FEC API answer of one page."""
-
-    def __init__(self, page):
-        """Keep the page; the status is 200."""
-        self.page = page
-        self.status_code = 200
-        self.text = ""
-
-    def raise_for_status(self):
-        """Raise nothing."""
-
-    def json(self):
-        """Return the page."""
-        return self.page
-
-
-class Session:
-    """A session that answers every request with one page."""
-
-    def __init__(self, page):
-        """Keep the page."""
-        self.page = page
-        self.headers = {}
-
-    def get(self, _url, params, timeout):
-        """Return the page."""
-        return Answer(self.page)
 
 
 def _filing(sub_id, **fields):
@@ -286,12 +246,6 @@ def _filing(sub_id, **fields):
         "contribution_receipt_amount": 10,
         **fields,
     }
-
-
-def _read(path):
-    """Return the rows of a CSV file."""
-    with path.open(encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
 
 
 def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, monkeypatch):
@@ -308,15 +262,19 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
     monkeypatch.setattr(paths, "RULES_DIR", tmp_path / "rules")
     monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
-    monkeypatch.setattr(pull.requests, "Session", lambda: Session(page))
+    session = Mock(spec_set=["headers", "get"], headers={})
+    session.get.return_value = Mock(spec=pull.requests.Response, status_code=200, text="")
+    session.get.return_value.json.return_value = page
+    monkeypatch.setattr(pull.requests, "Session", lambda: session)
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")
 
     pull.pull_committee("C00000001", 2026)
 
-    saved = _read(tmp_path / "contributions.csv")
+    session.get.assert_called_once_with(pull.BASE_URL, params=ANY, timeout=pull.REQUEST_TIMEOUT)
+    saved = common.read_rows(paths.RAW_FILINGS)
     assert [(row["sub_id"], row["contributor_name"]) for row in saved] == [("1", ""), ("9", "FIXED, NAME")]
-    replaced = _read(tmp_path / "replaced_filings.csv")
+    replaced = common.read_rows(paths.REPLACED_FILINGS)
     assert [(row["old_sub_id"], row["new_sub_id"]) for row in replaced] == [("2", "9"), ("3", "")]
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"

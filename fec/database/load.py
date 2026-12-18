@@ -110,11 +110,16 @@ def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
 def check_leadership(people: pd.DataFrame) -> None:
     """Stop on a leadership.csv row that breaks a check."""
     names = people["first_name"] + " " + people["last_name"]
-    issues = []
-    for must_hold, breaking in LEADERSHIP_CHECKS:
-        invalid = breaking(people)
-        if invalid.any():
-            issues.append(f"{must_hold}: not for {names[invalid].tolist()}")
+    leader = people["is_leader"]
+    accomplice = people["is_key_accomplice"]
+    known = {row["committee_short"] for row in common.read_committees()} | {""}
+    checks = (
+        ("is_leader is true or false", ~leader.isin(["true", "false"])),
+        ("is_key_accomplice is true or false", ~accomplice.isin(["true", "false"])),
+        ("each person is a leader or a key accomplice", leader.eq("false") & accomplice.eq("false")),
+        ("the committee is empty or one of data/reference/committees.csv", ~people["committee"].isin(known)),
+    )
+    issues = [f"{message}: not for {names[invalid].tolist()}" for message, invalid in checks if invalid.any()]
     if issues:
         raise ValueError("leadership.csv: " + "; ".join(issues))
 
@@ -236,21 +241,3 @@ def grant_read_access(cursor: Any) -> None:
         f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {DATABASE_READER}",
     ):
         cursor.execute(statement)
-
-
-def _find_unknown_committees(people: pd.DataFrame) -> pd.Series:
-    """Find rows naming a committee not in committees.csv."""
-    known = {committee["committee_short"] for committee in common.read_committees()} | {""}
-    return ~people["committee"].isin(known)
-
-
-# What must hold in leadership.csv, and the breaking rows.
-LEADERSHIP_CHECKS = (
-    ("is_leader is true or false", lambda people: ~people["is_leader"].isin(["true", "false"])),
-    ("is_key_accomplice is true or false", lambda people: ~people["is_key_accomplice"].isin(["true", "false"])),
-    (
-        "each person is a leader or a key accomplice",
-        lambda people: people["is_leader"].eq("false") & people["is_key_accomplice"].eq("false"),
-    ),
-    ("the committee is empty or one of data/reference/committees.csv", _find_unknown_committees),
-)

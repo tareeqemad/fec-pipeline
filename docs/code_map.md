@@ -28,7 +28,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | --- | --- | --- |
 | | `pipeline.main` | Reads the raw file and the rules, runs `clean`, the gates, saves, writes the reports |
 | | `pipeline.clean` | The steps below, in order |
-| read | `pipeline._read_filings` | The sub_id as text, the generation suffix, the date; a repeated sub_id is dropped |
+| read | `pipeline._read_filings` | Read sub_id as text, the generation suffix, date and committee. The quality gates reject duplicate sub_ids |
 | corrections | `rules.apply_filing_corrections` | The reviewed work boxes of `filing_corrections.csv`, first, as filed text (log step 1/6) |
 | names | `names.read_names` (`fec/clean/names.py`) | Name, name boxes and entity type: a reviewed row, else the FEC code of the filing; a filing with neither stops at a gate |
 | addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone, in this order: `mark_foreign` (filings abroad are left out of the rest), `clear_non_street`, `standardize_addresses` (USPS form, ZIP5, state and ZIP: `standardize_address`, `standardize_street`, `standardize_city`), `apply_address_rules` (rows of `address_rules.csv`) |
@@ -66,7 +66,7 @@ the columns `common.LOADED_COLUMNS` (the cleaned columns as read, and `latitude`
 
 ## 3b. `changes.py` (`fec/changes.py`): what changed against main
 
-`main` reads both files (`read_cleaned_from_git`) and the identity rules of each side (today's, and the base's own
+`main` reads both files with `read_cleaned` and the identity rules of each side (today's, and the base's own
 `identity_rules.csv`, `read_identity_rules_from_git`), `build_report` (`add_status_and_name`: a filing is held when
 its key is a held key of its own side's `hold` rows, and its name is written from the two name boxes; the key maps
 and the reviewed joins are built once, then `list_joins`, `list_splits`, `list_renames`, `list_status_changes`,

@@ -21,8 +21,6 @@ import pandas as pd
 
 from fec import paths
 
-_CONFIGURED = False
-
 CLEAR = "[CLEAR]"
 # Keep NULL, NA and n/a as text: real names.
 NA_VALUES = ["", "#N/A", "#NA", "N/A", "#N/A N/A", "NaN", "nan", "None"]
@@ -101,12 +99,9 @@ class _LevelFormatter(logging.Formatter):
         return message if record.levelno < logging.WARNING else f"{record.levelname}: {message}"
 
 
+@cache
 def set_up_logging() -> None:
     """Send every log message to the console, once."""
-    global _CONFIGURED
-    if _CONFIGURED:
-        return
-
     if sys.platform == "win32":
         console_stream = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     else:
@@ -116,8 +111,6 @@ def set_up_logging() -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(console)
-
-    _CONFIGURED = True
 
 
 def get_logger(name: str) -> logging.Logger:
@@ -138,14 +131,10 @@ def load_env() -> None:
 
     with open(path) as handle:
         for line in handle:
-            setting = line.strip()
-            if not setting or setting.startswith("#") or "=" not in setting:
-                continue
-            key, _, value = setting.partition("=")
+            key, separator, value = line.partition("=")
             key = key.strip()
-            value = value.strip().strip("'\"")
-            if key and key not in os.environ:
-                os.environ[key] = value
+            if separator and key and not key.startswith("#"):
+                os.environ.setdefault(key, value.strip().strip("'\""))
 
 
 def get_env(key: str, default: str | None = None, required: bool = False) -> str | None:

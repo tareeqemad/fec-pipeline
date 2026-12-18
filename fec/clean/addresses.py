@@ -129,7 +129,7 @@ def standardize_addresses(df: pd.DataFrame) -> None:
 def standardize_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
     """Return the standard street, city, state and ZIP5."""
     five = get_five_digit_zip(zipcode)
-    town = standardize_city(_strip_punctuation(city), five)
+    town = standardize_city(city, five)
     zip_state = look_up_zip(five)[0]
     if zip_state and state and zip_state != state:
         if is_city_in_zip(town, five):
@@ -182,9 +182,7 @@ def standardize_city(city: str, zipcode: str) -> str:
         if len(full_letters) >= SHORTEST_CITY_WITH_A_SLIP
         and OSA.distance(common.keep_letters(name), full_letters) <= allowed
     ]
-    if len(slipped) == 1:
-        return slipped[0]
-    return full
+    return slipped[0] if len(slipped) == 1 else full
 
 
 def _spell_out_city(city: str) -> str:
@@ -381,8 +379,13 @@ def _build_street(tagged: list[tuple[str, str]]) -> str | None:
         labels[-1] = "StreetNamePostType"
     direction_is_name = ends_in_type and len(tagged) - labels.count("AddressNumber") == 2
     shorten_direction = "StreetName" in labels and not direction_is_name
-    words = [_street_word(word, labels, i, shorten_direction) for i, (word, _) in enumerate(tagged)]
-    return " ".join(_drop_type_typed_twice(words))
+    words = []
+    for i, (word, _) in enumerate(tagged):
+        normalized = _street_word(word, labels, i, shorten_direction)
+        if words and normalized == words[-1] and normalized in _STREET_TYPES:
+            continue
+        words.append(normalized)
+    return " ".join(words)
 
 
 def _street_word(word: str, labels: list[str], i: int, shorten_direction: bool) -> str:
@@ -413,16 +416,6 @@ def _write_ordinal(number: str) -> str:
     if not number.isdigit():
         return _ORDINALS.get(number, number)
     return number + (ORDINAL_ENDINGS.get(number[-2:]) or ORDINAL_ENDINGS[number[-1]])
-
-
-def _drop_type_typed_twice(street_words: list[str]) -> list[str]:
-    """Write a street type typed twice only once."""
-    kept = []
-    for word in street_words:
-        typed_twice = bool(kept) and word == kept[-1] and word in _STREET_TYPES
-        if not typed_twice:
-            kept.append(word)
-    return kept
 
 
 def _build_unit(text: str) -> str:

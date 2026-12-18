@@ -87,11 +87,7 @@ def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
 
 def _get_held_address(row: dict) -> tuple[str, str, str]:
     """Return the name, street and ZIP5 a hold_address row names."""
-    return (
-        common.uppercase_text(row["name_a"]),
-        common.uppercase_text(row["street_a"]),
-        common.uppercase_text(row["zip_a"]),
-    )
+    return tuple(map(common.uppercase_text, (row["name_a"], row["street_a"], row["zip_a"])))
 
 
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:

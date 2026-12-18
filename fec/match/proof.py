@@ -254,8 +254,8 @@ def _build_proposal_row(
     for side, filings in (("a", side_a), ("b", side_b)):
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
         for column, filed in _LISTED.items():
-            texts = filings[filed].dropna()
-            row[f"{column}_{side}"] = _join_listed(texts)
+            texts = filings[filed].dropna().str.strip()
+            row[f"{column}_{side}"] = " | ".join(sorted(set(texts[texts.ne("")])))
         days = pd.to_datetime(filings["contribution_receipt_date"], errors="coerce").dropna()
         row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
         row[f"filings_{side}"] = len(filings)
@@ -269,12 +269,6 @@ def _build_proposal_row(
             min(common.measure_distance_km(home_a, home_b) for home_a in homes_a for home_b in homes_b), 1
         )
     return row
-
-
-def _join_listed(texts: pd.Series) -> str:
-    """Return the distinct non-empty texts joined by bars."""
-    texts = texts.str.strip()
-    return " | ".join(sorted(set(texts[texts.ne("")])))
 
 
 def collect_proof(cleaned: pd.DataFrame) -> Proof:

@@ -42,7 +42,8 @@ def main() -> None:
             before, earlier_name = read_cleaned(arguments.base_file), str(arguments.base_file)
             earlier_rules = identity_rules
         else:
-            before, earlier_name = read_cleaned_from_git(arguments.base), f"{arguments.base} (git)"
+            before = read_cleaned(_show_from_git(arguments.base, paths.CLEANED_FILINGS))
+            earlier_name = f"{arguments.base} (git)"
             earlier_rules = read_identity_rules_from_git(arguments.base)
     except ValueError as error:
         logger.error("%s", error)
@@ -77,14 +78,9 @@ def read_cleaned(source: Path | io.BytesIO) -> pd.DataFrame:
     return common.read_text_csv(source).set_index("sub_id")
 
 
-def read_cleaned_from_git(revision: str) -> pd.DataFrame:
-    """Read the cleaned file at a git branch or commit."""
-    return read_cleaned(io.BytesIO(_show_from_git(revision, paths.CLEANED_FILINGS)))
-
-
 def read_identity_rules_from_git(revision: str) -> keys.IdentityRules:
     """Read the hold rows of identity_rules.csv at a revision."""
-    shown = pd.read_csv(io.BytesIO(_show_from_git(revision, paths.IDENTITY_RULES)), dtype=str, keep_default_na=False)
+    shown = common.read_text_csv(_show_from_git(revision, paths.IDENTITY_RULES))
     held = shown[shown["action"].isin(HOLD_ACTIONS)]
     with tempfile.TemporaryDirectory() as folder:
         earlier = Path(folder) / paths.IDENTITY_RULES.name
@@ -92,8 +88,8 @@ def read_identity_rules_from_git(revision: str) -> keys.IdentityRules:
         return keys.build_identity_rules(rules.read_rule_rows(earlier))
 
 
-def _show_from_git(revision: str, file: Path) -> bytes:
-    """Return a file's bytes at a git branch or commit."""
+def _show_from_git(revision: str, file: Path) -> io.BytesIO:
+    """Open a file from a Git revision in memory."""
     path = file.relative_to(paths.PROJECT_ROOT).as_posix()
     shown = subprocess.run(
         ["git", "show", f"{revision}:{path}"], cwd=paths.PROJECT_ROOT, capture_output=True, check=False
@@ -101,7 +97,7 @@ def _show_from_git(revision: str, file: Path) -> bytes:
     if shown.returncode != 0:
         logger.error("Cannot read %s at %s: %s", path, revision, shown.stderr.decode().strip())
         raise SystemExit(1)
-    return shown.stdout
+    return io.BytesIO(shown.stdout)
 
 
 def build_report(

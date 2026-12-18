@@ -252,9 +252,7 @@ def get_accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float
 
 def _needs_lookup(key: str, entry: dict | None) -> bool:
     """Say whether an address must be looked up."""
-    if get_accepted_coordinates(key, entry) is not None:
-        return False
-    return (entry or {}).get("lookup_status") != "not_found"
+    return get_accepted_coordinates(key, entry) is None and (entry or {}).get("lookup_status") != "not_found"
 
 
 def _look_up_and_record(key: str, cache: dict) -> str:

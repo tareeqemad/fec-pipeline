@@ -1034,3 +1034,37 @@ unique sub_ids. The key cache, cleaned offices and five generated review reports
 `changes.py` found no changes. The total was $396,083,128.81 using Decimal. Grouping INDIVIDUAL
 receipts by donor_key gave 19,736 keys, of which 12,616 totalled at least $500.
 The reference CSV SHA-256 was `21a2bc779766522370d26b538d893241171bb75fa5db944ea03e120d72a23b84`.
+
+## Reducing lines and complexity below main (2026-12-18)
+
+Three parallel reviews covered cleaning and rules, matching and reports, and shared code, SQL and tests.
+This pass keeps the match criteria, proof order and tie decisions. Street normalization now skips repeated
+street types as it writes the words. Employer reports discard redundant pairs before building donor rows.
+The loader keeps its four leadership checks together. The tests use standard mocks for the HTTP session
+and database cursor. The sample builder uses the filing IDs already collected by the rule reader.
+
+| Same counting method as above | main a2ced9c | a2974f3 | This pass |
+| --- | ---: | ---: | ---: |
+| Production Python lines | 5,243 | 5,249 | 5,184 |
+| Test Python lines | 814 | 866 | 809 |
+| SQL lines | 338 | 338 | 338 |
+| Sum of McCabe complexities | 802 | 809 | 796 |
+| Highest complexity | 10 | 8 | 8 |
+| Distinct repeated three-line blocks | 11 | 2 | 2 |
+
+All 42 tests passed. Two full runs of this pass matched the reference before and after cached geocoding,
+including all 228,031 receipts and 22 final fields. The file hash above, donor keys, offices, five review
+reports, 12 rejection messages and all 406,891 prepared insert rows matched. Both Git and file comparisons
+reported no changes. No live database was reset. Separate checks covered 256 street combinations and
+48 leadership cases. On today's inputs both sample builders selected the same 10,240 filings in scratch
+copies. The committed 10,166-filing sample and its expected output stayed unchanged.
+
+| Clean plus cached geocode | a2974f3 | This pass |
+| --- | ---: | ---: |
+| Seconds, original order | 127.34 | 55.29 |
+| Seconds, reverse order | 129.14 | 128.98 |
+| Peak working set in MiB, original order | 444.68 | 442.57 |
+| Peak working set in MiB, reverse order | 441.56 | 442.41 |
+
+The separate main reference run took 349.93 seconds and peaked at 806.32 MiB while other tests ran.
+Timing varied enough that these measurements do not establish a consistent speed improvement over a2974f3.
