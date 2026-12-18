@@ -12,7 +12,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -111,6 +111,16 @@ def set_up_logging() -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(console)
+
+
+@contextlib.contextmanager
+def stop_on_value_error(logger: logging.Logger) -> Iterator[None]:
+    """Log invalid input and exit the command."""
+    try:
+        yield
+    except ValueError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
 
 
 def get_logger(name: str) -> logging.Logger:

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cache
+from itertools import product
 from typing import NamedTuple
 
 import pandas as pd
@@ -83,11 +84,8 @@ def read_filed_name(name: str) -> FiledName:
     name = name.strip().upper()
     words = frozenset(token for token in common.WORD_TOKEN_RE.findall(name) if token not in NAME_SUFFIXES)
     last, comma, given = name.partition(",")
-    suffixes = set()
-    for part in (last, given):
-        tokens = common.WORD_TOKEN_RE.findall(part)
-        if tokens and tokens[-1] in GENERATION_SUFFIXES:
-            suffixes.add(tokens[-1])
+    parts = (common.WORD_TOKEN_RE.findall(last), common.WORD_TOKEN_RE.findall(given))
+    suffixes = {tokens[-1] for tokens in parts if tokens} & GENERATION_SUFFIXES
     suffix = suffixes.pop() if len(suffixes) == 1 else ""
     if not comma:
         return FiledName(name, name, "", "", suffix, words)
@@ -243,7 +241,9 @@ def _build_proposal_row(
 ) -> dict:
     """Return one row of the identity proposals."""
     row = {"kind": kind, "evidence": evidence, "source": source}
+    homes = []
     for side, filings in (("a", side_a), ("b", side_b)):
+        homes.append([points[key] for key in set(filings["_address_key"]) if points.get(key)])
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
         for column, filed in _LISTED.items():
             texts = filings[filed].dropna().str.strip()
@@ -254,12 +254,8 @@ def _build_proposal_row(
         row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)
         row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
     row["money"] = round(row["money_a"] + row["money_b"], 2)
-    homes_a = [points[key] for key in set(side_a["_address_key"]) if points.get(key)]
-    homes_b = [points[key] for key in set(side_b["_address_key"]) if points.get(key)]
-    if homes_a and homes_b:
-        row["distance_km"] = round(
-            min(common.measure_distance_km(home_a, home_b) for home_a in homes_a for home_b in homes_b), 1
-        )
+    if all(homes):
+        row["distance_km"] = round(min(common.measure_distance_km(a, b) for a, b in product(*homes)), 1)
     return row
 
 
@@ -277,9 +273,9 @@ def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
 
 
-def share_proof(proof_a: Proof, proof_b: Proof) -> bool:
+def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
     """Say whether two sides share a street, ZIP5 or employer."""
-    return rank_proof(proof_a, proof_b) is not None
+    return rank_proof(collect_proof(left), collect_proof(right)) is not None
 
 
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:

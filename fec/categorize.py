@@ -37,11 +37,8 @@ def main() -> None:
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
     common.load_env()
-    try:
+    with common.stop_on_value_error(logger):
         table = rules.read_rule_rows(paths.OCCUPATIONS)
-    except ValueError as error:
-        logger.error("%s", error)
-        raise SystemExit(1) from error
     texts = sorted({common.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
     if not texts:
         logger.info("No new occupations: nothing to ask.")

@@ -56,13 +56,21 @@ Start in [match_donors](../fec/match/phases.py) with the two `sub_id` values. Us
 2. Look for the sorted pair of profile IDs in `candidates`. A shared street alone cannot put every name on this list.
 3. Step into `join_on_proof`. A middle-name conflict excludes a direct pair from `ranks`. A rank of
    `None` means insufficient evidence. Street has rank zero. For each rank, `may_join` checks existing
-   groups and `_drop_conflicting_pairs` checks the proposed batch before any join in that batch.
+   groups. `_check_batch` builds temporary groups from all eligible links at that rank. Inspect
+   `_find_conflict` for each connected group, including profiles joined at stronger ranks.
+   If A and S both match a profile with no middle initial, neither link wins by row order.
+   The matcher skips both links, keeps stronger joins and continues with unrelated groups.
+   The proposal report records the reason for unresolved links under `proof_not_joined`.
 4. Compare `matcher.groups.find(a)` and `matcher.groups.find(b)` before and after `apply_reviewed_merges`.
    Equal roots mean a shared group, possibly through another profile. A reviewed merge can join a pair
    absent from the candidates. The proposal report filters out pairs sharing a final key.
 5. Back in `identify_donors`, `keep_earlier_keys` assigns keys to the resulting groups. On a split, only
    one group keeps the old key. `confirmed` means the receipt is outside a hold. It records no evidence.
    The cleaning pipeline aligns displayed names after this step.
+6. To audit a split, inspect `changes.is_split_reviewed`. A `separate` row matches the filed
+   name, optionally with city and state, then ZIP5 when both sides specify it. When the display
+   name changes, optional `sub_id_a` and `sub_id_b` identify the two sides for the report only.
+   Each pair of resulting keys is checked independently.
 
 ## 2b. `categorize.py` (`fec/categorize.py`): new occupations to proposed rows
 

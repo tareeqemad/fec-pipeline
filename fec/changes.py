@@ -31,12 +31,18 @@ NEW_DONORS = "new donors"
 REVIEWED = "yes"
 NOT_REVIEWED = "no"
 NO_SHARED_PROOF = "no shared proof"
+_REVIEW_INSTRUCTIONS = {
+    JOINED: "merge_keys rows joining a filing of each of {before} (one person), or a separate row",
+    HELD_TO_CONFIRMED: "a merge_keys row joining filings of {before} and {after}, or a hold row",
+    NEW_PLACE: "a merge_keys row (one person), or a separate row (two people) for {after}",
+    SPLIT: "a separate row for {after} (two people), or a merge_keys row joining them (one person)",
+}
 
 
 def main() -> None:
     """Compare, write both reports, stop on unreviewed changes."""
     arguments = _read_arguments()
-    try:
+    with common.stop_on_value_error(logger):
         identity_rules = keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES))
         if arguments.base_file:
             before, earlier_name = read_cleaned(arguments.base_file), str(arguments.base_file)
@@ -45,9 +51,6 @@ def main() -> None:
             before = read_cleaned(_show_from_git(arguments.base, paths.CLEANED_FILINGS))
             earlier_name = f"{arguments.base} (git)"
             earlier_rules = read_identity_rules_from_git(arguments.base)
-    except ValueError as error:
-        logger.error("%s", error)
-        raise SystemExit(1) from error
     after = read_cleaned(paths.CLEANED_FILINGS)
     rows_after, rows_before = f"{len(after):,}", f"{len(before):,}"
     logger.info(
@@ -229,10 +232,14 @@ def list_splits(
 def is_split_reviewed(after: pd.DataFrame, keys_now: list[str], identity_rules: keys.IdentityRules) -> str:
     """Say whether a split is reviewed."""
     sides = [after[after["donor_key"].eq(key)] for key in keys_now]
-    if any(keys.are_filings_kept_apart(side_a, side_b, identity_rules) for side_a, side_b in combinations(sides, 2)):
-        return REVIEWED
-    proofs = [proof.collect_proof(side) for side in sides]
-    return NOT_REVIEWED if any(proof.share_proof(a, b) for a, b in combinations(proofs, 2)) else NO_SHARED_PROOF
+    result = REVIEWED
+    for left, right in combinations(sides, 2):
+        if keys.are_filings_kept_apart(left, right, identity_rules):
+            continue
+        if proof.share_proof(left, right):
+            return NOT_REVIEWED
+        result = NO_SHARED_PROOF
+    return result
 
 
 def list_renames(after: pd.DataFrame, earlier_per_key: pd.Series, now_per_key: pd.Series) -> list[dict]:
@@ -301,7 +308,7 @@ def list_new_places(
         at_place = donor[place].eq(where).all(axis=1)
         if at_place.sum() > len(new_filings):
             continue
-        if proof.share_proof(proof.collect_proof(donor[at_place]), proof.collect_proof(donor[~at_place])):
+        if proof.share_proof(donor[at_place], donor[~at_place]):
             continue
         evidence = f"new: {describe_donor(new_filings)} || earlier: {describe_donor(donor[~at_place])}"
         review = REVIEWED if key in reviewed_keys else NOT_REVIEWED
@@ -358,14 +365,7 @@ def stop_on_unreviewed(report: pd.DataFrame) -> None:
         return
     logger.error("%s donor identity changes have no reviewed row in identity_rules.csv:", len(unreviewed))
     for _, row in unreviewed.iterrows():
-        if row["kind"] == JOINED:
-            needed = f"merge_keys rows joining a filing of each of {row['before']} (one person), or a separate row"
-        elif row["kind"] == HELD_TO_CONFIRMED:
-            needed = f"a merge_keys row joining filings of {row['before']} and {row['after']}, or a hold row"
-        elif row["kind"] == NEW_PLACE:
-            needed = f"a merge_keys row (one person), or a separate row (two people) for {row['after']}"
-        else:
-            needed = f"a separate row for {row['after']} (two people), or a merge_keys row joining them (one person)"
+        needed = _REVIEW_INSTRUCTIONS[row["kind"]].format_map(row)
         logger.error("  %s %s, %s: %s", row["kind"], row["donor_key"], row["name"], needed)
         logger.error("    %s", row["evidence"])
     raise SystemExit(1)

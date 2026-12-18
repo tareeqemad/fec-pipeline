@@ -18,8 +18,8 @@ _PLACE_COLUMNS = ["contributor_name", "contributor_city", "contributor_state", "
 class IdentityRules:
     """The reviewed donor identity rules."""
 
-    separate_names: frozenset[frozenset[str]]
-    separate_places: frozenset[frozenset[tuple]]
+    separations: frozenset[frozenset[tuple]]
+    separation_anchors: tuple[tuple[str, str], ...]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
@@ -35,13 +35,11 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         raise ValueError(f"{named[0]}: a merge_keys row names no canonical_name; a committee's name is a name_fix row")
     proposed = [row for row in merges if row["review_status"] == "proposed"]
     if proposed:
-        logger.info(
-            "%s merge_keys rows are proposals nobody has read: not applied (identity_proposals.csv)", len(proposed)
-        )
-    separate_names, separate_places = _collect_separations(common.select_action_rows(rows, "separate"))
+        logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", len(proposed))
+    separations, anchors = _collect_separations(common.select_action_rows(rows, "separate"))
     return IdentityRules(
-        separate_names=separate_names,
-        separate_places=separate_places,
+        separations=separations,
+        separation_anchors=anchors,
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),
         donor_names=_collect_donor_names(common.select_action_rows(rows, "donor_name")),
@@ -52,24 +50,23 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     )
 
 
-def _collect_separations(rows: list[dict]) -> tuple[frozenset, frozenset]:
-    """Return the names, and the places, separate rows keep apart."""
-    separate_names, separate_places = set(), set()
+def _collect_separations(rows: list[dict]) -> tuple[frozenset, tuple]:
+    """Collect separation rules and optional receipt pairs for reporting."""
+    separations, anchors = set(), []
     for row in rows:
-        side_a, side_b = (_separate_place(row, side) for side in ("a", "b"))
-        if all(side_a[1:3] + side_b[1:3]):
-            if not (side_a[3] and side_b[3]):
-                side_a, side_b = (*side_a[:3], ""), (*side_b[:3], "")
-            separate_places.add(frozenset((side_a, side_b)))
-        else:
-            separate_names.add(frozenset((side_a[0], side_b[0])))
-    return frozenset(separate_names), frozenset(separate_places)
-
-
-def _separate_place(row: dict, side: str) -> tuple[str, str, str, str]:
-    """Return one side's name and place of a separate row."""
-    parts = (row[f"name_{side}"], row[f"city_{side}"], row[f"state_{side}"], row[f"zip_{side}"])
-    return tuple(map(common.uppercase_text, parts))
+        a, b = row["sub_id_a"], row["sub_id_b"]
+        if a or b:
+            if not a or not b or a == b:
+                raise ValueError(f"{row['where']}: expected two distinct separation anchors")
+            anchors.append((a, b))
+        fields = ["name"]
+        if all(row[key] for key in ("city_a", "state_a", "city_b", "state_b")):
+            fields.extend(("city", "state"))
+            if row["zip_a"] and row["zip_b"]:
+                fields.append("zip")
+        places = (tuple(common.uppercase_text(row[f"{field}_{side}"]) for field in fields) for side in "ab")
+        separations.add(frozenset(places))
+    return frozenset(separations), tuple(anchors)
 
 
 def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
@@ -159,18 +156,17 @@ def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
 
 
 def are_places_kept_apart(places_a: set, places_b: set, identity_rules: IdentityRules) -> bool:
-    """Say whether a separate row names a place per side."""
-    for place_a, place_b in product(places_a, places_b):
-        in_city = frozenset(((*place_a[:3], ""), (*place_b[:3], "")))
-        if (
-            frozenset((place_a[0], place_b[0])) in identity_rules.separate_names
-            or in_city in identity_rules.separate_places
-            or frozenset((place_a, place_b)) in identity_rules.separate_places
-        ):
-            return True
-    return False
+    """Compare names, names with city/state, then full ZIP5 places."""
+    return any(
+        frozenset((a[:size], b[:size])) in identity_rules.separations
+        for a, b in product(places_a, places_b)
+        for size in (1, 3, 4)
+    )
 
 
 def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
     """Say whether a separate row keeps two sides apart."""
+    for a, b in identity_rules.separation_anchors:
+        if (a in filings_a.index and b in filings_b.index) or (b in filings_a.index and a in filings_b.index):
+            return True
     return are_places_kept_apart(set(read_filed_places(filings_a)), set(read_filed_places(filings_b)), identity_rules)

@@ -49,12 +49,9 @@ def main() -> None:
         raise SystemExit(1)
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
-    try:
+    with common.stop_on_value_error(logger):
         reviewed_rules = rules.read_rules()
         output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
-    except ValueError as error:
-        logger.error("%s", error)
-        raise SystemExit(1) from error
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
     issues = run_quality_gates(cleaned, reviewed_rules.named_filings)

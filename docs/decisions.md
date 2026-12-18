@@ -1125,9 +1125,9 @@ changed key and six changed displayed first name after alignment, affecting eigh
 The full output contains 228,031 receipts and 19,739 individual keys. The count at $500 or more
 remains 12,616 and the total remains $396,083,128.81. The raw file and holds are unchanged.
 
-The middle-name check applies to direct candidates. A third profile lacking a middle name can
+At this stage the middle-name check covered direct candidates. A profile without a middle name could
 connect two profiles with conflicting initials. One automatic group exhibited this pattern during
-the review. It needs separate investigation before changing its membership.
+the review. The later investigation and decision appear below.
 
 ### Following a match (2026-12-18)
 
@@ -1155,3 +1155,39 @@ The loader prepared 406,895 rows with a recording cursor. No live database was m
 
 Timing covers one run per version on the same inputs, including reading inputs and excluding
 writing reports and geocoding. Machine load varied, so these measurements are indicative.
+
+### Receipt 174406 and indirect matches (2026-12-18)
+
+Record numbers here count the header as row 1. The rules use stable FEC submission IDs.
+The owner requested a separate key for 174406. The four other receipts kept their key and
+total $133,000. The single receipt totals $25,000. Both donors remain confirmed. The reviewed
+display name anchored at 173757 explains why the two keys can show the same name. The separation
+uses the names and locations before alignment. Its receipt IDs let the change report recognize
+the reviewed split after alignment.
+
+A missing middle can no longer connect conflicting middle names automatically. Every proposed
+group must pass the same middle-name comparison as a direct pair. This check runs separately for
+street, ZIP5 and employer evidence. Reviewed joins still run afterwards. The 71 receipts retain
+their previous key through two explicit decisions linking 20024 and 20483 separately to 2277.
+The original and amended transaction references and recipient evidence are in
+[identity_rules.csv](../data/rules/identity_rules.csv). Without the key cache these receipts form
+three automatic groups and one reviewed group. No change was made to the other reviewed groups.
+
+The comparison with 2359cf5 covers 228,031 receipts and all 22 columns. Only the donor key of
+174406 changed. The two subsequent runs matched the output of 2aeceaa byte for byte.
+There are 19,740 individual keys, 12,617 at or above $500, and $396,083,128.81 overall.
+Compared with a2ced9c, four keys and six display first names changed across nine receipts,
+including the three earlier splits. There were no joins of previously distinct donors.
+
+| Measure | After the split | Final |
+| --- | ---: | ---: |
+| Production Python lines | 5,153 | 5,152 |
+| Sum of McCabe complexities | 788 | 786 |
+| Maximum complexity | 8 | 8 |
+| Distinct repeated three-line blocks | 1 | 0 |
+| Test lines | 843 | 889 |
+| SQL lines | 338 | 338 |
+| Clean and cached geocoding, seconds | 97.01 | 66.94 |
+| Peak working set, MiB | 441.47 | 441.72 |
+
+Timings are single runs under different machine loads. The first overlapped other work.

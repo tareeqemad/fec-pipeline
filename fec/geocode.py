@@ -72,12 +72,9 @@ def main() -> None:
 
     logger.info("[1/2] Finding contributor coordinates")
     cache = read_geocode_cache()
-    try:
+    with common.stop_on_value_error(logger):
         address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
         held_keys = keys.find_held_keys(keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES)))
-    except ValueError as error:
-        logger.error("%s", error)
-        raise SystemExit(1) from error
     left_as_filed = tuple(common.select_action_rows(address_rules, "left_as_filed"))
     address_keys = common.make_address_keys(df)
     geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)

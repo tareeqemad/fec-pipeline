@@ -112,6 +112,40 @@ def test_two_different_middle_initials_at_one_employer_in_one_state_stay_two_don
     assert donor_keys["721"] != donor_keys["722"]
 
 
+@pytest.mark.parametrize(("left", "right"), [("A", "S"), ("ALAN", "ARTHUR")])
+def test_missing_middle_cannot_connect_conflicting_names(left, right):
+    rows = [
+        _row("1", f"EXAMPLE, LEE {left}", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("2", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("3", f"EXAMPLE, LEE {right}", "CITY", "CA", "94105", "1 ELM ST"),
+    ]
+    one = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
+    two = one | {"sub_id_a": "3"}
+    for order in (rows, rows[::-1]):
+        df, pending = phases.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(), {})
+        assert df["donor_key"].nunique() == 3 and df["identity_status"].eq("confirmed").all()
+        assert [pair[2:] for pair in pending] == [("proof_not_joined", "indirect middle-name conflict")] * 2
+        partial, _ = _keys(order, one)
+        assert partial["1"] == partial["2"] != partial["3"]
+        assert len(set(_keys(order, one, two)[0].values())) == 1
+        assert not _proposal_kinds(order, one, two)
+    held = {"action": "hold", "sub_id": "2", "group": "held"}
+    assert len(set(_keys(rows, one, two, held)[0].values())) == 3
+    assert len(set(_keys(rows[::2], one, two)[0].values())) == 2
+
+
+def test_weaker_proof_cannot_override_a_middle_in_a_stronger_group():
+    rows = [
+        _row("1", "EXAMPLE, LEE A", "CITY", "CA", "94105", "1 ELM ST", None),
+        _row("2", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("3", "EXAMPLE, LEE S", "CITY", "CA", "94107", "2 OAK ST"),
+        *_two_cities(street_b="1 ELM ST"),
+    ]
+    assigned, _ = _keys(rows)
+    assert assigned["1"] == assigned["2"] != assigned["3"]
+    assert assigned["601"] == assigned["602"]
+
+
 def test_a_father_and_son_of_one_name_at_one_house_stay_two_donors():
     father = _row("731", "KATZEL, MARVIN", "SKOKIE", "IL", "60076", "1 ELM ST") | {"_generational_suffix": "SR"}
     son = _row("732", "KATZEL, MARVIN", "SKOKIE", "IL", "60076", "1 ELM ST") | {"_generational_suffix": "JR"}
@@ -141,6 +175,7 @@ def test_a_separate_row_keeps_two_people_apart_in_either_row_order(reverse):
 @pytest.mark.parametrize(
     ("first", "other", "state", "zip5", "street"),
     [
+        ("RON", "RONALD", "CA", "94105", "2 OAK ST"),
         ("RON", "RON", "CA", "94105", "1 ELM ST"),
         ("RON", "R", "NY", "10001", "1 ELM ST"),
         ("RONALD", "RON", "NY", "10001", "PO BOX 2"),
@@ -237,6 +272,17 @@ def test_a_join_or_split_of_earlier_donors_stops_until_a_reviewed_row_says_why()
     apart |= {"city_a": "BALTIMORE", "state_a": "MA", "city_b": "PIKESVILLE", "state_b": "MA"}
     reviewed = rule_rows.identity_rules(merge, apart)
     changes.stop_on_unreviewed(changes.build_report(before, after, reviewed, reviewed))
+
+
+def test_split_review_uses_receipts_after_display_renaming_and_checks_every_side():
+    after = _cleaned(*[(i, i, "EXAMPLE, RONALD", "CITY", "02116", "1 ELM ST") for i in "123"])
+    after = changes.add_status_and_name(after, set())
+    rule = {"action": "separate", "name_a": "EXAMPLE, RON", "name_b": "EXAMPLE, RONALD", "sub_id_a": "1"}
+    with pytest.raises(ValueError, match="distinct separation anchors"):
+        rule_rows.identity_rules(rule)
+    identity = rule_rows.identity_rules(rule | {"sub_id_b": "2"})
+    assert changes.is_split_reviewed(after, ["2", "1"], identity) == changes.REVIEWED
+    assert changes.is_split_reviewed(after, ["1", "2", "3"], identity) == changes.NOT_REVIEWED
 
 
 def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
