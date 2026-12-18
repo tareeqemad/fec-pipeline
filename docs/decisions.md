@@ -969,3 +969,17 @@ CALLE ACE filings (one filing against three), and GOODSNYDER's Chicago filing mo
 rows the agents first read as matching no filing do act, through the occupation box or another row (MARC BERN AND
 PARTNERS, SKY MANAGEMENT, ROCHESTER, EYE PHYSICIANS OF ORANGE COUNTY, two CEDARS-SINAI): they were read again and
 kept. Measured: 20 filings change (16 employers, 4 addresses), no donor joined or split.
+
+## Joins that rested on a rare name (2026-12-18)
+
+The four-agent review found reviewed `merge_keys` rows that joined one name filed from two places sharing no street,
+ZIP or employer, on the rarity of the name and one place ending as the other began. 99 such rows were read again
+against the filings, the FEC record of the same people's gifts to other committees, and professional or official
+pages. Proof, kept with its reason and link (45): the same gift reported under both addresses, by the conduit at one
+and the receiving committee at the other with an earmark memo; the same company filed at both places; a specific
+job at both (ART ADVISOR, GROUP FITNESS INSTRUCTOR); one recurring gift that continues from one place to the other;
+an NPI or firm page that ties the person to both. Not proof, so the row is `proposed` again and the two places stand
+as two donors until proof comes (54): the name and the timing alone, a common job (LAWYER, PHYSICIAN), a same-day
+same-amount gift with no earmark memo (BARZA, REINES), a page that ties only one side, two places filing at the same
+time. Measured: 50 donor keys split, 625 filings and $1,116,471 take a second key; nothing joins. The 54 rows wait in
+`identity_proposals.csv` as `proposed_merge`.
