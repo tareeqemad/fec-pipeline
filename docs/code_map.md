@@ -40,37 +40,64 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` only: `identity_status`, `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`work.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
 | reports | `pipeline.write_reports` | `list_new_occupations`, `list_employer_spellings`, `proof.list_identity_proposals`, `list_name_forms`. Two modules import `geocode`, for one thing: the identity proposals give the distance between two homes from the map points of the geocode cache. `pipeline` reads the cache (`geocode.read_geocode_cache`) and `proof` keeps only the points it would accept (`geocode.get_accepted_coordinates`) |
 
-Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profiles, `share_street`, `share_zip5`,
-`share_proof`, `rank_proof`, which holds the rule that an employer proves only with a shared state,
-`may_first_names_match`, the identity proposals, `collect_proof` for `changes.py`), `fec/match/phases.py` (the name
-phases and the joins; `identify_donors` gives a held filing the status `held` and its hold key),
-`fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`, `find_held_keys`, which
-`geocode.py` and `changes.py` read), keys, `separate` rows, `validate_donors`), `fec/match/donor_names.py` (one shown
-name per donor).
-
 ### Trace two receipts through matching
 
-Start in [match_donors](../fec/match/phases.py) with the two `sub_id` values. Use the same inputs as the run.
+Start in [match_donors](../fec/match/phases.py#L43). Its caller has already set aside held filings and
+organizations. To follow just one example, run this test in your debugger with a breakpoint on
+`unproven = matcher.join_on_proof(candidates)`. The test uses synthetic data and runs in both row orders.
 
-1. Inspect `profile_ids` for their rows. Equal values mean the filings already share a profile.
-2. Look for the sorted pair of profile IDs in `candidates`. A shared street alone cannot put every name on this list.
-3. Step into `join_on_proof`. A middle-name conflict excludes a direct pair from `ranks`. A rank of
-   `None` means insufficient evidence. Street has rank zero. For each rank, `may_join` checks existing
-   groups. `_check_batch` builds temporary groups from all eligible links at that rank. Inspect
-   `_find_conflict` for each connected group, including profiles joined at stronger ranks.
-   If A and S both match a profile with no middle initial, neither link wins by row order.
-   The matcher skips both links, keeps stronger joins and continues with unrelated groups.
-   The proposal report records the reason for unresolved links under `proof_not_joined`.
-4. Compare `matcher.groups.find(a)` and `matcher.groups.find(b)` before and after `apply_reviewed_merges`.
-   Equal roots mean a shared group, possibly through another profile. A reviewed merge can join a pair
-   absent from the candidates. The proposal report filters out pairs sharing a final key.
-5. Back in `identify_donors`, `keep_earlier_keys` assigns keys to the resulting groups. On a split, only
-   one group keeps the old key. `confirmed` means the receipt is outside a hold. It records no evidence.
-   The cleaning pipeline aligns displayed names after this step.
-6. To audit a split, inspect `changes.is_split_reviewed`. A `separate` row matches the filed
-   name, optionally with city and state, then ZIP5 when both sides specify it. When the display
-   name changes, optional `sub_id_a` and `sub_id_b` identify the two sides for the report only.
-   Each pair of resulting keys is checked independently.
+```sh
+python -m pytest -q tests/test_hard_rules.py -k missing_middle
+```
+
+The first case has three receipts at one street. Receipt 1 has middle initial A, receipt 2 has no
+middle name and receipt 3 has initial S. These are the values to inspect on the first call.
+
+| Stop | What to inspect | What happens in this case |
+| --- | --- | --- |
+| `build_profiles` returns | `dict(zip(individuals["sub_id"], profile_ids))` | Three distinct profiles. Equal IDs would already be one profile. |
+| `find_candidate_pairs` returns | `candidates` | All three pairs qualify by surname and first name. |
+| `join_on_proof` builds `ranks` | Keys missing from `ranks` versus values of `None` | The direct A/S conflict removes 1 and 3 as a pair. The other two pairs have street rank 0. A value of `None` would mean insufficient proof. |
+| `_check_batch` | `trial.members`, then `reasons` | Both street links together would connect A and S. Each gets the same conflict reason. |
+| `join_on_proof` returns | `unproven` | Two links have kind `proof_not_joined`. All three profiles remain separate. |
+| `apply_reviewed_merges` returns | `matcher.groups.find(pid)` for each profile | The test repeats with zero, one and two reviewed links. Three groups become two, then one across those runs. |
+
+For a production case, follow the same steps using the two receipt IDs. A direct pair may be absent
+even when a chain of other pairs puts both receipts in one group. Inspect the group before and after
+reviewed merges. The proposal report skips links that share a final key.
+
+#### Which names become candidates?
+
+[find_candidate_pairs](../fec/match/phases.py#L55) collects all qualifying paths. Any one is enough.
+Each pair is ordered once at the end. Candidate selection alone never joins two profiles.
+
+| Name relationship | Additional evidence needed to enter the candidate list |
+| --- | --- |
+| Same name key or compatible first names under one surname | None |
+| Similar surnames with one first name | Shared street, or both ZIP5 and employer |
+| Short and compound surname | Shared street |
+| Alternative word order or name format | Shared street or ZIP5 |
+
+#### What allows the join?
+
+[rank_proof](../fec/match/proof.py#L196) tries street, ZIP5, then employer with a shared state.
+A ZIP5 can qualify a pair for consideration yet fail to prove a match when first names differ
+and both profiles have street data for that ZIP5.
+
+At each rank, `may_join` checks existing groups, suffixes and reviewed separations. A suffix on only
+one side requires street evidence. `_check_batch` tests all eligible links together before changing any
+group. `_find_conflict` checks generation suffixes, reviewed separations and middle names across each
+connected group. A conflict blocks that group's links at this rank. Stronger joins and unrelated groups survive.
+
+#### Why did a key stay the same?
+
+[keep_earlier_keys](../fec/match/keys.py#L117) assigns earlier keys in descending order of shared receipt
+count. Ties use the old key then the new key in ascending order. Each key can be claimed once.
+Only after matching does the pipeline align displayed names. `confirmed` means outside a hold.
+
+For a split, `changes.is_split_reviewed` checks every pair of resulting keys. A `separate` rule uses
+the filed names and optionally city, state and ZIP5. Its optional `sub_id_a` and `sub_id_b` identify
+the sides in the report when display names have changed.
 
 ## 2b. `categorize.py` (`fec/categorize.py`): new occupations to proposed rows
 

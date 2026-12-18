@@ -94,6 +94,26 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     assert _proposal_kinds(rows, proposed) == ["proposed_merge"]
 
 
+@pytest.mark.parametrize(
+    ("surname", "street", "zip5", "employer", "candidate"),
+    [
+        ("EXAMPLER", "2 OAK ST", "94105", None, False),
+        ("EXAMPLER", "2 OAK ST", "94106", "ACME LLP", False),
+        ("EXAMPLER", "2 OAK ST", "94105", "ACME LLP", True),
+        ("EXAMPLER", "1 ELM ST", "94106", None, True),
+        ("EXAMPLE GREEN", "2 OAK ST", "94105", "ACME LLP", False),
+        ("EXAMPLE GREEN", "1 ELM ST", "94106", None, True),
+    ],
+)
+def test_surname_variants_need_evidence_before_ranking(surname, street, zip5, employer, candidate):
+    rows = [
+        _row("1", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("2", f"{surname}, LEE", "CITY", "CA", zip5, street, employer),
+    ]
+    profiles, ids = proof.build_profiles(pd.DataFrame(rows))
+    assert phases.find_candidate_pairs(profiles) == ({tuple(sorted(ids))} if candidate else set())
+
+
 def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
     rows = [
         _row("751", "GREGORY, RON", "PALM DESERT", "CA", "92260", "1 PINYON ST", None),
@@ -144,6 +164,38 @@ def test_weaker_proof_cannot_override_a_middle_in_a_stronger_group():
     assigned, _ = _keys(rows)
     assert assigned["1"] == assigned["2"] != assigned["3"]
     assert assigned["601"] == assigned["602"]
+
+
+@pytest.mark.parametrize("guard", ["suffix", "separation"])
+def test_equal_street_links_cannot_bridge_a_conflict(guard):
+    rows = [
+        _row(i, "EXAMPLE, LEE", "CITY", "CA", zip5, "1 ELM ST")
+        for i, zip5 in zip("123", ["94105", "94106", "94107"], strict=True)
+    ]
+    rules = []
+    if guard == "suffix":
+        rows[0]["_generational_suffix"] = "JR"
+        rows[2]["_generational_suffix"] = "SR"
+        reason = "conflicting generation suffixes"
+    else:
+        rule = {"action": "separate", "zip_a": "94105", "zip_b": "94107"}
+        for side in "ab":
+            rule.update({f"name_{side}": "EXAMPLE, LEE", f"city_{side}": "CITY", f"state_{side}": "CA"})
+        rules.append(rule)
+        reason = "reviewed separation"
+    for order in (rows, rows[::-1]):
+        df, pending = phases.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(*rules), {})
+        assert df["donor_key"].nunique() == 3
+        assert [pair[2:] for pair in pending] == [("proof_not_joined", reason)] * 2
+
+
+@pytest.mark.parametrize("fresh", [["old", "a"], ["old", "a", "a"]])
+def test_a_split_cannot_reuse_the_retained_key_twice(fresh):
+    for order in (fresh, fresh[::-1]):
+        filings = pd.Series(range(len(order)))
+        assigned, lost = keys.keep_earlier_keys(pd.Series(order), filings, dict.fromkeys(filings, "old"))
+        assert not lost
+        assert assigned.tolist() == ["old" if new == "a" else keys.build_group_key("split|old") for new in order]
 
 
 def test_a_father_and_son_of_one_name_at_one_house_stay_two_donors():

@@ -37,6 +37,7 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     if proposed:
         logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", len(proposed))
     separations, anchors = _collect_separations(common.select_action_rows(rows, "separate"))
+    address_fields = ("name_a", "street_a", "zip_a")
     return IdentityRules(
         separations=separations,
         separation_anchors=anchors,
@@ -45,7 +46,8 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         donor_names=_collect_donor_names(common.select_action_rows(rows, "donor_name")),
         held_filings={row["sub_id"]: row["group"] for row in common.select_action_rows(rows, "hold")},
         held_addresses={
-            _get_held_address(row): row["group"] for row in common.select_action_rows(rows, "hold_address")
+            tuple(common.uppercase_text(row[field]) for field in address_fields): row["group"]
+            for row in common.select_action_rows(rows, "hold_address")
         },
     )
 
@@ -80,11 +82,6 @@ def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
             )
         donor_names[row["anchor_sub_id"]] = name
     return donor_names
-
-
-def _get_held_address(row: dict) -> tuple[str, str, str]:
-    """Return the name, street and ZIP5 a hold_address row names."""
-    return tuple(map(common.uppercase_text, (row["name_a"], row["street_a"], row["zip_a"])))
 
 
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
@@ -124,13 +121,12 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
     counts = counts.sort_values(["rows", "old", "new"], ascending=[False, True, True])
     rename, taken = {}, set()
-    for old, new in zip(counts["old"], counts["new"], strict=True):
-        if new not in rename and old not in taken:
-            rename[new] = old
-            taken.add(old)
+    for pair in counts.itertuples(index=False):
+        if pair.new not in rename and pair.old not in taken:
+            rename[pair.new] = pair.old
+            taken.add(pair.old)
     collisions = (set(new_keys) & taken) - rename.keys()
-    for new in collisions:
-        rename[new] = build_group_key(f"split|{new}")
+    rename.update({new: build_group_key(f"split|{new}") for new in collisions})
     return new_keys.map(lambda key: rename.get(key, key)), sorted(set(pairs["old"]) - taken)
 
 
@@ -166,7 +162,7 @@ def are_places_kept_apart(places_a: set, places_b: set, identity_rules: Identity
 
 def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
     """Say whether a separate row keeps two sides apart."""
-    for a, b in identity_rules.separation_anchors:
-        if (a in filings_a.index and b in filings_b.index) or (b in filings_a.index and a in filings_b.index):
-            return True
+    left, right = filings_a.index, filings_b.index
+    if any((a in left and b in right) or (b in left and a in right) for a, b in identity_rules.separation_anchors):
+        return True
     return are_places_kept_apart(set(read_filed_places(filings_a)), set(read_filed_places(filings_b)), identity_rules)

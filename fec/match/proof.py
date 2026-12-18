@@ -82,9 +82,9 @@ class FiledName(NamedTuple):
 def read_filed_name(name: str) -> FiledName:
     """Read a name's key, parts, generation suffix and words."""
     name = name.strip().upper()
-    words = frozenset(token for token in common.WORD_TOKEN_RE.findall(name) if token not in NAME_SUFFIXES)
     last, comma, given = name.partition(",")
     parts = (common.WORD_TOKEN_RE.findall(last), common.WORD_TOKEN_RE.findall(given))
+    words = frozenset(parts[0] + parts[1]) - NAME_SUFFIXES
     suffixes = {tokens[-1] for tokens in parts if tokens} & GENERATION_SUFFIXES
     suffix = suffixes.pop() if len(suffixes) == 1 else ""
     if not comma:
@@ -118,8 +118,10 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     place[no_zip] = city + "|" + proof.loc[no_zip, "states"] + "|" + proof.loc[no_zip, "streets"]
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
-    sets = {column: proof[column][proof[column].ne("")].groupby(profile_ids).agg(frozenset) for column in proof}
-    places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset)
+    facts = {
+        column: values[values.ne("")].groupby(profile_ids).agg(frozenset).to_dict() for column, values in proof.items()
+    }
+    places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset).to_dict()
     first = ~profile_ids.duplicated()
     profiles = {}
     rows = zip(profile_ids[first], individuals["sub_id"][first], name[first], suffix[first], strict=True)
@@ -128,7 +130,7 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
             first_sub_id=sub_id,
             filed=read_filed_name(filed_name)._replace(suffix=filed_suffix),
             places=places[profile_id],
-            proof=Proof(**{column: sets[column].get(profile_id, frozenset()) for column in sets}),
+            proof=Proof(**{column: values.get(profile_id, frozenset()) for column, values in facts.items()}),
         )
     return profiles, profile_ids
 
@@ -162,10 +164,8 @@ def normalize_employer(employer: str) -> str:
     return work.make_company_spelling_key(employer.replace("'", ""))
 
 
-def may_first_names_match(name_key_a: str, name_key_b: str) -> bool:
+def may_first_names_match(first_a: str, first_b: str) -> bool:
     """Say whether two first names of one surname may match."""
-    first_a = name_key_a.split("|", 1)[1]
-    first_b = name_key_b.split("|", 1)[1]
     if not first_a or not first_b or frozenset((first_a, first_b)) in _BLOCKED_FIRST_PAIRS:
         return False
     if share_a_full_name(first_a, first_b):
@@ -188,6 +188,21 @@ def is_surname_variant(last_a: str, last_b: str) -> bool:
     return shorter >= SHORTEST_SURNAME_COMPARED and Levenshtein.distance(last_a, last_b) <= SURNAME_EDITS_ALLOWED
 
 
+def share_surname_evidence(a: Proof, b: Proof) -> bool:
+    """Require street or ZIP with employer for surname variants."""
+    return share_street(a, b) or bool(a.zip5s & b.zip5s and a.employers & b.employers)
+
+
+def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
+    """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
+    if share_street(proof_a, proof_b):
+        return STREET
+    if share_zip5(proof_a, proof_b):
+        return ZIP5
+    share_state = proof_a.states & proof_b.states
+    return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None
+
+
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
     """Say whether two sides share a street."""
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
@@ -201,6 +216,25 @@ def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
         return bool(shared)
     both_have_streets = proof_a.zip5s_with_street & proof_b.zip5s_with_street
     return bool(shared - both_have_streets)
+
+
+def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
+    """Name the shared fact that is not proof."""
+    if proof_a.zip5s & proof_b.zip5s:
+        return "one ZIP5, two first names at two streets"
+    return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
+
+
+def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
+    """Say whether two sides share a street, ZIP5 or employer."""
+    return rank_proof(collect_proof(left), collect_proof(right)) is not None
+
+
+def collect_proof(cleaned: pd.DataFrame) -> Proof:
+    """Return the proof of cleaned filings, previous employers included."""
+    employers = common.fill_text(cleaned["contributor_employer"])
+    columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
+    return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in columns})
 
 
 def list_identity_proposals(
@@ -257,32 +291,3 @@ def _build_proposal_row(
     if all(homes):
         row["distance_km"] = round(min(common.measure_distance_km(a, b) for a, b in product(*homes)), 1)
     return row
-
-
-def collect_proof(cleaned: pd.DataFrame) -> Proof:
-    """Return the proof of cleaned filings, previous employers included."""
-    employers = common.fill_text(cleaned["contributor_employer"])
-    columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
-    return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in columns})
-
-
-def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
-    """Name the shared fact that is not proof."""
-    if proof_a.zip5s & proof_b.zip5s:
-        return "one ZIP5, two first names at two streets"
-    return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
-
-
-def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
-    """Say whether two sides share a street, ZIP5 or employer."""
-    return rank_proof(collect_proof(left), collect_proof(right)) is not None
-
-
-def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
-    """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
-    if share_street(proof_a, proof_b):
-        return STREET
-    if share_zip5(proof_a, proof_b):
-        return ZIP5
-    share_state = proof_a.states & proof_b.states
-    return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None

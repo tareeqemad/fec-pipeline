@@ -1191,3 +1191,36 @@ including the three earlier splits. There were no joins of previously distinct d
 | Peak working set, MiB | 441.47 | 441.72 |
 
 Timings are single runs under different machine loads. The first overlapped other work.
+
+### Tracing a decision from the candidate list to a key (2026-12-18)
+
+The [debugger example](code_map.md#trace-two-receipts-through-matching) follows three synthetic
+receipts with conflicting middle initials. Candidate paths now produce profile pairs directly.
+The surname comparison receives surnames and the first-name comparison receives first names.
+Each path applies its own evidence requirements before the matcher ranks the candidates.
+At each rank the matcher checks the entire batch before changing any group. The suffix check
+uses the street rank already computed for the pair. Reviewed joins still run last.
+
+The audit compared 5bfc592 with this revision on the same inputs. Fingerprints matched for
+4,935 ordered candidate pairs, 927 unresolved pairs with reasons, group assignments of 22,291
+profiles before manual joins and 121,362 individual receipt keys before cache reuse.
+The output matched byte for byte both before and after cached geocoding. The seven CSV reports,
+donor key cache and employer offices also matched. A recording cursor prepared 406,897 insert rows
+and all 228,031 amounts matched the raw file. No live database was changed.
+
+| Measure | 5bfc592 | This pass |
+| --- | ---: | ---: |
+| Production Python lines | 5,152 | 5,148 |
+| Sum of McCabe complexities | 786 | 784 |
+| Highest complexity | 8 | 8 |
+| Distinct repeated three-line blocks | 0 | 0 |
+| Test lines | 889 | 941 |
+| SQL lines | 338 | 338 |
+| Passing tests | 51 | 61 |
+| Matching seconds including audit instrumentation | 14.02 | 14.13 |
+| Cleaning and cached geocoding seconds | 117.56 | 104.16 |
+| Peak working set in MiB | 441.56 | 441.89 |
+
+Each timing is one local run. Other processes ran concurrently. These measurements establish
+no reliable change in matching speed. The new tests cover evidence for surname variants,
+indirect suffix conflicts, reviewed separations and key collisions on a split.
