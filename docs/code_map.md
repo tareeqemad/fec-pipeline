@@ -11,7 +11,7 @@ constant of `fec/paths.py`; the project's own code is imported as modules (`from
 | --- | --- |
 | `fec/paths.py` | Every file and folder: `RAW_FILINGS`, `CLEANED_FILINGS`, `CLEANED_OFFICES`, `DONOR_KEYS_CACHE`, `GEOCODE_CACHE`, one constant per rule file (`IDENTITY_RULES`, `ADDRESS_RULES`, `EMPLOYER_RULES`, `FILING_CORRECTIONS`, `OCCUPATIONS`), the reference files, one `*_REPORT` per report |
 | `fec/common.py` | Constants and column lists at the top (`CLEANED_COLUMNS`, `ADDRESS_COLUMNS`, `POINT_COLUMNS`, `LOADED_COLUMNS`: the cleaned columns with the map point after `previous_employer`, `ADDRESS_TABLE_COLUMNS`, `OFFICE_COLUMNS`), log (`get_logger`), settings (`load_env`, `get_env`), the two CSV readers (`read_text_csv`: every cell text; `read_pipeline_csv`: IDs text, blanks missing, numbers parsed), atomic writing (`write_csv_atomic`, `write_rows_atomic`, `write_json_atomic`), text helpers, the word lists of `data/config/words.csv` (`get_words`, `get_ordered_words`, `get_word_map`, `get_word_rows`), `select_action_rows`, `show_names` (LAST, FIRST from the two name boxes), the committees, the states, the geocode cache key (`make_address_keys`), `UnionFind`, `check_input` (logs and stops a stage on a missing column) |
-| `fec/rules.py` | The five files of `data/rules`: `RULE_FILES` (each file's columns and actions, the one list), `read_rules` (every file, checked, as one `Rules`), `read_rule_rows` (one file, by its path constant; stops on a bad row), `apply_filing_corrections` |
+| `fec/rules.py` | The five files of `data/rules`: `RULE_FILES` (each file's columns and actions, the one list), `read_rules` (every file, checked, as one `Rules`), `read_rule_rows` (one file, by its path constant; stops on a bad row), `apply_filing_corrections`, `get_reviewed_categories` (the categories of `filing_corrections.csv`, which `read_work` reads) |
 
 ## 1. `pull.py` (`fec/pull.py`): FEC API to `data/raw/contributions.csv`
 
@@ -46,19 +46,22 @@ Matching files: `fec/match/proof.py` (the name reader `read_filed_name`, profile
 phases and the joins; `identify_donors` gives a held filing the status `held` and its hold key),
 `fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`, `find_held_keys`, which
 `geocode.py` and `changes.py` read), keys, `separate` rows, `validate_donors`), `fec/match/donor_names.py` (one shown
-name per donor).
+name per donor; `choose_donor_name` also notes the first names no row links, `list_unlinked_first_names`, which
+`pipeline.list_name_forms` writes to `name_forms.csv`).
 
 ## 2b. `categorize.py` (`fec/categorize.py`): new occupations to proposed rows
 
-`main` reads `new_occupations.csv` (`read_new_occupations`, leaving out the texts the report marks `read_otherwise`),
+`main` reads `new_occupations.csv` (`read_new_occupations`, leaving out the texts the report marks `read_otherwise`;
+`--try` asks for the texts given and writes nothing),
 builds the request from the reviewed rows (`read_person_categories`, `build_request`, `read_reviewed_examples`), asks
 once per batch (`ask_claude`) and appends the answers to `occupations.csv` (`append_table_rows`, LF, the columns of
 `rules.RULE_FILES`), marked as not read by the owner. An API error or an answer not in the asked format stops it.
 
 ## 3. `geocode.py` (`fec/geocode.py`): map points
 
-`main` reads the cleaned file as text (`common.read_text_csv`) and the cache (`read_geocode_cache`), makes each
-filing's address key once (`common.make_address_keys`), then `geocode_addresses` (Census batch `check_with_census`,
+`main` reads the cleaned file as text (`common.read_text_csv`), the cache (`read_geocode_cache`), the `left_as_filed`
+rows of `address_rules.csv` and the held keys, makes each filing's address key once (`common.make_address_keys`),
+then `geocode_addresses` (with `--cache-only` it asks no map service; else Census batch `check_with_census`,
 then `ask_nominatim`, which keeps the Nominatim pace of `read_nominatim_settings`), `apply_coordinates` (only points
 `get_accepted_coordinates` passes), `write_address_review` (`address_review.csv`; a held key, `keys.find_held_keys`,
 is no donor's house; the house number is `addresses.get_house_number`), then writes the cleaned file in place with
@@ -66,7 +69,8 @@ the columns `common.LOADED_COLUMNS` (the cleaned columns as read, and `latitude`
 
 ## 3b. `changes.py` (`fec/changes.py`): what changed against main
 
-`main` reads both files (`read_cleaned_from_git`) and the identity rules of each side (today's, and the base's own
+`main` reads both files (`read_cleaned`: today's, and the base's from git, `--base`, default `main`, or from disk,
+`--base-file`) and the identity rules of each side (today's, and the base's own
 `identity_rules.csv`, `read_identity_rules_from_git`), `build_report` (`add_status_and_name`: a filing is held when
 its key is a held key of its own side's `hold` rows, and its name is written from the two name boxes; the key maps
 and the reviewed joins are built once, then `list_joins`, `list_splits`, `list_renames`, `list_status_changes`,
@@ -76,14 +80,15 @@ then `stop_on_unreviewed` exits 1 on a join or split with no reviewed row.
 
 ## 4. `loader.py` (`fec/database/load.py`): cleaned file to PostgreSQL
 
-`main` reads and checks the input (`read_load_input`: the same `run_quality_gates`, `check_leadership`), connects
-(`get_db_config`; the roles `DATABASE_OWNER` and `DATABASE_READER` are constants of `load.py`), checks the roles and
-extensions, then in one transaction (`_reload_tables`): `reset_schema`, `create_schema`
+`main` stops unless given `--reset`, reads and checks the input (`read_load_input`: the same `run_quality_gates`,
+`check_one_name_per_donor`, `check_leadership`), connects (`get_db_config`; the roles `DATABASE_OWNER` and
+`DATABASE_READER` are constants of `load.py`), checks the roles and extensions (`check_reader_role`,
+`verify_extensions`), then in one transaction (`_reload_tables`): `reset_schema`, `create_schema`
 (`fec/database/schema.sql`), the tables (`fec/database/tables.py`: `load_lookups`, `load_donors`, `load_addresses`,
 `load_employers`, `load_donor_links`, `load_contributions`, `load_reference_tables`, `load_leadership`; the column
 lists `EMPLOYMENT_COLUMNS`, cleaned column to `donor_employments` column, and `CONTRIBUTION_COLUMNS`, the IDs of a
 `contributions` row),
-`check_loaded_totals` (rolls back on a mismatch), `set_id_sequences`, `refresh_donor_profiles`, `grant_read_access`. Every row goes in through
+`check_loaded_totals` (rolls back on a mismatch), `tables.set_id_sequences`, `refresh_donor_profiles`, `grant_read_access`. Every row goes in through
 `tables.insert_rows`, which writes names in normal capitals (`display_names.case_name`). A table's ID is its row
 number after sorting by its natural key (`tables.number_rows`); foreign keys are matched by `tables.find_ids`.
 

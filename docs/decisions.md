@@ -218,7 +218,8 @@ What holds:
   [The county of each ZIP](decisions_archive.md#the-county-of-each-zip-2026-12-15),
   [The county of a ZIP outside the ZIP areas](decisions_archive.md#the-county-of-a-zip-outside-the-zip-areas-2026-12-15).
 
-Open: 111 address `fix` rows from Fable's reading wait for the owner's word; FRANKEL, DOVID (620 MADISON AVE under
+Open: 110 address `fix` rows from Fable's reading wait for the owner's word (111 until the 40 COVE RD row went on
+2026-12-19); FRANKEL, DOVID (620 MADISON AVE under
 two ZIPs) and three other houses stay in `address_review.csv`.
 [Review files decided by Fable](decisions_archive.md#review-files-decided-by-fable-2026-12-16).
 
@@ -281,8 +282,8 @@ What the error rate is: not measured. The reviews read the hardest slices (2026-
 were one person, 1 of 214 groups two people): the matcher leans to keeping people apart. A random sample read by
 hand would give the figure.
 
-Open: SUNPAC, SUNPAC (one filing coded IND, split from the committee; `changes.py` exits 1 until a `name_fix` row);
-the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv`.
+Open: the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv` (67, 102 and 5
+on 2026-12-19). SUNPAC, SUNPAC is the committee by a reviewed `name_fix` row (2026-12-16).
 
 Also in the archive: [The split pairs, read twice](decisions_archive.md#the-split-pairs-read-twice-2026-12-14), [The other 175 split pairs](decisions_archive.md#the-other-175-split-pairs-read-twice-2026-12-14), [The 44 pairs the score caps hid](decisions_archive.md#the-44-pairs-the-score-caps-hid-read-twice-2026-12-15), [Branch 11: the matcher, compact](decisions_archive.md#branch-11-the-matcher-compact-2026-12-16), [Review of the Fable rows, branch 27](decisions_archive.md#review-of-the-fable-rows-branch-27-2026-12-16).
 
@@ -379,13 +380,13 @@ What holds:
 - The quality gates hold only what a new filing, a reviewed row or a reference table can break (2026-12-16: 23 to
   10, then the entity-type gate); a value a step sets by construction is not checked again.
   [Branch 12: the clean pipeline and its gates](decisions_archive.md#branch-12-the-clean-pipeline-and-its-gates-2026-12-16).
-- The checks of a change: ruff, pytest, the golden sample (10,166 filings of 1,122 whole donors, copied line for
+- The checks of a change: ruff, pytest, the golden sample (10,166 filings of 1,125 whole donors on 2026-12-19, copied line for
   line), the invariance tests, the full run compared with `changes.py`, every changed cell read against the raw
   file. The same output proves nothing changed, not that it is right (the owner, 2026-11-29). Tests: about 800
   lines since branch 36 (2026-12-16): the golden sample, the invariance tests, the rule files, the style checks and
   one test per hard rule the sample may not hold; what the cut left unguarded is listed there.
   [Branch 31: each test once](decisions_archive.md#branch-31-each-test-once-2026-12-16).
-- Line count: about 3,600 lines in `fec/` wanted (the plan's rulings); 5,215 on 2026-12-16. Every branch reports
+- Line count: about 3,600 lines in `fec/` wanted (the plan's rulings); 5,215 on 2026-12-16, 5,148 on 2026-12-19. Every branch reports
   its count, and no feature is cut to reach a number.
   [Branch 18: one module per stage](decisions_archive.md#branch-18-one-module-per-stage-2026-12-16).
 
