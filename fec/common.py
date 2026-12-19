@@ -84,6 +84,8 @@ ADDRESS_COLUMNS = (
     "contributor_state",
     "contributor_zip",
 )
+# A geocode cache key: the address without its unit.
+KEY_COLUMNS = ("contributor_street_1", "contributor_city", "contributor_state", "contributor_zip")
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.
 _POINT_AT = CLEANED_COLUMNS.index("previous_employer") + 1
@@ -404,7 +406,7 @@ def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:
 
 def make_address_keys(df: pd.DataFrame) -> pd.Series:
     """Return each filing's geocode cache key."""
-    address = df[list(ADDRESS_COLUMNS)].drop(columns="contributor_street_2").fillna("")
+    address = df[list(KEY_COLUMNS)].fillna("")
     return pd.Series([join_address_key(*parts) for parts in address.itertuples(index=False)], index=df.index)
 
 

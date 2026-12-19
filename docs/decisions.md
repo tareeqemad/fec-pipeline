@@ -1064,3 +1064,12 @@ new Newton filer appears in 02459 the month Mashpee stops), HELLER, JONATHAN and
 homes, two jobs in the same months), and ASHKENAZIE, JACK stays apart: one employer filed word for word in two states
 is the only tie, which Fable called the weakest, and the owner's first rule is that no wrong join is made. Measured:
 WEILHEIMER joins (44 filings, $53,284), MARTUS's Alexandria filings split (2), nothing else changes.
+
+## Conversions that change nothing (2026-12-19)
+
+The owner asked that no value be converted and turned back, or converted to what it already is. Removed: the hold
+rows of an earlier `identity_rules.csv` written to a temporary file and read again (`fec/changes.py`), copies of a
+geocode cache entry put back in the same place, a column chosen and then dropped (`make_address_keys`), and casts to
+the type a value already had. Each was checked on the whole file: the output, the reports and the caches are the same
+byte for byte. Kept after a trial: `.astype("str")` in `mark_foreign` (without it `clean.py` stops on a missing
+value), and `.astype(object)` in `apply_address_rules`, which protects a file where no filing has a unit.

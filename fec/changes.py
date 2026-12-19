@@ -3,7 +3,6 @@
 import argparse
 import io
 import subprocess
-import tempfile
 from itertools import combinations
 from pathlib import Path
 
@@ -45,7 +44,7 @@ def main() -> None:
     with common.stop_on_value_error(logger):
         identity_rules = keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES))
         if arguments.base_file:
-            before, earlier_name = read_cleaned(arguments.base_file), str(arguments.base_file)
+            before, earlier_name = read_cleaned(arguments.base_file), arguments.base_file
             earlier_rules = identity_rules
         else:
             before = read_cleaned(_show_from_git(arguments.base, paths.CLEANED_FILINGS))
@@ -85,10 +84,7 @@ def read_identity_rules_from_git(revision: str) -> keys.IdentityRules:
     """Read the hold rows of identity_rules.csv at a revision."""
     shown = common.read_text_csv(_show_from_git(revision, paths.IDENTITY_RULES))
     held = shown[shown["action"].isin(HOLD_ACTIONS)]
-    with tempfile.TemporaryDirectory() as folder:
-        earlier = Path(folder) / paths.IDENTITY_RULES.name
-        held.to_csv(earlier, index=False, lineterminator="\n")
-        return keys.build_identity_rules(rules.read_rule_rows(earlier))
+    return keys.build_identity_rules(held.to_dict("records"))
 
 
 def _show_from_git(revision: str, file: Path) -> io.BytesIO:
@@ -247,7 +243,7 @@ def list_renames(after: pd.DataFrame, earlier_per_key: pd.Series, now_per_key: p
     rows = []
     for before_key, now in now_per_key[now_per_key.map(len).eq(1)].items():
         after_key = now[0]
-        if after_key != before_key and list(earlier_per_key[after_key]) == [before_key]:
+        if after_key != before_key and earlier_per_key[after_key] == [before_key]:
             filings = after[after["donor_key"].eq(after_key)]
             rows.append(
                 build_key_row(RENAMED, filings, after_key, before_key, after_key, evidence=describe_donor(filings))
@@ -281,7 +277,7 @@ def list_status_changes(
 
 def show_sub_ids(sub_ids: pd.Index | pd.Series) -> str:
     """Return the first sub_ids a report row shows."""
-    return " / ".join(list(sub_ids)[:FILINGS_SHOWN])
+    return " / ".join(sub_ids[:FILINGS_SHOWN])
 
 
 def list_removed_filings(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:

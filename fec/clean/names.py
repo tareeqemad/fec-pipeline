@@ -60,7 +60,7 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     read = pd.DataFrame([_read_filed_name(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
     by_name = read["contributor_name"].map(name_rules.by_name)
     reviewed = df["sub_id"].map(name_rules.by_sub_id).combine_first(by_name).dropna()
-    reviewed_name = reviewed.map(lambda rule: rule.name).astype(object)
+    reviewed_name = reviewed.map(lambda rule: rule.name)
     reviewed_type = reviewed.map(lambda rule: rule.entity_type)
     df["entity_type"] = reviewed_type[reviewed_type.ne("")].reindex(df.index).fillna(filed_type)
     person = df["entity_type"].eq("INDIVIDUAL")

@@ -234,7 +234,7 @@ def collect_proof(cleaned: pd.DataFrame) -> Proof:
     """Return the proof of cleaned filings, previous employers included."""
     employers = common.fill_text(cleaned["contributor_employer"])
     columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
-    return Proof(**{name: frozenset(set(columns[name]) - {""}) for name in columns})
+    return Proof(**{name: frozenset(columns[name]) - {""} for name in columns})
 
 
 def list_identity_proposals(

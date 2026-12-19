@@ -75,7 +75,7 @@ def main() -> None:
     with common.stop_on_value_error(logger):
         address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
         held_keys = keys.find_held_keys(keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES)))
-    left_as_filed = tuple(common.select_action_rows(address_rules, "left_as_filed"))
+    left_as_filed = common.select_action_rows(address_rules, "left_as_filed")
     address_keys = common.make_address_keys(df)
     geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)
     apply_coordinates(df, address_keys, cache)
@@ -222,14 +222,13 @@ def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, o
 
 def _record_census_check(key: str, check: dict, cache: dict) -> None:
     """Record one Census answer in the cache."""
-    entry = dict(cache.get(key) or {})
+    entry = cache.setdefault(key, {})
     point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": CENSUS_SOURCE, "country": "US"}
     if get_accepted_coordinates(key, entry) is None and get_accepted_coordinates(key, point) is not None:
         entry.update(point)
     entry["census_check"] = check["census_check"]
     if check["census_check"] == "Non_Exact":
         entry["census_address"] = check["census_address"]
-    cache[key] = entry
 
 
 def get_accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float] | None:
@@ -263,10 +262,9 @@ def _look_up_and_record(key: str, cache: dict) -> str:
     else:
         entry = entry if get_accepted_coordinates(key, entry) is not None else None
         outcome = "found" if entry else "not_found"
-    recorded = dict(cache.get(key, {}))
+    recorded = cache.setdefault(key, {})
     recorded.update(entry or {})
     recorded["lookup_status"] = outcome
-    cache[key] = recorded
     return outcome
 
 
@@ -346,7 +344,7 @@ def apply_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) ->
 
 
 def write_address_review(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...], held_keys: set[str]
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict], held_keys: set[str]
 ) -> None:
     """Write the addresses a person must read."""
     confirmed = ~df["donor_key"].isin(held_keys)
@@ -363,7 +361,7 @@ def write_address_review(
 
 
 def _find_addresses_no_map_found(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict]
 ) -> list[dict]:
     """List the addresses no map service placed."""
     address_keys = address_keys[~common.is_abroad(df)]
@@ -388,7 +386,7 @@ def _get_census_result(entry: dict) -> dict:
     return {column: entry.get(column, "") for column in ("lookup_status", "census_check", "census_address")}
 
 
-def _reviewed_house_pairs(df: pd.DataFrame, left_as_filed: tuple[dict, ...]) -> set:
+def _reviewed_house_pairs(df: pd.DataFrame, left_as_filed: list[dict]) -> set:
     """Index reviewed house pairs regardless of filing order."""
     donor_of_filing = common.map_donor_keys(df)
     read = set()
@@ -401,7 +399,7 @@ def _reviewed_house_pairs(df: pd.DataFrame, left_as_filed: tuple[dict, ...]) -> 
 
 
 def _find_houses_under_two_places(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: tuple[dict, ...]
+    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict]
 ) -> list[dict]:
     """List one donor's house filed under two places."""
     read = _reviewed_house_pairs(df, left_as_filed)
