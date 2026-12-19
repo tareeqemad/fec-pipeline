@@ -1093,3 +1093,19 @@ owner asked for the same data back: `leadership.csv` and the `leadership` table 
 for every person from the old files (`250a853^`), nothing looked up. The old street addresses stay out: for at least 66 of
 the 165 people rows of the two files the street came from the person's own filings and is no office on file, so most
 likely a home, beside a name and a photograph. The table stays without a link to donors.
+
+## The kind of employer, from the earlier review (2026-12-19)
+
+`data/reference/employer_types.csv` holds the employer names of `refactor-cleanup` (`employer_decisions.csv`) whose source
+was opened again and shows the name: 519 of the 829 with a link. 310 were left out: a page that refused or timed out, a PDF
+or a data file too large to read this way, and 23 pages where the exact name was not found. `other` means the source
+supports the organization but its legal form was not settled. The check says the name is on the page, not that a donor
+works there.
+
+The 500 names with the most money that were still without a source were then read: every link the earlier review
+kept for them was opened again (1,180 links). 334 have a source now ($106.0M of the $134.8M those 500 hold): 237 pages show the name and the office
+address on file, 75 show the name and fit where the donors live or work, and 22 rest on a web search whose page was not opened (`reason` says which).
+166 stay out: the page refused to open (Harvard, McDermott: well known, not verified here), or the only record is of a company of the same name
+elsewhere (HOUSING INC in Pennsylvania, filed by a developer in Los Angeles). The file holds 853 names.
+
+The file is internal (the owner, 2026-12-19): no code reads it and the database does not change.
