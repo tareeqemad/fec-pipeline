@@ -5388,3 +5388,89 @@ and the receiving committee), the same employer at both addresses, or one record
 the other. 171 pairs are one person (`merge_keys`, `verified_fec`, with the FEC link), 17 are two people
 (`separate`), 119 stay open. Against main: 161 earlier donors joined (2,071 filings, $4.44M), no split, and
 `changes.py --base main` exits 0. Every verdict, with its reason and link, is in `docs/fec_proof_2026-12-16.csv`.
+
+## Moved from CLAUDE.md (2026-12-19)
+
+History paragraphs that CLAUDE.md held until 2026-12-19, word for word. CLAUDE.md keeps only what holds today.
+
+### How the project runs: the columns that went (branch 34)
+
+(2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3 (2026-12-16, branch 34):
+`identity_status`, `contributor_name` and `contributor_name_filed` went. The status and the full name stay
+working columns inside `clean.py`; a report
+
+### How the project runs: resolve.py
+
+`resolve.py` went on 2026-12-12: it read no coordinates, so `clean.py` sets the employer status and the previous
+employers itself (`resolve_employers` in `fec/clean/work.py`) and runs the checks once.
+
+### Donor matching: the proposed rows
+
+The rows still proposed wait there (69 on 2026-12-18, 54 of them joins read again and undone for want of proof; the proposed rows whose two filings later joined on proof went).
+
+### First real run on the owner's machine: items 1 and 2
+
+1. **First real pull, 2026-11-14 (September 2026).** AIPAC: 5,369 new filings ($3,028,232). DMFI and UDP: none yet.
+   A second run added nothing. AIPAC's amended reports of 2026-03-30, 2026-04-14 and 2026-05-13 had re-issued
+   14,752 filings of September, October and December 2025 and January 2026 under new sub_ids (same
+   transaction_id, date and amount; corrected names, addresses and employers). `pull.py` now replaces them, as the
+   FEC does: see `data/raw/replaced_filings.csv`. Rules and donor keys followed the new IDs.
+2. An amended report can change who a filing names. On 2026-11-14 one held MORRIS joint filing ($1,000,
+   2025-09-09) came back as MORRIS, ELLEN alone; the owner decided the FEC's version stands and it counts for
+   Ellen. A pipeline stop on a separation pair after a pull means the same: read the amended filing, then decide.
+
+### The 84 open filings: the dated story
+
+53 filings are held and 2 are unresolved (counted 2026-11-30; the September pull brought four more joint MEYERS
+filings), on purpose. Since 2026-12-07 there are 86 held: seven HABER filings (2026-12-06) and 26 joint-name
+filings of ten households that had stood as donors of their own. They were researched again on 2026-11-11 and nothing
+proves an owner, so nothing was changed. The rows are in `data/rules/identity_rules.csv` (`hold`).
+Since 2026-12-14 there are 84: the two ISHOFSKY, DAVID AVI filings are one man's (a first and a middle name).
+Since 2026-12-15 there are 86 held and none unresolved: the two SEATTLE POLITICAL NETWORK filings are held by
+`hold` rows, in place of a pattern in the code and the status `unresolved`, which went (the owner's choice).
+
+Since 2026-12-16 there are 84: HEALTH, GOOD is Good Health Inc., a licensed pharmacy at the filings' address (California
+Board of Pharmacy), loaded as the organization GOOD HEALTH INC by two `name_fix` rows.
+
+### Decisions worth knowing: occupation categories
+
+- Occupation categories: `data/rules/occupations.csv` (2026-12-16; it holds the 3,021 texts read by hand on
+  2026-11-11 and in the September 2026 pull, and the rows `categorize.py` proposed, marked as not read). A text not
+  in it has no category
+
+### Decisions worth knowing: steps that run twice
+
+- Steps that run twice, measured on 2026-12-13 by turning each repeat off on the whole file: needed, and kept, the
+  name corrections before matching (30 donor keys change; a name row also gives the reviewed entity type, in its
+  `entity_type` column). The units ran by name and by donor key until 2026-12-16; they now run once, by donor key.
+  The reviewed filing corrections are written
+  once, first, on the filed boxes, and read as filed text (2026-12-16): a corrected employer is proof for matching
+  (it joined GOLDSTEIN, PHIL and VERON, JANE on 2026-12-16), and no later step writes over it.
+
+### Company names: the count rule
+
+The count rule of 2026-11-29 went and its 73 decisions are rows.
+
+### Company names: the pairs waiting
+
+49 pairs wait in the report (2026-12-16; 335 on 2026-12-14).
+
+### Company names: the cycle column
+
+(the `cycle` column and its 114 repeated rows went on 2026-11-29; the same donor writing the same text means the same firm)
+
+### Company names: the spelling rows
+
+`spelling` (937 rows added 2026-11-13)
+
+### Company names: us_states.csv
+
+It replaced two word lists and `state_bounds.csv` on 2026-11-29, when the five territories were added (filings come from PR and VI).
+
+### Company names: the effect on the output (2026-11-13)
+
+- Effect on the output, measured against `main`: 6,261 employer and 374 previous-employer values take the joined
+  spelling (11,004 distinct employers become 10,201). (`fill_occupation_from_donor`, which then changed 35
+  occupations, went on 2026-12-16: an occupation is what the filing says.) Three organisations whose own name was joined
+  get a new donor key. No person was merged or split; OCHSTEIN's two keys, already joined by a reviewed
+  `merge_keys` row, are now joined by matching itself.
