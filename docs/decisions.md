@@ -1073,3 +1073,15 @@ geocode cache entry put back in the same place, a column chosen and then dropped
 the type a value already had. Each was checked on the whole file: the output, the reports and the caches are the same
 byte for byte. Kept after a trial: `.astype("str")` in `mark_foreign` (without it `clean.py` stops on a missing
 value), and `.astype(object)` in `apply_address_rules`, which protects a file where no filing has a unit.
+
+## 27 employer names that name no company (2026-12-19)
+
+The owner asked whether every name in `employers` is a company. 3,934 of the 9,862 names were read (the rest carry a
+company word, a legal form or a reviewed row): 16 read as a person, 10 as no clear employer, one as a title and a company. The filings of
+all 27 were read. Eight got a row: ARIE VROWN is a slip of ARIE CROWN (the school in Skokie), MANASSEH GILL, OPEN,
+MASS and LOUISIANA are cut short (the last three for their one donor only, `anchor_sub_id`), PAYUM RYAN BANAFSHE is the
+attorney's own firm, PRESIDENT HSO US is a title before HSO, and SMTD - SELF a company and a status. NUNYA (none of your
+business) names nothing. The other 18 stay as filed: a donor who names a person works for that person or their practice,
+and nothing proves what DOG, DEM, GUARD, MY GOODS, PRO ISRAEL or RACHELLE REINSTEIN should read. An `anchor_sub_id` row does not
+move an office, so the three offices took the full name in `employer_locations.csv`. Measured: 46 filings take another
+employer, no donor key changes.
