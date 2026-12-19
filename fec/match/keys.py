@@ -77,12 +77,12 @@ def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
-    addresses = read_filed_places(df, street=True)
+    addresses = build_name_places(df, street=True)
     by_address = addresses.map(lambda address: identity_rules.held_addresses.get(address, ""))
     return groups.where(groups != "", by_address)
 
 
-def read_filed_places(filings: pd.DataFrame, *, street: bool = False) -> pd.Series:
+def build_name_places(filings: pd.DataFrame, *, street: bool = False) -> pd.Series:
     """Normalize name and place for separation or address holds."""
     columns = ["contributor_name", "contributor_street_1", "contributor_zip"] if street else _PLACE_COLUMNS
     places = filings[columns].map(common.uppercase_text)
@@ -130,7 +130,7 @@ def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
     return df["donor_key"].isin(held_keys)
 
 
-def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
+def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """Stop on a donor with JR and SR, or separated."""
     columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]
     people = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
@@ -139,7 +139,7 @@ def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
     multiple = people[people["donor_key"].duplicated(keep=False)]
-    for donor_key, group in read_filed_places(multiple).groupby(multiple["donor_key"]):
+    for donor_key, group in build_name_places(multiple).groupby(multiple["donor_key"]):
         for pair in combinations(sorted(set(group)), 2):
             if are_places_kept_apart({pair[0]}, {pair[1]}, identity_rules):
                 raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
@@ -156,4 +156,4 @@ def are_places_kept_apart(places_a: set, places_b: set, identity_rules: Identity
 
 def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
     """Say whether a separate row keeps two sides apart."""
-    return are_places_kept_apart(set(read_filed_places(filings_a)), set(read_filed_places(filings_b)), identity_rules)
+    return are_places_kept_apart(set(build_name_places(filings_a)), set(build_name_places(filings_b)), identity_rules)

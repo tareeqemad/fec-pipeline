@@ -20,11 +20,7 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
         and reviewed_rules.work_rules.company_names.aliases
         and len(reviewed_rules.filing_corrections)
     )
-    assert (
-        reviewed_rules.contributor_names.by_name
-        and reviewed_rules.foreign_filings
-        and reviewed_rules.previous_employers
-    )
+    assert reviewed_rules.name_fixes.by_name and reviewed_rules.abroad_filings and reviewed_rules.previous_employers
 
 
 def test_every_active_merge_has_a_source_link():

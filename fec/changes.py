@@ -14,7 +14,7 @@ from fec.match import keys, proof
 
 logger = common.get_logger(__name__)
 
-REPORT_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
+CHANGES_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 FILINGS_SHOWN = 10  # sub_ids a report row shows as its evidence
 
 JOINED = "joined"
@@ -126,8 +126,8 @@ def build_report(
         *list_changed_cells(before, after),
         *sum_new_filings(before, after),
     ]
-    report = pd.DataFrame(rows, columns=REPORT_COLUMNS)
-    text_columns = [column for column in REPORT_COLUMNS if column not in ("filings", "money")]
+    report = pd.DataFrame(rows, columns=CHANGES_COLUMNS)
+    text_columns = [column for column in CHANGES_COLUMNS if column not in ("filings", "money")]
     report[text_columns] = report[text_columns].fillna("")
     report["filings"] = report["filings"].fillna(0).astype(int)
     report["money"] = report["money"].fillna(0.0).round(2)
@@ -171,7 +171,8 @@ def list_joins(
     rows = []
     for after_key, earlier in earlier_per_key[earlier_per_key.map(len).gt(1)].items():
         cells = {"donor_key": after_key, "column": "donor_key", "before": " + ".join(earlier), "after": after_key}
-        evidence, review = describe_keys(before_by_key, earlier), is_reviewed_join(reviewed, earlier)
+        evidence = describe_keys(before_by_key, earlier)
+        review = REVIEWED if is_reviewed_join(reviewed, earlier) else NOT_REVIEWED
         rows.append(
             build_report_row(JOINED, after_by_key.get_group(after_key), **cells, evidence=evidence, reviewed=review)
         )
@@ -207,9 +208,9 @@ def read_money(df: pd.DataFrame) -> pd.Series:
     return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").fillna(0.0)
 
 
-def is_reviewed_join(reviewed: common.UnionFind, donor_keys: list[str]) -> str:
+def is_reviewed_join(reviewed: common.UnionFind, donor_keys: list[str]) -> bool:
     """Say whether a reviewed row joins these keys."""
-    return REVIEWED if len({reviewed.find(key) for key in donor_keys}) == 1 else NOT_REVIEWED
+    return len({reviewed.find(key) for key in donor_keys}) == 1
 
 
 def list_splits(
@@ -271,7 +272,7 @@ def list_status_changes(
     for (status, before_key, after_key), group in moves.groupby(["status", "before", "after"]):
         review = ""
         if status == HELD_TO_CONFIRMED and after_key in earlier_donors:
-            review = is_reviewed_join(reviewed, [before_key, after_key])
+            review = REVIEWED if is_reviewed_join(reviewed, [before_key, after_key]) else NOT_REVIEWED
         cells = {"donor_key": after_key, "column": "identity_status", "before": before_key, "after": after_key}
         evidence = show_sub_ids(group.index)
         rows.append(build_report_row(status, after.loc[group.index], **cells, evidence=evidence, reviewed=review))

@@ -21,13 +21,13 @@ MOST_EXTRA_SURNAME_WORDS = 2
 def identify_donors(
     df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict
 ) -> tuple[pd.DataFrame, list]:
-    """Give each person one key; return the unproven pairs."""
+    """Give each person one key; return the left_apart pairs."""
     df = df.reset_index(drop=True)
     hold_group = keys.find_held_groups(df, identity_rules)
     held = hold_group.ne("")
     individual = df["entity_type"].eq("INDIVIDUAL")
     people = df[individual & ~held]
-    match, unproven = match_donors(people, identity_rules)
+    match, left_apart = match_donors(people, identity_rules)
     person_keys, lost = keys.keep_earlier_keys(match, people["sub_id"], earlier_keys)
     if lost:
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
@@ -36,20 +36,20 @@ def identify_donors(
     held_keys = hold_group[held].map(keys.build_hold_key)
     df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
     df["identity_status"] = held.map({True: "held", False: "confirmed"})
-    keys.validate_donors(df, identity_rules)
-    return df, unproven
+    keys.check_donors(df, identity_rules)
+    return df, left_apart
 
 
 def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) -> tuple[pd.Series, list]:
-    """Return each filing's key and the unproven pairs of filings."""
+    """Return each filing's key and the left_apart pairs of filings."""
     profiles, profile_ids = proof.build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
     candidates = sorted(find_candidate_pairs(profiles))
-    unproven = matcher.join_on_proof(candidates)
+    left_apart = matcher.join_on_proof(candidates)
     matcher.apply_reviewed_merges(dict(zip(individuals["sub_id"], profile_ids, strict=True)))
 
     key_of_profile = {pid: keys.build_group_key(matcher.groups.find(pid)) for pid in profiles}
-    return profile_ids.map(key_of_profile), unproven
+    return profile_ids.map(key_of_profile), left_apart
 
 
 def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, str]]:
@@ -166,13 +166,13 @@ class _Matcher:
         blocked = {}
         for rank in (proof.STREET, proof.ZIP5, proof.EMPLOYER):
             eligible = [(a, b) for (a, b), strength in ranks.items() if strength == rank and self.may_join(a, b, rank)]
-            for pair, conflict in self._check_batch(eligible).items():
+            for pair, conflict in self._find_batch_conflicts(eligible).items():
                 if conflict:
                     blocked[pair] = conflict
                 else:
                     self.groups.join(*pair)
 
-        return self._unproven_pairs(ranks, blocked)
+        return self._list_left_apart(ranks, blocked)
 
     def may_join(self, a: str, b: str, rank: int | None) -> bool:
         """Say whether two profiles' groups may join."""
@@ -197,7 +197,7 @@ class _Matcher:
         places_b = {place for pid in members[root_b] for place in self.profiles[pid].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
 
-    def _check_batch(self, pairs: list) -> dict[tuple[str, str], str]:
+    def _find_batch_conflicts(self, pairs: list) -> dict[tuple[str, str], str]:
         """Explain conflicts before committing any joins of equal strength."""
         trial = common.UnionFind()
         find = self.groups.find
@@ -219,7 +219,7 @@ class _Matcher:
             return "indirect middle-name conflict"
         return ""
 
-    def _unproven_pairs(self, ranks: dict, blocked: dict) -> list[tuple[str, str, str, str]]:
+    def _list_left_apart(self, ranks: dict, blocked: dict) -> list[tuple[str, str, str, str]]:
         """Explain unresolved candidates that remain eligible for review."""
         left_apart = []
         for (a, b), rank in ranks.items():

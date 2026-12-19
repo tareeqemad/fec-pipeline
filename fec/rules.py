@@ -132,9 +132,9 @@ class Rules:
     """Every file of data/rules, as clean.py reads it."""
 
     identity: keys.IdentityRules  # identity_rules.csv: who a filer is
-    contributor_names: names.NameRules  # identity_rules.csv: name_fix rows
-    address_rules: pd.DataFrame  # address_rules.csv: fix rows
-    foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
+    name_fixes: names.NameRules  # identity_rules.csv: name_fix rows
+    address_fixes: pd.DataFrame  # address_rules.csv: fix rows
+    abroad_filings: frozenset[str]  # address_rules.csv: foreign rows
     work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
     previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
@@ -151,9 +151,9 @@ def read_rules() -> Rules:
     work_rules = work.WorkRules(company_names, work.build_occupations(rows[paths.OCCUPATIONS.name]))
     return Rules(
         identity=keys.build_identity_rules(identity_rows),
-        contributor_names=names.build_name_rules(identity_rows),
-        address_rules=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
-        foreign_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
+        name_fixes=names.build_name_rules(identity_rows),
+        address_fixes=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
+        abroad_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
         work_rules=work_rules,
         filing_corrections=build_filing_corrections(correction_rows),
         previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),

@@ -57,7 +57,7 @@ def main() -> None:
     parser.add_argument("--cache-only", action="store_true", help="ask no map service; use the cache alone")
     arguments = parser.parse_args()
     start = time.perf_counter()
-    common.load_env()
+    common.read_env_file()
     if not paths.CLEANED_FILINGS.exists():
         logger.error("No cleaned CSV found. Run python clean.py first.")
         raise SystemExit(1)
@@ -90,7 +90,7 @@ def geocode_addresses(home_keys: pd.Series, cache: dict, cache_only: bool) -> No
     """Look up new addresses: Census first, then OpenStreetMap."""
     address_keys = [key for key in home_keys.unique() if map_points.can_have_point(key)]
     if not cache_only:
-        check_with_census(address_keys, cache)
+        ask_census(address_keys, cache)
     todo = [key for key in address_keys if _needs_lookup(key, cache.get(key))]
     remaining = "not looked up (--cache-only)" if cache_only else "remaining"
     logger.info(
@@ -115,8 +115,8 @@ def geocode_addresses(home_keys: pd.Series, cache: dict, cache_only: bool) -> No
     logger.info("Lookups finished: %s | " + outcomes, len(todo), *counts.values())
 
 
-def check_with_census(address_keys: list[str], cache: dict) -> None:
-    """Check with the Census batch every unchecked address."""
+def ask_census(address_keys: list[str], cache: dict) -> None:
+    """Ask the Census batch about every unchecked address."""
     unchecked = [key for key in address_keys if "census_check" not in cache.get(key, {})]
     for start in range(0, len(unchecked), CENSUS_BATCH_SIZE):
         batch = unchecked[start : start + CENSUS_BATCH_SIZE]
@@ -406,7 +406,7 @@ def _find_houses_under_two_places(
                     "other_zip": place_b[1],
                     "other_filings": len(filed_b),
                     "other_sub_id": filed_b["sub_id"].iloc[0],
-                    "km_apart": _measure_km_apart(filed_a, filed_b),
+                    "km_apart": _measure_distance_km(filed_a, filed_b),
                 }
             )
     return sorted(rows, key=lambda row: (-row["other_filings"], row["donor_keys"]))
@@ -419,7 +419,7 @@ def _is_one_house_number(street_a: str, street_b: str) -> bool:
     return all(numbers) and (numbers[0] == numbers[1] or digits[0] == digits[1])
 
 
-def _measure_km_apart(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> float | str:
+def _measure_distance_km(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> float | str:
     """Return the distance between two places' map points."""
     point_a = filed_a[["latitude", "longitude"]].dropna()
     point_b = filed_b[["latitude", "longitude"]].dropna()

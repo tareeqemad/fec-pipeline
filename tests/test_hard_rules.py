@@ -50,9 +50,9 @@ def _keys(rows, *identity_rows):
 def _proposal_kinds(rows, *identity_rows):
     """Return the kinds of the identity proposals of these rows."""
     identity = rule_rows.identity_rules(*identity_rows)
-    df, unproven = phases.identify_donors(pd.DataFrame(rows), identity, {})
+    df, left_apart = phases.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
-    return proof.list_identity_proposals(df, unproven, {}, identity.proposed_merges)["kind"].tolist()
+    return proof.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
 
 
 def _two_cities(street_b="2 OAK ST", zip_b="91436", employer=None):
@@ -252,7 +252,7 @@ def test_reviewed_split_preserves_both_donors_and_their_keys(first, other, state
 
 def test_a_held_filing_counts_toward_nobody():
     rows = [_row(sub_id, "GOLDSTEIN, RICHARD", "BOCA RATON", "FL", "33432", "9 OTHER ST") for sub_id in "123"]
-    donor_keys, status = _keys(rows, {"action": "hold", "sub_id": "3", "group": "GOLDSTEIN, RICHARD | unproven"})
+    donor_keys, status = _keys(rows, {"action": "hold", "sub_id": "3", "group": "GOLDSTEIN, RICHARD | left_apart"})
     assert donor_keys["1"] == donor_keys["2"] != donor_keys["3"]
     assert status == {"1": "confirmed", "2": "confirmed", "3": "held"}
 
@@ -261,9 +261,9 @@ def test_separation_check_compares_places_only_within_each_donor():
     filings = pd.DataFrame(_two_cities(), index=[8, 3])
     separate = {"action": "separate", "name_a": "QUILLBERG, ROCHELLE", "name_b": "QUILLBERG, ROCHELLE"}
     rules = rule_rows.identity_rules(separate)
-    keys.validate_donors(filings.assign(donor_key=["A", "B"]), rules)
+    keys.check_donors(filings.assign(donor_key=["A", "B"]), rules)
     with pytest.raises(ValueError, match="separation pair under A"):
-        keys.validate_donors(filings.assign(donor_key="A"), rules)
+        keys.check_donors(filings.assign(donor_key="A"), rules)
 
 
 def test_address_fixes_match_original_streets_and_explicit_filings():
@@ -371,7 +371,7 @@ def _filing(sub_id, **fields):
 
 def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, monkeypatch, caplog):
     with (tmp_path / "contributions.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=pull.COLUMNS, lineterminator="\n")
+        writer = csv.DictWriter(handle, fieldnames=pull.RAW_COLUMNS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(pull.build_raw_row(sub_id, _filing(sub_id)) for sub_id in "123")
     (tmp_path / "rules").mkdir()
@@ -406,7 +406,7 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
 @pytest.mark.parametrize("cut", ["2,T2,2026,C0000", "2,T2,2026,C0000\n"])
 def test_pull_stops_on_a_row_an_interrupted_run_left_unfinished(tmp_path, monkeypatch, cut):
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
-    common.write_rows_atomic(paths.RAW_FILINGS, pull.COLUMNS, [_filing("1")])
+    common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, [_filing("1")])
     assert set(pull.read_saved_dates("C00000001", 2026)) == {"1"}
     with open(paths.RAW_FILINGS, "a", encoding="utf-8", newline="") as handle:
         handle.write(cut)
@@ -425,7 +425,7 @@ def test_a_quick_pull_stops_past_the_last_saved_date_and_compares_the_counts(
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setenv("FEC_API_KEY", "test")
     saved = [pull.build_raw_row(sub_id, filed(sub_id, day)) for sub_id, day in (("1", 10), ("2", 20))]
-    common.write_rows_atomic(paths.RAW_FILINGS, pull.COLUMNS, saved)
+    common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, saved)
     days = [[("4", 30), ("3", 20)], [("2", 20), ("1", 10)], [("never read", "01")]]
     pages = [{"results": [filed(*each) for each in page], "pagination": {"count": listed}} for page in days]
     monkeypatch.setattr(pull, "iter_pages", lambda query: iter(pages))

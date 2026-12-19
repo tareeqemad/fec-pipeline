@@ -16,7 +16,7 @@ logger = common.get_logger(__name__)
 
 _WORKING_COLUMNS = ("contributor_name", "_generational_suffix")
 
-REPORT_COLUMNS = [
+EMPLOYER_SPELLINGS_COLUMNS = [
     "kind",
     "name_a",
     "name_b",
@@ -40,7 +40,7 @@ FEC_EMPLOYER_LENGTH = 38
 def main() -> None:
     """Clean the raw filings, check them and save."""
     start = time.perf_counter()
-    common.load_env()
+    common.read_env_file()
     if not paths.RAW_FILINGS.exists():
         logger.error("%s is missing: run python pull.py first.", paths.RAW_FILINGS)
         raise SystemExit(1)
@@ -51,7 +51,7 @@ def main() -> None:
         proposed = len(reviewed_rules.identity.proposed_merges)
         if proposed:
             logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", proposed)
-        output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
+        output, left_apart = clean(raw, reviewed_rules, _read_earlier_donor_keys())
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
     issues = gates.run_quality_gates(cleaned, reviewed_rules.named_filings)
@@ -69,7 +69,7 @@ def main() -> None:
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
     keys = output.loc[common.find_confirmed_people(output), ["sub_id", "donor_key"]]
     common.write_csv_atomic(keys, paths.DONOR_KEYS_CACHE)
-    write_reports(output, unproven, raw, reviewed_rules)
+    write_reports(output, left_apart, raw, reviewed_rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(paths.CLEANED_FILINGS, paths.PROJECT_ROOT))
@@ -78,28 +78,28 @@ def main() -> None:
 
 
 def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
-    """Return the cleaned filings and the unproven pairs."""
+    """Return the cleaned filings and the left_apart pairs."""
     df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
-    names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work_rules.company_names)
+    names.read_names(df, reviewed_rules.name_fixes, reviewed_rules.work_rules.company_names)
     logger.info("[3/6] Cleaning addresses")
-    df = addresses.clean_addresses(df, reviewed_rules.address_rules, reviewed_rules.foreign_filings)
+    df = addresses.clean_addresses(df, reviewed_rules.address_fixes, reviewed_rules.abroad_filings)
     df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
-    df, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
+    df, left_apart = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
-    return df, unproven
+    return df, left_apart
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     """Read the suffix, date and committee name."""
     filed_names = common.fill_text(df["contributor_name"])
-    df["_generational_suffix"] = [proof.read_filed_name(name).suffix for name in filed_names]
+    df["_generational_suffix"] = [proof.read_name_parts(name).suffix for name in filed_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
     return df
@@ -120,7 +120,7 @@ def _read_earlier_donor_keys() -> dict:
     return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
-def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
+def write_reports(output: pd.DataFrame, left_apart: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     """Write each report and log its row count."""
     reports = (
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
@@ -133,7 +133,7 @@ def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, revie
             paths.IDENTITY_PROPOSALS_REPORT,
             "Donors that may be one person, not joined",
             proof.list_identity_proposals(
-                output, unproven, map_points.read_geocode_cache(), reviewed_rules.identity.proposed_merges
+                output, left_apart, map_points.read_geocode_cache(), reviewed_rules.identity.proposed_merges
             ),
         ),
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
@@ -161,10 +161,10 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
 def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_names: work.CompanyNames) -> pd.DataFrame:
     """List employer name pairs that may be one company."""
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
-    everyone = _describe_names(people)
+    everyone = _count_employer_filings(people)
     cut = _find_employers_cut_at_the_limit(people, raw)
     rows = []
-    by_form = everyone.index.to_series().groupby(everyone.index.map(work.make_company_spelling_key))
+    by_form = everyone.index.to_series().groupby(everyone.index.map(work.get_employer_key_without_legal_form))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
             if not work.are_names_kept_apart(name, other, company_names):
@@ -173,15 +173,15 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     confirmed = people[people["identity_status"].eq("confirmed")]
     donors = confirmed.groupby("donor_key")
     a_filing = donors["sub_id"].min()
-    for donor, name, other, kind in work.find_own_spelling_pairs(output, company_names):
-        own = _describe_names(donors.get_group(donor))
+    for donor, name, other, kind in work.find_donor_spelling_pairs(output, company_names):
+        own = _count_employer_filings(donors.get_group(donor))
         pair = _build_pair_row(name, other, own, everyone, cut, company_names)
         rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": a_filing[donor]})
-    report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
+    report = pd.DataFrame(rows, columns=EMPLOYER_SPELLINGS_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
 
 
-def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
+def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
     """Count each employer's filings, dates and donors."""
     dates = people["contribution_receipt_date"].astype(str)
     named = people.assign(date=dates)
@@ -207,7 +207,7 @@ def _build_pair_row(
         row[f"first_{side}"] = own.at[text, "first"]
         row[f"last_{side}"] = own.at[text, "last"]
         row[f"donors_{side}"] = everyone.at[text, "donors"]
-        row[f"reviewed_{side}"] = work.get_documented_employer_name(text, company_names) or ""
+        row[f"reviewed_{side}"] = work.find_reviewed_employer_name(text, company_names) or ""
     row["cut_at_38"] = " ".join(side for side, text in (("a", name), ("b", other)) if text in cut)
     return row
 

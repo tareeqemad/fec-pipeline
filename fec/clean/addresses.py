@@ -96,9 +96,9 @@ def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
     return fixes
 
 
-def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.DataFrame:
+def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.DataFrame:
     """Mark filings abroad, then clean every US address."""
-    abroad = mark_foreign(df, foreign_filings)
+    abroad = mark_abroad(df, abroad_filings)
     home = df.loc[~abroad]
     clear_non_street(home)
     standardize_addresses(home)
@@ -106,10 +106,10 @@ def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, foreign_filin
     return pd.concat([home, df.loc[abroad]]).loc[df.index]
 
 
-def mark_foreign(df: pd.DataFrame, foreign_filings: frozenset[str]) -> pd.Series:
+def mark_abroad(df: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.Series:
     """Give filings abroad the state ZZ and no ZIP."""
-    abroad = common.is_abroad(df) | df["sub_id"].isin(foreign_filings)
-    df.loc[abroad, "contributor_state"] = common.FOREIGN_STATE_CODE
+    abroad = common.is_abroad(df) | df["sub_id"].isin(abroad_filings)
+    df.loc[abroad, "contributor_state"] = common.ABROAD_STATE_CODE
     df["contributor_zip"] = df["contributor_zip"].mask(abroad).astype("str")
     return abroad
 

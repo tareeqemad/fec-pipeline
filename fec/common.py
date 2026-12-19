@@ -143,7 +143,7 @@ def get_logger(name: str) -> logging.Logger:
 logger = get_logger(__name__)
 
 
-def load_env() -> None:
+def read_env_file() -> None:
     """Load .env without replacing existing environment variables."""
     path = paths.ENV_FILE
     if not path.exists():
@@ -338,7 +338,7 @@ MISSING_VALUES = get_words("missing_values")
 STATUS_WORDS = get_words("status_words")
 LEGAL_FORMS = tuple(sorted(get_ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
 LEGAL_SUFFIX_RE = _build_legal_suffix_re(LEGAL_FORMS)
-FOREIGN_STATE_CODE = get_ordered_words("foreign_state_code")[0]
+ABROAD_STATE_CODE = get_ordered_words("foreign_state_code")[0]
 # A street number's ordinal ending, as a pattern: 78TH, 1ST.
 ORDINAL_ENDING = "(?:" + "|".join(sorted(set(get_word_map("address_ordinal_ending").values()))) + ")"
 
@@ -409,7 +409,7 @@ def map_committee_names() -> dict[str, str]:
 
 def is_abroad(df: pd.DataFrame) -> pd.Series:
     """Mark the filings whose state is ZZ."""
-    return uppercase_series(df["contributor_state"]).eq(FOREIGN_STATE_CODE)
+    return uppercase_series(df["contributor_state"]).eq(ABROAD_STATE_CODE)
 
 
 def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:

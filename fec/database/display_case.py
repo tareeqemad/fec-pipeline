@@ -21,7 +21,7 @@ CASED_COLUMNS = {
 }
 
 
-def case_name(name: object) -> object:
+def get_display_case(name: object) -> object:
     """Write a stored name in normal capitals."""
     if not isinstance(name, str) or not name.strip():
         return name

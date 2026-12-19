@@ -35,7 +35,7 @@ def main() -> None:
     with common.stop_on_value_error(logger):
         df, offices, people = read_load_input()
 
-    common.load_env()
+    common.read_env_file()
     try:
         connection = psycopg2.connect(**get_db_config())
     except psycopg2.OperationalError as error:
@@ -126,14 +126,14 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cursor)
-    verify_extensions(cursor)
+    check_extensions(cursor)
 
-    logger.info("[2/5] Resetting schema and loading lookups")
+    logger.info("[2/5] Resetting schema and loading categories and committees")
     reset_schema(cursor)
     create_schema(cursor)
-    committees = tables.load_lookups(cursor, df)
+    committees = tables.load_categories_and_committees(cursor, df)
 
-    logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
+    logger.info("[3/5] Loading donors, addresses, employers, donor addresses and employments, contributions")
     tables.load_donors(cursor, df)
     addresses = tables.load_addresses(cursor, df, offices)
     tables.load_employers(cursor, df, offices, addresses)
@@ -172,7 +172,7 @@ def check_reader_role(cursor: Any) -> None:
         raise RuntimeError(f"{DATABASE_READER} must not inherit another role")
 
 
-def verify_extensions(cursor: Any) -> None:
+def check_extensions(cursor: Any) -> None:
     """Require the extensions the schema uses."""
     cursor.execute("SELECT extname FROM pg_extension")
     present = {row[0] for row in cursor.fetchall()}
