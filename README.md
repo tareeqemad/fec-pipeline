@@ -91,7 +91,7 @@ python loader.py --reset
 
 | Command | What it does |
 | --- | --- |
-| `pull.py` | Adds the committee's new filings to `data/raw/contributions.csv` and drops the ones the FEC replaced. Safe to run twice. The three lines are AIPAC, DMFI and UDP. It reads the current two-year period; in January, run each line once more with `--period` and the year that just ended, so the amendments of the closed period are taken too |
+| `pull.py` | Adds the committee's new filings to `data/raw/contributions.csv`, reading from the newest back to the last date saved, then compares the count with the FEC's. Safe to run twice. The three lines are AIPAC, DMFI and UDP. Add `--full` once a month, or when it asks for it: it reads the whole period (AIPAC: about 50 minutes) and also finds the filings the FEC re-issued under new numbers, and drops the old ones. It reads the current two-year period; in January, run each line once more with `--full`, `--period` and the year that just ended, so the amendments of the closed period are taken too |
 | `clean.py` | Cleans names, work and addresses, gives each person one donor key, checks everything, and writes `data/output/`. If a check fails, nothing is saved |
 | `geocode.py` | Puts each new address on the map (Census first, then OpenStreetMap). Addresses seen before come from the cache |
 | `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |

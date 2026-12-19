@@ -42,7 +42,8 @@ Parts: [The rules every part follows](#the-rules-every-part-follows), [Pull](#pu
 
 What holds:
 
-- `pull.py` appends the filings not saved yet and, after a scan that saw every filing the FEC counts, drops the
+- `pull.py` reads the newest filings back to the last date saved, appends those not saved yet and compares the count with the
+  FEC's (2026-12-19). With `--full` it reads the whole period and, after a scan that saw every filing the FEC counts, drops the
   saved filings the FEC no longer lists, as the FEC does when an amended report re-issues filings under new
   sub_ids. The dropped ones are recorded in `data/raw/replaced_filings.csv` first, the rule columns that name a
   filing (`sub_id`, `anchor_sub_id`, `match_sub_id`, the five files `fec/rules.py` knows) move to the successor,
@@ -1164,3 +1165,11 @@ and each name read beside its donors' work and city. 333 have a source now ($12.
 file in a state the donors file from, 132 the name and a fit with their work or place, 20 are well known (Wikipedia), 12 come from a search (five of those pages did not open or show the name; `reason` says which). An office on file was no longer proof alone: three were a namesake's.
 167 stay out: no page opened, a registry of another state for a common name (MILLENNIUM, AXIOM, KCM LLC), or a page that names
 something else (PWC is only a speakers' club there, so its source is its own article). The file holds 1,267 names, 77.2% of the money filed with an employer (71.4% before).
+
+## A quick pull, and a full one when it is needed (2026-12-19)
+
+The owner asked why a pull reads 796 pages when nothing is newer than the last date saved. A pull now stops at the first page that ends
+before that date, and reads the whole of that day again. The last date alone misses two things: a filing added late with an older date, or a
+pull cut half way (the counts differ, and the log asks for `--full`), and filings re-issued under new sub_ids with the count unchanged (14,752
+AIPAC filings on 2026-11-14): only `--full` sees those, so it stays, for once a month and after an amended report. A
+quick pull drops nothing. If it appends the new copy of a filing whose old one is still saved, the gate "transaction_id is unique" stops `clean.py`.

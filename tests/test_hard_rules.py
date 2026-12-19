@@ -392,7 +392,7 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")
 
-    pull.pull_committee("C00000001", 2026)
+    pull.pull_committee("C00000001", 2026, full=True)
 
     session.get.assert_called_once_with(pull.BASE_URL, params=ANY, timeout=pull.REQUEST_TIMEOUT)
     saved = common.read_rows(paths.RAW_FILINGS)
@@ -409,11 +409,33 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
 def test_pull_stops_on_a_row_an_interrupted_run_left_unfinished(tmp_path, monkeypatch, cut):
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     common.write_rows_atomic(paths.RAW_FILINGS, pull.COLUMNS, [_filing("1")])
-    assert pull.read_saved_ids("C00000001", 2026) == {"1"}
+    assert set(pull.read_saved_dates("C00000001", 2026)) == {"1"}
     with open(paths.RAW_FILINGS, "a", encoding="utf-8", newline="") as handle:
         handle.write(cut)
     with pytest.raises(pull.PullError, match="interrupted"):
-        pull.read_saved_ids("C00000001", 2026)
+        pull.read_saved_dates("C00000001", 2026)
+
+
+@pytest.mark.parametrize(("listed", "warned"), [(4, False), (5, True)])
+def test_a_quick_pull_stops_past_the_last_saved_date_and_compares_the_counts(
+    tmp_path, monkeypatch, caplog, listed, warned
+):
+    def filed(sub_id, day):
+        """Return one filing of this day."""
+        return _filing(sub_id, contribution_receipt_date=f"2026-08-{day}T00:00:00")
+
+    monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
+    monkeypatch.setenv("FEC_API_KEY", "test")
+    saved = [pull.build_raw_row(sub_id, filed(sub_id, day)) for sub_id, day in (("1", 10), ("2", 20))]
+    common.write_rows_atomic(paths.RAW_FILINGS, pull.COLUMNS, saved)
+    days = [[("4", 30), ("3", 20)], [("2", 20), ("1", 10)], [("never read", "01")]]
+    pages = [{"results": [filed(*each) for each in page], "pagination": {"count": listed}} for page in days]
+    monkeypatch.setattr(pull, "iter_pages", lambda query: iter(pages))
+
+    pull.pull_committee("C00000001", 2026, full=False)
+
+    assert [row["sub_id"] for row in common.read_rows(paths.RAW_FILINGS)] == ["1", "2", "4", "3"]
+    assert ("--full" in caplog.text) == warned
 
 
 def test_a_filing_with_no_name_stops_at_a_gate():
