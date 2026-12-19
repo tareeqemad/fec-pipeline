@@ -1150,3 +1150,9 @@ Every point the Census gave on a street that reads otherwise was read. Four were
 taken out of `geocode_cache.json` and looked up again. 70 MANNETTO HILL RD has its own point now; 45 RIVER CAMP RD (7 filings), 40 W 7TH ST
 (2) and 6205 TUCKER LNDG (1) have none and wait in `address_review.csv`: no point is better than a wrong one. The rest
 are one street written two ways (a direction, a type, a slip). The check itself (number, state, ZIP) is as it was.
+
+The three left without a point were read again the same day (the owner asked Fable; the street data was checked again).
+6205 TUCKER LNDG is right and so was its Census point: TUCKER LN and Tucker Landing are one road (OpenStreetMap way 379458473), so the
+point came back; taking it out was a mistake. 45 RIVER CAMP RD is right: the road (way 1378158028) is in Four Corners, which is why a
+search in Bozeman missed it. It takes the middle of that road of about 100 m, `manual_verified`. 40 W 7TH ST is a slip, Manhattan has no
+West 7th Street, but nothing says for which street: a `left_as_filed` row, no point. The block of its ZIP+4 (10011-6608) at USPS would settle it.
