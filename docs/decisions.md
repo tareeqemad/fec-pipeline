@@ -1195,3 +1195,11 @@ faults were fixed; the cleaned file stays byte-identical:
 - The gate on `transaction_id` read it across all committees; the FEC makes it unique within one. It now reads it by
   committee and names `pull.py --full`, which takes a re-issued filing's place.
 - A ZIP with a letter (a Canadian postal code) became a five-digit number and counted as proof; it now gives no ZIP.
+
+## A man's and a woman's form of a name are two people (2026-12-19)
+
+The owner: GROSSMAN, GABRIEL beside GABRIELE and GABRIELLE as one person is not logical. A man's and a woman's form
+of a first name (the pairs of `different_first_names`) are two people unless a record proves one; a monthly series at
+one house or one firm is no such record. The three `merge_keys` rows of the six fixes went, and so did the three
+`donor_name` rows that read the forms as slips; `separate` rows keep GABRIEL, GABRIELE and GABRIELLE GROSSMAN apart,
+and JESSE and JESSIE DUCKER, and JESSE and JESSIE KLEIN. Measured: 4 filings ($2,800) take a key of their own.
