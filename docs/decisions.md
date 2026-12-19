@@ -1085,3 +1085,11 @@ business) names nothing. The other 18 stay as filed: a donor who names a person 
 and nothing proves what DOG, DEM, GUARD, MY GOODS, PRO ISRAEL or RACHELLE REINSTEIN should read. An `anchor_sub_id` row does not
 move an office, so the three offices took the full name in `employer_locations.csv`. Measured: 46 filings take another
 employer, no donor key changes.
+
+## The kind of employer, from the earlier review (2026-12-19)
+
+`data/reference/employer_types.csv` holds the employer names of `refactor-cleanup` (`employer_decisions.csv`) whose source
+was opened again and shows the name: 519 of the 829 with a link. 310 were left out: a page that refused or timed out, a PDF
+or a data file too large to read this way, and 23 pages where the exact name was not found. `other` means the source
+supports the organization but its legal form was not settled. The check says the name is on the page, not that a donor
+works there. No code reads the file yet: showing it in the database changes the schema, which is the owner's decision.
