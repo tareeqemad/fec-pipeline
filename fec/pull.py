@@ -43,6 +43,8 @@ RAW_FIELDS = [
     "contribution_receipt_date",
     "contribution_receipt_amount",
 ]
+# What the donor filed, which an amendment may change.
+DONOR_BOXES = [column for column in RAW_FIELDS if column.startswith("contributor_")]
 SOURCE_FIELDS = {
     "fec_entity_type": "entity_type",
     "fec_contributor_id": "contributor_id",
@@ -123,7 +125,20 @@ def read_saved_ids(committee_id: str, period: int) -> set[str]:
         reader = csv.DictReader(handle)
         if reader.fieldnames != COLUMNS:
             raise PullError(f"{paths.RAW_FILINGS} has other columns than a pulled row: {reader.fieldnames}")
-        return {row["sub_id"] for row in _select_period_rows(reader, committee_id, period)}
+        rows = list(reader)
+    _check_rows_are_whole(rows)
+    return {row["sub_id"] for row in _select_period_rows(rows, committee_id, period)}
+
+
+def _check_rows_are_whole(rows: list[dict]) -> None:
+    """Stop on a row an interrupted pull left unfinished."""
+    with open(paths.RAW_FILINGS, "rb") as handle:
+        handle.seek(-1, 2)
+        ends_whole = handle.read() == b"\n"
+    broken = [row["sub_id"] for row in rows if None in row or None in row.values()]
+    if broken or not ends_whole:
+        where = f"the row of sub_id {broken[0]}" if broken else "the last row"
+        raise PullError(f"{paths.RAW_FILINGS} was cut by an interrupted run: delete {where} and pull again")
 
 
 def _select_period_rows(rows: Iterable[dict], committee_id: str, period: int) -> Iterator[dict]:
@@ -271,6 +286,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     saved = common.read_rows(paths.RAW_FILINGS)
     in_period = list(_select_period_rows(saved, committee_id, period))
     successor = {row["transaction_id"]: row["sub_id"] for row in in_period if row["sub_id"] in current_ids}
+    successor.pop("", None)
     gone = [row for row in in_period if row["sub_id"] not in current_ids]
     if not gone:
         return
@@ -286,13 +302,15 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
             writer.writerow(
                 [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
             )
-    _move_anchors({old: new for old, new in new_id_of.items() if new})
+    filed = {row["sub_id"]: [row[column] for column in DONOR_BOXES] for row in in_period}
+    amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
+    _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
     common.write_rows_atomic(paths.RAW_FILINGS, COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
 
-def _move_anchors(new_id_of: dict[str, str]) -> None:
+def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
     """Point rule rows and key cache at replacing filings."""
     for path in [*rules.find_rule_paths(), paths.DONOR_KEYS_CACHE]:
         if not path.exists():
@@ -302,6 +320,9 @@ def _move_anchors(new_id_of: dict[str, str]) -> None:
             (row, column) for row in rows for column in common.RULE_SUB_ID_COLUMNS if row.get(column, "") in new_id_of
         ]
         for row, column in moved:
-            row[column] = new_id_of[row[column]]
+            old = row[column]
+            row[column] = new_id_of[old]
+            if old in amended and path != paths.DONOR_KEYS_CACHE:
+                logger.warning("%s: the FEC changed the text of filing %s; read its row again", path.name, row[column])
         if moved:
             common.write_rows_atomic(path, list(rows[0]), rows)

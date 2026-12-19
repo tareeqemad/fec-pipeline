@@ -282,7 +282,7 @@ def _build_proposal_row(
         for column, filed in _LISTED.items():
             texts = filings[filed].dropna().str.strip()
             row[f"{column}_{side}"] = " | ".join(sorted(set(texts[texts.ne("")])))
-        days = pd.to_datetime(filings["contribution_receipt_date"], errors="coerce").dropna()
+        days = filings["contribution_receipt_date"].dropna()
         row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
         row[f"filings_{side}"] = len(filings)
         row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)

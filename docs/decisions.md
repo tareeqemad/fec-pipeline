@@ -1109,3 +1109,32 @@ address on file, 75 show the name and fit where the donors live or work, and 22 
 elsewhere (HOUSING INC in Pennsylvania, filed by a developer in Los Angeles). The file holds 853 names.
 
 The file is internal (the owner, 2026-12-19): no code reads it and the database does not change.
+
+## Five reviewers read the work (2026-12-19)
+
+The owner asked for reviewers in his place. Five agents, none seeing another's answer, read the code, the occupation
+texts, the 166 employers still without a source, and a sample of `employer_types.csv`. Each finding was checked again
+before it was applied. None of the code faults below touched today's data.
+
+| Fault | What holds now |
+| --- | --- |
+| Filings with no name in one ZIP became one donor | a quality gate: every filing has a last name (branch 28 had left the gate to the owner; the join breaks his first rule) |
+| A reviewed row was written over a filing the FEC had amended, without a word | `pull.py` warns for each rule row whose filing changed its text: read it again |
+| `changes.py` asked for a row for every donor whose filings were all re-issued (83 on a trial) | a new place is also compared with the donor's earlier filings |
+| Two filings with no `transaction_id` were read as one re-issued | an empty one matches nothing |
+| A pull killed while writing left a half row later pulls kept | `pull.py` stops and says which row to delete |
+| An API error threw away the answers of the batches before it | `categorize.py` writes each batch as it comes |
+| An empty `sub_id`, or a Census match with no point, crashed | the gate names it; the point is left empty |
+
+Nine pairs (PAUL and PAULA, ERIC and ERICA) are rows of `different_first_names`: one letter apart, two people. No donor
+held both. Two conversions that changed nothing went. Left to the owner: an address can take the point of another street
+with its number, state and ZIP (45 RIVER CAMP RD, Bozeman at 45 RIVER RD, 7 filings; 70 MANNETTO HILL RD; 6205 TUCKER LNDG),
+and a date typed in the year 22 is read as a date.
+
+Occupations: ACMIO is MEDICAL / HEALTHCARE, REMD REAL ESTATE; BIS is BUSINESS on one filing and RD is cleared from the
+employer box of one that says RETIRED. PM and NON stay with no category. Eight filings change, no donor key does.
+
+Employers: 101 of the 166 came back with a source, 81 were kept (the page opened, and it fits the filer); one that only
+a search showed, that names two organizations, or that only a doubtful office ties to the filer was not. The audit read 80 rows: one wrong
+(BED BATH AND BEYOND pointed at the company that bought the name), one unclear (JFS, taken out). The file holds 933 names.
+The offices of LPC REAL ESTATE CORP, HERCULES and KLINE PROPERTIES in `employer_locations.csv` look like a namesake's and wait for a check.

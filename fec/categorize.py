@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import json
+from collections.abc import Iterator
 from datetime import date
 
 import anthropic
@@ -47,8 +47,13 @@ def main() -> None:
     categories = read_person_categories()
     request = build_request(categories, read_reviewed_examples(table, categories))
     client = anthropic.Anthropic(api_key=common.get_env("ANTHROPIC_API_KEY", required=True))
+    source = f"{SOURCE_MARK} {date.today().isoformat()}: {SONNET}; not read by the owner"
+    answers = {}
     try:
-        answers = ask_claude(client, texts, request)
+        for batch_answers in ask_claude(client, texts, request):
+            answers |= batch_answers
+            if not trial:
+                append_table_rows(batch_answers, source)
     except anthropic.APIError as error:
         logger.error("The Claude API refused the request: %s", error)
         raise SystemExit(1) from error
@@ -56,7 +61,6 @@ def main() -> None:
         logger.info("  %-40s %s", text[:40], answers.get(text, "no row: unsure or no answer"))
     if trial:
         return
-    append_table_rows(answers, f"{SOURCE_MARK} {date.today().isoformat()}: {SONNET}; not read by the owner")
     logger.info(
         "Added %s rows to %s; %s texts got none", len(answers), paths.OCCUPATIONS.name, len(texts) - len(answers)
     )
@@ -119,9 +123,8 @@ def read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]])
     )
 
 
-def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> dict[str, str]:
-    """Return the category the model gave each text."""
-    answers = {}
+def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> Iterator[dict[str, str]]:
+    """Yield the categories the model gave each batch."""
     for start in range(0, len(texts), TEXTS_PER_REQUEST):
         batch = texts[start : start + TEXTS_PER_REQUEST]
         listed = "\n".join(f"{number}. {text}" for number, text in enumerate(batch))
@@ -136,10 +139,9 @@ def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> 
             logger.warning("  %s gave no answer for %s texts (%s)", SONNET, len(batch), message.stop_reason)
             continue
         try:
-            answers |= _read_batch_answers(message, batch)
+            yield _read_batch_answers(message, batch)
         except (KeyError, TypeError, ValueError) as error:
             logger.warning("  %s gave an answer that is not the asked format: %s", SONNET, error)
-    return answers
 
 
 def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> dict[str, str]:
@@ -155,6 +157,8 @@ def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> d
 def append_table_rows(answers: dict[str, str], source: str) -> None:
     """Append one row per answered text to occupations.csv."""
     columns = rules.RULE_FILES[paths.OCCUPATIONS.name][0].split()
-    with open(paths.OCCUPATIONS, "a", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=columns, restval="", lineterminator="\n")
-        writer.writerows({"text": text, "category": category, "source": source} for text, category in answers.items())
+    added = [
+        dict.fromkeys(columns, "") | {"text": text, "category": category, "source": source}
+        for text, category in answers.items()
+    ]
+    common.write_rows_atomic(paths.OCCUPATIONS, columns, common.read_rows(paths.OCCUPATIONS) + added)

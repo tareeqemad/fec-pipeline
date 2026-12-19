@@ -304,7 +304,8 @@ def list_new_places(
         at_place = donor[place].eq(where).all(axis=1)
         if at_place.sum() > len(new_filings):
             continue
-        if proof.share_proof(donor[at_place], donor[~at_place]):
+        known = pd.concat([donor[~at_place], before[before["donor_key"].eq(key)]])
+        if proof.share_proof(donor[at_place], known):
             continue
         evidence = f"new: {describe_donor(new_filings)} || earlier: {describe_donor(donor[~at_place])}"
         review = REVIEWED if key in reviewed_keys else NOT_REVIEWED

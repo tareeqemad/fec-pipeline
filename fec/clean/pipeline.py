@@ -124,7 +124,7 @@ def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ..
     """Run every quality check and return what broke."""
     issues = []
     for must_hold, breaking in CHECKS:
-        broken = df.loc[breaking(df), "sub_id"]
+        broken = df.loc[breaking(df), "sub_id"].fillna("(empty)")
         if len(broken):
             issues.append(f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5))}")
     filed = set(df["sub_id"])
@@ -198,7 +198,7 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
 
 def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
     """Count each employer's filings, dates and donors."""
-    dates = people["contribution_receipt_date"].astype(str).str[:10]
+    dates = people["contribution_receipt_date"].astype(str)
     named = people.assign(date=dates)
     return named.groupby("contributor_employer").agg(
         filings=("sub_id", "size"), first=("date", "min"), last=("date", "max"), donors=("donor_key", "nunique")
@@ -302,6 +302,7 @@ CHECKS = (
     ("every two-year period is a number", _find_unreadable_period),
     ("the recipient is a committee of data/reference/committees.csv", _find_unknown_committee),
     ("no name holds ` ; [ ] or @", _find_odd_name_characters),
+    ("every filing has a last name", lambda df: common.strip_text(df["contributor_last_name"]).eq("")),
     ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
     ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
     ("an employer or previous employer is not a work status or no answer", _find_not_an_employer),
