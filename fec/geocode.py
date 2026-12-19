@@ -108,10 +108,10 @@ def geocode_addresses(home_keys: pd.Series, cache: dict, cache_only: bool) -> No
         for done, key in enumerate(todo, 1):
             counts[_look_up_and_record(key, cache)] += 1
             if done % SAVE_CACHE_EVERY == 0:
-                common.write_json_atomic(paths.GEOCODE_CACHE, cache, ensure_ascii=False)
+                common.write_json_atomic(paths.GEOCODE_CACHE, cache)
                 logger.info("[%s/%s] " + outcomes, done, len(todo), *counts.values())
     finally:
-        common.write_json_atomic(paths.GEOCODE_CACHE, cache, ensure_ascii=False)
+        common.write_json_atomic(paths.GEOCODE_CACHE, cache)
     logger.info("Lookups finished: %s | " + outcomes, len(todo), *counts.values())
 
 
@@ -128,7 +128,7 @@ def check_with_census(address_keys: list[str], cache: dict) -> None:
         for key, check in checks.items():
             _record_census_check(key, check, cache)
         if checks:
-            common.write_json_atomic(paths.GEOCODE_CACHE, cache, ensure_ascii=False)
+            common.write_json_atomic(paths.GEOCODE_CACHE, cache)
         logger.info("Census batch check: %s of %s addresses", f"{start + len(batch):,}", f"{len(unchecked):,}")
 
 

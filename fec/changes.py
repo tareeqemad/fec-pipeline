@@ -7,6 +7,7 @@ from itertools import combinations
 from pathlib import Path
 
 import pandas as pd
+from pandas.api.typing import DataFrameGroupBy
 
 from fec import common, paths, rules
 from fec.match import keys, proof
@@ -113,13 +114,15 @@ def build_report(
     earlier_per_key, now_per_key = _map_keys_of_confirmed(before, after)
     reviewed = _group_reviewed_joins(before, identity_rules.merges)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
+    before_by_key, after_by_key = before.groupby("donor_key"), after.groupby("donor_key")
+    added = after.loc[after.index.difference(before.index)]
     rows = [
-        *list_joins(before, after, earlier_per_key, reviewed),
-        *list_splits(before, after, now_per_key, identity_rules),
-        *list_renames(after, earlier_per_key, now_per_key),
+        *list_joins(before_by_key, after_by_key, earlier_per_key, reviewed),
+        *list_splits(before_by_key, after_by_key, now_per_key, identity_rules),
+        *list_renames(after_by_key, earlier_per_key, now_per_key),
         *list_status_changes(before, after, earlier_donors, reviewed),
         *list_removed_filings(before, after),
-        *list_new_places(before, after, earlier_donors, identity_rules.merges),
+        *list_new_places(added, before_by_key, after_by_key, earlier_donors, identity_rules.merges),
         *list_changed_cells(before, after),
         *sum_new_filings(before, after),
     ]
@@ -159,24 +162,25 @@ def _group_reviewed_joins(before: pd.DataFrame, merges: tuple[tuple[str, str], .
 
 
 def list_joins(
-    before: pd.DataFrame, after: pd.DataFrame, earlier_per_key: pd.Series, reviewed: common.UnionFind
+    before_by_key: DataFrameGroupBy,
+    after_by_key: DataFrameGroupBy,
+    earlier_per_key: pd.Series,
+    reviewed: common.UnionFind,
 ) -> list[dict]:
     """List the keys that join two earlier keys."""
     rows = []
     for after_key, earlier in earlier_per_key[earlier_per_key.map(len).gt(1)].items():
-        filings = after[after["donor_key"].eq(after_key)]
-        evidence, review = describe_keys(before, earlier), is_reviewed_join(reviewed, earlier)
+        cells = {"donor_key": after_key, "column": "donor_key", "before": " + ".join(earlier), "after": after_key}
+        evidence, review = describe_keys(before_by_key, earlier), is_reviewed_join(reviewed, earlier)
         rows.append(
-            build_key_row(
-                JOINED, filings, after_key, " + ".join(earlier), after_key, evidence=evidence, reviewed=review
-            )
+            build_report_row(JOINED, after_by_key.get_group(after_key), **cells, evidence=evidence, reviewed=review)
         )
     return rows
 
 
-def describe_keys(df: pd.DataFrame, donor_keys: list[str]) -> str:
+def describe_keys(by_key: DataFrameGroupBy, donor_keys: list[str]) -> str:
     """Write the evidence of each key in turn."""
-    return " || ".join(f"{key}: {describe_donor(df[df['donor_key'].eq(key)])}" for key in donor_keys)
+    return " || ".join(f"{key}: {describe_donor(by_key.get_group(key))}" for key in donor_keys)
 
 
 def describe_donor(filings: pd.DataFrame) -> str:
@@ -185,11 +189,6 @@ def describe_donor(filings: pd.DataFrame) -> str:
     places = filings["contributor_city"] + " " + filings["contributor_state"] + " " + filings["contributor_zip"]
     employers = sorted(set(filings["contributor_employer"]) - {""})
     return f"{' / '.join(names)}; {' / '.join(sorted(set(places)))}; {' / '.join(employers) or 'no employer'}"
-
-
-def build_key_row(kind: str, filings: pd.DataFrame, donor_key: str, before: str, after: str, **cells: str) -> dict:
-    """Return the report row of a donor key that changed."""
-    return build_report_row(kind, filings, donor_key=donor_key, column="donor_key", before=before, after=after, **cells)
 
 
 def build_report_row(kind: str, filings: pd.DataFrame, **cells: str) -> dict:
@@ -214,22 +213,25 @@ def is_reviewed_join(reviewed: common.UnionFind, donor_keys: list[str]) -> str:
 
 
 def list_splits(
-    before: pd.DataFrame, after: pd.DataFrame, now_per_key: pd.Series, identity_rules: keys.IdentityRules
+    before_by_key: DataFrameGroupBy,
+    after_by_key: DataFrameGroupBy,
+    now_per_key: pd.Series,
+    identity_rules: keys.IdentityRules,
 ) -> list[dict]:
     """List the earlier keys that split in two."""
     rows = []
     for before_key, now in now_per_key[now_per_key.map(len).gt(1)].items():
-        filings = before[before["donor_key"].eq(before_key)]
-        evidence, review = describe_keys(after, now), is_split_reviewed(after, now, identity_rules)
+        cells = {"donor_key": before_key, "column": "donor_key", "before": before_key, "after": " + ".join(now)}
+        evidence, review = describe_keys(after_by_key, now), is_split_reviewed(after_by_key, now, identity_rules)
         rows.append(
-            build_key_row(SPLIT, filings, before_key, before_key, " + ".join(now), evidence=evidence, reviewed=review)
+            build_report_row(SPLIT, before_by_key.get_group(before_key), **cells, evidence=evidence, reviewed=review)
         )
     return rows
 
 
-def is_split_reviewed(after: pd.DataFrame, keys_now: list[str], identity_rules: keys.IdentityRules) -> str:
+def is_split_reviewed(after_by_key: DataFrameGroupBy, keys_now: list[str], identity_rules: keys.IdentityRules) -> str:
     """Say whether a split is reviewed."""
-    sides = [after[after["donor_key"].eq(key)] for key in keys_now]
+    sides = [after_by_key.get_group(key) for key in keys_now]
     result = REVIEWED
     for left, right in combinations(sides, 2):
         if keys.are_filings_kept_apart(left, right, identity_rules):
@@ -240,16 +242,15 @@ def is_split_reviewed(after: pd.DataFrame, keys_now: list[str], identity_rules: 
     return result
 
 
-def list_renames(after: pd.DataFrame, earlier_per_key: pd.Series, now_per_key: pd.Series) -> list[dict]:
+def list_renames(after_by_key: DataFrameGroupBy, earlier_per_key: pd.Series, now_per_key: pd.Series) -> list[dict]:
     """List the keys that only took another name."""
     rows = []
     for before_key, now in now_per_key[now_per_key.map(len).eq(1)].items():
         after_key = now[0]
         if after_key != before_key and earlier_per_key[after_key] == [before_key]:
-            filings = after[after["donor_key"].eq(after_key)]
-            rows.append(
-                build_key_row(RENAMED, filings, after_key, before_key, after_key, evidence=describe_donor(filings))
-            )
+            filings = after_by_key.get_group(after_key)
+            cells = {"donor_key": after_key, "column": "donor_key", "before": before_key, "after": after_key}
+            rows.append(build_report_row(RENAMED, filings, **cells, evidence=describe_donor(filings)))
     return rows
 
 
@@ -292,20 +293,23 @@ def list_removed_filings(before: pd.DataFrame, after: pd.DataFrame) -> list[dict
 
 
 def list_new_places(
-    before: pd.DataFrame, after: pd.DataFrame, earlier_donors: set[str], merges: tuple[tuple[str, str], ...]
+    added: pd.DataFrame,
+    before_by_key: DataFrameGroupBy,
+    after_by_key: DataFrameGroupBy,
+    earlier_donors: set[str],
+    merges: tuple[tuple[str, str], ...],
 ) -> list[dict]:
     """List new places of a donor without shared proof."""
-    added = after.loc[after.index.difference(before.index)]
     joined = added[common.find_confirmed_people(added) & added["donor_key"].isin(earlier_donors)]
     anchors = {sub_id for pair in merges for sub_id in pair}
     place = ["contributor_name", "contributor_city", "contributor_state"]
     rows = []
     for (key, *where), new_filings in joined.groupby(["donor_key", *place]):
-        donor = after[after["donor_key"].eq(key)]
+        donor = after_by_key.get_group(key)
         at_place = donor[place].eq(where).all(axis=1)
         if at_place.sum() > len(new_filings):
             continue
-        known = pd.concat([donor[~at_place], before[before["donor_key"].eq(key)]])
+        known = pd.concat([donor[~at_place], before_by_key.get_group(key)])
         if proof.share_proof(donor[at_place], known):
             continue
         evidence = f"new: {describe_donor(new_filings)} || earlier: {describe_donor(donor[~at_place])}"

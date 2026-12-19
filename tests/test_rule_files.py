@@ -77,7 +77,7 @@ def test_each_action_reads_whole_and_stops_without_a_cell_it_fills(name):
     rows = [_whole(name, row) for row in WHOLE_ROWS[name]]
     assert len(rule_rows.rule_rows(name, *rows)) == len(rows)
     for row in rows:
-        for column in [*rules.RULE_FILES[name][1][row.get("action", "")].fills.split(), "source"]:
+        for column in [*rules.RULE_FILES[name][1][row.get("action", "")].fills, "source"]:
             with pytest.raises(ValueError, match=f"leaves empty: {column}"):
                 rule_rows.rule_rows(name, row | {column: ""})
 

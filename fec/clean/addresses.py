@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from functools import cache
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -75,6 +76,13 @@ _STREET_WORDS = {**_NUMBERS, **_ORDINALS, **common.get_word_map("address_street_
 _UNIT_DESIGNATOR_RE = re.compile(r"#|\b(?:" + "|".join(common.get_ordered_words("unit_designators")) + r")\b\.?")
 _FLOOR_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("floor_words")) + r")\b\.?")
 _BUILDING_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("building_words")) + r")\b\.?")
+
+
+class Line(NamedTuple):
+    """The street and unit one filed line holds."""
+
+    street: str
+    unit: str
 
 
 def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
@@ -229,23 +237,21 @@ def standardize_street(street_1: str, street_2: str, city: str, state: str, zipc
     if street_1.isdigit() and not street_2:
         return street_1, ""
     first, second = parse_line(street_1), parse_line(street_2)
-    if first and not first[0] and first[1] and not _has_unit_word(street_1):
+    if first is not None and not first.street and first.unit and not _has_unit_word(street_1):
         first = None
-    if first is None and second and second[0] and re.match(_CARE_OF, street_1):
+    if first is None and second is not None and second.street and re.match(_CARE_OF, street_1):
         return second
-    one = first if first is not None else (street_1, "")
+    one = first if first is not None else Line(street_1, "")
     two = second if second is not None else _read_unnamed_second_line(street_2)
     return _combine_lines(one, two)
 
 
-def _combine_lines(one: tuple[str, str], two: tuple[str, str]) -> tuple[str, str]:
+def _combine_lines(one: Line, two: Line) -> tuple[str, str]:
     """Keep distinct streets and remove repeated units."""
-    street, unit = one
-    other_street, other_unit = two
-    if street and other_street and street != other_street:
-        return street, " ".join(filter(None, (unit, other_street, other_unit)))
-    units = dict.fromkeys((unit, other_unit))
-    return street or other_street, " ".join(filter(None, units))
+    if one.street and two.street and one.street != two.street:
+        return one.street, " ".join(filter(None, (one.unit, two.street, two.unit)))
+    units = dict.fromkeys((one.unit, two.unit))
+    return one.street or two.street, " ".join(filter(None, units))
 
 
 def _has_unit_word(text: str) -> bool:
@@ -311,16 +317,16 @@ def _drop_place_after_street(line: str, city: str, state: str, zipcode: str) -> 
 
 
 @cache
-def parse_line(line: str) -> tuple[str, str] | None:
+def parse_line(line: str) -> Line | None:
     """Return the street and unit of one filed line."""
     text = _strip_punctuation(line)
     if "@" in text:
-        return "", ""
+        return Line("", "")
     text = _strip_line_extras(text)
     if not text:
-        return "", ""
+        return Line("", "")
     if box := _PO_BOX_RE.match(text):
-        return f"PO BOX {box.group(1)}", ""
+        return Line(f"PO BOX {box.group(1)}", "")
     text, _, after_hash = text.partition("#")
     tagged = [(word.strip(" ,.;"), label) for word, label in usaddress.parse(text.strip())]
     cut = _find_street_end(tagged)
@@ -334,7 +340,7 @@ def parse_line(line: str) -> tuple[str, str] | None:
     unit = _build_unit(" ".join([word for word, _ in unit_words] + [hash_unit]))
     if street and unit and not any(label == "AddressNumber" for _, label in street_words):
         return None
-    return (street, unit) if street or unit else None
+    return Line(street, unit) if street or unit else None
 
 
 def _strip_line_extras(text: str) -> str:
@@ -430,14 +436,14 @@ def _build_unit(text: str) -> str:
     return " ".join(dict.fromkeys(parts)) or (kind if kind in _NEEDS_NO_ID else "")
 
 
-def _read_unnamed_second_line(street_2: str) -> tuple[str, str]:
+def _read_unnamed_second_line(street_2: str) -> Line:
     """Read a second line that starts with no unit word."""
     alone = _strip_punctuation(street_2).replace("#", " # ").split()
     if len(alone) <= 2 and alone[0] in _UNIT_TYPES:
-        return "", _build_unit(street_2)
+        return Line("", _build_unit(street_2))
     if re.match(_CARE_OF, street_2):
-        return "", ""
-    return "", _strip_punctuation(street_2)
+        return Line("", "")
+    return Line("", _strip_punctuation(street_2))
 
 
 def clear_non_street(df: pd.DataFrame) -> None:
@@ -582,7 +588,7 @@ def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
     core = unit.map(get_unit_core)
     has_unit = home & street.ne("") & zips.ne("") & core.ne("")
     _take_most_filed(df, "contributor_street_2", donors + "|" + zips + "|" + street + "|" + core, has_unit)
-    house = _make_house_key(donors + "|" + zips + "|", street)
+    house = _make_house_key(donors, zips, street)
     in_city = are_cities_in_zips(common.fill_text(df["contributor_city"]), zips)
     _take_most_filed(df, "contributor_city", house, home & house.ne(""), preferred=in_city)
 
@@ -590,26 +596,26 @@ def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
 def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     """Give a ZIP outside the city the donor's ZIP there."""
     city, state, zips = (common.fill_text(df[FIXED[field]]) for field in ("city", "state", "zip"))
-    house = _make_house_key(donor + "|" + city + "|", common.fill_text(df["contributor_street_1"]))
+    house = _make_house_key(donor, city, common.fill_text(df["contributor_street_1"]))
     filed = home & house.ne("")
     in_city = are_cities_in_zips(city, zips)
-    place = zips + "|" + state
-    right_place = _find_the_one_value(house, place, filed & in_city)
-    counts = pd.DataFrame({"house": house, "place": place})[filed].value_counts()
-    filed_right = _count_of(counts, house, right_place.fillna(""))
-    filed_here = _count_of(counts, house, place)
-    settle = filed & ~in_city & right_place.notna() & (zips.eq("") | (filed_right >= filed_here))
-    parts = right_place.str.split("|")
-    right_zip, right_state = parts.str[0], parts.str[1]
+    places = pd.DataFrame({"house": house, "zip": zips, "state": state})
+    choices = places[filed & in_city].drop_duplicates()
+    one = choices[~choices["house"].duplicated(keep=False)].set_index("house")
+    right_zip, right_state = house.map(one["zip"]), house.map(one["state"])
+    counts = places[filed].value_counts()
+    filed_right = _count_of(counts, [house, right_zip.fillna(""), right_state.fillna("")])
+    filed_here = _count_of(counts, [house, zips, state])
+    settle = filed & ~in_city & right_zip.notna() & (zips.eq("") | (filed_right >= filed_here))
     df.loc[settle, "contributor_zip"] = right_zip[settle]
     df.loc[settle, "contributor_state"] = right_state[settle]
 
 
-def _make_house_key(place: pd.Series, street: pd.Series) -> pd.Series:
-    """Return each filing's place and street reading as one key."""
+def _make_house_key(donor: pd.Series, place: pd.Series, street: pd.Series) -> pd.Series:
+    """Return each filing's donor, place and street as one key."""
     readings = {text: get_street_reading(text) for text in street.unique()}
-    key = place + "|" + street.map(readings)
-    return key.where(~place.str.contains("||", regex=False) & street.ne("") & ~street.str.isdigit(), "")
+    key = donor + "|" + place + "|" + street.map(readings)
+    return key.where(place.ne("") & street.ne("") & ~street.str.isdigit(), "")
 
 
 def _find_the_one_value(key: pd.Series, values: pd.Series, among: pd.Series) -> pd.Series:
@@ -619,10 +625,10 @@ def _find_the_one_value(key: pd.Series, values: pd.Series, among: pd.Series) -> 
     return key.map(one)
 
 
-def _count_of(counts: pd.Series, key: pd.Series, values: pd.Series) -> pd.Series:
-    """Return how often each row's key and value are filed."""
-    found = counts.reindex(pd.MultiIndex.from_arrays([key, values])).fillna(0).to_numpy()
-    return pd.Series(found, index=key.index)
+def _count_of(counts: pd.Series, columns: list[pd.Series]) -> pd.Series:
+    """Return how often each row's values are filed together."""
+    found = counts.reindex(pd.MultiIndex.from_arrays(columns)).fillna(0).to_numpy()
+    return pd.Series(found, index=columns[0].index)
 
 
 def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
@@ -630,7 +636,7 @@ def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     zips = common.fill_text(df["contributor_zip"])
     at_zip = donor + "|" + zips + "|"
     street = common.fill_text(df["contributor_street_1"])
-    house = _make_house_key(at_zip, street)
+    house = _make_house_key(donor, zips, street)
     _take_most_filed(df, "contributor_street_1", house, home & house.ne(""))
     street = common.fill_text(df["contributor_street_1"])
     named = home & house.ne("") & street.map(get_house_number).ne("")

@@ -18,51 +18,102 @@ _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
 VALID_CATEGORIES = common.get_words("category_names")
 
 
+_IDENTITY_RULE_COLUMNS = (
+    "action",
+    "group",
+    "sub_id_a",
+    "sub_id_b",
+    "name_a",
+    "name_b",
+    "city_a",
+    "state_a",
+    "zip_a",
+    "city_b",
+    "state_b",
+    "zip_b",
+    "evidence",
+    "review_status",
+    "reviewed_at",
+    "source",
+    "note",
+    "sub_id",
+    "street_a",
+    "canonical_name",
+    "anchor_sub_id",
+    "entity_type",
+)
+_SEPARATE_CASE = ("name_a", "name_b", "city_a", "state_a", "zip_a", "city_b", "state_b", "zip_b")
+_ADDRESS_RULE_COLUMNS = (
+    "action",
+    "match_street",
+    "match_state",
+    "match_zip",
+    "match_unit",
+    "match_sub_id",
+    "street",
+    "unit",
+    "city",
+    "state",
+    "zip",
+    "other_street",
+    "other_zip",
+    "anchor_sub_id",
+    "source",
+)
+_FIX_CASE = ("match_street", "match_state", "match_zip", "match_unit", "match_sub_id")
+_LEFT_AS_FILED_CASE = ("street", "city", "state", "zip", "other_street", "other_zip", "anchor_sub_id")
+_CORRECTION_COLUMNS = (
+    "sub_id",
+    "name",
+    "contributor_employer",
+    "contributor_occupation",
+    "occupation_category",
+    "previous_employer",
+    "note",
+    "source",
+)
+
+
 @dataclass(frozen=True)
 class Action:
     """The cells one action fills and those naming its case."""
 
-    fills: str
-    case: str
+    fills: tuple[str, ...]
+    case: tuple[str, ...]
 
 
-_REVIEWED = " review_status reviewed_at"
+_REVIEWED = ("review_status", "reviewed_at")
 RULE_FILES = {
     "identity_rules.csv": (
-        "action group sub_id_a sub_id_b name_a name_b city_a state_a zip_a city_b state_b zip_b evidence"
-        " review_status reviewed_at source note sub_id street_a canonical_name anchor_sub_id entity_type",
+        _IDENTITY_RULE_COLUMNS,
         {
-            "merge_keys": Action("sub_id_a sub_id_b" + _REVIEWED, "sub_id_a sub_id_b"),
-            "separate": Action("name_a name_b" + _REVIEWED, "name_a name_b city_a state_a zip_a city_b state_b zip_b"),
-            "hold": Action("sub_id group" + _REVIEWED, "sub_id"),
-            "hold_address": Action("name_a street_a zip_a group" + _REVIEWED, "name_a street_a zip_a"),
-            "donor_name": Action("anchor_sub_id canonical_name" + _REVIEWED, "anchor_sub_id"),
-            "name_fix": Action("canonical_name", "sub_id name_a"),
+            "merge_keys": Action(("sub_id_a", "sub_id_b", *_REVIEWED), ("sub_id_a", "sub_id_b")),
+            "separate": Action(("name_a", "name_b", *_REVIEWED), _SEPARATE_CASE),
+            "hold": Action(("sub_id", "group", *_REVIEWED), ("sub_id",)),
+            "hold_address": Action(
+                ("name_a", "street_a", "zip_a", "group", *_REVIEWED), ("name_a", "street_a", "zip_a")
+            ),
+            "donor_name": Action(("anchor_sub_id", "canonical_name", *_REVIEWED), ("anchor_sub_id",)),
+            "name_fix": Action(("canonical_name",), ("sub_id", "name_a")),
         },
     ),
     "address_rules.csv": (
-        "action match_street match_state match_zip match_unit match_sub_id street unit city state zip"
-        " other_street other_zip anchor_sub_id source",
+        _ADDRESS_RULE_COLUMNS,
         {
-            "fix": Action(
-                "match_street match_state street", "match_street match_state match_zip match_unit match_sub_id"
-            ),
-            "left_as_filed": Action("street zip", "street city state zip other_street other_zip anchor_sub_id"),
-            "foreign": Action("match_sub_id", "match_sub_id"),
+            "fix": Action(("match_street", "match_state", "street"), _FIX_CASE),
+            "left_as_filed": Action(("street", "zip"), _LEFT_AS_FILED_CASE),
+            "foreign": Action(("match_sub_id",), ("match_sub_id",)),
         },
     ),
     "employer_rules.csv": (
-        "variant canonical source action anchor_sub_id",
+        ("variant", "canonical", "source", "action", "anchor_sub_id"),
         {
-            action: Action("variant canonical", "variant canonical anchor_sub_id")
+            action: Action(("variant", "canonical"), ("variant", "canonical", "anchor_sub_id"))
             for action in ("rename", "spelling", "apart")
         },
     ),
-    "filing_corrections.csv": (
-        "sub_id name contributor_employer contributor_occupation occupation_category previous_employer note source",
-        {"": Action("sub_id", "sub_id")},
-    ),
-    "occupations.csv": ("text occupation status category source", {"": Action("text", "text")}),
+    "filing_corrections.csv": (_CORRECTION_COLUMNS, {"": Action(("sub_id",), ("sub_id",))}),
+    "occupations.csv": (("text", "occupation", "status", "category", "source"), {"": Action(("text",), ("text",))}),
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
@@ -122,15 +173,15 @@ def read_rule_rows(path: Path) -> list[dict]:
     rows, decided = [], {}
     with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
-        if sorted(reader.fieldnames or ()) != sorted(columns.split()):
-            raise ValueError(f"{name} has the columns {reader.fieldnames}, not {columns.split()}")
+        if sorted(reader.fieldnames or ()) != sorted(columns):
+            raise ValueError(f"{name} has the columns {reader.fieldnames}, not {list(columns)}")
         for filed in reader:
             where = f"{name} line {reader.line_num}"
             if None in filed or None in filed.values():
                 raise ValueError(f"{where} does not have one cell per column")
             row = {column: value.strip() for column, value in filed.items()} | {"where": where}
             action = _check_row(name, row, actions)
-            case = tuple((column, row[column].upper()) for column in action.case.split())
+            case = tuple((column, row[column].upper()) for column in action.case)
             if case in decided:
                 raise ValueError(f"{where} decides the case of line {decided[case]} again: one decision is one row")
             decided[case] = reader.line_num
@@ -144,7 +195,7 @@ def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
     action = actions.get(row.get("action", ""))
     if action is None:
         raise ValueError(f"{where} has the unknown action {row['action']!r}")
-    empty = [column for column in [*action.fills.split(), "source"] if not row[column]]
+    empty = [column for column in [*action.fills, "source"] if not row[column]]
     if empty:
         raise ValueError(f"{where} leaves empty: {', '.join(empty)}")
     for column, known in _KNOWN_VALUES.get(name, {}).items():

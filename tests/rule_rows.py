@@ -14,7 +14,7 @@ def rule_rows(name: str, *rows: dict) -> list[dict]:
     """Write rows to a rule file and read them back."""
     with tempfile.TemporaryDirectory() as folder:
         with open(Path(folder) / name, "w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=rules.RULE_FILES[name][0].split())
+            writer = csv.DictWriter(handle, fieldnames=rules.RULE_FILES[name][0])
             writer.writeheader()
             writer.writerows(rows)
         return rules.read_rule_rows(Path(folder) / name)

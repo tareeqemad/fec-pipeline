@@ -329,8 +329,8 @@ def test_a_split_is_reviewed_only_when_every_side_is_kept_apart():
     ronald = [(i, i, "EXAMPLE, RONALD", "CITY", "02116", "1 ELM ST") for i in "23"]
     after = changes.add_status_and_name(_cleaned(ron, *ronald), set())
     identity = rule_rows.identity_rules({"action": "separate", "name_a": "EXAMPLE, RON", "name_b": "EXAMPLE, RONALD"})
-    assert changes.is_split_reviewed(after, ["1", "2"], identity) == changes.REVIEWED
-    assert changes.is_split_reviewed(after, ["1", "2", "3"], identity) == changes.NOT_REVIEWED
+    assert changes.is_split_reviewed(after.groupby("donor_key"), ["1", "2"], identity) == changes.REVIEWED
+    assert changes.is_split_reviewed(after.groupby("donor_key"), ["1", "2", "3"], identity) == changes.NOT_REVIEWED
 
 
 def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():

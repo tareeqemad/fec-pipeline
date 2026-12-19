@@ -213,11 +213,11 @@ def _prepare_temporary_path(path: str | Path) -> Path:
     return target.with_name(target.name + ".tmp")
 
 
-def write_json_atomic(path: str | Path, data: Any, **dump_options: Any) -> None:
-    """Write JSON to a temporary file, then replace the target."""
+def write_json_atomic(path: str | Path, data: Any) -> None:
+    """Write UTF-8 JSON to a temporary file, then replace."""
     temp_path = _prepare_temporary_path(path)
     with open(temp_path, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, **dump_options)
+        json.dump(data, handle, ensure_ascii=False)
     replace_file(temp_path, path)
 
 
