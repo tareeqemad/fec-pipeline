@@ -1029,3 +1029,19 @@ was written as 40 COVE WOODS RD (COOPER, VICKI, Oyster Bay), but the Census find
 went and the filing stays as filed. It also places 7 of the `two_streets` pairs at one point (a ZIP slip), which a
 reader can now confirm row by row. The USPS address API needs a token that expires every eight hours, so it was not
 tried; it would read PO boxes and slips the Census misses.
+
+## A random sample of 300 joined donors (2026-12-19)
+
+The owner: the most important thing is that no two people are joined. Of 19,719 individual donors, 2,185 are joined
+from more than one filed name or ZIP, the ones a wrong join can hide in; 300 of them were drawn at random (seed
+20261219). Each half of 150 was read by two readers who did not see each other's answers, against the filings, the
+FEC record of the same people's gifts to other committees and professional pages, and a disagreement went to Fable.
+Both readers found 299 of the 300 to be one person each. The one doubt was the same for both: TUCHIN, MICHAEL,
+$10,000 to UDP on 2023-01-24 from Hackman Capital's address, joined to the KTBS Law attorney by a `merge_keys` row
+whose evidence (his office street) is not on this filing, and cleared of its employer and address as a slip of
+UDP. Fable read the FEC record: the same name files with Hackman Capital at three other committees in 2021, never
+with KTBS, so the slip is not shown and neither is the person. The join, the filing correction and the address row
+went; the filing is held as filed (a `hold` row), so it counts toward nobody: 85 held filings under 22 keys.
+What the sample says: no wrong join was found in 300 drawn at random from the 2,185 joined donors, one join out of
+300 rested on evidence that did not prove it. That bounds the rate of wrong joins in that group at about one in 100
+at most (95% confidence), not zero; the 17,534 donors filed under one name in one ZIP carry no join to check.
