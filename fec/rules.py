@@ -154,11 +154,18 @@ def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
             raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
     if name == "occupations.csv" and not (row["occupation"] or row["status"] or row["category"]):
         raise ValueError(f"{where} gives the text no occupation, status or category")
+    if name == "occupations.csv" and row["text"] not in _read_tidied_forms(row["text"]):
+        raise ValueError(f"{where} names {row['text']!r}, which no filed box keeps once tidied")
     if row.get("review_status") == "proposed" and row["action"] != "merge_keys":
         raise ValueError(f"{where} is proposed: only a merge_keys row can wait as a proposal")
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
     return action
+
+
+def _read_tidied_forms(text: str) -> set[str]:
+    """Return a text as each work box tidies it."""
+    return {work.tidy_box_text(text, employer=True), work.tidy_box_text(text, employer=False)}
 
 
 def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:

@@ -469,3 +469,41 @@ def test_residential_building_is_a_house_but_a_residential_area_is_not():
     point = geocode._read_nominatim_answer([building], *query)
     assert (point["lat"], point["lng"]) == (40.7, -74.0)
     assert geocode._read_nominatim_answer([building], "13 MAIN ST", "NY", "10001") is None
+
+
+def test_a_man_and_a_woman_one_letter_apart_at_one_house_stay_two_people():
+    """FRANCIS and FRANCES at one street are two donors."""
+    rows = [
+        _row("1", "SMITH, FRANCIS", "BOSTON", "MA", "02110", "1 MAIN ST"),
+        _row("2", "SMITH, FRANCES", "BOSTON", "MA", "02110", "1 MAIN ST"),
+    ]
+    df = phases.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(), {})[0]
+    assert df["donor_key"].nunique() == 2
+
+
+def test_a_reviewed_name_still_shows_another_first_name():
+    """A donor_name row does not hide a second first name."""
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3"],
+            "entity_type": "INDIVIDUAL",
+            "contributor_last_name": "JONES",
+            "contributor_first_name": ["JESSE", "JESSE", "MARGARET"],
+            "contributor_name": ["JONES, JESSE", "JONES, JESSE", "JONES, MARGARET"],
+        }
+    )
+    donor_names.name_donors(df, pd.Series("k", index=df.index), {"1": "JONES, JESSE"})
+    assert set(df["contributor_first_name"]) == {"JESSE"}
+    assert "MARGARET" in df.loc[0, "_first_name_forms"]
+
+
+def test_an_occupation_row_no_tidied_box_reaches_stops_the_run():
+    """A row written V.P. is never matched: refused."""
+    row = {"text": "V.P.", "occupation": "VICE PRESIDENT", "status": "", "category": "", "source": "test"}
+    with pytest.raises(ValueError, match="no filed box keeps"):
+        rule_rows.rule_rows("occupations.csv", row)
+
+
+def test_a_zip_with_letters_is_no_zip_and_no_proof():
+    """A Canadian postal code gives no US ZIP."""
+    assert addresses.get_five_digit_zip("M5V 3L9") == ""

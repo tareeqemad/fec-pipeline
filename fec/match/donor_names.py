@@ -20,6 +20,7 @@ _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
 def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
     """Give each donor one name, shown on all their filings."""
     df["_first_name_forms"] = ""
+    df["_name_reviewed"] = False
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor_of_filing = dict(zip(people["sub_id"], donors[people.index], strict=True))
     unused = sorted(set(reviewed_names) - set(donor_of_filing))
@@ -28,18 +29,23 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
     reviewed = {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
     filed_lasts = common.fill_text(people["contributor_last_name"]).tolist()
     filed_firsts = common.fill_text(people["contributor_first_name"]).tolist()
-    columns = ["contributor_last_name", "contributor_first_name", "contributor_name", "_first_name_forms"]
+    columns = [
+        "contributor_last_name",
+        "contributor_first_name",
+        "contributor_name",
+        "_first_name_forms",
+        "_name_reviewed",
+    ]
     new = {column: people[column].to_numpy(dtype=object, copy=True) for column in columns}
     for donor_key, positions in people.groupby(donors[people.index]).indices.items():
         lasts = [filed_lasts[position] for position in positions]
+        if not any(lasts):
+            continue
+        surname, given, forms = choose_donor_name(lasts, [filed_firsts[position] for position in positions])
+        shown = (surname, given, f"{surname}, {given}" if given else surname, forms, False)
         if donor_key in reviewed:
             surname, _, given = reviewed[donor_key].partition(",")
-            shown = (surname.strip(), given.strip(), reviewed[donor_key], "")
-        elif any(lasts):
-            surname, given, forms = choose_donor_name(lasts, [filed_firsts[position] for position in positions])
-            shown = (surname, given, f"{surname}, {given}" if given else surname, forms)
-        else:
-            continue
+            shown = (surname.strip(), given.strip(), reviewed[donor_key], forms, True)
         for column, name in zip(columns, shown, strict=True):
             new[column][positions] = name
     for column in columns:

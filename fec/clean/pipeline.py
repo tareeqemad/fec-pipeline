@@ -236,6 +236,7 @@ def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
         .agg(
             shown_name=("shown_name", "first"),
             forms=("_first_name_forms", "first"),
+            reviewed=("_name_reviewed", "first"),
             filings=("sub_id", "size"),
             money=("contribution_receipt_amount", "sum"),
             anchor_sub_id=("sub_id", "min"),
@@ -243,8 +244,9 @@ def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
         .reset_index()
         .assign(kind="unlinked_first_names")
     )
-    columns = ["kind", "donor_key", "shown_name", "forms", "filings", "money", "anchor_sub_id"]
-    return report[columns].sort_values(["money", "donor_key"], ascending=[False, True])
+    report["reviewed"] = report["reviewed"].map({True: "yes", False: "no"})
+    columns = ["kind", "donor_key", "shown_name", "forms", "reviewed", "filings", "money", "anchor_sub_id"]
+    return report[columns].sort_values(["reviewed", "money", "donor_key"], ascending=[True, False, True])
 
 
 def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
@@ -295,7 +297,10 @@ def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
 # What must hold, and the filings that break it.
 CHECKS = (
     ("sub_id is a unique number", _find_not_a_unique_number),
-    ("transaction_id is unique", lambda df: df["transaction_id"].duplicated()),
+    (
+        "transaction_id is unique within a committee (a re-issued filing: run python pull.py --full)",
+        lambda df: df.duplicated(["recipient_committee", "transaction_id"]),
+    ),
     ("every contribution has a readable amount", _find_unreadable_amount),
     ("every contribution has a readable date", _find_unreadable_date),
     (f"no contribution is dated more than {MOST_DAYS_DATED_AHEAD} days ahead", _find_dated_ahead),

@@ -154,6 +154,8 @@ def _strip_punctuation(text: str) -> str:
 
 def get_five_digit_zip(zipcode: str) -> str:
     """Return a filed ZIP's five digits, or empty if unassigned."""
+    if re.search(r"[A-Za-z]", zipcode):
+        return ""
     digits = re.sub(r"\D", "", zipcode)
     five = digits.zfill(5) if len(digits) <= 5 else digits.zfill(9)[:5]
     return five if five >= LOWEST_ZIP else ""
