@@ -1092,4 +1092,12 @@ employer, no donor key changes.
 was opened again and shows the name: 519 of the 829 with a link. 310 were left out: a page that refused or timed out, a PDF
 or a data file too large to read this way, and 23 pages where the exact name was not found. `other` means the source
 supports the organization but its legal form was not settled. The check says the name is on the page, not that a donor
-works there. No code reads the file yet: showing it in the database changes the schema, which is the owner's decision.
+works there.
+
+The 500 names with the most money that were still without a source were then read: every link the earlier review
+kept for them was opened again (1,180 links). 334 have a source now ($106.0M of the $134.8M those 500 hold): 237 pages show the name and the office
+address on file, 75 show the name and fit where the donors live or work, and 22 rest on a web search whose page was not opened (`reason` says which).
+166 stay out: the page refused to open (Harvard, McDermott: well known, not verified here), or the only record is of a company of the same name
+elsewhere (HOUSING INC in Pennsylvania, filed by a developer in Los Angeles). The file holds 853 names.
+
+The file is internal (the owner, 2026-12-19): no code reads it and the database does not change.
