@@ -8,9 +8,8 @@ import pandas as pd
 
 from fec import common
 
-logger = common.get_logger(__name__)
-
 KEY_LENGTH = 12  # hex characters of a donor key
+HOLD_ACTIONS = ("hold", "hold_address")
 _PLACE_COLUMNS = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
 
 
@@ -33,8 +32,6 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     if named:
         raise ValueError(f"{named[0]}: a merge_keys row names no canonical_name; a committee's name is a name_fix row")
     proposed = [row for row in merges if row["review_status"] == "proposed"]
-    if proposed:
-        logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", len(proposed))
     separations = _collect_separations(common.select_action_rows(rows, "separate"))
     address_fields = ("name_a", "street_a", "zip_a")
     return IdentityRules(
@@ -123,10 +120,14 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
     return new_keys.map(lambda key: rename.get(key, key)), sorted(set(pairs["old"]) - taken)
 
 
-def find_held_keys(identity_rules: IdentityRules) -> set[str]:
-    """Return the donor keys of the held groups."""
-    groups = set(identity_rules.held_filings.values()) | set(identity_rules.held_addresses.values())
-    return {build_hold_key(group) for group in groups}
+def find_held_keys(rows: list[dict]) -> set[str]:
+    """Return the donor keys the hold rows give."""
+    return {build_hold_key(row["group"]) for row in rows if row["action"] in HOLD_ACTIONS}
+
+
+def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
+    """Mark the filings under a held donor key."""
+    return df["donor_key"].isin(held_keys)
 
 
 def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:

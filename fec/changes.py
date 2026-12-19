@@ -15,7 +15,6 @@ logger = common.get_logger(__name__)
 
 REPORT_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 FILINGS_SHOWN = 10  # sub_ids a report row shows as its evidence
-HOLD_ACTIONS = ("hold", "hold_address")  # the rows of an earlier file changes.py reads
 
 JOINED = "joined"
 SPLIT = "split"
@@ -42,21 +41,23 @@ def main() -> None:
     """Compare, write both reports, stop on unreviewed changes."""
     arguments = _read_arguments()
     with common.stop_on_value_error(logger):
-        identity_rules = keys.build_identity_rules(rules.read_rule_rows(paths.IDENTITY_RULES))
+        identity_rows = rules.read_rule_rows(paths.IDENTITY_RULES)
+        identity_rules = keys.build_identity_rules(identity_rows)
+        held_keys = keys.find_held_keys(identity_rows)
         if arguments.base_file:
             before, earlier_name = read_cleaned(arguments.base_file), arguments.base_file
-            earlier_rules = identity_rules
+            earlier_held_keys = held_keys
         else:
             before = read_cleaned(_show_from_git(arguments.base, paths.CLEANED_FILINGS))
             earlier_name = f"{arguments.base} (git)"
-            earlier_rules = read_identity_rules_from_git(arguments.base)
+            earlier_held_keys = read_held_keys_at(arguments.base)
     after = read_cleaned(paths.CLEANED_FILINGS)
     common.check_input("changes.py", [after.index.name, *after.columns], common.LOADED_COLUMNS)
     rows_after, rows_before = f"{len(after):,}", f"{len(before):,}"
     logger.info(
         "Comparing %s (%s rows) with %s (%s rows)", paths.CLEANED_FILINGS.name, rows_after, earlier_name, rows_before
     )
-    report = build_report(before, after, earlier_rules, identity_rules)
+    report = build_report(before, after, earlier_held_keys, held_keys, identity_rules)
     waiting = report["reviewed"].eq(NO_SHARED_PROOF).sum()
     if waiting:
         logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)
@@ -81,11 +82,10 @@ def read_cleaned(source: Path | io.BytesIO) -> pd.DataFrame:
     return common.read_text_csv(source).set_index("sub_id")
 
 
-def read_identity_rules_from_git(revision: str) -> keys.IdentityRules:
-    """Read the hold rows of identity_rules.csv at a revision."""
+def read_held_keys_at(revision: str) -> set[str]:
+    """Return the held donor keys of identity_rules.csv at a revision."""
     shown = common.read_text_csv(_show_from_git(revision, paths.IDENTITY_RULES))
-    held = shown[shown["action"].isin(HOLD_ACTIONS)]
-    return keys.build_identity_rules(held.to_dict("records"))
+    return keys.find_held_keys(shown.to_dict("records"))
 
 
 def _show_from_git(revision: str, file: Path) -> io.BytesIO:
@@ -103,12 +103,13 @@ def _show_from_git(revision: str, file: Path) -> io.BytesIO:
 def build_report(
     before: pd.DataFrame,
     after: pd.DataFrame,
-    earlier_rules: keys.IdentityRules,
+    earlier_held_keys: set[str],
+    held_keys: set[str],
     identity_rules: keys.IdentityRules,
 ) -> pd.DataFrame:
     """Compare two cleaned files and return the report rows."""
-    before = add_status_and_name(before, keys.find_held_keys(earlier_rules))
-    after = add_status_and_name(after, keys.find_held_keys(identity_rules))
+    before = add_status_and_name(before, earlier_held_keys)
+    after = add_status_and_name(after, held_keys)
     earlier_per_key, now_per_key = _map_keys_of_confirmed(before, after)
     reviewed = _group_reviewed_joins(before, identity_rules.merges)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])
@@ -132,7 +133,7 @@ def build_report(
 
 def add_status_and_name(cleaned: pd.DataFrame, held_keys: set[str]) -> pd.DataFrame:
     """Add each filing's status, from the hold rows, and name."""
-    status = cleaned["donor_key"].isin(held_keys).map({True: "held", False: "confirmed"})
+    status = keys.find_held_filings(cleaned, held_keys).map({True: "held", False: "confirmed"})
     return cleaned.assign(identity_status=status, contributor_name=common.show_names(cleaned))
 
 

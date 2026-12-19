@@ -363,6 +363,20 @@ def make_company_spelling_key(name: str) -> str:
     return " ".join(parts)
 
 
+@cache
+def get_compared_employer_key(name: str) -> str:
+    """Return the employer as proof and spellings compare it."""
+    return make_company_spelling_key(name.replace("'", ""))
+
+
+def are_names_kept_apart(
+    name: str, other: str, company_names: CompanyNames, apart_for_donors: set = frozenset(), donor: str = ""
+) -> bool:
+    """Say whether an apart row keeps two names apart."""
+    pair = frozenset(map(make_employer_rule_key, (name, other)))
+    return pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors
+
+
 def _apply_donor_company_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
     """Return each filing's company, the donor's own rows applied."""
     scoped = _get_scoped_employer_rules(df, company_names)
@@ -409,8 +423,7 @@ def _check_donor_rules(
     """Stop on donor rows that contradict other rows."""
     for (donor, variant), name in donor_rules.items():
         canonical = make_employer_rule_key(name)
-        pair = frozenset((variant, canonical))
-        if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
+        if are_names_kept_apart(variant, name, company_names, apart_for_donors, donor):
             raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
         if donor_rules.get((donor, canonical), name) != name:
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
@@ -490,10 +503,8 @@ def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames,
     offices = _put_offices_under_reviewed_names(locations, company_names)
     offices = offices[offices["employer_name"].isin(employers)]
     _check_employer_offices(offices)
-    street, city = common.strip_text(offices["employer_address"]), common.strip_text(offices["employer_city"])
-    has_place = street.ne("") | city.ne("")
     publish = offices["address_trust"].map(_ADDRESS_TRUST).eq("publish")
-    published = offices[offices["is_primary"].eq("True") & has_place & publish]
+    published = offices[offices["is_primary"].eq("True") & _has_office_place(offices) & publish]
     places = [
         addresses.standardize_office_address(
             row.employer_address, row.employer_city, row.employer_state, row.employer_zip
@@ -511,12 +522,17 @@ def _put_offices_under_reviewed_names(locations: pd.DataFrame, company_names: Co
     offices = locations.assign(employer_name=reviewed, joined=reviewed.ne(locations["employer_name"]))
     offices = offices.sort_values("joined", kind="stable")
     address = ["employer_name", "employer_address", "employer_city", "employer_state", "employer_zip"]
-    no_address = offices["employer_address"].str.strip().eq("") & offices["employer_city"].str.strip().eq("")
-    offices = offices[~(offices["joined"] & (no_address | offices.duplicated(address)))]
+    offices = offices[~(offices["joined"] & (~_has_office_place(offices) | offices.duplicated(address)))]
     primary = offices["is_primary"].eq("True")
     first_primary = offices[primary].drop_duplicates("employer_name").index
     offices.loc[primary & offices["joined"] & ~offices.index.isin(first_primary), "is_primary"] = "False"
     return offices.drop(columns="joined")
+
+
+def _has_office_place(offices: pd.DataFrame) -> pd.Series:
+    """Mark the offices with a street or a city."""
+    street, city = common.strip_text(offices["employer_address"]), common.strip_text(offices["employer_city"])
+    return street.ne("") | city.ne("")
 
 
 def _check_employer_offices(offices: pd.DataFrame) -> None:
@@ -538,10 +554,9 @@ def find_own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> li
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         for name, other in combinations(sorted(names), 2):
-            pair = frozenset(map(make_employer_rule_key, (name, other)))
-            if pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors:
+            if are_names_kept_apart(name, other, company_names, apart_for_donors, donor):
                 continue
-            apart = _describe_what_parts(make_company_spelling_key(name), make_company_spelling_key(other))
+            apart = _describe_what_parts(get_compared_employer_key(name), get_compared_employer_key(other))
             if apart:
                 pairs.append((donor, name, other, apart))
     return pairs
@@ -549,7 +564,6 @@ def find_own_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> li
 
 def _describe_what_parts(key: str, other: str) -> str:
     """Return what parts two company names of one donor."""
-    key, other = key.replace("'", ""), other.replace("'", "")
     if key == other:
         return ""
     if _is_slip(key, other):

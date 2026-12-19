@@ -44,9 +44,7 @@ def _row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
 def _keys(rows, *identity_rows):
     """Return each filing's donor key and identity status."""
     df = phases.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(*identity_rows), {})[0]
-    return dict(zip(df["sub_id"], df["donor_key"], strict=True)), dict(
-        zip(df["sub_id"], df["identity_status"], strict=True)
-    )
+    return common.map_donor_keys(df), dict(zip(df["sub_id"], df["identity_status"], strict=True))
 
 
 def _proposal_kinds(rows, *identity_rows):
@@ -315,7 +313,7 @@ def test_a_join_or_split_of_earlier_donors_stops_until_a_reviewed_row_says_why()
     friedman_b = ("4", "keyC", "FRIEDMAN, HOWARD", "PIKESVILLE", "21282", "PO BOX 32196")
     before = _cleaned(haber_a, haber_b, friedman_a, friedman_b)
     after = _cleaned(haber_a, ("2", "keyA", *haber_b[2:]), friedman_a, ("4", "keyF", *friedman_b[2:]))
-    report = changes.build_report(before, after, rule_rows.identity_rules(), rule_rows.identity_rules())
+    report = changes.build_report(before, after, set(), set(), rule_rows.identity_rules())
     assert sorted(report.loc[report["reviewed"].ne("yes"), "kind"]) == ["joined", "split"]
     with pytest.raises(SystemExit):
         changes.stop_on_unreviewed(report)
@@ -323,7 +321,7 @@ def test_a_join_or_split_of_earlier_donors_stops_until_a_reviewed_row_says_why()
     apart = {"action": "separate", "name_a": "FRIEDMAN, HOWARD", "name_b": "FRIEDMAN, HOWARD"}
     apart |= {"city_a": "BALTIMORE", "state_a": "MA", "city_b": "PIKESVILLE", "state_b": "MA"}
     reviewed = rule_rows.identity_rules(merge, apart)
-    changes.stop_on_unreviewed(changes.build_report(before, after, reviewed, reviewed))
+    changes.stop_on_unreviewed(changes.build_report(before, after, set(), set(), reviewed))
 
 
 def test_a_split_is_reviewed_only_when_every_side_is_kept_apart():
@@ -449,9 +447,9 @@ def test_a_filing_the_fec_re_issued_is_not_a_new_place():
     filed = ("keyA", "HABER, JOEL", "CITY", "02116", "1 ELM ST")
     moved = ("keyA", "HABER, JOEL", "CITY", "02999", "9 OAK ST")
     rules = rule_rows.identity_rules()
-    same = changes.build_report(_cleaned(("1", *filed)), _cleaned(("2", *filed)), rules, rules)
+    same = changes.build_report(_cleaned(("1", *filed)), _cleaned(("2", *filed)), set(), set(), rules)
     assert changes.NEW_PLACE not in set(same["kind"])
-    other = changes.build_report(_cleaned(("1", *filed)), _cleaned(("2", *moved)), rules, rules)
+    other = changes.build_report(_cleaned(("1", *filed)), _cleaned(("2", *moved)), set(), set(), rules)
     assert changes.NEW_PLACE in set(other["kind"])
 
 

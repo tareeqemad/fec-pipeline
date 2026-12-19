@@ -50,6 +50,9 @@ def main() -> None:
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     with common.stop_on_value_error(logger):
         reviewed_rules = rules.read_rules()
+        proposed = len(reviewed_rules.identity.proposed_merges)
+        if proposed:
+            logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", proposed)
         output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
@@ -70,11 +73,10 @@ def main() -> None:
     common.write_csv_atomic(keys, paths.DONOR_KEYS_CACHE)
     write_reports(output, unproven, raw, reviewed_rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
-    minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(paths.CLEANED_FILINGS, paths.PROJECT_ROOT))
     logger.info("Reports: %s", os.path.relpath(paths.REPORTS_DIR, paths.PROJECT_ROOT))
-    logger.info("Completed in %dm %02ds. Next: python geocode.py", minutes, seconds)
+    logger.info("Completed in %s. Next: python geocode.py", common.get_elapsed_text(start))
 
 
 def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
@@ -181,8 +183,7 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     by_form = everyone.index.to_series().groupby(everyone.index.map(work.make_company_spelling_key))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
-            rule_pair = frozenset(map(work.make_employer_rule_key, (name, other)))
-            if rule_pair not in company_names.apart_for_everyone:
+            if not work.are_names_kept_apart(name, other, company_names):
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
@@ -277,8 +278,7 @@ def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
 
 def _find_unknown_committee(df: pd.DataFrame) -> pd.Series:
     """Find committees not in the committee list."""
-    known = {committee["committee_short"] for committee in common.read_committees() if committee["committee_short"]}
-    return ~common.strip_text(df["recipient_committee"]).isin(known)
+    return ~common.strip_text(df["recipient_committee"]).isin(common.read_committee_short_names())
 
 
 def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:

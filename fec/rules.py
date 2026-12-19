@@ -97,12 +97,12 @@ def find_rule_paths() -> list[Path]:
 
 def read_rules() -> Rules:
     """Read every rule file clean.py reads."""
-    identity_rows = read_rule_rows(paths.IDENTITY_RULES)
-    address_rows = read_rule_rows(paths.ADDRESS_RULES)
-    employer_rows = read_rule_rows(paths.EMPLOYER_RULES)
-    correction_rows = read_rule_rows(paths.FILING_CORRECTIONS)
-    occupation_rows = read_rule_rows(paths.OCCUPATIONS)
-    work_rules = work.WorkRules(work.build_company_names(employer_rows), work.build_occupations(occupation_rows))
+    rows = read_rule_files()
+    identity_rows = rows[paths.IDENTITY_RULES.name]
+    address_rows = rows[paths.ADDRESS_RULES.name]
+    correction_rows = rows[paths.FILING_CORRECTIONS.name]
+    company_names = work.build_company_names(rows[paths.EMPLOYER_RULES.name])
+    work_rules = work.WorkRules(company_names, work.build_occupations(rows[paths.OCCUPATIONS.name]))
     return Rules(
         identity=keys.build_identity_rules(identity_rows),
         contributor_names=names.build_name_rules(identity_rows),
@@ -111,10 +111,13 @@ def read_rules() -> Rules:
         work_rules=work_rules,
         filing_corrections=build_filing_corrections(correction_rows),
         previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
-        named_filings=find_named_filings(
-            [*identity_rows, *address_rows, *employer_rows, *correction_rows, *occupation_rows]
-        ),
+        named_filings=find_named_filings(rows),
     )
+
+
+def read_rule_files() -> dict[str, list[dict]]:
+    """Read every rule file, by file name."""
+    return {name: read_rule_rows(paths.RULES_DIR / name) for name in RULE_FILES}
 
 
 def read_rule_rows(path: Path) -> list[dict]:
@@ -174,11 +177,12 @@ def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
 
 
-def find_named_filings(rows: list[dict]) -> tuple[tuple[str, str], ...]:
+def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ...]:
     """Return where each row names a sub_id, and that sub_id."""
     return tuple(
         (f"{row['where']}: {column} {row[column]}", row[column])
-        for row in rows
+        for file_rows in rows.values()
+        for row in file_rows
         for column in common.RULE_SUB_ID_COLUMNS
         if row.get(column)
     )

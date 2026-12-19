@@ -148,7 +148,7 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
         {
             "streets": proof_streets,
             "zip5s": zip5s,
-            "employers": employers.map(normalize_employer),
+            "employers": employers.map(work.get_compared_employer_key),
             "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
             "states": common.fill_text(filings["contributor_state"]),
             "first_names": names.map(lambda name: read_filed_name(name).first),
@@ -156,12 +156,6 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
         },
         index=filings.index,
     )
-
-
-@cache
-def normalize_employer(employer: str) -> str:
-    """Return the employer as matching compares it."""
-    return work.make_company_spelling_key(employer.replace("'", ""))
 
 
 def may_first_names_match(first_a: str, first_b: str) -> bool:

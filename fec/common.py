@@ -339,6 +339,8 @@ STATUS_WORDS = get_words("status_words")
 LEGAL_FORMS = tuple(sorted(get_ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
 LEGAL_SUFFIX_RE = _build_legal_suffix_re(LEGAL_FORMS)
 FOREIGN_STATE_CODE = get_ordered_words("foreign_state_code")[0]
+# A street number's ordinal ending, as a pattern: 78TH, 1ST.
+ORDINAL_ENDING = "(?:" + "|".join(sorted(set(get_word_map("address_ordinal_ending").values()))) + ")"
 
 _STATES = read_rows(paths.STATES)
 US_STATES = frozenset(row["code"] for row in _STATES)
@@ -369,6 +371,12 @@ def show_names(df: pd.DataFrame) -> pd.Series:
     return last.where(first.eq(""), last + ", " + first)
 
 
+def get_elapsed_text(start: float) -> str:
+    """Return the minutes and seconds since start."""
+    minutes, seconds = divmod(round(time.perf_counter() - start), 60)
+    return f"{minutes}m {seconds:02d}s"
+
+
 def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEANED_COLUMNS) -> None:
     """Stop the command when a column it reads is missing."""
     found = set(columns)
@@ -383,6 +391,11 @@ def read_committees() -> list[dict]:
     """Cache committee rows; empty CSV values become None."""
     rows = read_rows(paths.COMMITTEES)
     return [{column: (value if value != "" else None) for column, value in row.items()} for row in rows]
+
+
+def read_committee_short_names() -> set[str]:
+    """Return the short names of the configured committees."""
+    return {committee["committee_short"] for committee in read_committees() if committee["committee_short"]}
 
 
 def map_committee_names() -> dict[str, str]:
@@ -402,6 +415,12 @@ def is_abroad(df: pd.DataFrame) -> pd.Series:
 def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:
     """Return the geocode cache key of one address."""
     return "|".join((street, city, state, zipcode))
+
+
+def split_address_key(key: str) -> tuple[str, str, str, str]:
+    """Return the street, city, state and ZIP of a key."""
+    street, city, state, zipcode = key.split("|")
+    return street, city, state, zipcode
 
 
 def make_address_keys(df: pd.DataFrame) -> pd.Series:

@@ -13,8 +13,6 @@ FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
 
 def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row():
     assert sorted(path.name for path in Path(paths.RULES_DIR).glob("*.csv")) == sorted(rules.RULE_FILES)
-    for name in rules.RULE_FILES:
-        assert rules.read_rule_rows(paths.RULES_DIR / name)
     reviewed_rules = rules.read_rules()
     assert (
         reviewed_rules.identity.merges
@@ -65,13 +63,12 @@ WHOLE_ROWS = {
     "filing_corrections.csv": [{"sub_id": "7", "previous_employer": "ACME"}],
     "occupations.csv": [{"text": "LAWYER", "category": "LEGAL"}],
 }
-REVIEWED = {"review_status": "verified_fec", "reviewed_at": "2026-01-01"}
 
 
 def _whole(name: str, row: dict) -> dict:
     """Return a rule row with every cell its action needs."""
     needs_review = name == "identity_rules.csv" and row["action"] != "name_fix"
-    return (REVIEWED if needs_review else {}) | row | {"source": "test"}
+    return (rule_rows.REVIEWED if needs_review else {}) | row | {"source": "test"}
 
 
 @pytest.mark.parametrize("name", rules.RULE_FILES)

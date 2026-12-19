@@ -23,8 +23,6 @@ from fec import common
 logger = common.get_logger(__name__)
 
 ORDINAL_ENDINGS = common.get_word_map("address_ordinal_ending")
-# Any of these endings, in a regular expression: 78TH, 1ST.
-ORDINAL_ENDING = "(?:" + "|".join(sorted(set(ORDINAL_ENDINGS.values()))) + ")"
 
 _UNIT_TYPES = {**OCCUPANCY_TYPE_ABBREVIATIONS, **common.get_word_map("address_unit")}
 _UNIT_TYPES |= {short: short for short in OCCUPANCY_TYPE_ABBREVIATIONS.values()}
@@ -67,13 +65,7 @@ SHORTEST_NAME_IN_A_STREET_BOX = 3
 # The text columns a fix row matches, read in capitals.
 MATCH_TEXT = ("match_street", "match_state", "match_zip", "match_unit")
 MATCH = (*MATCH_TEXT, "match_sub_id")
-FIXED = {
-    "street": "contributor_street_1",
-    "unit": "contributor_street_2",
-    "city": "contributor_city",
-    "state": "contributor_state",
-    "zip": "contributor_zip",
-}
+FIXED = dict(zip(("street", "unit", "city", "state", "zip"), common.ADDRESS_COLUMNS, strict=True))
 _TYPE_TOKENS = common.get_words("type_tokens")
 # NORTH and N are one direction, written N.
 _DIRECTIONS = {**DIRECTIONAL_REPLACEMENTS, **{short: short for short in DIRECTIONAL_REPLACEMENTS.values()}}
@@ -348,7 +340,7 @@ def parse_line(line: str) -> tuple[str, str] | None:
 def _strip_line_extras(text: str) -> str:
     """Drop a mail recipient and repeated place from a line."""
     text = re.sub(rf"^{_CARE_OF}\D*(?=\d+ \S)", "", text)
-    text = re.sub(rf"^(\d+)(?!{ORDINAL_ENDING}\b)([A-Z]{{3,}})\b", r"\1 \2", text)
+    text = re.sub(rf"^(\d+)(?!{common.ORDINAL_ENDING}\b)([A-Z]{{3,}})\b", r"\1 \2", text)
     text = re.sub(rf"^({_UNIT_FIRST} [\w-]+) (\d+ [A-Z].*)$", r"\2 \1", text)
     if text[:1].isdigit():
         text = re.sub(rf"(?<=\w) {_CARE_OF}.*$", "", text)
@@ -424,7 +416,7 @@ def _build_unit(text: str) -> str:
     """Write a unit text in standard form."""
     parts, kind = [], ""
     for word in text.replace("#", " # ").split():
-        number = re.fullmatch(rf"(\d+){ORDINAL_ENDING}", _ORDINALS.get(word, word))
+        number = re.fullmatch(rf"(\d+){common.ORDINAL_ENDING}", _ORDINALS.get(word, word))
         if word in _UNIT_TYPES:
             if _UNIT_TYPES[word] == "FL" and parts and parts[-1].startswith("# "):
                 parts[-1] = "FL " + parts[-1][2:]
@@ -566,7 +558,7 @@ def _read_street_word(word: str) -> list[str]:
         if rest != word and rest[:1].isdigit():
             return [direction, *_read_street_word(rest)]
     word = _STREET_WORDS.get(word, word)
-    ordinal = re.fullmatch(rf"(\d+){ORDINAL_ENDING}", word)
+    ordinal = re.fullmatch(rf"(\d+){common.ORDINAL_ENDING}", word)
     if ordinal:
         return [ordinal.group(1)]
     return [STREET_TYPE_ABBREVIATIONS.get(word, word)]
@@ -597,7 +589,7 @@ def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
 
 def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     """Give a ZIP outside the city the donor's ZIP there."""
-    city, state, zips = (common.fill_text(df[f"contributor_{field}"]) for field in ("city", "state", "zip"))
+    city, state, zips = (common.fill_text(df[FIXED[field]]) for field in ("city", "state", "zip"))
     house = _make_house_key(donor + "|" + city + "|", common.fill_text(df["contributor_street_1"]))
     filed = home & house.ne("")
     in_city = are_cities_in_zips(city, zips)
