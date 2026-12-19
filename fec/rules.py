@@ -90,11 +90,6 @@ class Rules:
     named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
 
 
-def find_rule_paths() -> list[Path]:
-    """Return the path of each rule file."""
-    return [paths.RULES_DIR / name for name in RULE_FILES]
-
-
 def read_rules() -> Rules:
     """Read every rule file clean.py reads."""
     rows = read_rule_files()
@@ -117,7 +112,7 @@ def read_rules() -> Rules:
 
 def read_rule_files() -> dict[str, list[dict]]:
     """Read every rule file, by file name."""
-    return {name: read_rule_rows(paths.RULES_DIR / name) for name in RULE_FILES}
+    return {path.name: read_rule_rows(path) for path in paths.RULE_FILE_PATHS}
 
 
 def read_rule_rows(path: Path) -> list[dict]:

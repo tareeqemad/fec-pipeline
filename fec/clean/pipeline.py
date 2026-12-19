@@ -8,7 +8,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec import common, geocode, paths, rules
+from fec import common, gates, map_points, paths, rules
 from fec.clean import addresses, names, work
 from fec.match import donor_names, phases, proof
 
@@ -35,8 +35,6 @@ REPORT_COLUMNS = [
     "anchor_sub_id",
 ]
 FEC_EMPLOYER_LENGTH = 38
-# A filing dated further ahead than this stops the run.
-MOST_DAYS_DATED_AHEAD = 60
 
 
 def main() -> None:
@@ -56,7 +54,7 @@ def main() -> None:
         output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
-    issues = run_quality_gates(cleaned, reviewed_rules.named_filings)
+    issues = gates.run_quality_gates(cleaned, reviewed_rules.named_filings)
     if issues:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", paths.CLEANED_FILINGS)
         for issue in issues:
@@ -122,20 +120,6 @@ def _read_earlier_donor_keys() -> dict:
     return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
-def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
-    """Run every quality check and return what broke."""
-    issues = []
-    for must_hold, breaking in CHECKS:
-        broken = df.loc[breaking(df), "sub_id"].fillna("(empty)")
-        if len(broken):
-            issues.append(f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5))}")
-    filed = set(df["sub_id"])
-    issues += [
-        f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
-    ]
-    return issues
-
-
 def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     """Write each report and log its row count."""
     reports = (
@@ -149,7 +133,7 @@ def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, revie
             paths.IDENTITY_PROPOSALS_REPORT,
             "Donors that may be one person, not joined",
             proof.list_identity_proposals(
-                output, unproven, geocode.read_geocode_cache(), reviewed_rules.identity.proposed_merges
+                output, unproven, map_points.read_geocode_cache(), reviewed_rules.identity.proposed_merges
             ),
         ),
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
@@ -248,67 +232,3 @@ def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     report["reviewed"] = report["reviewed"].map({True: "yes", False: "no"})
     columns = ["kind", "donor_key", "shown_name", "forms", "reviewed", "filings", "money", "anchor_sub_id"]
     return report[columns].sort_values(["reviewed", "money", "donor_key"], ascending=[True, False, True])
-
-
-def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
-    """Find sub_ids that are not unique numbers."""
-    return ~common.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
-
-
-def _find_unreadable_amount(df: pd.DataFrame) -> pd.Series:
-    """Find amounts that are not numbers."""
-    return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").isna()
-
-
-def _find_unreadable_period(df: pd.DataFrame) -> pd.Series:
-    """Find periods that are not numbers."""
-    return pd.to_numeric(df["two_year_transaction_period"], errors="coerce").isna()
-
-
-def _find_unreadable_date(df: pd.DataFrame) -> pd.Series:
-    """Find dates that cannot be read."""
-    return pd.to_datetime(df["contribution_receipt_date"], errors="coerce").isna()
-
-
-def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
-    """Find filings dated further ahead than the gate allows."""
-    dates = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    return dates > pd.Timestamp.now() + pd.Timedelta(days=MOST_DAYS_DATED_AHEAD)
-
-
-def _find_unknown_committee(df: pd.DataFrame) -> pd.Series:
-    """Find committees not in the committee list."""
-    return ~common.strip_text(df["recipient_committee"]).isin(common.read_committee_short_names())
-
-
-def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
-    """Find name boxes holding characters no name has."""
-    full_names = common.strip_text(df["contributor_first_name"]) + " " + common.strip_text(df["contributor_last_name"])
-    return full_names.str.contains(r"[`;\[\]@]")
-
-
-def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
-    """Find employers that are a work status."""
-    no_company = (common.STATUS_WORDS | common.MISSING_VALUES) - {""}
-    current, previous = common.strip_text(df["contributor_employer"]), common.strip_text(df["previous_employer"])
-    return df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
-
-
-# What must hold, and the filings that break it.
-CHECKS = (
-    ("sub_id is a unique number", _find_not_a_unique_number),
-    (
-        "transaction_id is unique within a committee (a re-issued filing: run python pull.py --full)",
-        lambda df: df.duplicated(["recipient_committee", "transaction_id"]),
-    ),
-    ("every contribution has a readable amount", _find_unreadable_amount),
-    ("every contribution has a readable date", _find_unreadable_date),
-    (f"no contribution is dated more than {MOST_DAYS_DATED_AHEAD} days ahead", _find_dated_ahead),
-    ("every two-year period is a number", _find_unreadable_period),
-    ("the recipient is a committee of data/reference/committees.csv", _find_unknown_committee),
-    ("no name holds ` ; [ ] or @", _find_odd_name_characters),
-    ("every filing has a last name", lambda df: common.strip_text(df["contributor_last_name"]).eq("")),
-    ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
-    ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
-    ("an employer or previous employer is not a work status or no answer", _find_not_an_employer),
-)

@@ -7,8 +7,8 @@ from unittest.mock import ANY, Mock
 import pandas as pd
 import pytest
 
-from fec import changes, common, geocode, paths, pull
-from fec.clean import addresses, pipeline
+from fec import changes, common, gates, geocode, paths, pull
+from fec.clean import addresses
 from fec.database import load, tables
 from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
@@ -381,7 +381,7 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     page["pagination"] = {"count": 2}
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
-    monkeypatch.setattr(paths, "RULES_DIR", tmp_path / "rules")
+    monkeypatch.setattr(paths, "RULE_FILE_PATHS", (tmp_path / "rules" / "filing_corrections.csv",))
     monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
     session = Mock(spec_set=["headers", "get"], headers={})
     session.get.return_value = Mock(spec=pull.requests.Response, status_code=200, text="")
@@ -440,7 +440,7 @@ def test_a_filing_with_no_name_stops_at_a_gate():
     nameless = _row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": None}
     df = pd.DataFrame([_row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
     df["previous_employer"] = None
-    assert pipeline.run_quality_gates(df, ()) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
+    assert gates.run_quality_gates(df, ()) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
 
 
 def test_a_filing_the_fec_re_issued_is_not_a_new_place():

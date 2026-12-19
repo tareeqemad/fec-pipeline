@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec import common, paths, rules
+from fec import common, paths
 
 logger = common.get_logger(__name__)
 
@@ -342,7 +342,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
 
 def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
     """Point rule rows and key cache at replacing filings."""
-    for path in [*rules.find_rule_paths(), paths.DONOR_KEYS_CACHE]:
+    for path in [*paths.RULE_FILE_PATHS, paths.DONOR_KEYS_CACHE]:
         if not path.exists():
             continue
         rows = common.read_rows(path)

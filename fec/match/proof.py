@@ -8,7 +8,7 @@ from typing import NamedTuple
 import pandas as pd
 from rapidfuzz.distance import Levenshtein
 
-from fec import common, geocode
+from fec import common, map_points
 from fec.clean import addresses, work
 from fec.match import keys
 
@@ -241,7 +241,7 @@ def list_identity_proposals(
     people = cleaned[common.find_confirmed_people(cleaned)]
     people["_address_key"] = common.make_address_keys(people)
     points = {
-        key: geocode.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
+        key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
     }
     by_key = people.groupby("donor_key")
     key_of = common.map_donor_keys(people)

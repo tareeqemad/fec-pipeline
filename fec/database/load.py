@@ -8,8 +8,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extensions import quote_ident
 
-from fec import common, paths, rules
-from fec.clean import pipeline
+from fec import common, gates, paths, rules
 from fec.database import tables
 from fec.match import keys
 
@@ -85,7 +84,7 @@ def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
             raise ValueError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
-    issues = pipeline.run_quality_gates(df, rules.find_named_filings(rule_rows))
+    issues = gates.run_quality_gates(df, rules.find_named_filings(rule_rows))
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
     check_one_name_per_donor(df, keys.find_held_keys(rule_rows[paths.IDENTITY_RULES.name]))
