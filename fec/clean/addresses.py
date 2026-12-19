@@ -580,16 +580,15 @@ def get_house_number(street: str) -> str:
 
 def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
     """Give each donor's filings of one house one spelling."""
-    donor = common.fill_text(donors)
-    home = donor.ne("") & ~common.is_abroad(df)
-    _settle_zip_by_city(df, donor, home)
-    _align_streets(df, donor, home)
+    home = ~common.is_abroad(df)
+    _settle_zip_by_city(df, donors, home)
+    _align_streets(df, donors, home)
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     unit = common.fill_text(df["contributor_street_2"])
     core = unit.map(get_unit_core)
     has_unit = home & street.ne("") & zips.ne("") & core.ne("")
-    _take_most_filed(df, "contributor_street_2", donor + "|" + zips + "|" + street + "|" + core, has_unit)
-    house = _make_house_key(donor + "|" + zips + "|", street)
+    _take_most_filed(df, "contributor_street_2", donors + "|" + zips + "|" + street + "|" + core, has_unit)
+    house = _make_house_key(donors + "|" + zips + "|", street)
     in_city = are_cities_in_zips(common.fill_text(df["contributor_city"]), zips)
     _take_most_filed(df, "contributor_city", house, home & house.ne(""), preferred=in_city)
 

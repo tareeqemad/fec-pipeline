@@ -97,8 +97,7 @@ def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) ->
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    """Read the sub_id, suffix, date and committee name."""
-    df["sub_id"] = df["sub_id"].astype(str)
+    """Read the suffix, date and committee name."""
     filed_names = common.fill_text(df["contributor_name"])
     df["_generational_suffix"] = [proof.read_filed_name(name).suffix for name in filed_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
@@ -127,10 +126,8 @@ def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ..
     for must_hold, breaking in CHECKS:
         broken = df.loc[breaking(df), "sub_id"]
         if len(broken):
-            issues.append(
-                f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5).astype(str))}"
-            )
-    filed = set(common.strip_text(df["sub_id"]))
+            issues.append(f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5))}")
+    filed = set(df["sub_id"])
     issues += [
         f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
     ]

@@ -92,7 +92,7 @@ word list or required setting, a word filed twice in one list, and a file anothe
 also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
-is text from `_read_filings` on. `select_action_rows` (`fec/common.py`) picks the rows of one action.
+is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/common.py`) picks the rows of one action.
 
 Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/paths.py`, named for what the
 file holds (`paths.RAW_FILINGS`, `paths.CLEANED_FILINGS`, `paths.NAME_FORMS_REPORT`). The project's own code is
