@@ -66,11 +66,12 @@ RULE_FILES = {
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
-    ("identity_rules.csv", "review_status"): {"verified_fec", "verified_web", "proposed"},
-    ("identity_rules.csv", "entity_type"): {"ORGANIZATION", "COMMITTEE/PAC"},
-    ("filing_corrections.csv", "occupation_category"): VALID_CATEGORIES,
-    ("occupations.csv", "category"): VALID_CATEGORIES,
-    ("occupations.csv", "status"): common.STATUS_WORDS,
+    "identity_rules.csv": {
+        "review_status": {"verified_fec", "verified_web", "proposed"},
+        "entity_type": {"ORGANIZATION", "COMMITTEE/PAC"},
+    },
+    "filing_corrections.csv": {"occupation_category": VALID_CATEGORIES},
+    "occupations.csv": {"category": VALID_CATEGORIES, "status": common.STATUS_WORDS},
 }
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -130,8 +131,8 @@ def read_rule_rows(path: Path) -> list[dict]:
             if None in filed or None in filed.values():
                 raise ValueError(f"{where} does not have one cell per column")
             row = {column: value.strip() for column, value in filed.items()} | {"where": where}
-            _check_row(name, where, row, actions)
-            case = tuple((column, row[column].upper()) for column in actions[row.get("action", "")].case.split())
+            action = _check_row(name, row, actions)
+            case = tuple((column, row[column].upper()) for column in action.case.split())
             if case in decided:
                 raise ValueError(f"{where} decides the case of line {decided[case]} again: one decision is one row")
             decided[case] = reader.line_num
@@ -139,16 +140,17 @@ def read_rule_rows(path: Path) -> list[dict]:
     return rows
 
 
-def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> None:
+def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
     """Stop on a rule row that is not valid."""
+    where = row["where"]
     action = actions.get(row.get("action", ""))
     if action is None:
         raise ValueError(f"{where} has the unknown action {row['action']!r}")
     empty = [column for column in [*action.fills.split(), "source"] if not row[column]]
     if empty:
         raise ValueError(f"{where} leaves empty: {', '.join(empty)}")
-    for (file_name, column), known in _KNOWN_VALUES.items():
-        if file_name == name and row[column] and row[column] not in known:
+    for column, known in _KNOWN_VALUES.get(name, {}).items():
+        if row[column] and row[column] not in known:
             raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
     if name == "occupations.csv" and not (row["occupation"] or row["status"] or row["category"]):
         raise ValueError(f"{where} gives the text no occupation, status or category")
@@ -156,6 +158,7 @@ def _check_row(name: str, where: str, row: dict, actions: dict[str, Action]) -> 
         raise ValueError(f"{where} is proposed: only a merge_keys row can wait as a proposal")
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
+    return action
 
 
 def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:

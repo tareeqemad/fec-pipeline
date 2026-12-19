@@ -2,13 +2,15 @@
 
 import csv
 from decimal import Decimal
+from unittest.mock import ANY, Mock
 
 import pandas as pd
 import pytest
 
-from fec import changes, paths, pull
-from fec.database import load
-from fec.match import phases, proof
+from fec import changes, common, geocode, paths, pull
+from fec.clean import addresses
+from fec.database import load, tables
+from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
 
 
@@ -92,6 +94,26 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     assert _proposal_kinds(rows, proposed) == ["proposed_merge"]
 
 
+@pytest.mark.parametrize(
+    ("surname", "street", "zip5", "employer", "candidate"),
+    [
+        ("EXAMPLER", "2 OAK ST", "94105", None, False),
+        ("EXAMPLER", "2 OAK ST", "94106", "ACME LLP", False),
+        ("EXAMPLER", "2 OAK ST", "94105", "ACME LLP", True),
+        ("EXAMPLER", "1 ELM ST", "94106", None, True),
+        ("EXAMPLE GREEN", "2 OAK ST", "94105", "ACME LLP", False),
+        ("EXAMPLE GREEN", "1 ELM ST", "94106", None, True),
+    ],
+)
+def test_surname_variants_need_evidence_before_ranking(surname, street, zip5, employer, candidate):
+    rows = [
+        _row("1", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("2", f"{surname}, LEE", "CITY", "CA", zip5, street, employer),
+    ]
+    profiles, ids = proof.build_profiles(pd.DataFrame(rows))
+    assert phases.find_candidate_pairs(profiles) == ({tuple(sorted(ids))} if candidate else set())
+
+
 def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
     rows = [
         _row("751", "GREGORY, RON", "PALM DESERT", "CA", "92260", "1 PINYON ST", None),
@@ -108,6 +130,72 @@ def test_two_different_middle_initials_at_one_employer_in_one_state_stay_two_don
     ]
     donor_keys, _ = _keys(rows)
     assert donor_keys["721"] != donor_keys["722"]
+
+
+@pytest.mark.parametrize(("left", "right"), [("A", "S"), ("ALAN", "ARTHUR")])
+def test_missing_middle_cannot_connect_conflicting_names(left, right):
+    rows = [
+        _row("1", f"EXAMPLE, LEE {left}", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("2", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("3", f"EXAMPLE, LEE {right}", "CITY", "CA", "94105", "1 ELM ST"),
+    ]
+    one = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
+    two = one | {"sub_id_a": "3"}
+    for order in (rows, rows[::-1]):
+        df, pending = phases.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(), {})
+        assert df["donor_key"].nunique() == 3 and df["identity_status"].eq("confirmed").all()
+        assert [pair[2:] for pair in pending] == [("proof_not_joined", "indirect middle-name conflict")] * 2
+        partial, _ = _keys(order, one)
+        assert partial["1"] == partial["2"] != partial["3"]
+        assert len(set(_keys(order, one, two)[0].values())) == 1
+        assert not _proposal_kinds(order, one, two)
+    held = {"action": "hold", "sub_id": "2", "group": "held"}
+    assert len(set(_keys(rows, one, two, held)[0].values())) == 3
+    assert len(set(_keys(rows[::2], one, two)[0].values())) == 2
+
+
+def test_weaker_proof_cannot_override_a_middle_in_a_stronger_group():
+    rows = [
+        _row("1", "EXAMPLE, LEE A", "CITY", "CA", "94105", "1 ELM ST", None),
+        _row("2", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
+        _row("3", "EXAMPLE, LEE S", "CITY", "CA", "94107", "2 OAK ST"),
+        *_two_cities(street_b="1 ELM ST"),
+    ]
+    assigned, _ = _keys(rows)
+    assert assigned["1"] == assigned["2"] != assigned["3"]
+    assert assigned["601"] == assigned["602"]
+
+
+@pytest.mark.parametrize("guard", ["suffix", "separation"])
+def test_equal_street_links_cannot_bridge_a_conflict(guard):
+    rows = [
+        _row(i, "EXAMPLE, LEE", "CITY", "CA", zip5, "1 ELM ST")
+        for i, zip5 in zip("123", ["94105", "94106", "94107"], strict=True)
+    ]
+    rules = []
+    if guard == "suffix":
+        rows[0]["_generational_suffix"] = "JR"
+        rows[2]["_generational_suffix"] = "SR"
+        reason = "conflicting generation suffixes"
+    else:
+        rule = {"action": "separate", "zip_a": "94105", "zip_b": "94107"}
+        for side in "ab":
+            rule.update({f"name_{side}": "EXAMPLE, LEE", f"city_{side}": "CITY", f"state_{side}": "CA"})
+        rules.append(rule)
+        reason = "reviewed separation"
+    for order in (rows, rows[::-1]):
+        df, pending = phases.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(*rules), {})
+        assert df["donor_key"].nunique() == 3
+        assert [pair[2:] for pair in pending] == [("proof_not_joined", reason)] * 2
+
+
+@pytest.mark.parametrize("fresh", [["old", "a"], ["old", "a", "a"]])
+def test_a_split_cannot_reuse_the_retained_key_twice(fresh):
+    for order in (fresh, fresh[::-1]):
+        filings = pd.Series(range(len(order)))
+        assigned, lost = keys.keep_earlier_keys(pd.Series(order), filings, dict.fromkeys(filings, "old"))
+        assert not lost
+        assert assigned.tolist() == ["old" if new == "a" else keys.build_group_key("split|old") for new in order]
 
 
 def test_a_father_and_son_of_one_name_at_one_house_stay_two_donors():
@@ -136,11 +224,72 @@ def test_a_separate_row_keeps_two_people_apart_in_either_row_order(reverse):
     assert donor_keys["721"] == donor_keys["722"] != donor_keys["723"]
 
 
+@pytest.mark.parametrize(
+    ("first", "other", "state", "zip5", "street"),
+    [
+        ("RON", "RONALD", "CA", "94105", "2 OAK ST"),
+        ("RON", "RON", "CA", "94105", "1 ELM ST"),
+        ("RON", "R", "NY", "10001", "1 ELM ST"),
+        ("RONALD", "RON", "NY", "10001", "PO BOX 2"),
+    ],
+)
+def test_reviewed_split_preserves_both_donors_and_their_keys(first, other, state, zip5, street):
+    rows = [
+        _row("1", f"EXAMPLE, {first}", "CITY", "NY", "10001", "1 ELM ST"),
+        _row("2", f"EXAMPLE, {first}", "CITY", "NY", "10001", "1 ELM ST"),
+        _row("3", f"EXAMPLE, {other}", "CITY", state, zip5, street),
+    ]
+    separate = {"action": "separate"}
+    for side, row in (("a", rows[0]), ("b", rows[2])):
+        for field in ("name", "city", "state", "zip"):
+            separate[f"{field}_{side}"] = row[f"contributor_{field}"]
+    identity = rule_rows.identity_rules(separate)
+    split, _ = phases.identify_donors(pd.DataFrame(rows), identity, dict.fromkeys("123", "original"))
+    assert split["identity_status"].eq("confirmed").all()
+    assigned = common.map_donor_keys(split)
+    assert assigned["1"] == assigned["2"] == "original" != assigned["3"]
+    repeated, _ = phases.identify_donors(pd.DataFrame(rows[::-1]), identity, assigned)
+    assert common.map_donor_keys(repeated) == assigned
+
+
 def test_a_held_filing_counts_toward_nobody():
     rows = [_row(sub_id, "GOLDSTEIN, RICHARD", "BOCA RATON", "FL", "33432", "9 OTHER ST") for sub_id in "123"]
     donor_keys, status = _keys(rows, {"action": "hold", "sub_id": "3", "group": "GOLDSTEIN, RICHARD | unproven"})
     assert donor_keys["1"] == donor_keys["2"] != donor_keys["3"]
     assert status == {"1": "confirmed", "2": "confirmed", "3": "held"}
+
+
+def test_separation_check_compares_places_only_within_each_donor():
+    filings = pd.DataFrame(_two_cities(), index=[8, 3])
+    separate = {"action": "separate", "name_a": "QUILLBERG, ROCHELLE", "name_b": "QUILLBERG, ROCHELLE"}
+    rules = rule_rows.identity_rules(separate)
+    keys.validate_donors(filings.assign(donor_key=["A", "B"]), rules)
+    with pytest.raises(ValueError, match="separation pair under A"):
+        keys.validate_donors(filings.assign(donor_key="A"), rules)
+
+
+def test_address_fixes_match_original_streets_and_explicit_filings():
+    filings = pd.DataFrame(_two_cities(), index=[7, 0])
+    fix = {"action": "fix", "match_state": "CA", "match_zip": "91316", "source": "test"}
+    first = fix | {"match_street": "1 ELM ST", "street": "3 ELM ST"}
+    later = fix | {"match_street": "3 ELM ST", "street": "5 ELM ST"}
+    moved = fix | {"match_street": "9 OAK ST", "match_sub_id": "602", "street": "4 OAK ST"}
+    rows = rule_rows.rule_rows("address_rules.csv", first, later, moved)
+    addresses.apply_address_rules(filings, addresses.build_address_fixes(rows))
+    assert filings["contributor_street_1"].tolist() == ["3 ELM ST", "4 OAK ST"]
+    conflict = first | {"match_sub_id": "601"}
+    rows = rule_rows.rule_rows("address_rules.csv", later, conflict)
+    with pytest.raises(ValueError, match="another rule writes"):
+        addresses.apply_address_rules(filings, addresses.build_address_fixes(rows))
+
+
+def test_insert_preserves_source_values_and_sends_sql_nulls(monkeypatch):
+    sent = []
+    monkeypatch.setattr(tables, "execute_values", lambda cursor, sql, rows, page_size: sent.extend(rows))
+    frame = pd.DataFrame({"first_name": ["JANE", pd.NA], "last_name": ["SMITH", "JONES"]})
+    tables.insert_rows(None, "donors", frame)
+    assert sent == [("Jane", "Smith"), (None, "Jones")]
+    assert frame.at[0, "first_name"] == "JANE"
 
 
 def _cleaned(*filings):
@@ -177,19 +326,13 @@ def test_a_join_or_split_of_earlier_donors_stops_until_a_reviewed_row_says_why()
     changes.stop_on_unreviewed(changes.build_report(before, after, reviewed, reviewed))
 
 
-class TotalsCursor:
-    """A cursor that returns fixed totals."""
-
-    def __init__(self, rows):
-        """Keep the rows to return."""
-        self.rows = rows
-
-    def execute(self, _sql):
-        """Run nothing."""
-
-    def fetchall(self):
-        """Return the fixed totals."""
-        return self.rows
+def test_a_split_is_reviewed_only_when_every_side_is_kept_apart():
+    ron = ("1", "1", "EXAMPLE, RON", "CITY", "02116", "1 ELM ST")
+    ronald = [(i, i, "EXAMPLE, RONALD", "CITY", "02116", "1 ELM ST") for i in "23"]
+    after = changes.add_status_and_name(_cleaned(ron, *ronald), set())
+    identity = rule_rows.identity_rules({"action": "separate", "name_a": "EXAMPLE, RON", "name_b": "EXAMPLE, RONALD"})
+    assert changes.is_split_reviewed(after, ["1", "2"], identity) == changes.REVIEWED
+    assert changes.is_split_reviewed(after, ["1", "2", "3"], identity) == changes.NOT_REVIEWED
 
 
 def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
@@ -203,42 +346,16 @@ def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
             "contributor_last_name": ["DOE", "DOE", "DOE"],
         }
     )
-    load.check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]), df)
+    cursor = Mock(spec_set=["execute", "fetchall"])
+    totals = [(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]
+    cursor.fetchall.return_value = totals
+    load.check_loaded_totals(cursor, df)
+    cursor.fetchall.return_value = totals[:1]
     with pytest.raises(RuntimeError, match="differ from the cleaned file"):
-        load.check_loaded_totals(TotalsCursor([(1, 2024, 2, Decimal("15.00"))]), df)
+        load.check_loaded_totals(cursor, df)
     load.check_one_name_per_donor(df, {"b"})
     with pytest.raises(ValueError, match="1 donors are shown under two names, the first b"):
         load.check_one_name_per_donor(df, set())
-
-
-class Answer:
-    """An FEC API answer of one page."""
-
-    def __init__(self, page):
-        """Keep the page; the status is 200."""
-        self.page = page
-        self.status_code = 200
-        self.text = ""
-
-    def raise_for_status(self):
-        """Raise nothing."""
-
-    def json(self):
-        """Return the page."""
-        return self.page
-
-
-class Session:
-    """A session that answers every request with one page."""
-
-    def __init__(self, page):
-        """Keep the page."""
-        self.page = page
-        self.headers = {}
-
-    def get(self, _url, params, timeout):
-        """Return the page."""
-        return Answer(self.page)
 
 
 def _filing(sub_id, **fields):
@@ -252,12 +369,6 @@ def _filing(sub_id, **fields):
         "contribution_receipt_amount": 10,
         **fields,
     }
-
-
-def _read(path):
-    """Return the rows of a CSV file."""
-    with path.open(encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
 
 
 def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, monkeypatch):
@@ -274,16 +385,36 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
     monkeypatch.setattr(paths, "RULES_DIR", tmp_path / "rules")
     monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
-    monkeypatch.setattr(pull.requests, "Session", lambda: Session(page))
+    session = Mock(spec_set=["headers", "get"], headers={})
+    session.get.return_value = Mock(spec=pull.requests.Response, status_code=200, text="")
+    session.get.return_value.json.return_value = page
+    monkeypatch.setattr(pull.requests, "Session", lambda: session)
     monkeypatch.setenv("FEC_API_KEY", "test")
     monkeypatch.setenv("FEC_RPM", "600000")
 
     pull.pull_committee("C00000001", 2026)
 
-    saved = _read(tmp_path / "contributions.csv")
+    session.get.assert_called_once_with(pull.BASE_URL, params=ANY, timeout=pull.REQUEST_TIMEOUT)
+    saved = common.read_rows(paths.RAW_FILINGS)
     assert [(row["sub_id"], row["contributor_name"]) for row in saved] == [("1", ""), ("9", "FIXED, NAME")]
-    replaced = _read(tmp_path / "replaced_filings.csv")
+    replaced = common.read_rows(paths.REPLACED_FILINGS)
     assert [(row["old_sub_id"], row["new_sub_id"]) for row in replaced] == [("2", "9"), ("3", "")]
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"
+
+
+@pytest.mark.parametrize("firsts", [["SAM J", "SAM K"], ["SAM K", "SAM J"]])
+def test_equally_frequent_name_spellings_keep_the_first_filed(firsts):
+    assert donor_names.choose_donor_name(["SMITH", "SMITH"], firsts) == ("SMITH", firsts[0], "")
+
+
+def test_residential_building_is_a_house_but_a_residential_area_is_not():
+    address = {"house_number": "12", "state_code": "US-NY", "postcode": "10001"}
+    result = {"type": "residential", "address": address, "lat": "40.7", "lon": "-74.0"}
+    query = ("12 MAIN ST", "NY", "10001")
+    assert geocode._read_nominatim_answer([result], *query) is None
+    building = {**result, "category": "building"}
+    point = geocode._read_nominatim_answer([building], *query)
+    assert (point["lat"], point["lng"]) == (40.7, -74.0)
+    assert geocode._read_nominatim_answer([building], "13 MAIN ST", "NY", "10001") is None

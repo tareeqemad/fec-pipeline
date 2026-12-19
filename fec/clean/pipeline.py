@@ -48,12 +48,9 @@ def main() -> None:
         raise SystemExit(1)
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
-    try:
+    with common.stop_on_value_error(logger):
         reviewed_rules = rules.read_rules()
         output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
-    except ValueError as error:
-        logger.error("%s", error)
-        raise SystemExit(1) from error
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
     issues = run_quality_gates(cleaned, reviewed_rules.named_filings)
@@ -69,7 +66,8 @@ def main() -> None:
     )
     common.write_csv_atomic(cleaned, paths.CLEANED_FILINGS)
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
-    _save_donor_keys(output)
+    keys = output.loc[common.find_confirmed_people(output), ["sub_id", "donor_key"]]
+    common.write_csv_atomic(keys, paths.DONOR_KEYS_CACHE)
     write_reports(output, unproven, raw, reviewed_rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
@@ -81,7 +79,7 @@ def main() -> None:
 
 def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
     """Return the cleaned filings and the unproven pairs."""
-    df = _read_filings(raw.copy())
+    df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
@@ -120,8 +118,7 @@ def _read_earlier_donor_keys() -> dict:
     """Read the donor key cache, or empty."""
     if not paths.DONOR_KEYS_CACHE.exists():
         return {}
-    keys = common.read_text_csv(paths.DONOR_KEYS_CACHE)
-    return dict(zip(keys["sub_id"], keys["donor_key"], strict=True))
+    return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
 def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
@@ -138,12 +135,6 @@ def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ..
         f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
     ]
     return issues
-
-
-def _save_donor_keys(matched: pd.DataFrame) -> None:
-    """Save each matched filing's donor key."""
-    keys = matched.loc[matched["_matched_key"].notna(), ["sub_id", "_matched_key"]]
-    common.write_csv_atomic(keys.rename(columns={"_matched_key": "donor_key"}), paths.DONOR_KEYS_CACHE)
 
 
 def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
@@ -193,27 +184,17 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     by_form = everyone.index.to_series().groupby(everyone.index.map(work.make_company_spelling_key))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
-            if (
-                frozenset((work.make_employer_rule_key(name), work.make_employer_rule_key(other)))
-                not in company_names.apart_for_everyone
-            ):
+            rule_pair = frozenset(map(work.make_employer_rule_key, (name, other)))
+            if rule_pair not in company_names.apart_for_everyone:
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
-    a_filing = confirmed.groupby("donor_key")["sub_id"].min()
-    donors = dict(tuple(confirmed.groupby("donor_key")))
+    donors = confirmed.groupby("donor_key")
+    a_filing = donors["sub_id"].min()
     for donor, name, other, kind in work.find_own_spelling_pairs(output, company_names):
-        if kind == "legal form":
-            continue
-        own = _describe_names(donors[donor])
-        rows.append(
-            {
-                "kind": kind,
-                **_build_pair_row(name, other, own, everyone, cut, company_names),
-                "donor_key": donor,
-                "anchor_sub_id": a_filing[donor],
-            }
-        )
+        own = _describe_names(donors.get_group(donor))
+        pair = _build_pair_row(name, other, own, everyone, cut, company_names)
+        rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": a_filing[donor]})
     report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
 
