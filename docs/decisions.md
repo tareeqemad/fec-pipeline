@@ -1138,3 +1138,15 @@ Employers: 101 of the 166 came back with a source, 81 were kept (the page opened
 a search showed, that names two organizations, or that only a doubtful office ties to the filer was not. The audit read 80 rows: one wrong
 (BED BATH AND BEYOND pointed at the company that bought the name), one unclear (JFS, taken out). The file holds 933 names.
 The offices of LPC REAL ESTATE CORP, HERCULES and KLINE PROPERTIES in `employer_locations.csv` look like a namesake's and wait for a check.
+
+## Three offices and four map points (2026-12-19)
+
+Three offices marked `verified` belonged to another company of the same name. LPC REAL ESTATE CORP is the Libitzky
+companies' in Emeryville (1475 Powell St, the address of 13 of their entities in the California register), not Lincoln Property in Dallas.
+KLINE PROPERTIES is at 2417 Leon St, Austin (Texas Department of Licensing and Regulation), not Indianapolis. HERCULES is cut short for
+HERCULES REAL ESTATE SERVICES INC: the one filer also files RST DEVELOPMENT LLC, its sister company in Virginia Beach.
+
+Every point the Census gave on a street that reads otherwise was read. Four were on another street: their point was
+taken out of `geocode_cache.json` and looked up again. 70 MANNETTO HILL RD has its own point now; 45 RIVER CAMP RD (7 filings), 40 W 7TH ST
+(2) and 6205 TUCKER LNDG (1) have none and wait in `address_review.csv`: no point is better than a wrong one. The rest
+are one street written two ways (a direction, a type, a slip). The check itself (number, state, ZIP) is as it was.
