@@ -35,8 +35,11 @@ The owner writes in Arabic. Read this file before changing anything.
 Each command at the root only calls `main` in its stage's module. One module per stage (2026-12-16, branch 18):
 `fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`), `fec/match/` (`proof.py`,
 `phases.py`, `keys.py`, `donor_names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`
-(`load.py`, `tables.py`, `display_names.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
-files, text, words, columns, places) and `fec/rules.py` (the five rule files) are shared. Each stage's main function
+(`load.py`, `tables.py`, `display_case.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
+files, text, words, columns, places), `fec/rules.py` (the five rule files), `fec/gates.py` (the quality gates) and
+`fec/map_points.py` (the geocode cache as `clean.py` reads it) are shared. Imports run one way (2026-12-19): the
+loader does not import the cleaning pipeline, `pull.py` imports only `common` and `paths`, and `clean.py` does not
+import `geocode.py`. Each stage's main function
 calls its steps in order: start reading there. `docs/code_map.md` lists every file and public function in the order
 of the run, and where a usual change goes (2026-12-16, branch 29). The step lists the docstrings
 held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-12-16)".
@@ -54,14 +57,15 @@ held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-
 loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
 keys, inserts, checks the totals and commits. A value the database needs in another form is written so by
 `clean.py`; a loader step that changes a value means the cleaning is not finished. The one exception left is the
-display capitals (`case_name`, at insert), with its reason in `docs/decisions.md`, "Loader".
+display capitals (`display_case.get_display_case`, at insert), with its reason in `docs/decisions.md`, "Loader".
 
 `fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEANED_COLUMNS`
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
 `contributor_name` are working columns inside `clean.py` only (branch 34); a report or `changes.py` that shows a name writes it from the two name boxes
-(`common.show_names`), and `geocode.py` and `changes.py` know a held filing by its key (`keys.find_held_keys`, from
-the `hold` rows). `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
+(`common.show_names`), and `geocode.py`, `changes.py` and the loader know a held filing by its key (`keys.find_held_keys`, from
+the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
+rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
 The steps of `clean.py` are listed once, in `fec/clean/pipeline.py` (2026-12-16): read, corrections, names,
 addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
@@ -69,7 +73,7 @@ addresses, work, match, the by-donor pass, gates, save, reports. A name and its 
 (2026-12-16, branch 30: every filing carries the FEC's code; the one-time fill of the older ones went with branch 34),
 and a filing with neither stops `clean.py` at a gate that names it. SUNPAC, SUNPAC (4062420241962022358, $5,000), coded IND by the
 FEC, is the committee SUN POLITICAL ACTION COMMITTEE by a reviewed `name_fix` row (2026-12-16). The quality gates (`run_quality_gates` in
-`fec/clean/pipeline.py`, the same list in `clean.py` and in the loader's input check) hold
+`fec/gates.py`, the same list in `clean.py` and in the loader's input check) hold
 only what a new filing, a reviewed row or a reference table can break; a value a step sets by construction is not
 checked again.
 
@@ -86,8 +90,9 @@ with `_` stays inside its file.
 
 One style (2026-12-16, branch 22): a step that changes the frame in place returns nothing; a step that builds a new
 frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
-None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error or a
-malformed answer of the model, a failed database connection), and `fec/common.py` stops itself on a missing column,
+None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error of the
+model, a failed database connection; an answer of the model in another format only skips its batch, with a
+warning), and `fec/common.py` stops itself on a missing column,
 word list or required setting, a word filed twice in one list, and a file another program holds open; `clean.py`
 also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
@@ -112,7 +117,7 @@ first, then `main` and the functions in the order the run calls them, each priva
   `python tests/fixtures/build_golden.py --expected`.
 - `tests/test_hard_rules.py` holds one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
   join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row, the stop of
-  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (895 on 2026-12-19, 71
+  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (889 on 2026-12-19, 71
   tests): the quality gates, `categorize.py` and most reports have no test; the loader's empty values, the Nominatim
   house check, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
   JR beside SR guard since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
@@ -195,15 +200,15 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
 
-The matcher is four files of `fec/match` (2026-12-16): `proof.py` reads names (one reader, `read_filed_name`:
+The matcher is four files of `fec/match` (2026-12-16): `proof.py` reads names (one reader, `read_name_parts`:
 key, last, first, middle, generation suffix and words; a name with no comma is its own key), builds the profiles,
 says what proof is and lists the identity proposals, `phases.py` finds the candidate pairs and joins them
 (`match_donors`, `identify_donors`), `keys.py` reads the identity rows, names the groups, holds filings and runs
-the JR/SR and separation checks (`validate_donors`), `donor_names.py` shows one name per donor
+the JR/SR and separation checks (`check_donors`), `donor_names.py` shows one name per donor
 (`name_donors`, the reviewed `donor_name` rows included).
 
-Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`share_proof` in
-`fec/match/proof.py`, the one definition matching, the proposals and `changes.py` read); the same name in one state, however rare, never joins. That split 262 donors (666
+Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`rank_proof` in
+`fec/match/proof.py`, the one definition matching and the proposals read, and `changes.py` through `share_proof`); the same name in one state, however rare, never joins. That split 262 donors (666
 filings, $7.29M took a new key). The candidate pairs filed in one state without proof are in
 `data/reports/identity_proposals.csv` (`no_shared_proof`), most money first, with the distance between the homes;
 a `merge_keys` row joins a pair. The kind is the reason the matcher left the two profiles apart (2026-12-16, branch
@@ -231,7 +236,7 @@ form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY;
 when it is at most two letters shorter (CHRIS, CHRISTA), never by counting the other first names of the surname in
 the file. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
 
-Since 2026-12-16 (branch 19) proof proves one person (`share_proof` in `fec/match/proof.py`): a street is proof;
+Since 2026-12-16 (branch 19) proof proves one person (`rank_proof` in `fec/match/proof.py`): a street is proof;
 a ZIP5 is proof unless the two sides file two different first-name forms and each files a street in that ZIP5 the
 other does not; an employer is proof only when the two sides also share a state. A pair refused on that is listed
 in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not proof, until a reviewed
@@ -394,7 +399,7 @@ official pages.
   matches the settled state and ZIP. The cleaned file holds five-digit ZIPs only (a quality gate), so no later
   step cuts a ZIP to five.
 - A filing is abroad when it was filed with the state ZZ or when a `foreign` row of `address_rules.csv` names it
-  (`match_sub_id`), and by nothing else (2026-12-16): `mark_foreign`, the first address step, gives it ZZ and no
+  (`match_sub_id`), and by nothing else (2026-12-16): `mark_abroad`, the first address step, gives it ZZ and no
   ZIP, no later step reads it, and `geocode.py` gives it no map point. No city or country list guesses it: a new
   filing abroad filed with a US state reads as a US address, shows in `address_review.csv`, and needs its row.
 - Two fills from the donor's own filings, agreed by the owner on 2026-12-15, both steps of the pass by donor key
