@@ -199,7 +199,7 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
     matched = [part.strip() for part in row[4].split(",")]
     number = matched[0].split()[0] if matched[0] else ""
     matched_state, matched_zip = (matched[-2], matched[-1]) if len(matched) >= 4 else ("", "")
-    if _is_same_house(street, state, zipcode, (number, matched_state, matched_zip)):
+    if row[5] and _is_same_house(street, state, zipcode, (number, matched_state, matched_zip)):
         longitude, latitude = row[5].split(",")
         check["lat"] = float(latitude)
         check["lng"] = float(longitude)

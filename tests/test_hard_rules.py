@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from fec import changes, common, geocode, paths, pull
-from fec.clean import addresses
+from fec.clean import addresses, pipeline
 from fec.database import load, tables
 from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
@@ -35,7 +35,7 @@ def _row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
         "_company": employer,
         "contributor_occupation": "ATTORNEY",
         "occupation_category": "LEGAL",
-        "contribution_receipt_date": "2024-03-05",
+        "contribution_receipt_date": pd.Timestamp("2024-03-05"),
         "contribution_receipt_amount": 100.0,
         "_generational_suffix": "",
     }
@@ -371,7 +371,7 @@ def _filing(sub_id, **fields):
     }
 
 
-def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, monkeypatch):
+def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, monkeypatch, caplog):
     with (tmp_path / "contributions.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=pull.COLUMNS, lineterminator="\n")
         writer.writeheader()
@@ -402,6 +402,35 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"
+    assert "filing_corrections.csv: the FEC changed the text of filing 9" in caplog.text
+
+
+@pytest.mark.parametrize("cut", ["2,T2,2026,C0000", "2,T2,2026,C0000\n"])
+def test_pull_stops_on_a_row_an_interrupted_run_left_unfinished(tmp_path, monkeypatch, cut):
+    monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
+    common.write_rows_atomic(paths.RAW_FILINGS, pull.COLUMNS, [_filing("1")])
+    assert pull.read_saved_ids("C00000001", 2026) == {"1"}
+    with open(paths.RAW_FILINGS, "a", encoding="utf-8", newline="") as handle:
+        handle.write(cut)
+    with pytest.raises(pull.PullError, match="interrupted"):
+        pull.read_saved_ids("C00000001", 2026)
+
+
+def test_a_filing_with_no_name_stops_at_a_gate():
+    nameless = _row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": None}
+    df = pd.DataFrame([_row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
+    df["previous_employer"] = None
+    assert pipeline.run_quality_gates(df, ()) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
+
+
+def test_a_filing_the_fec_re_issued_is_not_a_new_place():
+    filed = ("keyA", "HABER, JOEL", "CITY", "02116", "1 ELM ST")
+    moved = ("keyA", "HABER, JOEL", "CITY", "02999", "9 OAK ST")
+    rules = rule_rows.identity_rules()
+    same = changes.build_report(_cleaned(("1", *filed)), _cleaned(("2", *filed)), rules, rules)
+    assert changes.NEW_PLACE not in set(same["kind"])
+    other = changes.build_report(_cleaned(("1", *filed)), _cleaned(("2", *moved)), rules, rules)
+    assert changes.NEW_PLACE in set(other["kind"])
 
 
 @pytest.mark.parametrize("firsts", [["SAM J", "SAM K"], ["SAM K", "SAM J"]])
