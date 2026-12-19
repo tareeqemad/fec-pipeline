@@ -359,8 +359,8 @@ official pages.
 - An empty occupation has the category of the status the filing states (RETIRED, SELF-EMPLOYED, NOT EMPLOYED),
   else NO OCCUPATION, never OTHER (2026-12-14, 2026-12-16): OTHER is a job that fits no category.
 - Leaders and key accomplices are one file, `data/reference/leadership.csv`, and one table, `leadership`
-  (2026-12-16): one row per person and committee, `is_leader` and `is_key_accomplice`, the person's name, card text
-  and image, exactly as in the owner's schema v1.3: not linked to donors (no `donor_key` in the file, no `donor_id`
+  (2026-12-16): one row per person and committee, `is_leader` and `is_key_accomplice`, the person's name, city and state (`city`, `state_code`, back from the old files on 2026-12-19; no street address), card text
+  and image. As in the owner's schema v1.3 it is not linked to donors (no `donor_key` in the file, no `donor_id`
   in the table; the owner, 2026-12-16: the donations need not show who is a leader). No donor row is made for a
   roster person, and `clean.py` does not read the file.
 - Addresses are aligned once, after matching, by donor key (2026-12-16, `align_donor_addresses` in

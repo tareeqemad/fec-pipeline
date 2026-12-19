@@ -1085,3 +1085,11 @@ business) names nothing. The other 18 stay as filed: a donor who names a person 
 and nothing proves what DOG, DEM, GUARD, MY GOODS, PRO ISRAEL or RACHELLE REINSTEIN should read. An `anchor_sub_id` row does not
 move an office, so the three offices took the full name in `employer_locations.csv`. Measured: 46 filings take another
 employer, no donor key changes.
+
+## City and state of leadership, as before (2026-12-19)
+
+The two roster files held a place for each person; the merge into one file on 2026-12-16 (branch 21) dropped it. The
+owner asked for the same data back: `leadership.csv` and the `leadership` table have `city` and `state_code` again, taken
+for every person from the old files (`250a853^`), nothing looked up. The old street addresses stay out: for at least 66 of
+the 165 people rows of the two files the street came from the person's own filings and is no office on file, so most
+likely a home, beside a name and a photograph. The table stays without a link to donors.
