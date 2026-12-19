@@ -16,8 +16,9 @@ constant of `fec/paths.py`; the project's own code is imported as modules (`from
 ## 1. `pull.py` (`fec/pull.py`): FEC API to `data/raw/contributions.csv`
 
 `main` checks the committee against `data/reference/committees.csv` and rounds the period; `pull_committee` reads the
-saved IDs of that committee and period (`read_saved_ids`), asks every page (`iter_pages`, `fetch_page`, waiting
-`MAX_TOTAL_WAIT` at most), appends the new filings (`build_raw_row`, `read_amount`), then `drop_replaced` drops the
+saved filings of that committee and period (`read_saved_dates`), asks the pages newest first (`iter_pages`, `fetch_page`, waiting
+`MAX_TOTAL_WAIT` at most) and appends the new filings (`build_raw_row`, `read_amount`). It stops past the last saved date
+(`_stop_before`) and compares the counts (`_compare_counts`); with `--full` it reads every page, then `drop_replaced` drops the
 filings the FEC re-issued and moves the rule rows and key cache to the new sub_id (`common.write_rows_atomic`). Every
 new filing carries the FEC's entity type, contributor ID and image number (`SOURCE_FIELDS`). A deep step raises
 `PullError` (a bad amount included); `main` logs it and stops.

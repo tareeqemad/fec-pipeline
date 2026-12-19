@@ -61,10 +61,12 @@ class PullError(RuntimeError):
 
 def main() -> None:
     """Check the committee and period, then pull new records."""
-    parser = argparse.ArgumentParser(description="Check a committee's full FEC period and save new records.")
+    parser = argparse.ArgumentParser(description="Save a committee's new FEC filings.")
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
     parser.add_argument("--period", type=int, default=date.today().year, help=period_help)
+    full_help = "Read the whole period, to find filings the FEC re-issued or added late (default: the newest only)."
+    parser.add_argument("--full", action="store_true", help=full_help)
     args = parser.parse_args()
     common.load_env()
 
@@ -75,30 +77,58 @@ def main() -> None:
     period = args.period + args.period % 2
 
     try:
-        logger.info("FEC pull - %s, period %s, full period, new records only", committee_id, period)
-        pull_committee(committee_id, period)
+        scan = "full scan" if args.full else "newest filings only"
+        logger.info("FEC pull - %s, period %s, %s", committee_id, period, scan)
+        pull_committee(committee_id, period, args.full)
     except PullError as error:
         logger.error("  %s", error)
         raise SystemExit(1) from error
     logger.info("Done. Run clean.py next to process the new data.")
 
 
-def pull_committee(committee_id: str, period: int) -> None:
-    """Append new filings, then drop those the FEC dropped."""
+def pull_committee(committee_id: str, period: int, full: bool) -> None:
+    """Append new filings; a full scan drops replaced ones too."""
     query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
-    known = read_saved_ids(committee_id, period)
+    saved_dates = read_saved_dates(committee_id, period)
+    known = set(saved_dates)
     logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(known):,}")
     logger.info("[START] %s / %s -> %s", committee_id, period, paths.RAW_FILINGS)
     pages = iter_pages(query)
+    if not full:
+        last_saved = max(saved_dates.values(), default="")
+        logger.info("[QUICK] reading back to %s, the last date saved", last_saved or "the start of the period")
+        pages = _stop_before(pages, last_saved)
     counts, current_ids, filings_in_period = _append_new_filings(pages, known, f"{committee_id}/{period}")
-    if filings_in_period and len(current_ids) == filings_in_period:
+    if not full:
+        _compare_counts(len(known), filings_in_period or 0)
+    elif filings_in_period and len(current_ids) == filings_in_period:
         drop_replaced(committee_id, period, current_ids)
     else:
         logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), filings_in_period)
     summary = f"new={counts['new']:,} skipped={counts['skipped']:,} no_sub_id={counts['no_sub_id']:,}"
     logger.info(
         "[DONE] %s / %s: %s pages=%s file=%s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
+    )
+
+
+def _stop_before(pages: Iterator[dict], last_saved: str) -> Iterator[dict]:
+    """Yield pages until one ends before the last saved date."""
+    for page in pages:
+        yield page
+        results = page.get("results") or [{}]
+        oldest = str(results[-1].get("contribution_receipt_date") or "")[:10]
+        if oldest < last_saved:
+            return
+
+
+def _compare_counts(saved: int, filings_in_period: int) -> None:
+    """Warn when the FEC lists another number than is saved."""
+    if saved == filings_in_period:
+        logger.info("[COUNT] the FEC lists %s filings and all are saved", f"{saved:,}")
+        return
+    logger.warning(
+        "The FEC lists %s filings and %s are saved: run the same command with --full", filings_in_period, saved
     )
 
 
@@ -117,17 +147,17 @@ def _build_query(committee_id: str, period: int) -> dict:
     }
 
 
-def read_saved_ids(committee_id: str, period: int) -> set[str]:
-    """Return the filing IDs saved for this committee and period."""
+def read_saved_dates(committee_id: str, period: int) -> dict[str, str]:
+    """Return the saved filings of this committee and period, dated."""
     if not paths.RAW_FILINGS.exists() or paths.RAW_FILINGS.stat().st_size == 0:
-        return set()
+        return {}
     with open(paths.RAW_FILINGS, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames != COLUMNS:
             raise PullError(f"{paths.RAW_FILINGS} has other columns than a pulled row: {reader.fieldnames}")
         rows = list(reader)
     _check_rows_are_whole(rows)
-    return {row["sub_id"] for row in _select_period_rows(rows, committee_id, period)}
+    return {row["sub_id"]: row["contribution_receipt_date"] for row in _select_period_rows(rows, committee_id, period)}
 
 
 def _check_rows_are_whole(rows: list[dict]) -> None:

@@ -43,7 +43,7 @@ held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-
 
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
+| 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds the filings after the last saved date and compares the count with the FEC's; `--full` reads the whole period and drops the filings the FEC replaced, 2026-12-19) |
 | 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
@@ -243,7 +243,7 @@ it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence 
 
 ## First real run on the owner's machine: what to watch
 
-1. An amended report re-issues filings under new sub_ids; `pull.py` replaces them, as the FEC does
+1. An amended report re-issues filings under new sub_ids; `pull.py --full` replaces them, as the FEC does
    (`data/raw/replaced_filings.csv`), and moves the rule rows and donor keys to the new IDs. The first real pull
    (2026-11-14) is in `docs/decisions_archive.md`, "Moved from CLAUDE.md (2026-12-19)".
 2. An amended report can change who a filing names. A pipeline stop on a separation pair after a pull means
