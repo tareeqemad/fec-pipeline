@@ -1003,3 +1003,13 @@ employer (a job, a status, the filer's own name, a refusal) became rows of `occu
 become 9,859; one reader checked 213 offices, and 25 that read as homes or loose mailboxes are no longer published,
 while BMO CAPITAL MARKETS, WILLIAMS AND CONNOLLY and PRINCE CHEMICAL take the office their own record gives.
 Measured against main: 5 filings take a new key (STERN, SASSOON), 50 lose a company that was no company, nothing joins.
+
+## An office is the one of the gift's time (2026-12-19)
+
+The owner: a firm that has closed since still had its office when the gift was made, so its office is shown. Of the
+25 offices withheld on 2026-12-19, LUMINA INVESTMENT ADVISORS was withheld only because it moved in 2024 and
+dissolved in December 2024; its 21 filings run from 2022-03 to 2024-03, when Suite 310 at 20900 NE 30th Ave,
+Aventura, was its office (Florida register: https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?aggregateId=flal-l12000048583-65b0f139-e462-4717-9ec5-dab626487b80&directionType=CurrentList&inquirytype=EntityName&listNameOrder=LUMINAINTERNATIONAL+P070001316630&searchNameOrder=LUMINAINVESTMENTADVISORS+L120000485830).
+It is published again. Two others stay withheld for another reason: CB COMMERCIAL became CBRE in 1998, so it had no
+office when its five filings of 2023 and 2024 were made, and RSS CAPITAL (dissolved 2025) gives a house on a
+residential street.
