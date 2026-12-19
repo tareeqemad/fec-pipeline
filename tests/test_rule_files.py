@@ -13,19 +13,14 @@ FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
 
 def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row():
     assert sorted(path.name for path in Path(paths.RULES_DIR).glob("*.csv")) == sorted(rules.RULE_FILES)
-    for name in rules.RULE_FILES:
-        assert rules.read_rule_rows(paths.RULES_DIR / name)
+    assert [path.name for path in paths.RULE_FILE_PATHS] == list(rules.RULE_FILES)
     reviewed_rules = rules.read_rules()
     assert (
         reviewed_rules.identity.merges
         and reviewed_rules.work_rules.company_names.aliases
         and len(reviewed_rules.filing_corrections)
     )
-    assert (
-        reviewed_rules.contributor_names.by_name
-        and reviewed_rules.foreign_filings
-        and reviewed_rules.previous_employers
-    )
+    assert reviewed_rules.name_fixes.by_name and reviewed_rules.abroad_filings and reviewed_rules.previous_employers
 
 
 def test_every_active_merge_has_a_source_link():
@@ -65,13 +60,12 @@ WHOLE_ROWS = {
     "filing_corrections.csv": [{"sub_id": "7", "previous_employer": "ACME"}],
     "occupations.csv": [{"text": "LAWYER", "category": "LEGAL"}],
 }
-REVIEWED = {"review_status": "verified_fec", "reviewed_at": "2026-01-01"}
 
 
 def _whole(name: str, row: dict) -> dict:
     """Return a rule row with every cell its action needs."""
     needs_review = name == "identity_rules.csv" and row["action"] != "name_fix"
-    return (REVIEWED if needs_review else {}) | row | {"source": "test"}
+    return (rule_rows.REVIEWED if needs_review else {}) | row | {"source": "test"}
 
 
 @pytest.mark.parametrize("name", rules.RULE_FILES)
@@ -79,7 +73,7 @@ def test_each_action_reads_whole_and_stops_without_a_cell_it_fills(name):
     rows = [_whole(name, row) for row in WHOLE_ROWS[name]]
     assert len(rule_rows.rule_rows(name, *rows)) == len(rows)
     for row in rows:
-        for column in [*rules.RULE_FILES[name][1][row.get("action", "")].fills.split(), "source"]:
+        for column in [*rules.RULE_FILES[name][1][row.get("action", "")].fills, "source"]:
             with pytest.raises(ValueError, match=f"leaves empty: {column}"):
                 rule_rows.rule_rows(name, row | {column: ""})
 

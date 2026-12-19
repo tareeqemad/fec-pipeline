@@ -8,8 +8,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extensions import quote_ident
 
-from fec import common, paths, rules
-from fec.clean import pipeline
+from fec import common, gates, paths, rules
 from fec.database import tables
 from fec.match import keys
 
@@ -34,9 +33,9 @@ def main() -> None:
     total_start = time.perf_counter()
     _require_reset_flag()
     with common.stop_on_value_error(logger):
-        df, offices, people = read_load_input(rules.read_rules())
+        df, offices, people = read_load_input()
 
-    common.load_env()
+    common.read_env_file()
     try:
         connection = psycopg2.connect(**get_db_config())
     except psycopg2.OperationalError as error:
@@ -53,10 +52,9 @@ def main() -> None:
     finally:
         connection.close()
 
-    minutes, seconds = divmod(round(time.perf_counter() - total_start), 60)
     logger.info("Database load committed.")
     logger.info("Input: %s rows | %s donor groups", f"{len(df):,}", f"{df['donor_key'].nunique():,}")
-    logger.info("Completed in %dm %02ds.", minutes, seconds)
+    logger.info("Completed in %s.", common.get_elapsed_text(total_start))
 
 
 def get_db_config() -> dict:
@@ -78,17 +76,18 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
-def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Read and check the cleaned filings, offices and leadership."""
+    rule_rows = rules.read_rule_files()
     for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.LEADERSHIP):
         if not path.exists():
             raise ValueError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
-    issues = pipeline.run_quality_gates(df, reviewed_rules.named_filings)
+    issues = gates.run_quality_gates(df, rules.find_named_filings(rule_rows))
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    check_one_name_per_donor(df, keys.find_held_keys(reviewed_rules.identity))
+    check_one_name_per_donor(df, keys.find_held_keys(rule_rows[paths.IDENTITY_RULES.name]))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
@@ -99,7 +98,8 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
 def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
     """Stop on a donor shown under two names."""
     shown = df[["donor_key", "contributor_first_name", "contributor_last_name"]].drop_duplicates()
-    two = sorted(set(shown.loc[shown["donor_key"].duplicated() & ~shown["donor_key"].isin(held_keys), "donor_key"]))
+    confirmed = ~keys.find_held_filings(shown, held_keys)
+    two = sorted(set(shown.loc[shown["donor_key"].duplicated() & confirmed, "donor_key"]))
     if two:
         raise ValueError(f"{len(two)} donors are shown under two names, the first {', '.join(two[:5])}")
 
@@ -109,7 +109,7 @@ def check_leadership(people: pd.DataFrame) -> None:
     names = people["first_name"] + " " + people["last_name"]
     leader = people["is_leader"]
     accomplice = people["is_key_accomplice"]
-    known = {row["committee_short"] for row in common.read_committees()} | {""}
+    known = common.read_committee_short_names() | {""}
     checks = (
         ("is_leader is true or false", ~leader.isin(["true", "false"])),
         ("is_key_accomplice is true or false", ~accomplice.isin(["true", "false"])),
@@ -126,14 +126,14 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cursor)
-    verify_extensions(cursor)
+    check_extensions(cursor)
 
-    logger.info("[2/5] Resetting schema and loading lookups")
+    logger.info("[2/5] Resetting schema and loading categories and committees")
     reset_schema(cursor)
     create_schema(cursor)
-    committees = tables.load_lookups(cursor, df)
+    committees = tables.load_categories_and_committees(cursor, df)
 
-    logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
+    logger.info("[3/5] Loading donors, addresses, employers, donor addresses and employments, contributions")
     tables.load_donors(cursor, df)
     addresses = tables.load_addresses(cursor, df, offices)
     tables.load_employers(cursor, df, offices, addresses)
@@ -172,7 +172,7 @@ def check_reader_role(cursor: Any) -> None:
         raise RuntimeError(f"{DATABASE_READER} must not inherit another role")
 
 
-def verify_extensions(cursor: Any) -> None:
+def check_extensions(cursor: Any) -> None:
     """Require the extensions the schema uses."""
     cursor.execute("SELECT extname FROM pg_extension")
     present = {row[0] for row in cursor.fetchall()}

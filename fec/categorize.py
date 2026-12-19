@@ -36,7 +36,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
-    common.load_env()
+    common.read_env_file()
     with common.stop_on_value_error(logger):
         table = rules.read_rule_rows(paths.OCCUPATIONS)
     texts = sorted({common.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
@@ -156,7 +156,7 @@ def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> d
 
 def append_table_rows(answers: dict[str, str], source: str) -> None:
     """Append one row per answered text to occupations.csv."""
-    columns = rules.RULE_FILES[paths.OCCUPATIONS.name][0].split()
+    columns = list(rules.RULE_FILES[paths.OCCUPATIONS.name][0])
     added = [
         dict.fromkeys(columns, "") | {"text": text, "category": category, "source": source}
         for text, category in answers.items()

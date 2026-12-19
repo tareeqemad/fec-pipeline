@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
-from fec import common, rules
+from fec import common, paths, rules
 from fec.clean import pipeline, work
 from fec.match import keys
 from tests.fixtures import build_golden
@@ -50,7 +50,7 @@ def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     """Return filings of strangers sharing a surname and city."""
     people = expected[
         expected["entity_type"].eq("INDIVIDUAL")
-        & ~expected["donor_key"].isin(keys.find_held_keys(rules.read_rules().identity))
+        & ~keys.find_held_filings(expected, keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES)))
         & expected["contributor_city"].ne("")
     ]
     copied = people.drop_duplicates("contributor_last_name").head(STRANGERS)["sub_id"]

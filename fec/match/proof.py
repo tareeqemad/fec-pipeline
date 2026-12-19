@@ -8,7 +8,7 @@ from typing import NamedTuple
 import pandas as pd
 from rapidfuzz.distance import Levenshtein
 
-from fec import common, geocode
+from fec import common, map_points
 from fec.clean import addresses, work
 from fec.match import keys
 
@@ -79,7 +79,7 @@ class FiledName(NamedTuple):
 
 
 @cache
-def read_filed_name(name: str) -> FiledName:
+def read_name_parts(name: str) -> FiledName:
     """Read a name's key, parts, generation suffix and words."""
     name = name.strip().upper()
     last, comma, given = name.partition(",")
@@ -121,14 +121,14 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     facts = {
         column: values[values.ne("")].groupby(profile_ids).agg(frozenset).to_dict() for column, values in proof.items()
     }
-    places = keys.read_filed_places(individuals).groupby(profile_ids).agg(frozenset).to_dict()
+    places = keys.build_name_places(individuals).groupby(profile_ids).agg(frozenset).to_dict()
     first = ~profile_ids.duplicated()
     profiles = {}
     rows = zip(profile_ids[first], individuals["sub_id"][first], name[first], suffix[first], strict=True)
     for profile_id, sub_id, filed_name, filed_suffix in rows:
         profiles[profile_id] = Profile(
             first_sub_id=sub_id,
-            filed=read_filed_name(filed_name)._replace(suffix=filed_suffix),
+            filed=read_name_parts(filed_name)._replace(suffix=filed_suffix),
             places=places[profile_id],
             proof=Proof(**{column: values.get(profile_id, frozenset()) for column, values in facts.items()}),
         )
@@ -148,20 +148,14 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
         {
             "streets": proof_streets,
             "zip5s": zip5s,
-            "employers": employers.map(normalize_employer),
+            "employers": employers.map(work.get_compared_employer_key),
             "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
             "states": common.fill_text(filings["contributor_state"]),
-            "first_names": names.map(lambda name: read_filed_name(name).first),
+            "first_names": names.map(lambda name: read_name_parts(name).first),
             "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
         index=filings.index,
     )
-
-
-@cache
-def normalize_employer(employer: str) -> str:
-    """Return the employer as matching compares it."""
-    return work.make_company_spelling_key(employer.replace("'", ""))
 
 
 def may_first_names_match(first_a: str, first_b: str) -> bool:
@@ -239,7 +233,7 @@ def collect_proof(cleaned: pd.DataFrame) -> Proof:
 
 def list_identity_proposals(
     cleaned: pd.DataFrame,
-    unproven: list[tuple[str, str, str, str]],
+    left_apart: list[tuple[str, str, str, str]],
     geocode_cache: dict,
     proposed_merges: tuple[dict, ...],
 ) -> pd.DataFrame:
@@ -247,7 +241,7 @@ def list_identity_proposals(
     people = cleaned[common.find_confirmed_people(cleaned)]
     people["_address_key"] = common.make_address_keys(people)
     points = {
-        key: geocode.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
+        key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
     }
     by_key = people.groupby("donor_key")
     key_of = common.map_donor_keys(people)
@@ -259,7 +253,7 @@ def list_identity_proposals(
             sides = (by_key.get_group(key_a), by_key.get_group(key_b))
             rows.append(_build_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
     unjoined = {}
-    for sub_id_a, sub_id_b, kind, evidence in sorted(unproven, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
+    for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
         key_a, key_b = key_of.get(sub_id_a), key_of.get(sub_id_b)
         if key_a and key_b and key_a != key_b:
             unjoined.setdefault(tuple(sorted((key_a, key_b))), (kind, evidence))
