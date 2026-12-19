@@ -1156,3 +1156,11 @@ The three left without a point were read again the same day (the owner asked Fab
 point came back; taking it out was a mistake. 45 RIVER CAMP RD is right: the road (way 1378158028) is in Four Corners, which is why a
 search in Bozeman missed it. It takes the middle of that road of about 100 m, `manual_verified`. 40 W 7TH ST is a slip, Manhattan has no
 West 7th Street, but nothing says for which street: a `left_as_filed` row, no point. The block of its ZIP+4 (10011-6608) at USPS would settle it.
+
+## The next 500 employers by money (2026-12-19)
+
+The 500 names after the first 500 hold $18.9M. Every source the earlier review kept for them was opened again (984 links)
+and each name read beside its donors' work and city. 333 have a source now ($12.9M): 169 pages show the name and the office on
+file in a state the donors file from, 132 the name and a fit with their work or place, 20 are well known (Wikipedia), 12 come from a search (five of those pages did not open or show the name; `reason` says which). An office on file was no longer proof alone: three were a namesake's.
+167 stay out: no page opened, a registry of another state for a common name (MILLENNIUM, AXIOM, KCM LLC), or a page that names
+something else (PWC is only a speakers' club there, so its source is its own article). The file holds 1,267 names, 77.2% of the money filed with an employer (71.4% before).
