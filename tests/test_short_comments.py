@@ -5,13 +5,9 @@ import io
 import tokenize
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from tests import source_files
+
 MAX_WORDS = 10
-
-
-def _python_files() -> list[Path]:
-    """Return the root commands, fec/ and tests/ Python files."""
-    return sorted([*ROOT.glob("*.py"), *ROOT.glob("fec/**/*.py"), *ROOT.glob("tests/**/*.py")])
 
 
 def _is_short(docstring: str | None) -> bool:
@@ -27,7 +23,7 @@ def _definitions(tree: ast.Module) -> list[ast.AST]:
 
 def _docstring_problems(path: Path, tree: ast.Module) -> list[str]:
     """List the module, function and class docstrings breaking the rule."""
-    where = path.relative_to(ROOT)
+    where = path.relative_to(source_files.ROOT)
     problems = [] if _is_short(ast.get_docstring(tree, clean=False)) else [f"{where}: module docstring"]
     for node in _definitions(tree):
         docstring = ast.get_docstring(node, clean=False)
@@ -39,7 +35,7 @@ def _docstring_problems(path: Path, tree: ast.Module) -> list[str]:
 
 def _comment_problems(path: Path, text: str, tree: ast.Module) -> list[str]:
     """List comments inside a function or longer than one line."""
-    where = path.relative_to(ROOT)
+    where = path.relative_to(source_files.ROOT)
     bodies = [(node.lineno, node.end_lineno) for node in _definitions(tree) if not isinstance(node, ast.ClassDef)]
     tokens = tokenize.generate_tokens(io.StringIO(text).readline)
     comments = [token for token in tokens if token.type == tokenize.COMMENT]
@@ -58,7 +54,7 @@ def _comment_problems(path: Path, text: str, tree: ast.Module) -> list[str]:
 
 def test_every_docstring_is_one_short_line_and_no_function_holds_a_comment():
     problems = []
-    for path in _python_files():
+    for path in source_files.python_files():
         text = path.read_text(encoding="utf-8")
         if not text.strip():
             continue

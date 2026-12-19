@@ -2,7 +2,7 @@
 
 import hashlib
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import combinations, product
 
 import pandas as pd
 
@@ -11,14 +11,14 @@ from fec import common
 logger = common.get_logger(__name__)
 
 KEY_LENGTH = 12  # hex characters of a donor key
+_PLACE_COLUMNS = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
 
 
 @dataclass(frozen=True)
 class IdentityRules:
     """The reviewed donor identity rules."""
 
-    separate_names: frozenset[frozenset[str]]
-    separate_places: frozenset[frozenset[tuple]]
+    separations: frozenset[frozenset[tuple]]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
@@ -34,41 +34,34 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         raise ValueError(f"{named[0]}: a merge_keys row names no canonical_name; a committee's name is a name_fix row")
     proposed = [row for row in merges if row["review_status"] == "proposed"]
     if proposed:
-        logger.info(
-            "%s merge_keys rows are proposals nobody has read: not applied (identity_proposals.csv)", len(proposed)
-        )
-    separate_names, separate_places = _collect_separations(common.select_action_rows(rows, "separate"))
+        logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", len(proposed))
+    separations = _collect_separations(common.select_action_rows(rows, "separate"))
+    address_fields = ("name_a", "street_a", "zip_a")
     return IdentityRules(
-        separate_names=separate_names,
-        separate_places=separate_places,
+        separations=separations,
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),
         donor_names=_collect_donor_names(common.select_action_rows(rows, "donor_name")),
         held_filings={row["sub_id"]: row["group"] for row in common.select_action_rows(rows, "hold")},
         held_addresses={
-            _get_held_address(row): row["group"] for row in common.select_action_rows(rows, "hold_address")
+            tuple(common.uppercase_text(row[field]) for field in address_fields): row["group"]
+            for row in common.select_action_rows(rows, "hold_address")
         },
     )
 
 
-def _collect_separations(rows: list[dict]) -> tuple[frozenset, frozenset]:
-    """Return the names, and the places, separate rows keep apart."""
-    separate_names, separate_places = set(), set()
+def _collect_separations(rows: list[dict]) -> frozenset:
+    """Return the names and places separate rows keep apart."""
+    separations = set()
     for row in rows:
-        side_a, side_b = (_separate_place(row, side) for side in ("a", "b"))
-        if all(side_a[1:3] + side_b[1:3]):
-            if not (side_a[3] and side_b[3]):
-                side_a, side_b = (*side_a[:3], ""), (*side_b[:3], "")
-            separate_places.add(frozenset((side_a, side_b)))
-        else:
-            separate_names.add(frozenset((side_a[0], side_b[0])))
-    return frozenset(separate_names), frozenset(separate_places)
-
-
-def _separate_place(row: dict, side: str) -> tuple[str, str, str, str]:
-    """Return one side's name and place of a separate row."""
-    parts = (row[f"name_{side}"], row[f"city_{side}"], row[f"state_{side}"], row[f"zip_{side}"])
-    return tuple(map(common.uppercase_text, parts))
+        fields = ["name"]
+        if all(row[key] for key in ("city_a", "state_a", "city_b", "state_b")):
+            fields.extend(("city", "state"))
+            if row["zip_a"] and row["zip_b"]:
+                fields.append("zip")
+        places = (tuple(common.uppercase_text(row[f"{field}_{side}"]) for field in fields) for side in "ab")
+        separations.add(frozenset(places))
+    return frozenset(separations)
 
 
 def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
@@ -84,31 +77,17 @@ def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
     return donor_names
 
 
-def _get_held_address(row: dict) -> tuple[str, str, str]:
-    """Return the name, street and ZIP5 a hold_address row names."""
-    return (
-        common.uppercase_text(row["name_a"]),
-        common.uppercase_text(row["street_a"]),
-        common.uppercase_text(row["zip_a"]),
-    )
-
-
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
-    places = zip(
-        df["contributor_name"].map(common.uppercase_text),
-        df["contributor_street_1"].map(common.uppercase_text),
-        df["contributor_zip"].map(common.uppercase_text),
-        strict=True,
-    )
-    by_place = pd.Series([identity_rules.held_addresses.get(place, "") for place in places], index=df.index)
-    return groups.where(groups != "", by_place)
+    addresses = read_filed_places(df, street=True)
+    by_address = addresses.map(lambda address: identity_rules.held_addresses.get(address, ""))
+    return groups.where(groups != "", by_address)
 
 
-def read_filed_places(filings: pd.DataFrame) -> pd.Series:
-    """Return each filing's name, city, state and ZIP5."""
-    columns = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
+def read_filed_places(filings: pd.DataFrame, *, street: bool = False) -> pd.Series:
+    """Normalize name and place for separation or address holds."""
+    columns = ["contributor_name", "contributor_street_1", "contributor_zip"] if street else _PLACE_COLUMNS
     places = filings[columns].map(common.uppercase_text)
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
@@ -135,13 +114,12 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
     counts = counts.sort_values(["rows", "old", "new"], ascending=[False, True, True])
     rename, taken = {}, set()
-    for old, new in zip(counts["old"], counts["new"], strict=True):
-        if new not in rename and old not in taken:
-            rename[new] = old
-            taken.add(old)
-    for new in set(new_keys) - set(rename):
-        if new in taken:
-            rename[new] = build_group_key(f"split|{new}")
+    for pair in counts.itertuples(index=False):
+        if pair.new not in rename and pair.old not in taken:
+            rename[pair.new] = pair.old
+            taken.add(pair.old)
+    collisions = (set(new_keys) & taken) - rename.keys()
+    rename.update({new: build_group_key(f"split|{new}") for new in collisions})
     return new_keys.map(lambda key: rename.get(key, key)), sorted(set(pairs["old"]) - taken)
 
 
@@ -153,37 +131,26 @@ def find_held_keys(identity_rules: IdentityRules) -> set[str]:
 
 def validate_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     """Stop on a donor with JR and SR, or separated."""
-    people = df[df["entity_type"].eq("INDIVIDUAL")]
+    columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]
+    people = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
     suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
-    for donor_key, filings in people.groupby("donor_key"):
-        pair = find_separated_places(filings, identity_rules)
-        if pair:
-            raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
-
-
-def find_separated_places(filings: pd.DataFrame, identity_rules: IdentityRules) -> tuple | None:
-    """Return two places of these filings kept apart, or None."""
-    for place_a, place_b in combinations(sorted(set(read_filed_places(filings))), 2):
-        if are_places_kept_apart({place_a}, {place_b}, identity_rules):
-            return place_a, place_b
-    return None
+    multiple = people[people["donor_key"].duplicated(keep=False)]
+    for donor_key, group in read_filed_places(multiple).groupby(multiple["donor_key"]):
+        for pair in combinations(sorted(set(group)), 2):
+            if are_places_kept_apart({pair[0]}, {pair[1]}, identity_rules):
+                raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
 
 
 def are_places_kept_apart(places_a: set, places_b: set, identity_rules: IdentityRules) -> bool:
-    """Say whether a separate row names a place per side."""
-    for place_a in places_a:
-        for place_b in places_b:
-            in_city = frozenset(((*place_a[:3], ""), (*place_b[:3], "")))
-            if (
-                frozenset((place_a[0], place_b[0])) in identity_rules.separate_names
-                or in_city in identity_rules.separate_places
-                or frozenset((place_a, place_b)) in identity_rules.separate_places
-            ):
-                return True
-    return False
+    """Compare names, names with city/state, then full ZIP5 places."""
+    return any(
+        frozenset((a[:size], b[:size])) in identity_rules.separations
+        for a, b in product(places_a, places_b)
+        for size in (1, 3, 4)
+    )
 
 
 def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:

@@ -3,18 +3,14 @@
 import ast
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from tests import source_files
+
 OWN_PACKAGES = ("fec", "tests")
-
-
-def _python_files() -> list[Path]:
-    """Return the root commands, fec/ and tests/ Python files."""
-    return sorted([*ROOT.glob("*.py"), *ROOT.glob("fec/**/*.py"), *ROOT.glob("tests/**/*.py")])
 
 
 def _is_module(dotted: str) -> bool:
     """Say whether a dotted name is a file or package."""
-    path = ROOT.joinpath(*dotted.split("."))
+    path = source_files.ROOT.joinpath(*dotted.split("."))
     return path.with_suffix(".py").exists() or (path / "__init__.py").exists()
 
 
@@ -26,13 +22,13 @@ def _import_problems(path: Path) -> list[str]:
     for node in ast.walk(tree):
         own = isinstance(node, ast.ImportFrom) and (node.module or "").startswith(OWN_PACKAGES)
         if isinstance(node, ast.Import) and any(alias.name.startswith(OWN_PACKAGES) for alias in node.names):
-            problems.append(f"{path.relative_to(ROOT)}:{node.lineno}: write `from package import module`")
+            problems.append(f"{path.relative_to(source_files.ROOT)}:{node.lineno}: write `from package import module`")
         if not own:
             continue
         if id(node) not in top_level:
-            problems.append(f"{path.relative_to(ROOT)}:{node.lineno}: import inside a function")
+            problems.append(f"{path.relative_to(source_files.ROOT)}:{node.lineno}: import inside a function")
         problems.extend(
-            f"{path.relative_to(ROOT)}:{node.lineno}: {alias.name} is not imported as a module"
+            f"{path.relative_to(source_files.ROOT)}:{node.lineno}: {alias.name} is not imported as a module"
             for alias in node.names
             if alias.asname or not _is_module(f"{node.module}.{alias.name}")
         )
@@ -40,5 +36,5 @@ def _import_problems(path: Path) -> list[str]:
 
 
 def test_own_code_is_imported_as_modules_at_the_top():
-    problems = [problem for path in _python_files() for problem in _import_problems(path)]
+    problems = [problem for path in source_files.python_files() for problem in _import_problems(path)]
     assert not problems, "\n".join(problems)

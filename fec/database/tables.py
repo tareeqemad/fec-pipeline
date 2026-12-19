@@ -58,12 +58,12 @@ def number_rows(frame: pd.DataFrame, key: list[str], id_column: str) -> pd.DataF
 
 def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
     """Insert a frame into a table, names in normal capitals."""
-    rows = frame.copy()
+    rows = frame.copy(deep=False)
     for column in display_names.CASED_COLUMNS.get(table, ()):
         rows[column] = rows[column].map(display_names.case_name)
     values = rows.astype(object).where(rows.notna(), None).itertuples(index=False, name=None)
     sql = f"INSERT INTO {table} ({', '.join(rows.columns)}) VALUES %s"
-    execute_values(cursor, sql, list(values), page_size=ROWS_PER_STATEMENT)
+    execute_values(cursor, sql, values, page_size=ROWS_PER_STATEMENT)
 
 
 def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:
@@ -103,8 +103,9 @@ def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address
     employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
     employers["address_id"] = find_ids(employers[["name"]], offices[["employer_name", "address_id"]])
     insert_rows(cursor, "employers", employers)
-    df["employer_id"] = find_ids(df[["contributor_employer"]], employers[["name", "employer_id"]])
-    df["previous_employer_id"] = find_ids(df[["previous_employer"]], employers[["name", "employer_id"]])
+    employer_ids = employers[["name", "employer_id"]]
+    df["employer_id"] = find_ids(df[["contributor_employer"]], employer_ids)
+    df["previous_employer_id"] = find_ids(df[["previous_employer"]], employer_ids)
 
 
 def load_donor_links(cursor: Any, df: pd.DataFrame) -> None:
