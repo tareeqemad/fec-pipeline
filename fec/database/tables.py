@@ -151,7 +151,7 @@ def load_leadership(cursor: Any, people: pd.DataFrame, committees: pd.DataFrame)
         is_key_accomplice=people["is_key_accomplice"].eq("true"),
         display_order=pd.to_numeric(people["display_order"]).astype("Int64"),
     )
-    columns = ["committee_id", "is_leader", "is_key_accomplice", "first_name", "last_name"]
+    columns = ["committee_id", "is_leader", "is_key_accomplice", "first_name", "last_name", "city", "state_code"]
     insert_rows(cursor, "leadership", rows[[*columns, "sign", "subtitle", "body_text", "image_path", "display_order"]])
 
 

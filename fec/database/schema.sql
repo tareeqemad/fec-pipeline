@@ -302,6 +302,8 @@ CREATE TABLE leadership (
     is_key_accomplice   BOOLEAN     NOT NULL,
     first_name          TEXT,
     last_name           TEXT        NOT NULL,
+    city                TEXT,
+    state_code          TEXT,
     sign                TEXT,
     subtitle            TEXT,
     body_text           TEXT,
@@ -334,5 +336,6 @@ COMMENT ON COLUMN donor_employments.employer_status IS 'The work status the fili
 COMMENT ON COLUMN donors.donor_key IS 'Donor identity key from the matching process.';
 COMMENT ON COLUMN leadership.is_leader IS 'The person leads this committee.';
 COMMENT ON COLUMN leadership.is_key_accomplice IS 'The key-accomplice card names this committee (NULL committee: the card names none).';
+COMMENT ON COLUMN leadership.state_code IS 'US state of the city; NULL for a city abroad.';
 COMMENT ON COLUMN leadership.sign IS 'Card symbol.';
 COMMENT ON COLUMN leadership.display_order IS 'Card display order.';

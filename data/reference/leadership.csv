@@ -1,169 +1,169 @@
-committee,is_leader,is_key_accomplice,first_name,last_name,sign,subtitle,body_text,image_path,display_order
-DMFI,false,true,Haim,Saban,Ace Spades,Entertainment industry oligarch and major political donor focused on Israel.,Entertainment oligarch (~$3B) and self-described 'one-issue guy on Israel' who is the Democratic Party's key pro-Israel donor and gave $1M to AIPAC's Super PAC in 2022.,/images/people/haim-saban.jpg,1
-,false,true,Jeff,Yass,Ace Hearts,"Hedge Fund Oligarch, Founder of SIG",,/images/people/jeff-yass.jpg,2
-,false,true,Rupert,Murdoch,Ace Diamonds,Founder/Owner of News Corp; Friend/Benefactor of Netanyahu,,/images/people/rupert-murdoch.jpg,3
-ZOA,false,true,Miriam,Adelson,Ace Clubs,Israeli-born Casino Oligarch,"Billionaire Las Vegas Sands shareholder (~$35B) and one of the largest pro-Israel Republican donors, who spent a record $172M in 2020 backing far-right, pro-Israel candidates.",/images/people/miriam-adelson.jpg,4
-,false,true,Jared,Kushner,King Spades,"Son-in-Law of Trump, Family friend of Netanyahu",,/images/people/jared-kushner.jpg,5
-,false,true,Jonathan,Greenblatt,King Hearts,ADL,,/images/people/jonathan-greenblatt.jpg,6
-AIPAC,false,true,Adam,Milstein,King Diamonds,Israeli American Council Founder,"Israeli-American real estate investor and tax-fraud convict who funds Canary Mission and pro-Israel campus groups to intimidate critics of Israel, and is a major AIPAC backer.",/images/people/adam-milstein.jpg,7
-,false,true,Larry,Ellison,King Clubs,Founder of Oracle,,/images/people/larry-ellison.png,8
-,false,true,Charles,Schumer,10 Clubs,"Senator for NY, former Senate Majority Leader",,/images/people/charles-schumer.jpg,9
-ZOA,false,true,Mort,Klein,6 Diamonds,President of the extremist Zionist Organization of America (ZOA).,"President of the extremist Zionist Organization of America (ZOA), who opposes Palestinian statehood and smears critics of Israel as anti-Semites.",/images/people/mort-klein.jpg,10
-,false,true,Jonathan,Gray,Queen Diamonds,President of Blackstone Group,,/images/people/jonathan-gray.jpg,11
-,false,true,David,Ellison,Queen Clubs,"Media Oligarch, Owner of CBS",,/images/people/david-ellison.jpg,12
-AIPAC,false,true,Robert,Kraft,Jack Spades,"Packaging Industry Oligarch, Owner of New England Patriots",Billionaire Kraft Group founder and Patriots owner who donated $1M to AIPAC's Super PAC in 2022 and pledged $20M to fight the BDS movement.,/images/people/robert-kraft.jpg,13
-UDP,false,true,Jan,Koum,Jack Hearts,Co-Founder of WhatsApp and major donor to pro-Israel organizations.,WhatsApp co-founder (~$15B) who made the largest individual 2022 contribution to AIPAC's Super PAC ($2M) and gave millions to the IDF and Israeli settlement groups.,/images/people/jan-koum.jpg,14
-,false,true,Howard,Schultz,Jack Diamonds,Founder of Starbucks,,/images/people/howard-schultz.jpg,15
-DMFI,false,true,Ronald,Lauder,Jack Clubs,Beauty Industry Oligarch,,/images/people/ronald-lauder.jpg,16
-AIPAC,false,true,Paul,Singer,10 Spades,Founder of hedge fund Elliott Management. Major conservative donor and pro-Israel financier.,Elliott Management founder (~$6B) and major conservative donor who funds hawkish pro-Israel think tanks and gave $1M to AIPAC's Super PAC in 2022.,/images/people/paul-singer.jpg,17
-,false,true,Elliot,Brandt,10 Hearts,President of AIPAC,,/images/people/eliot-brandt.jpg,18
-AIPAC,true,false,Elliot,Brandt,10 Hearts,President of AIPAC,,/images/people/eliot-brandt.jpg,18
-,false,true,Mark,Penn,10 Diamonds,Stagwell Group (Israel-Focused Political Operative),,/images/people/mark-penn.jpg,19
-,false,true,Tony,Ressler,Queen Spades,"Private Equity Oligarch, Owner Atlanta Hawks",,/images/people/antony-ressler.jpg,20
-,false,true,John,Hagee,9 Spades,Cornerstone Church and Christians United for Israel,,/images/people/john-hagee.jpg,21
-,false,true,Ronn,Torossian,9 Hearts,5WPR and Betar USA,,/images/people/ron-torrosian.jpg,22
-,false,true,Frank,Luntz,9 Diamonds,Luntz Global,,/images/people/frank-luntz.jpg,23
-AIPAC,false,true,William,Ackman,9 Clubs,Hedge fund billionaire and outspoken pro-Israel political influencer.,"Hedge-fund billionaire (Pershing Square, ~$3.8B) who pressured Harvard and Penn to silence campus criticism of Israel and pushed to blacklist student protesters.",/images/people/bill-ackman.jpg,24
-,false,true,Bari,Weiss,8 Spades,"The Free Press, University of Austin",,/images/people/bari-weiss.jpg,25
-,false,true,Alex,Karp,8 Hearts,Palantir,,/images/people/alex-karp.jpg,26
-,false,true,Mark,Levin,8 Diamonds,Neocon Commentator,,/images/people/mark-levin.jpg,27
-,false,true,Ben,Shapiro,8 Clubs,Daily Wire,,/images/people/ben-shapiro.jpg,28
-,false,true,Michael,Bloomberg,7 Spades,"Former NYC Mayor, Financial Media Oligarch",,/images/people/michael-bloomberg.jpg,29
-,false,true,Joseph,Kahn,7 Hearts,New York Times,,,30
-,false,true,Jordana,Cutler,7 Diamonds,Meta,,/images/people/jordana-cutler.jpg,31
-,false,true,Bill,Kristol,7 Clubs,Neocon Commentator,,/images/people/bill-kristol.jpg,32
-,false,true,Leonid,Radvinsky,6 Spades,Owner of OnlyFans,,/images/people/leonid-radvinsky.jpg,33
-AIPAC,false,true,Brooke,Goldstein,6 Hearts,Lawfare Project Founder,,/images/people/brooke-goldstein.jpg,34
-,false,true,Barry,Sternlicht,Queen Hearts,Founder of Starwood Capital (Hotel Investor),,/images/people/barry-sternlicht.jpg,35
-AIPAC,false,true,Elan,Carr,6 Clubs,CEO of the Israeli American Council,,/images/people/elan-carr.jpg,36
-AIPAC,false,true,Eric,Fingerhut,5 Spades,"Jewish Federation, Previously Hillel, Ohio State Government",,/images/people/eric-fingerhut.jpg,37
-AIPAC,false,true,Mark,Dubowitz,5 Hearts,CEO of FDD,,/images/people/mark-dubowitz.jpg,38
-,false,true,Ike,Perlmutter,5 Diamonds,Former Chairman of Marvel,,,39
-AIPAC,false,true,Daniel,Lubetzky,5 Clubs,Founder of Kind Stacks,,/images/people/daniel-lubetzky.jpg,40
-AIEF,true,false,Stacy,Schusterman,4 Spades,Oil heiress and major donor to pro-Israel political organizations.,Oil heiress (Samson Energy) and AIEF board member who made the largest single 2022 contribution to the Democratic Majority for Israel PAC ($2.5M).,/images/people/stacy-schusterman.jpg,41
-DMFI,false,true,Stacy,Schusterman,4 Spades,Oil heiress and major donor to pro-Israel political organizations.,Oil heiress (Samson Energy) and AIEF board member who made the largest single 2022 contribution to the Democratic Majority for Israel PAC ($2.5M).,/images/people/stacy-schusterman.jpg,41
-,false,true,Leslie,Wexner,4 Hearts,"Founder of Victoria's Secret, Jeffrey Epstein funder",,,42
-,false,true,Ted,Deutch,4 Diamonds,CEO of the American Jewish Committee,,/images/people/ted-deutch.jpg,43
-,false,true,Len,Blavatnik,4 Clubs,"Media Oligarch, Owner of Warner Music",,/images/people/len-blavatnik.png,44
-,false,true,Naty,Saidoff,3 Spades,"Capital Foresight, StandWithUs, and IAC",,/images/people/naty-saidoff.jpg,45
-AIPAC,false,true,Marc,Rowan,3 Hearts,Co-Founder of Apollo Global Management. Billionaire investor and major AIPAC donor.,Apollo Global Management co-founder (~$5.5B) and major AIPAC donor who threatened to cut funding to UPenn unless it suppressed pro-Palestinian campus activism.,/images/people/marc-rowan.jpg,46
-DMFI,true,true,Mark,Mellman,3 Diamonds,Founder of Democratic Majority for Israel (DMFI) and senior Democratic Party strategist.,Head of Democratic Majority for Israel (DMFI) and Democratic strategist who works to keep U.S. Democratic politicians aligned with pro-Israel policies.,/images/people/mark-mellman.jpg,47
-,false,true,Randi,Weingarten,3 Clubs,American Federation of Teachers,,/images/people/randi-weingarten.jpg,48
-,false,true,Laura,Loomer,2 Hearts,Neocon/Israel Activist,,/images/people/laura-loomer.jpg,49
-,false,true,John,Paulson,2 Clubs,Hedge Fund Oligarch,,/images/people/john-paulson.jpg,50
-AIPAC,true,false,Edward,Levy,Joker,Former Head of AIPAC,,/images/people/ed-levy-jr.jpg,51
-UDP,false,true,Edward,Levy,Joker,Former Head of AIPAC,,/images/people/ed-levy-jr.jpg,51
-DMFI,false,true,Gary,Lauder,Joker,Beauty Industry Oligarch,,/images/people/gary-lauder.png,52
-DMFI,false,true,Milton,Cooper,Joker,Chairman of Kimco Realty,,/images/people/milton-cooper.jpg,53
-AIPAC,false,true,Lloyd,Blankfein,Joker,Former CEO of Goldman Sachs,,/images/people/lloyd-blankfein.jpg,54
-AIPAC,true,true,Howard,Kohr,Joker,CEO of AIPAC since 1996 and longtime leader of its political operations.,"CEO of AIPAC since 1996, under whom the group aligned more closely with Israel's far right and planned a $100M campaign to block candidates critical of Israel.",/images/people/howard-kohr.jpg,55
-AIPAC,false,true,Nina,Rosenwald,Joker,"Gatestone Institute, Former AIPAC Board",,/images/people/nina-rosenwald.jpg,56
-,false,true,Antony,Blinken,Joker,"Former Secretary of State, Now at Center for American Progress",,/images/people/antony-blinken.jpg,57
-,false,true,Dana,Bash,Joker,CNN,,/images/people/dana-bash.jpg,58
-,false,true,Daniel,Sundheim,Joker,Hedge Fund Oligarch,,/images/people/daniel-sundheim.jpg,59
-,false,true,Debbie,Wasserman Schultz,Joker,"US Congresswoman, former head of DNC",,/images/people/debbie-wasserman-schultz.jpg,60
-,false,true,Douglas,Feith,Joker,"Neocon, Architect of Iraq War, Now with Hudson Institute",,/images/people/douglas-feith.jpg,61
-,false,true,Jake,Tapper,Joker,CNN,,/images/people/jake-tapper.jpg,62
-,false,true,James,Carafano,Joker,Heritage Foundation,,/images/people/james-carafano.jpg,63
-,false,true,Jeffrey,Epstein,Joker,"Mossad Affiliate, Ran Blackmail Operation for Israel",,/images/people/jeffrey-epstein.jpg,64
-,false,true,Joe,Lonsdale,Joker,"Venture Capitalist, Co-Founder of Palantir",,/images/people/joe-lonsdale.jpg,65
-,false,true,Josh,Wolfe,Joker,Founder/Investor at Lux Capital,,/images/people/josh-wolfe.jpg,66
-,false,true,Keith,Rabois,Joker,Venture Capitalist at Khosla Ventures,,/images/people/keith-rabois.jpg,67
-,false,true,Lachlan,Murdoch,Joker,Chairman of News Corp,,/images/people/lachlan-murdoch.jpg,68
-,false,true,Liora,Reznichenko,Joker,Founder of Stop Antisemitism (Smears Israel critics as Anti-Semites),,/images/people/liora-reznichenko.jpg,69
-,false,true,Matthew,Brooks,Joker,CEO of Republican Jewish Coalition,,/images/people/matthew-brooks.jpg,70
-,false,true,Merav,Ceren,Joker,National Security Council,,/images/people/merav-ceren.jpg,71
-,false,true,Mike,Huckabee,Joker,"US Ambassador to Israel, Christian Zionist",,,72
-,false,true,Noa,Tishby,Joker,Act for Israel,,/images/people/noa-tishby.jpg,73
-,false,true,Robert,Shillman,Joker,Tech Oligarch,,/images/people/robert-shillman.jpg,74
-,false,true,Shari,Redstone,Joker,"Media Heiress, former owner of CBS and Viacom",,/images/people/shari-redstone.jpg,75
-,false,true,Shaun,Maguire Cohn,Joker,"Married into Qualcomm Fortune, Investor",,/images/people/shaun-magurie-cohn.jpg,76
-,false,true,Sheryl,Sandberg,Joker,Former COO of Facebook,,/images/people/sheryl-sandberg.jpg,77
-,false,true,Shlomo,Rechnitz,Joker,Brius Healthcare Services (largest For-Profit Nursing Home Operator in California),,/images/people/shlomo-rechnitz.jpg,78
-AIPAC,false,true,Stephen,Feinberg,Joker,"Private Equity Oligarch, Deputy Secretary of Defense","Deputy Secretary of Defense. Co-Founder and former CEO of Cerberus Capital Management, a private equity firm. Net worth estimated at ~$6bn. Major Republican donor.",/images/people/stephen-feinberg.jpg,79
-,false,true,Stephen,Witkoff,Joker,"Real Estate Investor, Trump Administration Envoy",,/images/people/stephen-witkoff.jpg,80
-AIPAC,true,false,Dennis,Albers,,,,/images/people/dennis-albers.jpg,
-AIPAC,true,false,Ronald,Bakalarz,,,,/images/people/ronald-bakalarz.jpg,
-AIPAC,true,false,Robert,Bassin,,,,/images/people/robert-bassin.jpg,
-AIPAC,true,false,Richard,Bassuk,,,,,
-AIPAC,true,false,Donna,Bender,,,,,
-AIPAC,true,false,Susan L,Bender,,,,,
-DMFI,true,false,Shelley,Berkley,,,,/images/people/shelley-berkley.jpg,
-AIPAC,true,false,Norman,Brownstein,,,,/images/people/norman-brownstein.jpg,
-AIPAC,true,false,Sarit,Catz,,,,,
-DMFI,true,false,Cliff,Chenfeld,,,,,
-AIPAC,true,false,Arne,Christenson,,,,,
-DMFI,true,false,Henry,Cisneros,,,,/images/people/henry-cisneros.jpg,
-AIPAC,true,false,Robert,Cohen,,,,/images/people/robert-cohen.jpg,
-AIEF,true,false,Philip,Darivoff,,,,/images/people/philip-darivoff.jpg,
-AIPAC,true,false,Philip,Darivoff,,,,/images/people/philip-darivoff.jpg,
-AIEF,true,false,Ann,Davis,,,,,
-AIPAC,true,false,Steven,Demby,,,,/images/people/steven-demby.jpg,
-AIEF,true,false,Robert,Diener,,,,,
-AIEF,true,false,Melvin,Dow,,,,,
-AIPAC,true,false,Matthew,Engel,,,,/images/people/matthew-engel.jpg,
-AIEF,true,false,Joseph,Felson,,,,,
-AIPAC,true,false,Marvin,Feuer,,,,,
-AIPAC,true,false,Alan,Franco,,,,,
-AIPAC,true,false,Morton,Fridman,,,,/images/people/morton-fridman.jpg,
-AIEF,true,false,Amy,Friedkin,,,,,
-AIPAC,true,false,Howard,Friedman,,,,/images/people/howard-friedman.jpg,
-AIEF,true,false,Martin,Geller,,,,/images/people/martin-geller.jpg,
-AIEF,true,false,Sander,Gerber,,,,/images/people/sander-gerber.png,
-AIEF,true,false,Richard,Goodman,,,,,
-DMFI,true,false,Archie,Gottesman,,,,/images/people/archie-gottesman.jpg,
-AIEF,true,false,Beryl,Grace,,,,,
-DMFI,true,false,Anton,Gunn,,,,/images/people/anton-gunn.jpg,
-DMFI,true,false,Alma,Hernandez,,,,/images/people/alma-hernandez.jpg,
-AIEF,true,false,Russell,Holdstein,,,,,
-AIPAC,true,false,Bernard,Kaminetsky,,,,,
-AIPAC,true,false,Hilary Smith,Kapner,,,,/images/people/hilary-smith-kapner.jpg,
-AIEF,true,false,Michael,Kassen,,,,,
-AIPAC,true,false,Michael,Kassen,,,,,
-DMFI,true,false,Edward,Kelly,,,,/images/people/edward-kelly.jpg,
-AIPAC,true,false,Suzanne,Kinzer,,,,,
-AIPAC,true,false,Steven,Klinghoffer,,,,,
-AIPAC,true,false,Betsy,Korn,,,,,
-DMFI,true,false,Sam,Lauter,,,,/images/people/sam-lauter.jpg,
-AIPAC,true,false,Alan,Levow,,,,,
-DMFI,true,false,Ann,Lewis,,,,/images/people/ann-lewis.jpg,
-AIPAC,true,false,Yana,Lukeman,,,,,
-AIEF,true,false,Barry,Mannis,,,,,
-AIPAC,true,false,Samantha,Margolis,,,,,
-AIPAC,true,false,Richard,Matros,,,,,
-AIEF,true,false,Lothar,Mayer,,,,,
-AIEF,true,false,Gila,Milstein,,,,,
-AIPAC,true,false,Larry,Mizel,,,,/images/people/larry-mizel.png,
-AIPAC,true,false,Erika,Neuberg,,,,,
-AIPAC,true,false,Yehuda,Neuberger,,,,,
-AIPAC,true,false,Kevin,Pailet,,,,/images/people/kevin-pailet.jpg,
-AIPAC,true,false,Sanford,Perl,,,,/images/people/sanford-perl.jpg,
-AIPAC,true,false,Robert,Pincus,,,,,
-AIPAC,true,false,Lillian,Pinkus,,,,,
-DMFI,true,false,Barry,Porter,,,,,
-DMFI,true,false,Todd,Richman,,,,/images/people/todd-richman.png,
-AIPAC,true,false,Philip,Roberts,,,,,
-AIEF,true,false,Amnon,Rodan,,,,/images/people/amnon-rodan.jpg,
-AIPAC,true,false,Amnon,Rodan,,,,/images/people/amnon-rodan.jpg,
-AIEF,true,false,Lee,Rosenberg,,,,,
-AIPAC,true,false,Lee,Rosenberg,,,,,
-AIPAC,true,false,Mark,Rubin,,,,,
-AIPAC,true,false,Deborah,Rudy,,,,/images/people/deborah-rudy.jpg,
-AIPAC,true,false,Elias,Saratovsky,,,,,
-AIEF,true,false,Gary,Schatsky,,,,,
-AIPAC,true,false,Brian,Shankman,,,,,
-AIPAC,true,false,Bonnie,Siegel,,,,,
-AIEF,true,false,Barry,Silverman,,,,,
-AIEF,true,false,Jeffrey,Snyder,,,,,
-AIPAC,true,false,James,Sprayregen,,,,/images/people/james-sprayregen.jpg,
-DMFI,true,false,Meghan,Stabler,,,,/images/people/meghan-stabler.png,
-AIPAC,true,false,David,Sterling,,,,,
-AIEF,true,false,Donna,Sternberg,,,,/images/people/donna-sternberg.jpg,
-AIEF,true,false,Roselyne,Swig,,,,/images/people/roselyne-swig.jpg,
-AIEF,true,false,Michael,Tuchin,,,,/images/people/michael-tuchin.jpg,
-AIPAC,true,false,Michael,Tuchin,,,,/images/people/michael-tuchin.jpg,
-AIPAC,true,false,David,Victor,,,,,
-DMFI,true,false,Peter,Villegas,,,,/images/people/peter-villegas.png,
-AIPAC,true,false,Alan,Viterbi,,,,,
-AIPAC,true,false,Timothy,Wuliger,,,,,
-AIPAC,true,false,Jan,Zakowski,,,,,
+committee,is_leader,is_key_accomplice,first_name,last_name,city,state_code,sign,subtitle,body_text,image_path,display_order
+DMFI,false,true,Haim,Saban,Los Angeles,CA,Ace Spades,Entertainment industry oligarch and major political donor focused on Israel.,Entertainment oligarch (~$3B) and self-described 'one-issue guy on Israel' who is the Democratic Party's key pro-Israel donor and gave $1M to AIPAC's Super PAC in 2022.,/images/people/haim-saban.jpg,1
+,false,true,Jeff,Yass,Bala Cynwyd,PA,Ace Hearts,"Hedge Fund Oligarch, Founder of SIG",,/images/people/jeff-yass.jpg,2
+,false,true,Rupert,Murdoch,New York,NY,Ace Diamonds,Founder/Owner of News Corp; Friend/Benefactor of Netanyahu,,/images/people/rupert-murdoch.jpg,3
+ZOA,false,true,Miriam,Adelson,Las Vegas,NV,Ace Clubs,Israeli-born Casino Oligarch,"Billionaire Las Vegas Sands shareholder (~$35B) and one of the largest pro-Israel Republican donors, who spent a record $172M in 2020 backing far-right, pro-Israel candidates.",/images/people/miriam-adelson.jpg,4
+,false,true,Jared,Kushner,Sunny Isles Beach,FL,King Spades,"Son-in-Law of Trump, Family friend of Netanyahu",,/images/people/jared-kushner.jpg,5
+,false,true,Jonathan,Greenblatt,New York,NY,King Hearts,ADL,,/images/people/jonathan-greenblatt.jpg,6
+AIPAC,false,true,Adam,Milstein,Encino,CA,King Diamonds,Israeli American Council Founder,"Israeli-American real estate investor and tax-fraud convict who funds Canary Mission and pro-Israel campus groups to intimidate critics of Israel, and is a major AIPAC backer.",/images/people/adam-milstein.jpg,7
+,false,true,Larry,Ellison,Austin,TX,King Clubs,Founder of Oracle,,/images/people/larry-ellison.png,8
+,false,true,Charles,Schumer,New York,NY,10 Clubs,"Senator for NY, former Senate Majority Leader",,/images/people/charles-schumer.jpg,9
+ZOA,false,true,Mort,Klein,New York,NY,6 Diamonds,President of the extremist Zionist Organization of America (ZOA).,"President of the extremist Zionist Organization of America (ZOA), who opposes Palestinian statehood and smears critics of Israel as anti-Semites.",/images/people/mort-klein.jpg,10
+,false,true,Jonathan,Gray,New York,NY,Queen Diamonds,President of Blackstone Group,,/images/people/jonathan-gray.jpg,11
+,false,true,David,Ellison,New York,NY,Queen Clubs,"Media Oligarch, Owner of CBS",,/images/people/david-ellison.jpg,12
+AIPAC,false,true,Robert,Kraft,Foxboro,MA,Jack Spades,"Packaging Industry Oligarch, Owner of New England Patriots",Billionaire Kraft Group founder and Patriots owner who donated $1M to AIPAC's Super PAC in 2022 and pledged $20M to fight the BDS movement.,/images/people/robert-kraft.jpg,13
+UDP,false,true,Jan,Koum,Burlingame,CA,Jack Hearts,Co-Founder of WhatsApp and major donor to pro-Israel organizations.,WhatsApp co-founder (~$15B) who made the largest individual 2022 contribution to AIPAC's Super PAC ($2M) and gave millions to the IDF and Israeli settlement groups.,/images/people/jan-koum.jpg,14
+,false,true,Howard,Schultz,Seattle,WA,Jack Diamonds,Founder of Starbucks,,/images/people/howard-schultz.jpg,15
+DMFI,false,true,Ronald,Lauder,New York,NY,Jack Clubs,Beauty Industry Oligarch,,/images/people/ronald-lauder.jpg,16
+AIPAC,false,true,Paul,Singer,New York,NY,10 Spades,Founder of hedge fund Elliott Management. Major conservative donor and pro-Israel financier.,Elliott Management founder (~$6B) and major conservative donor who funds hawkish pro-Israel think tanks and gave $1M to AIPAC's Super PAC in 2022.,/images/people/paul-singer.jpg,17
+,false,true,Elliot,Brandt,Washington,DC,10 Hearts,President of AIPAC,,/images/people/eliot-brandt.jpg,18
+AIPAC,true,false,Elliot,Brandt,Washington,DC,10 Hearts,President of AIPAC,,/images/people/eliot-brandt.jpg,18
+,false,true,Mark,Penn,New York,NY,10 Diamonds,Stagwell Group (Israel-Focused Political Operative),,/images/people/mark-penn.jpg,19
+,false,true,Tony,Ressler,Los Angeles,CA,Queen Spades,"Private Equity Oligarch, Owner Atlanta Hawks",,/images/people/antony-ressler.jpg,20
+,false,true,John,Hagee,San Antonio,TX,9 Spades,Cornerstone Church and Christians United for Israel,,/images/people/john-hagee.jpg,21
+,false,true,Ronn,Torossian,New York,NY,9 Hearts,5WPR and Betar USA,,/images/people/ron-torrosian.jpg,22
+,false,true,Frank,Luntz,Los Angeles,CA,9 Diamonds,Luntz Global,,/images/people/frank-luntz.jpg,23
+AIPAC,false,true,William,Ackman,New York,NY,9 Clubs,Hedge fund billionaire and outspoken pro-Israel political influencer.,"Hedge-fund billionaire (Pershing Square, ~$3.8B) who pressured Harvard and Penn to silence campus criticism of Israel and pushed to blacklist student protesters.",/images/people/bill-ackman.jpg,24
+,false,true,Bari,Weiss,New York,NY,8 Spades,"The Free Press, University of Austin",,/images/people/bari-weiss.jpg,25
+,false,true,Alex,Karp,Aventura,FL,8 Hearts,Palantir,,/images/people/alex-karp.jpg,26
+,false,true,Mark,Levin,Atlanta,GA,8 Diamonds,Neocon Commentator,,/images/people/mark-levin.jpg,27
+,false,true,Ben,Shapiro,Nashville,TN,8 Clubs,Daily Wire,,/images/people/ben-shapiro.jpg,28
+,false,true,Michael,Bloomberg,New York,NY,7 Spades,"Former NYC Mayor, Financial Media Oligarch",,/images/people/michael-bloomberg.jpg,29
+,false,true,Joseph,Kahn,New York,NY,7 Hearts,New York Times,,,30
+,false,true,Jordana,Cutler,Tel Aviv,,7 Diamonds,Meta,,/images/people/jordana-cutler.jpg,31
+,false,true,Bill,Kristol,Washington,DC,7 Clubs,Neocon Commentator,,/images/people/bill-kristol.jpg,32
+,false,true,Leonid,Radvinsky,Boca Raton,FL,6 Spades,Owner of OnlyFans,,/images/people/leonid-radvinsky.jpg,33
+AIPAC,false,true,Brooke,Goldstein,New York,NY,6 Hearts,Lawfare Project Founder,,/images/people/brooke-goldstein.jpg,34
+,false,true,Barry,Sternlicht,Miami Beach,FL,Queen Hearts,Founder of Starwood Capital (Hotel Investor),,/images/people/barry-sternlicht.jpg,35
+AIPAC,false,true,Elan,Carr,Beverly Hills,CA,6 Clubs,CEO of the Israeli American Council,,/images/people/elan-carr.jpg,36
+AIPAC,false,true,Eric,Fingerhut,Washington,DC,5 Spades,"Jewish Federation, Previously Hillel, Ohio State Government",,/images/people/eric-fingerhut.jpg,37
+AIPAC,false,true,Mark,Dubowitz,Bethesda,MD,5 Hearts,CEO of FDD,,/images/people/mark-dubowitz.jpg,38
+,false,true,Ike,Perlmutter,Palm Beach,FL,5 Diamonds,Former Chairman of Marvel,,,39
+AIPAC,false,true,Daniel,Lubetzky,Austin,TX,5 Clubs,Founder of Kind Stacks,,/images/people/daniel-lubetzky.jpg,40
+AIEF,true,false,Stacy,Schusterman,Tulsa,OK,4 Spades,Oil heiress and major donor to pro-Israel political organizations.,Oil heiress (Samson Energy) and AIEF board member who made the largest single 2022 contribution to the Democratic Majority for Israel PAC ($2.5M).,/images/people/stacy-schusterman.jpg,41
+DMFI,false,true,Stacy,Schusterman,Tulsa,OK,4 Spades,Oil heiress and major donor to pro-Israel political organizations.,Oil heiress (Samson Energy) and AIEF board member who made the largest single 2022 contribution to the Democratic Majority for Israel PAC ($2.5M).,/images/people/stacy-schusterman.jpg,41
+,false,true,Leslie,Wexner,New Albany,OH,4 Hearts,"Founder of Victoria's Secret, Jeffrey Epstein funder",,,42
+,false,true,Ted,Deutch,New York,NY,4 Diamonds,CEO of the American Jewish Committee,,/images/people/ted-deutch.jpg,43
+,false,true,Len,Blavatnik,New York,NY,4 Clubs,"Media Oligarch, Owner of Warner Music",,/images/people/len-blavatnik.png,44
+,false,true,Naty,Saidoff,Los Angeles,CA,3 Spades,"Capital Foresight, StandWithUs, and IAC",,/images/people/naty-saidoff.jpg,45
+AIPAC,false,true,Marc,Rowan,New York,NY,3 Hearts,Co-Founder of Apollo Global Management. Billionaire investor and major AIPAC donor.,Apollo Global Management co-founder (~$5.5B) and major AIPAC donor who threatened to cut funding to UPenn unless it suppressed pro-Palestinian campus activism.,/images/people/marc-rowan.jpg,46
+DMFI,true,true,Mark,Mellman,Washington,DC,3 Diamonds,Founder of Democratic Majority for Israel (DMFI) and senior Democratic Party strategist.,Head of Democratic Majority for Israel (DMFI) and Democratic strategist who works to keep U.S. Democratic politicians aligned with pro-Israel policies.,/images/people/mark-mellman.jpg,47
+,false,true,Randi,Weingarten,Washington,DC,3 Clubs,American Federation of Teachers,,/images/people/randi-weingarten.jpg,48
+,false,true,Laura,Loomer,Vero Beach,FL,2 Hearts,Neocon/Israel Activist,,/images/people/laura-loomer.jpg,49
+,false,true,John,Paulson,Jersey City,NJ,2 Clubs,Hedge Fund Oligarch,,/images/people/john-paulson.jpg,50
+AIPAC,true,false,Edward,Levy,Birmingham,MI,Joker,Former Head of AIPAC,,/images/people/ed-levy-jr.jpg,51
+UDP,false,true,Edward,Levy,Birmingham,MI,Joker,Former Head of AIPAC,,/images/people/ed-levy-jr.jpg,51
+DMFI,false,true,Gary,Lauder,Garden City,NY,Joker,Beauty Industry Oligarch,,/images/people/gary-lauder.png,52
+DMFI,false,true,Milton,Cooper,Old Westbury,NY,Joker,Chairman of Kimco Realty,,/images/people/milton-cooper.jpg,53
+AIPAC,false,true,Lloyd,Blankfein,Bridgehampton,NY,Joker,Former CEO of Goldman Sachs,,/images/people/lloyd-blankfein.jpg,54
+AIPAC,true,true,Howard,Kohr,Washington,DC,Joker,CEO of AIPAC since 1996 and longtime leader of its political operations.,"CEO of AIPAC since 1996, under whom the group aligned more closely with Israel's far right and planned a $100M campaign to block candidates critical of Israel.",/images/people/howard-kohr.jpg,55
+AIPAC,false,true,Nina,Rosenwald,East Hampton,NY,Joker,"Gatestone Institute, Former AIPAC Board",,/images/people/nina-rosenwald.jpg,56
+,false,true,Antony,Blinken,Washington,DC,Joker,"Former Secretary of State, Now at Center for American Progress",,/images/people/antony-blinken.jpg,57
+,false,true,Dana,Bash,Washington,DC,Joker,CNN,,/images/people/dana-bash.jpg,58
+,false,true,Daniel,Sundheim,New York,NY,Joker,Hedge Fund Oligarch,,/images/people/daniel-sundheim.jpg,59
+,false,true,Debbie,Wasserman Schultz,Sunrise,FL,Joker,"US Congresswoman, former head of DNC",,/images/people/debbie-wasserman-schultz.jpg,60
+,false,true,Douglas,Feith,Washington,DC,Joker,"Neocon, Architect of Iraq War, Now with Hudson Institute",,/images/people/douglas-feith.jpg,61
+,false,true,Jake,Tapper,Washington,DC,Joker,CNN,,/images/people/jake-tapper.jpg,62
+,false,true,James,Carafano,Washington,DC,Joker,Heritage Foundation,,/images/people/james-carafano.jpg,63
+,false,true,Jeffrey,Epstein,Palm Beach,FL,Joker,"Mossad Affiliate, Ran Blackmail Operation for Israel",,/images/people/jeffrey-epstein.jpg,64
+,false,true,Joe,Lonsdale,Austin,TX,Joker,"Venture Capitalist, Co-Founder of Palantir",,/images/people/joe-lonsdale.jpg,65
+,false,true,Josh,Wolfe,New York,NY,Joker,Founder/Investor at Lux Capital,,/images/people/josh-wolfe.jpg,66
+,false,true,Keith,Rabois,Menlo Park,CA,Joker,Venture Capitalist at Khosla Ventures,,/images/people/keith-rabois.jpg,67
+,false,true,Lachlan,Murdoch,New York,NY,Joker,Chairman of News Corp,,/images/people/lachlan-murdoch.jpg,68
+,false,true,Liora,Reznichenko,Wilmington,DE,Joker,Founder of Stop Antisemitism (Smears Israel critics as Anti-Semites),,/images/people/liora-reznichenko.jpg,69
+,false,true,Matthew,Brooks,Washington,DC,Joker,CEO of Republican Jewish Coalition,,/images/people/matthew-brooks.jpg,70
+,false,true,Merav,Ceren,Washington,DC,Joker,National Security Council,,/images/people/merav-ceren.jpg,71
+,false,true,Mike,Huckabee,Jerusalem,,Joker,"US Ambassador to Israel, Christian Zionist",,,72
+,false,true,Noa,Tishby,Culver City,CA,Joker,Act for Israel,,/images/people/noa-tishby.jpg,73
+,false,true,Robert,Shillman,Rancho Santa Fe,CA,Joker,Tech Oligarch,,/images/people/robert-shillman.jpg,74
+,false,true,Shari,Redstone,Herzliya,,Joker,"Media Heiress, former owner of CBS and Viacom",,/images/people/shari-redstone.jpg,75
+,false,true,Shaun,Maguire Cohn,Menlo Park,CA,Joker,"Married into Qualcomm Fortune, Investor",,/images/people/shaun-magurie-cohn.jpg,76
+,false,true,Sheryl,Sandberg,San Francisco,CA,Joker,Former COO of Facebook,,/images/people/sheryl-sandberg.jpg,77
+,false,true,Shlomo,Rechnitz,Los Angeles,CA,Joker,Brius Healthcare Services (largest For-Profit Nursing Home Operator in California),,/images/people/shlomo-rechnitz.jpg,78
+AIPAC,false,true,Stephen,Feinberg,Washington,DC,Joker,"Private Equity Oligarch, Deputy Secretary of Defense","Deputy Secretary of Defense. Co-Founder and former CEO of Cerberus Capital Management, a private equity firm. Net worth estimated at ~$6bn. Major Republican donor.",/images/people/stephen-feinberg.jpg,79
+,false,true,Stephen,Witkoff,Washington,DC,Joker,"Real Estate Investor, Trump Administration Envoy",,/images/people/stephen-witkoff.jpg,80
+AIPAC,true,false,Dennis,Albers,Aspen,CO,,,,/images/people/dennis-albers.jpg,
+AIPAC,true,false,Ronald,Bakalarz,Aventura,FL,,,,/images/people/ronald-bakalarz.jpg,
+AIPAC,true,false,Robert,Bassin,Rockville,MD,,,,/images/people/robert-bassin.jpg,
+AIPAC,true,false,Richard,Bassuk,Scarsdale,NY,,,,,
+AIPAC,true,false,Donna,Bender,Encino,CA,,,,,
+AIPAC,true,false,Susan L,Bender,Houston,TX,,,,,
+DMFI,true,false,Shelley,Berkley,Las Vegas,NV,,,,/images/people/shelley-berkley.jpg,
+AIPAC,true,false,Norman,Brownstein,Denver,CO,,,,/images/people/norman-brownstein.jpg,
+AIPAC,true,false,Sarit,Catz,Basking Ridge,NJ,,,,,
+DMFI,true,false,Cliff,Chenfeld,New York,NY,,,,,
+AIPAC,true,false,Arne,Christenson,Oakton,VA,,,,,
+DMFI,true,false,Henry,Cisneros,San Antonio,TX,,,,/images/people/henry-cisneros.jpg,
+AIPAC,true,false,Robert,Cohen,Larchmont,NY,,,,/images/people/robert-cohen.jpg,
+AIEF,true,false,Philip,Darivoff,Short Hills,NJ,,,,/images/people/philip-darivoff.jpg,
+AIPAC,true,false,Philip,Darivoff,Short Hills,NJ,,,,/images/people/philip-darivoff.jpg,
+AIEF,true,false,Ann,Davis,Atlanta,GA,,,,,
+AIPAC,true,false,Steven,Demby,Denver,CO,,,,/images/people/steven-demby.jpg,
+AIEF,true,false,Robert,Diener,Surfside,FL,,,,,
+AIEF,true,false,Melvin,Dow,Houston,TX,,,,,
+AIPAC,true,false,Matthew,Engel,Bronx,NY,,,,/images/people/matthew-engel.jpg,
+AIEF,true,false,Joseph,Felson,Beverly Hills,CA,,,,,
+AIPAC,true,false,Marvin,Feuer,Bethesda,MD,,,,,
+AIPAC,true,false,Alan,Franco,Metairie,LA,,,,,
+AIPAC,true,false,Morton,Fridman,Teaneck,NJ,,,,/images/people/morton-fridman.jpg,
+AIEF,true,false,Amy,Friedkin,San Francisco,CA,,,,,
+AIPAC,true,false,Howard,Friedman,Baltimore,MD,,,,/images/people/howard-friedman.jpg,
+AIEF,true,false,Martin,Geller,New York,NY,,,,/images/people/martin-geller.jpg,
+AIEF,true,false,Sander,Gerber,New York,NY,,,,/images/people/sander-gerber.png,
+AIEF,true,false,Richard,Goodman,Oakland,CA,,,,,
+DMFI,true,false,Archie,Gottesman,New York,NY,,,,/images/people/archie-gottesman.jpg,
+AIEF,true,false,Beryl,Grace,Atherton,CA,,,,,
+DMFI,true,false,Anton,Gunn,Columbia,SC,,,,/images/people/anton-gunn.jpg,
+DMFI,true,false,Alma,Hernandez,Tucson,AZ,,,,/images/people/alma-hernandez.jpg,
+AIEF,true,false,Russell,Holdstein,Kentfield,CA,,,,,
+AIPAC,true,false,Bernard,Kaminetsky,Boca Raton,FL,,,,,
+AIPAC,true,false,Hilary Smith,Kapner,Bethesda,MD,,,,/images/people/hilary-smith-kapner.jpg,
+AIEF,true,false,Michael,Kassen,Westport,CT,,,,,
+AIPAC,true,false,Michael,Kassen,Westport,CT,,,,,
+DMFI,true,false,Edward,Kelly,Washington,DC,,,,/images/people/edward-kelly.jpg,
+AIPAC,true,false,Suzanne,Kinzer,Silver Spring,MD,,,,,
+AIPAC,true,false,Steven,Klinghoffer,Short Hills,NJ,,,,,
+AIPAC,true,false,Betsy,Korn,Pompano Beach,FL,,,,,
+DMFI,true,false,Sam,Lauter,Oakland,CA,,,,/images/people/sam-lauter.jpg,
+AIPAC,true,false,Alan,Levow,Atlanta,GA,,,,,
+DMFI,true,false,Ann,Lewis,Chevy Chase,MD,,,,/images/people/ann-lewis.jpg,
+AIPAC,true,false,Yana,Lukeman,New York,NY,,,,,
+AIEF,true,false,Barry,Mannis,Commack,NY,,,,,
+AIPAC,true,false,Samantha,Margolis,Washington,DC,,,,,
+AIPAC,true,false,Richard,Matros,Newport Beach,CA,,,,,
+AIEF,true,false,Lothar,Mayer,Boca Raton,FL,,,,,
+AIEF,true,false,Gila,Milstein,Encino,CA,,,,,
+AIPAC,true,false,Larry,Mizel,Denver,CO,,,,/images/people/larry-mizel.png,
+AIPAC,true,false,Erika,Neuberg,Chandler,AZ,,,,,
+AIPAC,true,false,Yehuda,Neuberger,Baltimore,MD,,,,,
+AIPAC,true,false,Kevin,Pailet,Dallas,TX,,,,/images/people/kevin-pailet.jpg,
+AIPAC,true,false,Sanford,Perl,Glencoe,IL,,,,/images/people/sanford-perl.jpg,
+AIPAC,true,false,Robert,Pincus,Wilmington,DE,,,,,
+AIPAC,true,false,Lillian,Pinkus,Dallas,TX,,,,,
+DMFI,true,false,Barry,Porter,Los Angeles,CA,,,,,
+DMFI,true,false,Todd,Richman,Old Westbury,NY,,,,/images/people/todd-richman.png,
+AIPAC,true,false,Philip,Roberts,Seattle,WA,,,,,
+AIEF,true,false,Amnon,Rodan,Oakland,CA,,,,/images/people/amnon-rodan.jpg,
+AIPAC,true,false,Amnon,Rodan,Oakland,CA,,,,/images/people/amnon-rodan.jpg,
+AIEF,true,false,Lee,Rosenberg,Chicago,IL,,,,,
+AIPAC,true,false,Lee,Rosenberg,Chicago,IL,,,,,
+AIPAC,true,false,Mark,Rubin,Palm Beach Gardens,FL,,,,,
+AIPAC,true,false,Deborah,Rudy,Austin,TX,,,,/images/people/deborah-rudy.jpg,
+AIPAC,true,false,Elias,Saratovsky,Bethesda,MD,,,,,
+AIEF,true,false,Gary,Schatsky,New York,NY,,,,,
+AIPAC,true,false,Brian,Shankman,Cabin John,MD,,,,,
+AIPAC,true,false,Bonnie,Siegel,Leawood,KS,,,,,
+AIEF,true,false,Barry,Silverman,Aventura,FL,,,,,
+AIEF,true,false,Jeffrey,Snyder,Boca Raton,FL,,,,,
+AIPAC,true,false,James,Sprayregen,Glencoe,IL,,,,/images/people/james-sprayregen.jpg,
+DMFI,true,false,Meghan,Stabler,West Hollywood,CA,,,,/images/people/meghan-stabler.png,
+AIPAC,true,false,David,Sterling,Jericho,NY,,,,,
+AIEF,true,false,Donna,Sternberg,New York,NY,,,,/images/people/donna-sternberg.jpg,
+AIEF,true,false,Roselyne,Swig,San Francisco,CA,,,,/images/people/roselyne-swig.jpg,
+AIEF,true,false,Michael,Tuchin,Los Angeles,CA,,,,/images/people/michael-tuchin.jpg,
+AIPAC,true,false,Michael,Tuchin,Los Angeles,CA,,,,/images/people/michael-tuchin.jpg,
+AIPAC,true,false,David,Victor,Bloomfield Township,MI,,,,,
+DMFI,true,false,Peter,Villegas,Rancho Cucamonga,CA,,,,/images/people/peter-villegas.png,
+AIPAC,true,false,Alan,Viterbi,La Jolla,CA,,,,,
+AIPAC,true,false,Timothy,Wuliger,Moreland Hills,OH,,,,,
+AIPAC,true,false,Jan,Zakowski,Los Angeles,CA,,,,,

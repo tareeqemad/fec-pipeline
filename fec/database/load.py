@@ -115,6 +115,7 @@ def check_leadership(people: pd.DataFrame) -> None:
         ("is_key_accomplice is true or false", ~accomplice.isin(["true", "false"])),
         ("each person is a leader or a key accomplice", leader.eq("false") & accomplice.eq("false")),
         ("the committee is empty or one of data/reference/committees.csv", ~people["committee"].isin(known)),
+        ("the state is empty or a US state", ~people["state_code"].isin(common.US_STATES | {""})),
     )
     issues = [f"{message}: not for {names[invalid].tolist()}" for message, invalid in checks if invalid.any()]
     if issues:
