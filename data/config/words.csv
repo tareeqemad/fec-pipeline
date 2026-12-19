@@ -1450,3 +1450,4 @@ address_trust,verified,publish,"moved from code, 2026-12-16: the address_trust o
 address_trust,grounded,publish,
 address_trust,corroborated,withhold,
 address_trust,uncorroborated,withhold,
+not_contribution_lines,15,,"FEC line 15, offsets to operating expenditures: a candidate's committee paying back the conduit's processing fee, no gift; pull.py saves none (the owner, 2026-12-19)"

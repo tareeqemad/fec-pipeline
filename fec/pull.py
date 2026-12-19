@@ -48,8 +48,9 @@ SOURCE_FIELDS = {
     "fec_contributor_id": "contributor_id",
     "fec_image_number": "image_number",
 }
-FIELDS = RAW_FIELDS + list(SOURCE_FIELDS.values())  # what the API is asked for
+FIELDS = [*RAW_FIELDS, *SOURCE_FIELDS.values(), "line_number"]  # what the API is asked for
 COLUMNS = RAW_FIELDS + list(SOURCE_FIELDS)  # the columns of contributions.csv
+NOT_CONTRIBUTION_LINES = common.get_words("not_contribution_lines")
 REPLACED_COLUMNS = ["old_sub_id", "new_sub_id", "committee_id", "period", "transaction_id", "replaced_on"]
 
 
@@ -94,7 +95,10 @@ def pull_committee(committee_id: str, period: int) -> None:
         drop_replaced(committee_id, period, current_ids)
     else:
         logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), filings_in_period)
-    summary = f"new={counts['new']:,} skipped={counts['skipped']:,} no_sub_id={counts['no_sub_id']:,}"
+    summary = (
+        f"new={counts['new']:,} skipped={counts['skipped']:,} "
+        f"not_a_gift={counts['not_a_gift']:,} no_sub_id={counts['no_sub_id']:,}"
+    )
     logger.info(
         "[DONE] %s / %s: %s pages=%s file=%s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
     )
@@ -206,7 +210,7 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
 
 def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
     """Append new filings; return counts, listed IDs, the FEC's count."""
-    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
+    counts = {"new": 0, "skipped": 0, "not_a_gift": 0, "no_sub_id": 0, "pages": 0}
     current_ids, filings_in_period = set(), None
     with open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
         writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
@@ -233,7 +237,9 @@ def _write_page(
             counts["no_sub_id"] += 1
             continue
         current_ids.add(sub_id)
-        if sub_id in known:
+        if str(result.get("line_number") or "") in NOT_CONTRIBUTION_LINES:
+            counts["not_a_gift"] += 1
+        elif sub_id in known:
             counts["skipped"] += 1
         else:
             known.add(sub_id)
