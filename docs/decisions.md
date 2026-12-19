@@ -236,8 +236,8 @@ What holds:
   split a donor (FRIEDMAN, HOWARD). That rule split 262 donors (666 filings, $7.29M).
   [No join without proof](decisions_archive.md#no-join-without-proof-2026-12-14),
   [How rare a name is](decisions_archive.md#how-rare-a-name-is-the-census-not-this-file-2026-12-15).
-- **Proof proves one person** (`share_proof`, 2026-12-16, branch 19, the one definition matching, the proposals and
-  `changes.py` read): a street is proof (read by `get_street_reading`; a street without its type is the street
+- **Proof proves one person** (`rank_proof`, 2026-12-16, branch 19, the one definition matching and the proposals
+  read, and `changes.py` through `share_proof`): a street is proof (read by `get_street_reading`; a street without its type is the street
   with it; a house number alone is not); a ZIP5 is proof unless the sides file two different first names and each
   files a street in that ZIP5 the other does not; an employer is proof only when the sides also share a state (a
   large bank or a short name is many people). That split 180 donors (2,833 filings, $14.05M), 173 of them joined
@@ -329,7 +329,7 @@ What holds:
 - The loader does not clean (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. It reads
   them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches keys,
   inserts, checks the totals and commits. A loader step that changes a value means the cleaning is not finished.
-  The one exception is the display capitals (`case_name` at insert): four stages read the cleaned file's uppercase
+  The one exception is the display capitals (`display_case.get_display_case` at insert): four stages read the cleaned file's uppercase
   text, and the geocode cache is keyed by it (3 of 19,308 keys would still be found cased).
   [Branch 26: the loader does not clean](decisions_archive.md#branch-26-the-loader-does-not-clean-2026-12-16).
 - One transaction, no staging table, `insert_rows` for every table; each ID is the row number after sorting by the
@@ -1203,3 +1203,24 @@ of a first name (the pairs of `different_first_names`) are two people unless a r
 one house or one firm is no such record. The three `merge_keys` rows of the six fixes went, and so did the three
 `donor_name` rows that read the forms as slips; `separate` rows keep GABRIEL, GABRIELE and GABRIELLE GROSSMAN apart,
 and JESSE and JESSIE DUCKER, and JESSE and JESSIE KLEIN. Measured: 4 filings ($2,800) take a key of their own.
+
+## Same output, plainer code (2026-12-19)
+
+The repetition, structure, complexity and names the five engineers found, cleaned without changing one byte of
+the cleaned files, the reports or the loaded database (each step run on the whole file with main's key cache, then
+`changes.py --base main`: "No change."; `changes.csv` against five older commits of main, with joins, splits and
+renames, equal to main's `changes.py`; the database dumped after both loads, equal but for the load time).
+
+- One reader of the hold rows (`keys.find_held_keys`, `keys.find_held_filings`): `geocode.py`, `changes.py` and the
+  loader no longer build the whole identity rules, and only `clean.py` logs the proposals it skips.
+- Imports run one way: the gates are `fec/gates.py`, the five rule paths `paths.RULE_FILE_PATHS`, the geocode cache
+  as `clean.py` reads it `fec/map_points.py`.
+- No key is joined with "|" and split again inside one step, except the geocode cache key, which is how the cache
+  stores an address (`common.split_address_key` beside `join_address_key`). `changes.py` groups each side by donor
+  once. The rule files' columns are tuples.
+- Names: `read_env_file`, `read_name_parts`, `get_employer_key`, `get_employer_spelling`, "donor rows", abroad not
+  foreign, `check_` for every stop on a fault, `display_case.get_display_case`; the columns written to files and the
+  SQL schema keep their names.
+- Left for the owner: the two lists of name endings, the "filed most" tie-break written four ways, the two slip
+  thresholds, the organization key without `&`, and the UnionFind root that names a new group's key (changing it
+  renames new keys). Lines in `fec/`: 5,218 before, 5,316 after (the rule columns as tuples take 50).

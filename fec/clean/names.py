@@ -57,7 +57,7 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     """Write each filing's name, name boxes and entity type."""
     filed_type = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
     boxes = zip(*(common.uppercase_series(df[column]) for column in _NAME_COLUMNS), filed_type, strict=True)
-    read = pd.DataFrame([_read_filed_name(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
+    read = pd.DataFrame([_read_name_boxes(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
     by_name = read["contributor_name"].map(name_rules.by_name)
     reviewed = df["sub_id"].map(name_rules.by_sub_id).combine_first(by_name).dropna()
     reviewed_name = reviewed.map(lambda rule: rule.name)
@@ -75,7 +75,7 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     df["contributor_first_name"] = read["contributor_first_name"].where(person, "").replace("", np.nan)
 
 
-def _read_filed_name(name: str, first: str, last: str, filed_type: object) -> tuple[str, str, str]:
+def _read_name_boxes(name: str, first: str, last: str, filed_type: object) -> tuple[str, str, str]:
     """Read a filed name and boxes by the FEC type."""
     if filed_type == "INDIVIDUAL":
         return read_name(name, first, last)
@@ -165,7 +165,7 @@ def _shorten_committee_name(name: str) -> str:
 
 def _name_businesses(names: pd.Series, kinds: pd.Series, company_names: work.CompanyNames) -> pd.Series:
     """Return organizations' and committees' reviewed names."""
-    keys = names.map(work.make_employer_rule_key)
+    keys = names.map(work.get_employer_key)
     organizations = set(keys[kinds.eq("ORGANIZATION")])
     named = [
         _name_business(name, kind, key in organizations, company_names)
@@ -177,8 +177,8 @@ def _name_businesses(names: pd.Series, kinds: pd.Series, company_names: work.Com
 def _name_business(name: str, kind: str, organization: bool, company_names: work.CompanyNames) -> str:
     """Return one organization's or committee's reviewed name."""
     if organization:
-        return work.get_reviewed_employer_name(name, company_names) or name
-    reviewed = work.get_documented_employer_name(name, company_names)
+        return work.get_employer_spelling(name, company_names) or name
+    reviewed = work.find_reviewed_employer_name(name, company_names)
     if reviewed is not None:
         return reviewed or name
     if kind == "COMMITTEE/PAC" and not _FOR_STATE_RE.search(name):

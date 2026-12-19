@@ -5,9 +5,7 @@ import re
 from fec import common
 
 DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
-ORDINAL_RE = re.compile(
-    r"^(\d+)(" + "|".join(sorted(set(common.get_word_map("address_ordinal_ending").values()))) + r")$"
-)
+ORDINAL_RE = re.compile(r"^(\d+)(" + common.ORDINAL_ENDING + r")$")
 CASED_PREFIX_RE = re.compile("(" + "|".join(common.get_ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
 APOSTROPHE_PREFIX_RE = re.compile(r"^(" + "|".join(common.get_ordered_words("apostrophe_name_prefixes")) + r")'([a-z])")
 SPELLINGS = common.get_word_map("display_names")
@@ -23,7 +21,7 @@ CASED_COLUMNS = {
 }
 
 
-def case_name(name: object) -> object:
+def get_display_case(name: object) -> object:
     """Write a stored name in normal capitals."""
     if not isinstance(name, str) or not name.strip():
         return name

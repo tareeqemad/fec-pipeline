@@ -6,7 +6,7 @@ import pandas as pd
 from psycopg2.extras import execute_values
 
 from fec import common, paths
-from fec.database import display_names
+from fec.database import display_case
 
 ROWS_PER_STATEMENT = 5000
 
@@ -36,8 +36,8 @@ REFERENCE_TABLES = {
 }
 
 
-def load_lookups(cursor: Any, df: pd.DataFrame) -> pd.DataFrame:
-    """Load occupation categories and committees; return the committees."""
+def load_categories_and_committees(cursor: Any, df: pd.DataFrame) -> pd.DataFrame:
+    """Load categories and committees; set their IDs; return committees."""
     names = pd.DataFrame({"name": df["occupation_category"].dropna().unique()})
     categories = number_rows(names, ["name"], "occupation_category_id")
     insert_rows(cursor, "occupation_categories", categories)
@@ -59,8 +59,8 @@ def number_rows(frame: pd.DataFrame, key: list[str], id_column: str) -> pd.DataF
 def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
     """Insert a frame into a table, names in normal capitals."""
     rows = frame.copy(deep=False)
-    for column in display_names.CASED_COLUMNS.get(table, ()):
-        rows[column] = rows[column].map(display_names.case_name)
+    for column in display_case.CASED_COLUMNS.get(table, ()):
+        rows[column] = rows[column].map(display_case.get_display_case)
     values = rows.astype(object).where(rows.notna(), None).itertuples(index=False, name=None)
     sql = f"INSERT INTO {table} ({', '.join(rows.columns)}) VALUES %s"
     execute_values(cursor, sql, values, page_size=ROWS_PER_STATEMENT)
@@ -75,7 +75,7 @@ def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:
 
 
 def load_donors(cursor: Any, df: pd.DataFrame) -> None:
-    """Load each donor; a hold group takes its latest name."""
+    """Load donors (a hold group: latest name); set donor_id."""
     latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
     donors = number_rows(latest[["donor_key", "entity_type", *names]].rename(columns=names), ["donor_key"], "donor_id")
@@ -84,7 +84,7 @@ def load_donors(cursor: Any, df: pd.DataFrame) -> None:
 
 
 def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
-    """Load each donor and office address once; return them."""
+    """Load every address once; set address_id; return the rows."""
     address = list(common.ADDRESS_TABLE_COLUMNS)
     columns = [*address, *common.POINT_COLUMNS]
     filed = df[[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]].set_axis(columns, axis=1)
@@ -97,7 +97,7 @@ def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.D
 
 
 def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address_rows: pd.DataFrame) -> None:
-    """Load the companies with their primary office."""
+    """Load companies with their primary office; set employer IDs."""
     address = list(common.ADDRESS_TABLE_COLUMNS)
     offices = offices.assign(address_id=find_ids(offices[address], address_rows[[*address, "address_id"]]))
     employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
@@ -109,7 +109,7 @@ def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address
 
 
 def load_donor_links(cursor: Any, df: pd.DataFrame) -> None:
-    """Load each donor's addresses and employments."""
+    """Load donor addresses and employments; set their IDs."""
     link = ["donor_id", "address_id"]
     links = number_rows(df[link].drop_duplicates(), link, "donor_address_id")
     insert_rows(cursor, "donor_addresses", links)

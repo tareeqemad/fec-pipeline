@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec import common, paths, rules
+from fec import common, paths
 
 logger = common.get_logger(__name__)
 
@@ -25,7 +25,7 @@ USER_AGENT = "fec-pull/1.0"
 REQUESTS_PER_MINUTE = "15"  # unless FEC_RPM says otherwise
 _last_request = float("-inf")  # when the last request started
 
-RAW_FIELDS = [
+FILING_FIELDS = [
     "sub_id",
     "transaction_id",
     "two_year_transaction_period",
@@ -44,14 +44,14 @@ RAW_FIELDS = [
     "contribution_receipt_amount",
 ]
 # What the donor filed, which an amendment may change.
-DONOR_BOXES = [column for column in RAW_FIELDS if column.startswith("contributor_")]
+DONOR_BOXES = [column for column in FILING_FIELDS if column.startswith("contributor_")]
 SOURCE_FIELDS = {
     "fec_entity_type": "entity_type",
     "fec_contributor_id": "contributor_id",
     "fec_image_number": "image_number",
 }
-FIELDS = RAW_FIELDS + list(SOURCE_FIELDS.values())  # what the API is asked for
-COLUMNS = RAW_FIELDS + list(SOURCE_FIELDS)  # the columns of contributions.csv
+API_FIELDS = FILING_FIELDS + list(SOURCE_FIELDS.values())  # what the API is asked for
+RAW_COLUMNS = FILING_FIELDS + list(SOURCE_FIELDS)  # the columns of contributions.csv
 REPLACED_COLUMNS = ["old_sub_id", "new_sub_id", "committee_id", "period", "transaction_id", "replaced_on"]
 
 
@@ -68,7 +68,7 @@ def main() -> None:
     full_help = "Read the whole period, to find filings the FEC re-issued or added late (default: the newest only)."
     parser.add_argument("--full", action="store_true", help=full_help)
     args = parser.parse_args()
-    common.load_env()
+    common.read_env_file()
 
     committee_id = args.committee_id.strip().upper()
     if committee_id not in common.map_committee_names():
@@ -143,7 +143,7 @@ def _build_query(committee_id: str, period: int) -> dict:
         "two_year_transaction_period": period,
         "sort": "-contribution_receipt_date",
         "per_page": PER_PAGE,
-        "fields": ",".join(FIELDS),
+        "fields": ",".join(API_FIELDS),
     }
 
 
@@ -153,7 +153,7 @@ def read_saved_dates(committee_id: str, period: int) -> dict[str, str]:
         return {}
     with open(paths.RAW_FILINGS, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
-        if reader.fieldnames != COLUMNS:
+        if reader.fieldnames != RAW_COLUMNS:
             raise PullError(f"{paths.RAW_FILINGS} has other columns than a pulled row: {reader.fieldnames}")
         rows = list(reader)
     _check_rows_are_whole(rows)
@@ -254,7 +254,7 @@ def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> t
     counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
     current_ids, filings_in_period = set(), None
     with open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
-        writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
+        writer = csv.DictWriter(handle, fieldnames=RAW_COLUMNS, lineterminator="\n")
         if handle.tell() == 0:
             writer.writeheader()
         for page in pages:
@@ -290,7 +290,7 @@ def build_raw_row(sub_id: str, result: dict) -> dict:
     """Build the raw row of one filing."""
     filed_date = str(result.get("contribution_receipt_date") or "")
     return (
-        {field: result.get(field) for field in RAW_FIELDS}
+        {field: result.get(field) for field in FILING_FIELDS}
         | {
             "sub_id": sub_id,
             "contribution_receipt_date": filed_date[:10] if filed_date.strip() else None,
@@ -335,14 +335,14 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     filed = {row["sub_id"]: [row[column] for column in DONOR_BOXES] for row in in_period}
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
     _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
-    common.write_rows_atomic(paths.RAW_FILINGS, COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
+    common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
 
 def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
     """Point rule rows and key cache at replacing filings."""
-    for path in [*rules.find_rule_paths(), paths.DONOR_KEYS_CACHE]:
+    for path in [*paths.RULE_FILE_PATHS, paths.DONOR_KEYS_CACHE]:
         if not path.exists():
             continue
         rows = common.read_rows(path)

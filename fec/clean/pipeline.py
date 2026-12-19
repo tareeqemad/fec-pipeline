@@ -8,7 +8,7 @@ from itertools import combinations
 
 import pandas as pd
 
-from fec import common, geocode, paths, rules
+from fec import common, gates, map_points, paths, rules
 from fec.clean import addresses, names, work
 from fec.match import donor_names, phases, proof
 
@@ -16,7 +16,7 @@ logger = common.get_logger(__name__)
 
 _WORKING_COLUMNS = ("contributor_name", "_generational_suffix")
 
-REPORT_COLUMNS = [
+EMPLOYER_SPELLINGS_COLUMNS = [
     "kind",
     "name_a",
     "name_b",
@@ -35,14 +35,12 @@ REPORT_COLUMNS = [
     "anchor_sub_id",
 ]
 FEC_EMPLOYER_LENGTH = 38
-# A filing dated further ahead than this stops the run.
-MOST_DAYS_DATED_AHEAD = 60
 
 
 def main() -> None:
     """Clean the raw filings, check them and save."""
     start = time.perf_counter()
-    common.load_env()
+    common.read_env_file()
     if not paths.RAW_FILINGS.exists():
         logger.error("%s is missing: run python pull.py first.", paths.RAW_FILINGS)
         raise SystemExit(1)
@@ -50,10 +48,13 @@ def main() -> None:
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     with common.stop_on_value_error(logger):
         reviewed_rules = rules.read_rules()
-        output, unproven = clean(raw, reviewed_rules, _read_earlier_donor_keys())
+        proposed = len(reviewed_rules.identity.proposed_merges)
+        if proposed:
+            logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", proposed)
+        output, left_apart = clean(raw, reviewed_rules, _read_earlier_donor_keys())
     logger.info("[6/6] Checking data and saving")
     cleaned = output[list(common.CLEANED_COLUMNS)]
-    issues = run_quality_gates(cleaned, reviewed_rules.named_filings)
+    issues = gates.run_quality_gates(cleaned, reviewed_rules.named_filings)
     if issues:
         logger.error("  ABORT - quality gates failed, %s kept as it was:", paths.CLEANED_FILINGS)
         for issue in issues:
@@ -68,38 +69,37 @@ def main() -> None:
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
     keys = output.loc[common.find_confirmed_people(output), ["sub_id", "donor_key"]]
     common.write_csv_atomic(keys, paths.DONOR_KEYS_CACHE)
-    write_reports(output, unproven, raw, reviewed_rules)
+    write_reports(output, left_apart, raw, reviewed_rules)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
-    minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(paths.CLEANED_FILINGS, paths.PROJECT_ROOT))
     logger.info("Reports: %s", os.path.relpath(paths.REPORTS_DIR, paths.PROJECT_ROOT))
-    logger.info("Completed in %dm %02ds. Next: python geocode.py", minutes, seconds)
+    logger.info("Completed in %s. Next: python geocode.py", common.get_elapsed_text(start))
 
 
 def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
-    """Return the cleaned filings and the unproven pairs."""
+    """Return the cleaned filings and the left_apart pairs."""
     df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
     rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
-    names.read_names(df, reviewed_rules.contributor_names, reviewed_rules.work_rules.company_names)
+    names.read_names(df, reviewed_rules.name_fixes, reviewed_rules.work_rules.company_names)
     logger.info("[3/6] Cleaning addresses")
-    df = addresses.clean_addresses(df, reviewed_rules.address_rules, reviewed_rules.foreign_filings)
+    df = addresses.clean_addresses(df, reviewed_rules.address_fixes, reviewed_rules.abroad_filings)
     df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
-    df, unproven = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
+    df, left_apart = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
-    return df, unproven
+    return df, left_apart
 
 
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     """Read the suffix, date and committee name."""
     filed_names = common.fill_text(df["contributor_name"])
-    df["_generational_suffix"] = [proof.read_filed_name(name).suffix for name in filed_names]
+    df["_generational_suffix"] = [proof.read_name_parts(name).suffix for name in filed_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
     return df
@@ -120,21 +120,7 @@ def _read_earlier_donor_keys() -> dict:
     return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
-def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
-    """Run every quality check and return what broke."""
-    issues = []
-    for must_hold, breaking in CHECKS:
-        broken = df.loc[breaking(df), "sub_id"].fillna("(empty)")
-        if len(broken):
-            issues.append(f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5))}")
-    filed = set(df["sub_id"])
-    issues += [
-        f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
-    ]
-    return issues
-
-
-def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
+def write_reports(output: pd.DataFrame, left_apart: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
     """Write each report and log its row count."""
     reports = (
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
@@ -147,7 +133,7 @@ def write_reports(output: pd.DataFrame, unproven: list, raw: pd.DataFrame, revie
             paths.IDENTITY_PROPOSALS_REPORT,
             "Donors that may be one person, not joined",
             proof.list_identity_proposals(
-                output, unproven, geocode.read_geocode_cache(), reviewed_rules.identity.proposed_merges
+                output, left_apart, map_points.read_geocode_cache(), reviewed_rules.identity.proposed_merges
             ),
         ),
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
@@ -175,28 +161,27 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
 def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_names: work.CompanyNames) -> pd.DataFrame:
     """List employer name pairs that may be one company."""
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
-    everyone = _describe_names(people)
+    everyone = _count_employer_filings(people)
     cut = _find_employers_cut_at_the_limit(people, raw)
     rows = []
-    by_form = everyone.index.to_series().groupby(everyone.index.map(work.make_company_spelling_key))
+    by_form = everyone.index.to_series().groupby(everyone.index.map(work.get_employer_key_without_legal_form))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
-            rule_pair = frozenset(map(work.make_employer_rule_key, (name, other)))
-            if rule_pair not in company_names.apart_for_everyone:
+            if not work.are_names_kept_apart(name, other, company_names):
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
     donors = confirmed.groupby("donor_key")
     a_filing = donors["sub_id"].min()
-    for donor, name, other, kind in work.find_own_spelling_pairs(output, company_names):
-        own = _describe_names(donors.get_group(donor))
+    for donor, name, other, kind in work.find_donor_spelling_pairs(output, company_names):
+        own = _count_employer_filings(donors.get_group(donor))
         pair = _build_pair_row(name, other, own, everyone, cut, company_names)
         rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": a_filing[donor]})
-    report = pd.DataFrame(rows, columns=REPORT_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
+    report = pd.DataFrame(rows, columns=EMPLOYER_SPELLINGS_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
 
 
-def _describe_names(people: pd.DataFrame) -> pd.DataFrame:
+def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
     """Count each employer's filings, dates and donors."""
     dates = people["contribution_receipt_date"].astype(str)
     named = people.assign(date=dates)
@@ -222,7 +207,7 @@ def _build_pair_row(
         row[f"first_{side}"] = own.at[text, "first"]
         row[f"last_{side}"] = own.at[text, "last"]
         row[f"donors_{side}"] = everyone.at[text, "donors"]
-        row[f"reviewed_{side}"] = work.get_documented_employer_name(text, company_names) or ""
+        row[f"reviewed_{side}"] = work.find_reviewed_employer_name(text, company_names) or ""
     row["cut_at_38"] = " ".join(side for side, text in (("a", name), ("b", other)) if text in cut)
     return row
 
@@ -247,68 +232,3 @@ def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     report["reviewed"] = report["reviewed"].map({True: "yes", False: "no"})
     columns = ["kind", "donor_key", "shown_name", "forms", "reviewed", "filings", "money", "anchor_sub_id"]
     return report[columns].sort_values(["reviewed", "money", "donor_key"], ascending=[True, False, True])
-
-
-def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:
-    """Find sub_ids that are not unique numbers."""
-    return ~common.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
-
-
-def _find_unreadable_amount(df: pd.DataFrame) -> pd.Series:
-    """Find amounts that are not numbers."""
-    return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").isna()
-
-
-def _find_unreadable_period(df: pd.DataFrame) -> pd.Series:
-    """Find periods that are not numbers."""
-    return pd.to_numeric(df["two_year_transaction_period"], errors="coerce").isna()
-
-
-def _find_unreadable_date(df: pd.DataFrame) -> pd.Series:
-    """Find dates that cannot be read."""
-    return pd.to_datetime(df["contribution_receipt_date"], errors="coerce").isna()
-
-
-def _find_dated_ahead(df: pd.DataFrame) -> pd.Series:
-    """Find filings dated further ahead than the gate allows."""
-    dates = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    return dates > pd.Timestamp.now() + pd.Timedelta(days=MOST_DAYS_DATED_AHEAD)
-
-
-def _find_unknown_committee(df: pd.DataFrame) -> pd.Series:
-    """Find committees not in the committee list."""
-    known = {committee["committee_short"] for committee in common.read_committees() if committee["committee_short"]}
-    return ~common.strip_text(df["recipient_committee"]).isin(known)
-
-
-def _find_odd_name_characters(df: pd.DataFrame) -> pd.Series:
-    """Find name boxes holding characters no name has."""
-    full_names = common.strip_text(df["contributor_first_name"]) + " " + common.strip_text(df["contributor_last_name"])
-    return full_names.str.contains(r"[`;\[\]@]")
-
-
-def _find_not_an_employer(df: pd.DataFrame) -> pd.Series:
-    """Find employers that are a work status."""
-    no_company = (common.STATUS_WORDS | common.MISSING_VALUES) - {""}
-    current, previous = common.strip_text(df["contributor_employer"]), common.strip_text(df["previous_employer"])
-    return df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
-
-
-# What must hold, and the filings that break it.
-CHECKS = (
-    ("sub_id is a unique number", _find_not_a_unique_number),
-    (
-        "transaction_id is unique within a committee (a re-issued filing: run python pull.py --full)",
-        lambda df: df.duplicated(["recipient_committee", "transaction_id"]),
-    ),
-    ("every contribution has a readable amount", _find_unreadable_amount),
-    ("every contribution has a readable date", _find_unreadable_date),
-    (f"no contribution is dated more than {MOST_DAYS_DATED_AHEAD} days ahead", _find_dated_ahead),
-    ("every two-year period is a number", _find_unreadable_period),
-    ("the recipient is a committee of data/reference/committees.csv", _find_unknown_committee),
-    ("no name holds ` ; [ ] or @", _find_odd_name_characters),
-    ("every filing has a last name", lambda df: common.strip_text(df["contributor_last_name"]).eq("")),
-    ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
-    ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
-    ("an employer or previous employer is not a work status or no answer", _find_not_an_employer),
-)

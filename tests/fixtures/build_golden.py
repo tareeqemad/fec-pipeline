@@ -69,12 +69,12 @@ def pick_sample() -> None:
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     key_cache = common.read_text_csv(paths.DONOR_KEYS_CACHE)
-    reviewed = rules.read_rules()
-    named = {sub_id for _, sub_id in reviewed.named_filings}
+    rule_rows = rules.read_rule_files()
+    named = {sub_id for _, sub_id in rules.find_named_filings(rule_rows)}
     filings_per_donor = cleaned["donor_key"].value_counts()
     small = set(filings_per_donor[filings_per_donor <= MAX_FILINGS_PER_DONOR].index)
     donors = _donors_with_ambiguous_work_pairs(cleaned, raw)
-    donors |= set(cleaned["donor_key"]) & keys.find_held_keys(reviewed.identity)
+    donors |= set(cleaned["donor_key"]) & keys.find_held_keys(rule_rows[paths.IDENTITY_RULES.name])
     donors |= set(cleaned.loc[cleaned["sub_id"].isin(named), "donor_key"].head(300))
     donors |= set(cleaned.loc[cleaned["previous_employer"].fillna("").ne(""), "donor_key"].drop_duplicates().head(80))
     donors |= set(cleaned.loc[cleaned["contributor_state"].isna(), "donor_key"].drop_duplicates().head(40))
@@ -111,12 +111,12 @@ def as_text(df: pd.DataFrame) -> pd.DataFrame:
     buffer = io.StringIO()
     df.to_csv(buffer, index=False)
     buffer.seek(0)
-    return pd.read_csv(buffer, dtype=str, keep_default_na=False)
+    return common.read_text_csv(buffer)
 
 
 def read_expected() -> pd.DataFrame:
     """Return the accepted output of the sample, as text."""
-    return pd.read_csv(EXPECTED, dtype=str, keep_default_na=False)
+    return common.read_text_csv(EXPECTED)
 
 
 def main() -> None:
