@@ -25,16 +25,12 @@ for _full_names in SHORT_FORMS.values():
 FULL_NAMES: dict[str, set] = {word: set(full_names) for word, full_names in SHORT_FORMS.items()}
 for _spelling, _other_spelling in _SPELLING_PAIRS:
     FULL_NAMES.setdefault(_spelling, set()).add(_other_spelling)
-# First names: shortest compared, letters a short form drops.
-SHORTEST_FIRST_NAME_COMPARED = 3
-SHORT_FORM_LETTERS_LESS = 2
 STREET, ZIP5, EMPLOYER = range(3)
 # Proposal kinds, the one listed first.
 _KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
 # Surnames: shortest compared, edits allowed between two spellings.
 SHORTEST_SURNAME_COMPARED = 4
 SURNAME_EDITS_ALLOWED = 2
-_BLOCKED_FIRST_PAIRS = {frozenset((row["word"], row["means"])) for row in common.get_word_rows("different_first_names")}
 
 _LISTED = {
     "name": "contributor_name",
@@ -156,19 +152,6 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
         },
         index=filings.index,
     )
-
-
-def may_first_names_match(first_a: str, first_b: str) -> bool:
-    """Say whether two first names of one surname may match."""
-    if not first_a or not first_b or frozenset((first_a, first_b)) in _BLOCKED_FIRST_PAIRS:
-        return False
-    if share_a_full_name(first_a, first_b):
-        return True
-    short, long = sorted((first_a, first_b), key=len)
-    if len(short) < SHORTEST_FIRST_NAME_COMPARED:
-        return False
-    distance = Levenshtein.distance(short, long)
-    return distance <= 1 or (long.startswith(short) and distance == SHORT_FORM_LETTERS_LESS)
 
 
 def share_a_full_name(first_a: str, first_b: str) -> bool:

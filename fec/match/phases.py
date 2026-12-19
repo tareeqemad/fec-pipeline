@@ -69,7 +69,7 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
 
     for names in by_last.values():
         for (first_a, left), (first_b, right) in combinations(names, 2):
-            if proof.may_first_names_match(first_a, first_b):
+            if proof.share_a_full_name(first_a, first_b):
                 pairs.update(product(left, right))
     pairs.update(_find_surname_pairs(by_first, profiles))
     pairs.update(_find_compound_surname_pairs(ids_of_name, profiles))

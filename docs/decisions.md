@@ -251,8 +251,8 @@ What holds:
 - Proof alone, no score (2026-12-16): a candidate pair of the name phases joins on proof unless two different
   middle names, a JR beside a SR, or a `separate` row stops it. The score, the Census name rarity and the
   occupation category went: the score had only kept proven pairs apart (22 groups joined). A first name is read
-  alone: a `nicknames` row, or a short form at most two letters shorter; never a count of the surname's other
-  first names. [Redesign, branch 9: proof alone](decisions_archive.md#redesign-branch-9-proof-alone-2026-12-16).
+  alone: a `nicknames` or `first_name_spellings` row, and since 2026-12-19 nothing else (no letter distance, no
+  shared start); never a count of the surname's other first names. [Redesign, branch 9: proof alone](decisions_archive.md#redesign-branch-9-proof-alone-2026-12-16).
 - Joins wait until every pair is found and go strongest proof first (street, ZIP5, employer), so no join depends on
   the row order; a profile linked to both sides of a `separate` row goes with the stronger proof (WEINBERG,
   BARBARA ANNE). Measured: reversed and shuffled rows give 0 differences.
@@ -1224,3 +1224,16 @@ renames, equal to main's `changes.py`; the database dumped after both loads, equ
 - Left for the owner: the two lists of name endings, the "filed most" tie-break written four ways, the two slip
   thresholds, the organization key without `&`, and the UnionFind root that names a new group's key (changing it
   renames new keys). Lines in `fec/`: 5,218 before, 5,316 after (the rule columns as tuples take 50).
+
+## A first name joins only by a reviewed row (2026-12-19)
+
+The owner: joining two first names because they are a letter or two apart is not logical (ERIC and ERICA, JESSE and
+JESSIE). Matching now joins two first names only when they are equal or a `nicknames` or `first_name_spellings` row
+links them; the letter distance, the shared start and the list `different_first_names` that guarded them went.
+Measured on the whole file: 88 donors (1,872 filings, $3.63M) rested on the guess alone. Each was read against its
+filings to every committee at the FEC; 81 are one person and joined again by a `merge_keys` row with its link (most by
+a receiving committee that reports the rare form's gift under the common form, the same day and amount: TARRAF, ANDRA
+is ANDRE at Jim Costa's committee). 7 stay apart under a `separate` row: FUTROVSKY MARK and MARC (a retired attorney and
+a real estate developer), BERENSON JANNA and JENNA, FRIEDMAN SAMANTHA and SAMANTA (two employers in the same weeks),
+ANSTEY JOSE at 19 Roosevelt Rd (a second JOSE ANSTEY files in the ZIP; JOSEY stays JOSEPH by the Cuellar earmark),
+BOHRER JAN and JANET, HAYM JOSE and JOSEPH, GITTLER GREG and GREGG. 34 filings ($34,450) take a key of their own.

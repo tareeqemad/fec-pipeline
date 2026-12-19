@@ -232,9 +232,10 @@ a shared street, ZIP5 or employer joins it unless two different middle names (tw
 an initial of the other's name, not a one-letter slip), a JR beside a SR, or a `separate` row stops it. The Census name tables, the name rarity and the occupation
 category went out of matching; the score had only kept proven pairs apart. 22 groups joined (45 earlier keys, 329
 filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A first name is read alone: a short
-form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN), or
-when it is at most two letters shorter (CHRIS, CHRISTA), never by counting the other first names of the surname in
-the file. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
+form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN) or a
+`first_name_spellings` row, and by nothing else (2026-12-19): no letter distance and no shared start, so ERIC and ERICA,
+or a slip such as JEFREY, stay two donors until a reviewed row joins them (a `merge_keys` row with its FEC link), never
+by counting the other first names of the surname in the file. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
 
 Since 2026-12-16 (branch 19) proof proves one person (`rank_proof` in `fec/match/proof.py`): a street is proof;
 a ZIP5 is proof unless the two sides file two different first-name forms and each files a street in that ZIP5 the

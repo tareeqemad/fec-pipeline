@@ -46,7 +46,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 Matching files: `fec/match/proof.py` (the name reader `read_name_parts`, profiles, `share_street`, `share_zip5`,
 `rank_proof`, which holds the rule that an employer proves only with a shared state, `share_proof` (`rank_proof` on
 two sides of cleaned filings, for `changes.py`),
-`may_first_names_match`, the identity proposals, `collect_proof` for `changes.py`), `fec/match/phases.py` (the name
+`share_a_full_name`, the identity proposals, `collect_proof` for `changes.py`), `fec/match/phases.py` (the name
 phases and the joins; `identify_donors` gives a held filing the status `held` and its hold key),
 `fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`; `find_held_keys`, the keys
 the `hold` and `hold_address` rows give, and `find_held_filings`, which `geocode.py`, `changes.py` and the loader
