@@ -1045,3 +1045,22 @@ went; the filing is held as filed (a `hold` row), so it counts toward nobody: 85
 What the sample says: no wrong join was found in 300 drawn at random from the 2,185 joined donors, one join out of
 300 rested on evidence that did not prove it. That bounds the rate of wrong joins in that group at about one in 100
 at most (95% confidence), not zero; the 17,534 donors filed under one name in one ZIP carry no join to check.
+
+## Every joined donor of $50,000 or more (2026-12-19)
+
+The owner asked to focus on the donors of $50,000 and more: 1,096 keys, $312.2M (978 people, 84 organizations, 34
+committees). Of the 978 people, 434 ($120.6M) are joined from more than one filed name or ZIP; all 434 were read, each
+by two readers who did not see each other's answers, against the filings, the FEC record and the reviewed rows'
+evidence, and the doubts went to Fable. No donor joins two people. One reader was unsure of FAIN, RICHARD's three
+Boone filings ($4,300): Fable found AIPAC's record of a $1,000 gift from Boone earmarked for Carlos Gimenez, which
+that committee reports the same day from the Miami Royal Caribbean executive, so the join holds. HOROWITZ, DAVID's
+two houses are tied the same way and now have their own row. Six reviewed joins held but their written evidence was
+wrong or empty (GRANADER, MARTUS, HERTOG, MESSER, VICKAR, RUBIN, MARK): each now says what the FEC shows. MARTUS,
+JAY's two Alexandria filings ($1,500) rest on the name and a timeline only, so that row is proposed again and they
+stand apart. The network-name filings follow one rule (CLAUDE.md, "Decisions worth knowing"), checked on the
+receiving committees' own records: LA VALLEY to COMANOR and DE TOLEDO, SEATTLE held. Of the 15 open pairs of $50,000 or
+more, WEILHEIMER, MICHAEL joins (one Eaton Vance portfolio manager files from Newton 02459, Boston and Mashpee, and the
+new Newton filer appears in 02459 the month Mashpee stops), HELLER, JONATHAN and HELLER, JON get a `separate` row (two
+homes, two jobs in the same months), and ASHKENAZIE, JACK stays apart: one employer filed word for word in two states
+is the only tie, which Fable called the weakest, and the owner's first rule is that no wrong join is made. Measured:
+WEILHEIMER joins (44 filings, $53,284), MARTUS's Alexandria filings split (2), nothing else changes.
