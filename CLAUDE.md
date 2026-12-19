@@ -258,10 +258,10 @@ it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence 
 6. Internal database IDs are the same on every load of the same cleaned file (2026-12-16, branch 25), but a new
    file can renumber them. Anything that points at a donor must use `donor_key`, a filing `sub_id`.
 
-## The 84 open filings
+## The 85 open filings
 
-84 filings ($70,619) are held on purpose, under 21 hold keys (2026-12-19): nothing proves whose they are. The rows
-are in `data/rules/identity_rules.csv`: 26 `hold` rows name a filing, 18 `hold_address` rows every filing of a name
+85 filings ($80,619) are held on purpose, under 22 hold keys (2026-12-19): nothing proves whose they are. The rows
+are in `data/rules/identity_rules.csv`: 27 `hold` rows name a filing, 18 `hold_address` rows every filing of a name
 at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Moved from CLAUDE.md (2026-12-19)".
 
 | Case | Filings | Why it is open |
@@ -272,7 +272,8 @@ at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Move
 | POLITICAL NETWORK, SEATTLE (held as filed, with RYAN SWANSON AND CLEVELAND PLLC, ATTORNEY) | 2 | No public trace of the name was found |
 | Joint filings of nine more households, each held by its address: RUB (9), BREIN (5), LERNER (4), BLECHER, DAITCH, GELLER, GOLDBERG, GROSS, HELLER | 24 | The filing names two people of one household and no record says which of them gave |
 | HABER, JAMES, 133 E 80th St, New York | 7 | A second James Haber after a move, in the first one's ZIP; no filing says which of the two gave |
-| Total | 84 | |
+| TUCHIN, MICHAEL, Hackman Capital, 4060 Ince Blvd, Culver City | 1 | $10,000 to UDP, 2023-01-24. It had been joined to the KTBS Law attorney as a slip of UDP, but the same name files with Hackman Capital at three other committees in 2021, never with KTBS; nothing shows which Michael Tuchin gave (the random sample of 2026-12-19) |
+| Total | 85 | |
 
 Do not look up private people's home addresses to settle these; use the filings themselves and professional or
 official pages.
@@ -417,7 +418,7 @@ official pages.
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database or in the cleaned file: the held filings are
-  loaded as their own donors (21 keys on 2026-12-19, none shared with a confirmed donor), so they count toward no
+  loaded as their own donors (22 keys on 2026-12-19, none shared with a confirmed donor), so they count toward no
   one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
