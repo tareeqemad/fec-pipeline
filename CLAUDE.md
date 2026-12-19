@@ -348,6 +348,11 @@ official pages.
   held filings, as before)
   (`docs/decisions.md`, "Branch 35"). Held filings keep what they say; a hold group is loaded under its latest
   filing's name.
+- A filing under a network's name (POLITICAL NETWORK, LA VALLEY) is a person's only when the receiving
+  committee's record of the earmark names that person, or, with no earmark to read, when it carries a street, an
+  employer and an occupation that person files, at a house where only that person files that work; otherwise it
+  is held (2026-12-19: LA VALLEY to COMANOR and DE TOLEDO, SEATTLE held). Each is a reviewed row; no pattern in code
+  reads a network name.
 - The committee that receives an earmarked gift reports it too, under the name it holds for the donor, with the
   same day and amount and an earmark memo. That record settled DENNIS and ISHOFSKY on 2026-12-14: read it
   before holding a filing as a joint name.
