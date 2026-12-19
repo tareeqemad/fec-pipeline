@@ -1013,3 +1013,18 @@ Aventura, was its office (Florida register: https://search.sunbiz.org/Inquiry/Co
 It is published again. Two others stay withheld for another reason: CB COMMERCIAL became CBRE in 1998, so it had no
 office when its five filings of 2023 and 2024 were made, and RSS CAPITAL (dissolved 2025) gives a house on a
 residential street.
+
+## Code, a model or the Census for one house under two spellings (2026-12-19)
+
+The owner asked whether a model or the postal service could replace the address code. Measured on 175 pairs of one
+donor's two spellings at one number (140 the code joins, 35 it keeps apart: same number in one ZIP, and the 23
+`two_streets` pairs of `address_review.csv`), against the Census geocoder: the Census matched both sides of 146
+pairs and none of 29 (PO boxes, a typo, a house number filed alone). On the 146 the code agreed 134 times, and 3
+more of its joins the Census wrote with another spelling at the same point (SAINT JAMES and ST JAMES, BLUE BIRD and
+BLUEBIRD, 148A and 148 A): 137 of 146. A model reading the text alone agreed 129 times, was unsure 9 times and joined
+5 pairs the Census places apart. So neither can replace the code: the Census leaves one pair in six unread and writes
+one street two ways, and the model is less right than the code. The Census found one wrong reviewed row: 40 COVE RD
+was written as 40 COVE WOODS RD (COOPER, VICKI, Oyster Bay), but the Census finds both roads, 680 m apart; the row
+went and the filing stays as filed. It also places 7 of the `two_streets` pairs at one point (a ZIP slip), which a
+reader can now confirm row by row. The USPS address API needs a token that expires every eight hours, so it was not
+tried; it would read PO boxes and slips the Census misses.
