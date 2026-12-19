@@ -112,7 +112,7 @@ first, then `main` and the functions in the order the run calls them, each priva
   `python tests/fixtures/build_golden.py --expected`.
 - `tests/test_hard_rules.py` holds one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
   join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row, the stop of
-  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (806 on 2026-12-19, 61
+  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (895 on 2026-12-19, 71
   tests): the quality gates, `categorize.py` and most reports have no test; the loader's empty values, the Nominatim
   house check, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
   JR beside SR guard since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
@@ -333,7 +333,7 @@ official pages.
   `nicknames`): the one filed more shows, and a short form of one is a short form of the other (STEVE beside
   STEPHEN shows STEPHEN). Nothing is counted over other donors, so no stranger changes a name; a given name with no
   first word stays as filed. A donor filing two first names that no row links (one name, or one full name shared:
-  DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 22 donors on 2026-12-19, 20 of them a surname filed in the first-name box), most money first, until a `donor_name` row or a
+  DAN and DANNY are linked) is listed in `data/reports/name_forms.csv` (HAL 266; HALLEY 1; 22 donors on 2026-12-19, 20 of them a surname filed in the first-name box; a donor with a `donor_name` row is listed too, marked `reviewed`, so a second person's name filed later at the house shows: 210 such donors), most money first, until a `donor_name` row or a
   `nicknames` row decides; a `nicknames` row is a matching row too, measured before it is added. The name each
   filing filed stays in `data/raw/contributions.csv`, by `sub_id` (the cleaned file's `contributor_name_filed`
   went with branch 34).

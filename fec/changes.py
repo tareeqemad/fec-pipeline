@@ -51,6 +51,7 @@ def main() -> None:
             earlier_name = f"{arguments.base} (git)"
             earlier_rules = read_identity_rules_from_git(arguments.base)
     after = read_cleaned(paths.CLEANED_FILINGS)
+    common.check_input("changes.py", [after.index.name, *after.columns], common.LOADED_COLUMNS)
     rows_after, rows_before = f"{len(after):,}", f"{len(before):,}"
     logger.info(
         "Comparing %s (%s rows) with %s (%s rows)", paths.CLEANED_FILINGS.name, rows_after, earlier_name, rows_before
@@ -295,8 +296,7 @@ def list_new_places(
     """List new places of a donor without shared proof."""
     added = after.loc[after.index.difference(before.index)]
     joined = added[common.find_confirmed_people(added) & added["donor_key"].isin(earlier_donors)]
-    anchors = [sub_id for pair in merges for sub_id in pair]
-    reviewed_keys = set(after.loc[after.index.intersection(anchors), "donor_key"])
+    anchors = {sub_id for pair in merges for sub_id in pair}
     place = ["contributor_name", "contributor_city", "contributor_state"]
     rows = []
     for (key, *where), new_filings in joined.groupby(["donor_key", *place]):
@@ -308,7 +308,7 @@ def list_new_places(
         if proof.share_proof(donor[at_place], known):
             continue
         evidence = f"new: {describe_donor(new_filings)} || earlier: {describe_donor(donor[~at_place])}"
-        review = REVIEWED if key in reviewed_keys else NOT_REVIEWED
+        review = REVIEWED if anchors & set(new_filings.index) else NOT_REVIEWED
         cells = {"donor_key": key, "column": "sub_id", "after": show_sub_ids(new_filings.index)}
         rows.append(build_report_row(NEW_PLACE, new_filings, **cells, evidence=evidence, reviewed=review))
     return rows

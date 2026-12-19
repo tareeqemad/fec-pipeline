@@ -1172,4 +1172,26 @@ The owner asked why a pull reads 796 pages when nothing is newer than the last d
 before that date, and reads the whole of that day again. The last date alone misses two things: a filing added late with an older date, or a
 pull cut half way (the counts differ, and the log asks for `--full`), and filings re-issued under new sub_ids with the count unchanged (14,752
 AIPAC filings on 2026-11-14): only `--full` sees those, so it stays, for once a month and after an amended report. A
-quick pull drops nothing. If it appends the new copy of a filing whose old one is still saved, the gate "transaction_id is unique" stops `clean.py`.
+quick pull drops nothing. If it appends the new copy of a filing whose old one is still saved, the gate "transaction_id is unique within a committee" stops `clean.py` and says to run `pull.py --full`.
+
+## Six faults five engineers found, fixed at the root (2026-12-19)
+
+Five engineers read the code of 2c3b4d8 for logic, repetition, complexity, names and the flow of the data. Six
+faults were fixed; the cleaned file stays byte-identical:
+
+- Matching read a man's and a woman's name one or two letters apart as one first name at one house (FRANCIS and
+  FRANCES, LOUIS and LOUISE, DANIEL and DANIELLE), and a donor with a `donor_name` row never showed another first
+  name again, so a spouse filing later at the house would have joined unseen. 30 such pairs are now rows of
+  `different_first_names`, and `name_forms.csv` lists a reviewed donor too, marked `reviewed`. Three donors the pairs
+  split are one person each by their filings and have a `merge_keys` row: GROSSMAN, GABRIEL (GABRIELE and GABRIELLE
+  inside one monthly $500 series at one house), DUCKER, JESSE and KLEIN, JESSE (JESSIE once, same house, same firm
+  and job).
+- `changes.py` counted a donor's new place as reviewed when any `merge_keys` row named any filing of theirs (777
+  donors, 12,371 filings); now only a row naming a filing at that new place does.
+- `changes.py` compared a file that had lost its map points and said "No change."; it now checks its columns first.
+- Ten rows of `occupations.csv` named a text no filed box keeps once tidied (C.E.O., DR., EMPLOYED, a missing value):
+  eight repeated a reachable row, two were missing values, and V.P. and JA. become V.P and JA. `rules.py` now refuses
+  such a row, and the line references to that file were moved with it.
+- The gate on `transaction_id` read it across all committees; the FEC makes it unique within one. It now reads it by
+  committee and names `pull.py --full`, which takes a re-issued filing's place.
+- A ZIP with a letter (a Canadian postal code) became a five-digit number and counted as proof; it now gives no ZIP.
