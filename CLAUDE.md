@@ -113,9 +113,10 @@ first, then `main` and the functions in the order the run calls them, each priva
   `python tests/fixtures/build_golden.py --expected`.
 - `tests/test_hard_rules.py` holds one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
   join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row, the stop of
-  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines: the quality
-  gates, `categorize.py`, the lookups of `geocode.py`, the loader's values and most reports have no test, and the
-  JR beside SR guard has its test since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
+  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (806 on 2026-12-19, 61
+  tests): the quality gates, `categorize.py` and most reports have no test; the loader's empty values, the Nominatim
+  house check, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
+  JR beside SR guard since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
 - `tests/test_invariance.py` checks on the same sample what the output must not depend on: the row order, the key
   cache, a stranger of the same surname and city, the other donors' filings in `read_work`. A property that does
   not hold yet is a strict xfail naming the measured donors; the change that makes it hold takes the mark off.

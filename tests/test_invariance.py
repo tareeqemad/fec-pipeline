@@ -1,5 +1,7 @@
 """What the cleaning must not depend on, on the sample."""
 
+from unittest.mock import Mock
+
 import pandas as pd
 import pytest
 
@@ -83,17 +85,11 @@ class StoppedBeforeReadWorkError(Exception):
 
 def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, reviewed_rules) -> pd.DataFrame:
     """Return the frame clean passes to read_work."""
-    received = []
-
-    def keep_and_stop(df, _work, _categories):
-        """Keep the frame and stop."""
-        received.append(df.copy())
-        raise StoppedBeforeReadWorkError
-
+    read = Mock(side_effect=StoppedBeforeReadWorkError)
     with monkeypatch.context() as patch, pytest.raises(StoppedBeforeReadWorkError):
-        patch.setattr(work, "read_work", keep_and_stop)
+        patch.setattr(work, "read_work", read)
         pipeline.clean(raw, reviewed_rules, {})
-    return received[0]
+    return read.call_args.args[0].copy()
 
 
 def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
@@ -102,7 +98,7 @@ def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
     raw, _ = build_golden.read_sample()
     expected = build_golden.read_expected()
     before = _frame_read_work_receives(monkeypatch, raw, reviewed_rules)
-    donor = before["sub_id"].map(dict(zip(expected["sub_id"], expected["donor_key"], strict=True)))
+    donor = before["sub_id"].map(common.map_donor_keys(expected))
     employer = before["contributor_employer"].fillna("").str.upper().str.strip()
     donors_per_text = donor[employer.ne("")].groupby(employer[employer.ne("")]).nunique()
     shared = list(donors_per_text[donors_per_text > 1].index)

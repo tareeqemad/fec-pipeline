@@ -3,7 +3,7 @@
 import argparse
 import csv
 import math
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from time import monotonic, sleep
@@ -123,14 +123,15 @@ def read_saved_ids(committee_id: str, period: int) -> set[str]:
         reader = csv.DictReader(handle)
         if reader.fieldnames != COLUMNS:
             raise PullError(f"{paths.RAW_FILINGS} has other columns than a pulled row: {reader.fieldnames}")
-        return {row["sub_id"] for row in _select_period_rows(list(reader), committee_id, period)}
+        return {row["sub_id"] for row in _select_period_rows(reader, committee_id, period)}
 
 
-def _select_period_rows(rows: list[dict], committee_id: str, period: int) -> list[dict]:
-    """Return the saved rows of one committee and period."""
-    return [
-        row for row in rows if row["committee_id"] == committee_id and row["two_year_transaction_period"] == str(period)
-    ]
+def _select_period_rows(rows: Iterable[dict], committee_id: str, period: int) -> Iterator[dict]:
+    """Yield the saved rows of one committee and period."""
+    period_text = str(period)
+    for row in rows:
+        if row["committee_id"] == committee_id and row["two_year_transaction_period"] == period_text:
+            yield row
 
 
 def iter_pages(params: dict) -> Iterator[dict]:
@@ -268,7 +269,7 @@ def read_amount(sub_id: str, amount: object) -> Decimal:
 def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:
     """Drop saved filings the FEC no longer lists."""
     saved = common.read_rows(paths.RAW_FILINGS)
-    in_period = _select_period_rows(saved, committee_id, period)
+    in_period = list(_select_period_rows(saved, committee_id, period))
     successor = {row["transaction_id"]: row["sub_id"] for row in in_period if row["sub_id"] in current_ids}
     gone = [row for row in in_period if row["sub_id"] not in current_ids]
     if not gone:

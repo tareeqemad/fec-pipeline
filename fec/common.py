@@ -12,7 +12,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -122,6 +122,16 @@ def set_up_logging() -> None:
     _CONFIGURED = True
 
 
+@contextlib.contextmanager
+def stop_on_value_error(logger: logging.Logger) -> Iterator[None]:
+    """Log invalid input and exit the command."""
+    try:
+        yield
+    except ValueError as error:
+        logger.error("%s", error)
+        raise SystemExit(1) from error
+
+
 def get_logger(name: str) -> logging.Logger:
     """Set up logging once and return the module logger."""
     set_up_logging()
@@ -194,11 +204,16 @@ def replace_file(temp_path: str | Path, path: str | Path) -> None:
     raise SystemExit(1)
 
 
+def _prepare_temporary_path(path: str | Path) -> Path:
+    """Create the directory and name the temporary file."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target.with_name(target.name + ".tmp")
+
+
 def write_json_atomic(path: str | Path, data: Any, **dump_options: Any) -> None:
     """Write JSON to a temporary file, then replace the target."""
-    path = str(path)
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    temp_path = path + ".tmp"
+    temp_path = _prepare_temporary_path(path)
     with open(temp_path, "w", encoding="utf-8") as handle:
         json.dump(data, handle, **dump_options)
     replace_file(temp_path, path)
@@ -206,16 +221,14 @@ def write_json_atomic(path: str | Path, data: Any, **dump_options: Any) -> None:
 
 def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
     """Write a CSV to a temporary file, then replace."""
-    path = str(path)
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    temp_path = path + ".tmp"
+    temp_path = _prepare_temporary_path(path)
     df.to_csv(temp_path, index=False, lineterminator="\n")
     replace_file(temp_path, path)
 
 
 def write_rows_atomic(path: Path, columns: list[str], rows: list[dict]) -> None:
     """Write CSV rows to a temporary file, then replace."""
-    temporary = path.with_name(path.name + ".tmp")
+    temporary = _prepare_temporary_path(path)
     with open(temporary, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
@@ -341,6 +354,11 @@ def select_action_rows(rows: list[dict], action: str) -> list[dict]:
 def find_confirmed_people(df: pd.DataFrame) -> pd.Series:
     """Mark the filings of people whose identity is confirmed."""
     return df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
+
+
+def map_donor_keys(filings: pd.DataFrame) -> dict[str, str]:
+    """Map each filing's sub_id to its donor key."""
+    return dict(zip(filings["sub_id"], filings["donor_key"], strict=True))
 
 
 def show_names(df: pd.DataFrame) -> pd.Series:

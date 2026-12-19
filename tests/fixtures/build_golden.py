@@ -36,17 +36,6 @@ def _donors_with_ambiguous_work_pairs(cleaned: pd.DataFrame, raw: pd.DataFrame) 
     return set(frame.loc[frame["pair"].isin(ambiguous), "donor"])
 
 
-def _sub_ids_named_in_rules() -> set:
-    """Return the sub_ids the rule files name."""
-    named = set()
-    for path in paths.RULES_DIR.glob("*.csv"):
-        reviewed_rules = pd.read_csv(path, dtype=str, keep_default_na=False)
-        for column in common.RULE_SUB_ID_COLUMNS:
-            if column in reviewed_rules.columns:
-                named |= set(reviewed_rules[column]) - {""}
-    return named
-
-
 def _copy_rows(source: Path, target: Path, sub_ids: set) -> int:
     """Copy the rows of these filings from one CSV."""
     with open(source, encoding="utf-8", newline="") as reading, open(target, "w", encoding="utf-8", newline="") as out:
@@ -79,12 +68,14 @@ def pick_sample() -> None:
     """Write the raw rows and cached keys of chosen donors."""
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
-    key_cache = pd.read_csv(paths.DONOR_KEYS_CACHE, dtype=str, keep_default_na=False)
+    key_cache = common.read_text_csv(paths.DONOR_KEYS_CACHE)
+    reviewed = rules.read_rules()
+    named = {sub_id for _, sub_id in reviewed.named_filings}
     filings_per_donor = cleaned["donor_key"].value_counts()
     small = set(filings_per_donor[filings_per_donor <= MAX_FILINGS_PER_DONOR].index)
     donors = _donors_with_ambiguous_work_pairs(cleaned, raw)
-    donors |= set(cleaned["donor_key"]) & keys.find_held_keys(rules.read_rules().identity)
-    donors |= set(cleaned.loc[cleaned["sub_id"].isin(_sub_ids_named_in_rules()), "donor_key"].head(300))
+    donors |= set(cleaned["donor_key"]) & keys.find_held_keys(reviewed.identity)
+    donors |= set(cleaned.loc[cleaned["sub_id"].isin(named), "donor_key"].head(300))
     donors |= set(cleaned.loc[cleaned["previous_employer"].fillna("").ne(""), "donor_key"].drop_duplicates().head(80))
     donors |= set(cleaned.loc[cleaned["contributor_state"].isna(), "donor_key"].drop_duplicates().head(40))
     for entity in ("COMMITTEE/PAC", "ORGANIZATION"):
@@ -101,9 +92,7 @@ def pick_sample() -> None:
 
 def read_sample() -> tuple[pd.DataFrame, dict]:
     """Return the sampled raw filings and their earlier keys."""
-    raw = common.read_pipeline_csv(SAMPLE_RAW)
-    key_cache = pd.read_csv(SAMPLE_KEYS, dtype=str, keep_default_na=False)
-    return raw, dict(zip(key_cache["sub_id"], key_cache["donor_key"], strict=True))
+    return common.read_pipeline_csv(SAMPLE_RAW), common.map_donor_keys(common.read_text_csv(SAMPLE_KEYS))
 
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:

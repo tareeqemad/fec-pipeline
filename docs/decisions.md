@@ -983,3 +983,23 @@ as two donors until proof comes (54): the name and the timing alone, a common jo
 same-amount gift with no earmark memo (BARZA, REINES), a page that ties only one side, two places filing at the same
 time. Measured: 50 donor keys split, 625 filings and $1,116,471 take a second key; nothing joins. The 54 rows wait in
 `identity_proposals.csv` as `proposed_merge`.
+
+## What was taken from refactor-cleanup (2026-12-19)
+
+Another session's branch `refactor-cleanup` (13 commits on a2ced9c) was read by five engineers and judged by Fable.
+Taken: its simpler code for cleaning and matching, ported without the parts that break the rules of this project
+(local `cache()` wrappers, nested one-liners, `@cache` on the log set-up, the quality gates as one generator). The
+output stays byte-identical and `clean.py` takes 33 s instead of 74 s. With it come the check that a middle name
+does not join through a third form (MARC I, MARC, MARC L; the two FELGOISE rows join them by review), `changes.py`
+reading every pair of a split, and tests for the loader's empty values, the Nominatim house check and the source
+link of a `merge_keys` row. Not taken: the employer types (`employer_decisions.csv`, 92% unknown, the type following
+whichever register matched), schema v1.4, the `companies` view and 26 MB of research files; the separations of
+SELATI and RADIN, which the filings show to be one man each (same firm, title and committee; both names a dentist at
+one house). Taken as rows: STERN, L apart from STERN, LYA (an initial at her house can be another person) and
+SASSOON, LILY in New York apart from San Francisco (one street in two states). A rule that a street proves only
+within one state was measured and left out: it also split NANCY EPSTEIN and SHERI FISCH, whose filings carry a
+wrong state. Its research led to two reviews: four readers read all 9,895 employer names, and 36 texts that name no
+employer (a job, a status, the filer's own name, a refusal) became rows of `occupations.csv`, so 9,895 employers
+become 9,859; one reader checked 213 offices, and 25 that read as homes or loose mailboxes are no longer published,
+while BMO CAPITAL MARKETS, WILLIAMS AND CONNOLLY and PRINCE CHEMICAL take the office their own record gives.
+Measured against main: 5 filings take a new key (STERN, SASSOON), 50 lose a company that was no company, nothing joins.
