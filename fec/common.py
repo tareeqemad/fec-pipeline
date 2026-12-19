@@ -396,8 +396,9 @@ def make_address_keys(df: pd.DataFrame) -> pd.Series:
 
 
 def get_employer_names(df: pd.DataFrame) -> list[str]:
-    """Return the companies the filings name."""
-    return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
+    """Return nonempty current and former employer names."""
+    names = set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna())
+    return sorted(names - {""})
 
 
 def measure_distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:

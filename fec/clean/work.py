@@ -485,6 +485,26 @@ def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: di
     return found
 
 
+def classify_employers(names: list[str], offices: pd.DataFrame, decisions: list[dict]) -> pd.DataFrame:
+    """Attach evidence by exact label after donor matching."""
+    reviewed = {row["name"]: row for row in decisions}
+    addresses_by_name = {
+        row.employer_name: " ".join(filter(None, (getattr(row, field) for field in common.ADDRESS_TABLE_COLUMNS)))
+        for row in offices.fillna("").itertuples()
+    }
+    rows = []
+    for name in names:
+        decision = reviewed.get(name)
+        if decision is None:
+            rows.append((name, "unknown", "", "", "Not yet reviewed"))
+            continue
+        address = decision["verified_address"]
+        if address and address != addresses_by_name.get(name):
+            raise ValueError(f"Office changed for {name}: review employer_decisions.csv")
+        rows.append((name, decision["entity_type"], decision["source"], decision["address_source"], decision["reason"]))
+    return pd.DataFrame(rows, columns=["name", "entity_type", "source", "address_source", "reason"])
+
+
 def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames, employers: list[str]) -> pd.DataFrame:
     """Return each named company's publishable primary office, standardized."""
     offices = _put_offices_under_reviewed_names(locations, company_names)

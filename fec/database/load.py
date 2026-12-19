@@ -9,7 +9,7 @@ import psycopg2
 from psycopg2.extensions import quote_ident
 
 from fec import common, paths, rules
-from fec.clean import pipeline
+from fec.clean import pipeline, work
 from fec.database import tables
 from fec.match import keys
 
@@ -34,7 +34,7 @@ def main() -> None:
     total_start = time.perf_counter()
     _require_reset_flag()
     try:
-        df, offices, people = read_load_input(rules.read_rules())
+        df, offices, employers, people = read_load_input(rules.read_rules())
     except (FileNotFoundError, ValueError) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -49,7 +49,7 @@ def main() -> None:
     logger.info("Database: %s", connection.info.dbname)
     try:
         with connection:
-            _reload_tables(connection.cursor(), df, offices, people)
+            _reload_tables(connection.cursor(), df, offices, employers, people)
     except (RuntimeError, ValueError, psycopg2.Error) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -81,9 +81,9 @@ def _require_reset_flag() -> None:
         parser.error("use --reset to reload the database")
 
 
-def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Read and check the cleaned filings, offices and leadership."""
-    for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES):
+def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Check all cleaned data before connecting to PostgreSQL."""
+    for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.CLEANED_EMPLOYERS):
         if not path.exists():
             raise FileNotFoundError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
@@ -94,9 +94,13 @@ def read_load_input(reviewed_rules: rules.Rules) -> tuple[pd.DataFrame, pd.DataF
     check_one_name_per_donor(df, keys.find_held_keys(reviewed_rules.identity))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
+    employers = common.read_text_csv(paths.CLEANED_EMPLOYERS)
+    expected = work.classify_employers(common.get_employer_names(df), offices, reviewed_rules.employer_decisions)
+    if not employers.equals(expected) or offices["employer_name"].duplicated().any():
+        raise ValueError("Employer decisions or offices are stale or duplicated. Run clean.py and geocode.py again.")
     people = common.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
-    return df, offices, people
+    return df, offices, employers.replace("", None), people
 
 
 def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
@@ -124,7 +128,9 @@ def check_leadership(people: pd.DataFrame) -> None:
         raise ValueError("leadership.csv: " + "; ".join(issues))
 
 
-def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) -> None:
+def _reload_tables(
+    cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, employers: pd.DataFrame, people: pd.DataFrame
+) -> None:
     """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cursor)
@@ -138,7 +144,7 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     logger.info("[3/5] Loading donors, addresses, employers, employments and contributions")
     tables.load_donors(cursor, df)
     addresses = tables.load_addresses(cursor, df, offices)
-    tables.load_employers(cursor, df, offices, addresses)
+    tables.load_employers(cursor, df, employers, offices, addresses)
     tables.load_donor_links(cursor, df)
     tables.load_contributions(cursor, df)
 

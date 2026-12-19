@@ -21,10 +21,12 @@ REPLACED_FILINGS = RAW_DIR / "replaced_filings.csv"
 
 CLEANED_FILINGS = OUTPUT_DIR / "contributions_cleaned.csv"
 CLEANED_OFFICES = OUTPUT_DIR / "employer_offices_cleaned.csv"
+CLEANED_EMPLOYERS = OUTPUT_DIR / "employers_cleaned.csv"
 
 IDENTITY_RULES = RULES_DIR / "identity_rules.csv"
 ADDRESS_RULES = RULES_DIR / "address_rules.csv"
 EMPLOYER_RULES = RULES_DIR / "employer_rules.csv"
+EMPLOYER_DECISIONS = RULES_DIR / "employer_decisions.csv"
 FILING_CORRECTIONS = RULES_DIR / "filing_corrections.csv"
 OCCUPATIONS = RULES_DIR / "occupations.csv"
 

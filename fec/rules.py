@@ -1,4 +1,4 @@
-"""Read and check the five files of reviewed decisions."""
+"""Read and check reviewed decisions."""
 
 import csv
 import re
@@ -63,6 +63,10 @@ RULE_FILES = {
         {"": Action("sub_id", "sub_id")},
     ),
     "occupations.csv": ("text occupation status category source", {"": Action("text", "text")}),
+    "employer_decisions.csv": (
+        "name entity_type source address_source reason verified_address",
+        {"": Action("name entity_type reason", "name")},
+    ),
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
@@ -71,6 +75,18 @@ _KNOWN_VALUES = {
         "entity_type": {"ORGANIZATION", "COMMITTEE/PAC"},
     },
     "filing_corrections.csv": {"occupation_category": VALID_CATEGORIES},
+    "employer_decisions.csv": {
+        "entity_type": {
+            "company",
+            "nonprofit",
+            "education",
+            "government",
+            "healthcare",
+            "other",
+            "unknown",
+            "not_employer",
+        },
+    },
     "occupations.csv": {"category": VALID_CATEGORIES, "status": common.STATUS_WORDS},
 }
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -85,6 +101,7 @@ class Rules:
     address_rules: pd.DataFrame  # address_rules.csv: fix rows
     foreign_filings: frozenset[str]  # address_rules.csv: foreign rows
     work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
+    employer_decisions: list[dict]
     filing_corrections: pd.DataFrame  # filing_corrections.csv
     previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
     named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
@@ -109,6 +126,7 @@ def read_rules() -> Rules:
         address_rules=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
         foreign_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
         work_rules=work_rules,
+        employer_decisions=read_rule_rows(paths.EMPLOYER_DECISIONS),
         filing_corrections=build_filing_corrections(correction_rows),
         previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
         named_filings=find_named_filings(
@@ -154,11 +172,27 @@ def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
             raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
     if name == "occupations.csv" and not (row["occupation"] or row["status"] or row["category"]):
         raise ValueError(f"{where} gives the text no occupation, status or category")
+    if name == "employer_decisions.csv":
+        _check_employer_evidence(row)
     if row.get("review_status") == "proposed" and row["action"] != "merge_keys":
         raise ValueError(f"{where} is proposed: only a merge_keys row can wait as a proposal")
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
     return action
+
+
+def _check_employer_evidence(row: dict) -> None:
+    """Require evidence for each classification and verified address."""
+    where = row["where"]
+    classified = row["entity_type"] not in {"unknown", "not_employer"}
+    if classified and not re.fullmatch(r"https?://[^/\s]+(?:/\S*)?", row["source"]):
+        raise ValueError(f"{where} needs an employer source URL")
+    if bool(row["address_source"]) != bool(row["verified_address"]):
+        raise ValueError(f"{where} needs both verified_address and address_source")
+    if row["address_source"] and (
+        not classified or not re.fullmatch(r"https?://[^/\s]+(?:/\S*)?", row["address_source"])
+    ):
+        raise ValueError(f"{where} needs a classified employer and an address source URL")
 
 
 def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:

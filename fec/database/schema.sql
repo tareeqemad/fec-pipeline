@@ -1,4 +1,4 @@
--- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
+-- FEC database, schema v1.4 with employer evidence
 -- PostgreSQL 15 or later; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -40,12 +40,29 @@ CREATE TABLE addresses (
     longitude   DOUBLE PRECISION    CHECK (longitude BETWEEN -180 AND 180)
 );
 
--- Companies
+-- Employer labels and their candidate offices
 CREATE TABLE employers (
     employer_id SERIAL  PRIMARY KEY,
     name        TEXT    NOT NULL UNIQUE,
-    address_id  INT     REFERENCES addresses(address_id)
+    address_id  INT     REFERENCES addresses(address_id),
+    entity_type TEXT    NOT NULL CHECK (entity_type IN (
+        'company', 'nonprofit', 'education', 'government', 'healthcare', 'other', 'unknown', 'not_employer'
+    )),
+    source TEXT,
+    address_source TEXT,
+    reason TEXT NOT NULL CHECK (btrim(reason) <> ''),
+    CHECK (entity_type IN ('unknown', 'not_employer') OR (source IS NOT NULL AND source ~ '^https?://[^/[:space:]]+')),
+    CHECK (address_source IS NULL OR (
+        address_id IS NOT NULL AND entity_type NOT IN ('unknown', 'not_employer')
+        AND address_source ~ '^https?://[^/[:space:]]+'
+    ))
 );
+
+CREATE VIEW companies AS
+SELECT employer_id, name, source, reason, address_source,
+       CASE WHEN address_source IS NOT NULL THEN address_id END AS address_id
+FROM employers
+WHERE entity_type = 'company';
 
 -- Donor addresses
 CREATE TABLE donor_addresses (
@@ -315,7 +332,9 @@ COMMENT ON TABLE occupation_categories IS 'Occupation groups.';
 COMMENT ON TABLE committees            IS 'Committees and related organizations.';
 COMMENT ON TABLE donors                IS 'Donor identities.';
 COMMENT ON TABLE addresses             IS 'Shared donor and company addresses.';
-COMMENT ON TABLE employers             IS 'Companies and their default addresses.';
+COMMENT ON TABLE employers             IS 'All current and former employer labels, including unresolved text.';
+COMMENT ON COLUMN employers.address_id IS 'Candidate office. Check address_source before publishing.';
+COMMENT ON VIEW companies              IS 'Documented company labels with evidence-backed office links only.';
 COMMENT ON TABLE donor_addresses       IS 'Links between donors and addresses.';
 COMMENT ON TABLE donor_employments     IS 'Donor employment details.';
 COMMENT ON TABLE contributions         IS 'Contribution records linked to donors, committees, addresses and employment.';

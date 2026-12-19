@@ -36,7 +36,7 @@ Each command at the root only calls `main` in its stage's module. One module per
 `fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`), `fec/match/` (`proof.py`,
 `phases.py`, `keys.py`, `donor_names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`
 (`load.py`, `tables.py`, `display_names.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
-files, text, words, columns, places) and `fec/rules.py` (the five rule files) are shared. Each stage's main function
+files, text, words, columns, places) and `fec/rules.py` (the six rule files) are shared. Each stage's main function
 calls its steps in order: start reading there. `docs/code_map.md` lists every file and public function in the order
 of the run, and where a usual change goes (2026-12-16, branch 29). The step lists the docstrings
 held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-12-16)".
@@ -44,11 +44,11 @@ held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds new filings, drops those the FEC replaced) |
-| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
+| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/output/employers_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` today and on `main` (each side's held filings by its own `hold` rows) | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
-| 4 | `python loader.py --reset` | `fec/database` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
+| 4 | `python loader.py --reset` | `fec/database` | the three cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 **The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
 loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
@@ -423,7 +423,7 @@ official pages.
   names, places and work are written in normal capitals as they are inserted. Before COMMIT the count and sum of
   the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
-- The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
+- Schema v1.4 adds employer evidence and the companies view (see docs/employer_evidence/delivery.md). The base is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database or in the cleaned file: the held filings are
   loaded as their own donors (21 keys on 2026-12-17, none shared with a confirmed donor), so they count toward no
   one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".

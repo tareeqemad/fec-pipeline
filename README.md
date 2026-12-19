@@ -3,6 +3,9 @@
 Pulls political contributions from the FEC, cleans them, puts each address on the map and loads everything into
 PostgreSQL. Every decision a person made is a row in `data/rules/`, with its reason and a link.
 
+Use the PostgreSQL view `companies` for documented companies. The table `employers` retains every
+reported label for current and former employment. See [evidence and delivery checks](docs/employer_evidence/delivery.md).
+
 ## What you need
 
 | Thing | Why |
@@ -124,6 +127,7 @@ A decision is one row in a file of `data/rules/`, then run `clean.py` again. No 
 | Join two donors, keep two apart, hold a filing, fix a name | `identity_rules.csv` |
 | Fix an address, or say it stays as filed | `address_rules.csv` |
 | Join two spellings of a company, or keep them apart | `employer_rules.csv` |
+| Document an employer type and optionally its office after matching | `employer_decisions.csv` |
 | Give an occupation its category or its right spelling | `occupations.csv` |
 | Fix the employer or occupation of one filing | `filing_corrections.csv` |
 
@@ -143,7 +147,7 @@ The full table of rows, with examples, is in [`docs/review_guide.md`](docs/revie
 | Folder | What is in it |
 | --- | --- |
 | `data/raw/` | The FEC data as pulled. Never edit it by hand |
-| `data/output/` | The two cleaned files the database loads: filings and company offices |
+| `data/output/` | Cleaned filings, candidate offices and employer classifications |
 | `data/reports/` | The lists to read (not kept in git) |
 | `data/rules/` | Your reviewed decisions |
 | `data/config/` | `words.csv`, the one vocabulary file the code reads |

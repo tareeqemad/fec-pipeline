@@ -96,11 +96,13 @@ def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.D
     return addresses
 
 
-def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address_rows: pd.DataFrame) -> None:
-    """Load the companies with their primary office."""
+def load_employers(
+    cursor: Any, df: pd.DataFrame, employers: pd.DataFrame, offices: pd.DataFrame, address_rows: pd.DataFrame
+) -> None:
+    """Load employer labels without changing either employment link."""
     address = list(common.ADDRESS_TABLE_COLUMNS)
     offices = offices.assign(address_id=find_ids(offices[address], address_rows[[*address, "address_id"]]))
-    employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
+    employers = number_rows(employers, ["name"], "employer_id")
     employers["address_id"] = find_ids(employers[["name"]], offices[["employer_name", "address_id"]])
     insert_rows(cursor, "employers", employers)
     employer_ids = employers[["name", "employer_id"]]

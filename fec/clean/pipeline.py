@@ -60,13 +60,17 @@ def main() -> None:
         for issue in issues:
             logger.error("    %s", issue)
         raise SystemExit(1)
+    employer_names = common.get_employer_names(output)
     offices = work.clean_employer_offices(
         common.read_text_csv(paths.EMPLOYER_LOCATIONS),
         reviewed_rules.work_rules.company_names,
-        common.get_employer_names(output),
+        employer_names,
     )
+    with common.stop_on_value_error(logger):
+        employers = work.classify_employers(employer_names, offices, reviewed_rules.employer_decisions)
     common.write_csv_atomic(cleaned, paths.CLEANED_FILINGS)
     common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
+    common.write_csv_atomic(employers, paths.CLEANED_EMPLOYERS)
     keys = output.loc[common.find_confirmed_people(output), ["sub_id", "donor_key"]]
     common.write_csv_atomic(keys, paths.DONOR_KEYS_CACHE)
     write_reports(output, unproven, raw, reviewed_rules)

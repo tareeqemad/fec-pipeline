@@ -1,5 +1,8 @@
 # Decisions
 
+The [employer evidence contract](employer_evidence/delivery.md) covers schema v1.4, the
+publication rules for companies and the comparison with the previous local database.
+
 What holds today in each part of the pipeline, why, and what was measured, with the date of each decision. Read
 the part you are about to change before changing it. Each part links to the dated sections of
 [decisions_archive.md](decisions_archive.md) it rests on: the full record of every review until 2026-12-16 (branch
