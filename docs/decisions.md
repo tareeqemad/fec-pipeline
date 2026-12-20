@@ -1287,3 +1287,18 @@ Found by the read of the whole code, each measured as no change to any output fi
   the `means` column of `status_words` in `words.csv`.
 - A regex dropped digits from a job text (ATTORNEY377281168686005, CEO 41). It went: the 9 such texts are rows of
   `occupations.csv` that give the same job, and `tidy_box_text` treats both boxes alike.
+
+## The city and the place in the street lines, by reviewed rows (2026-12-20)
+
+- The city was read through its ZIP by a slip, by initials or by a shortening (MPLS, PBG, STAMFOTD), always to one
+  of the USPS cities of the filed ZIP. It is now read so only when its letters are that city's (SAINT LOUIS, ST.
+  LOUIS) or a row of `city_spellings` in `words.csv` writes it: the 81 spellings the data holds are rows, with the ZIPs
+  they were filed at. EDINA at ZIP 55340 is MEDINA by its row: the map lookup finds 4765 Willow Dr in Medina, beside
+  the donor's other house in Orono. A new spelling stays as filed until a row is written.
+- A street line was cleared, or the tail of the first line cut, when it looked like the start or end of the place
+  (TEAN NJ, BERL, 1414 NE 176 STREET NORTH MIAMI BEA): the FEC street box is cut at its length and the city runs into
+  it. A line is now cleared in code only when it is the filed city or state word for word; the 71 cut places the data
+  holds are `fix` rows of `address_rules.csv` (a `fix` row no longer has to write a street it does not change). Two
+  lines stay as filed: OAKS at 127 La Fortuna, Newbury Park (no Thousand Oaks cut ends in OAKS), and # PO605 at 1051
+  Port Washington Blvd (it may be a post office box). Three older rows written against the cut street moved into the
+  new rows. Measured: no other cell of the cleaned file changed.
