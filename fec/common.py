@@ -38,8 +38,6 @@ ID_DTYPES = {
 # Allow short Windows file locks to clear.
 REPLACE_ATTEMPTS = 10
 REPLACE_WAIT_SECONDS = 0.5
-# A word this long may hold two slips.
-SHORTEST_WORD_WITH_TWO_SLIPS = 10
 # A text shorter than this is not read as initials.
 SHORTEST_INITIALS = 2
 # A legal form this short may be filed dotted (L.L.C.).
@@ -258,11 +256,6 @@ def get_initials(text: str) -> str:
     return "".join(word[0] for word in text.split() if word[0].isalpha())
 
 
-def count_allowed_slips(length: int) -> int:
-    """Return how many slips a word this long may hold."""
-    return 2 if length >= SHORTEST_WORD_WITH_TWO_SLIPS else 1
-
-
 def get_name_words_without_initials(*parts: Any) -> frozenset[str]:
     """Return the words of a name, without initials."""
     text = " ".join(str(part) for part in parts if isinstance(part, str))
@@ -461,15 +454,14 @@ class UnionFind:
             item = self.parent[item]
         return item
 
-    def join(self, item_a: str, item_b: str) -> bool:
-        """Join two items' groups; False if already one."""
+    def join(self, item_a: str, item_b: str) -> None:
+        """Join two items' groups."""
         root_a, root_b = self.find(item_a), self.find(item_b)
         if root_a == root_b:
-            return False
+            return
         if self.rank[root_a] < self.rank[root_b]:
             root_a, root_b = root_b, root_a
         self.parent[root_b] = root_a
         self.members[root_a] |= self.members.pop(root_b)
         if self.rank[root_a] == self.rank[root_b]:
             self.rank[root_a] += 1
-        return True

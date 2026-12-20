@@ -78,6 +78,7 @@ def main() -> None:
     apply_coordinates(df, address_keys, cache)
     offices = common.read_text_csv(paths.CLEANED_OFFICES)
     apply_office_points(offices, df, cache)
+    apply_points_of_offices(df, offices)
     write_address_review(df, address_keys, cache, left_as_filed, held_keys)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
@@ -317,13 +318,12 @@ def apply_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) ->
 
 
 def apply_office_points(offices: pd.DataFrame, df: pd.DataFrame, cache: dict) -> None:
-    """Give each address one point in offices and filings."""
+    """Give each office address one point, the filings' first."""
     points = list(common.POINT_COLUMNS)
     as_filed = offices.set_axis(_OFFICE_AS_FILED, axis=1)
     office_places = _get_full_addresses(as_filed)
     cache_keys = common.make_address_keys(as_filed)
-    filing_places = _get_full_addresses(df)
-    filed_points = df[df["latitude"].notna()].groupby(filing_places)[points].first()
+    filed_points = df[df["latitude"].notna()].groupby(_get_full_addresses(df))[points].first()
     agreed = offices.groupby(office_places)[points].nunique().le(1).all(axis=1)
     disputed = 0
     for place in office_places.unique():
@@ -341,6 +341,13 @@ def apply_office_points(offices: pd.DataFrame, df: pd.DataFrame, cache: dict) ->
             disputed += 1
     if disputed:
         logger.warning("%s office addresses give two map points and have none in the cache: left without one", disputed)
+
+
+def apply_points_of_offices(df: pd.DataFrame, offices: pd.DataFrame) -> None:
+    """Give a filing without a point its office address's."""
+    points = list(common.POINT_COLUMNS)
+    office_places = _get_full_addresses(offices.set_axis(_OFFICE_AS_FILED, axis=1))
+    filing_places = _get_full_addresses(df)
     office_points = offices[offices["latitude"].ne("")].groupby(office_places)[points].first()
     missing = df["latitude"].isna() & filing_places.isin(office_points.index)
     for column in points:
@@ -424,32 +431,35 @@ def _find_houses_under_two_places(
     places_per_donor = filings.groupby(by_state)[["contributor_street_1", "contributor_zip"]].transform("nunique")
     multiple = filings[places_per_donor.gt(1).any(axis=1)]
     rows = []
-    for (donor, state), own in multiple.groupby(by_state):
+    for (donor, _state), own in multiple.groupby(by_state):
         places = list(own.groupby(["contributor_street_1", "contributor_zip"]))
         places.sort(key=lambda place: (-len(place[1]), place[0]))
         for (place_a, filed_a), (place_b, filed_b) in combinations(places, 2):
             if not _is_one_house_number(place_a[0], place_b[0]) or (donor, frozenset((place_a, place_b))) in read:
                 continue
-            first = filed_a.iloc[0]
-            rows.append(
-                {
-                    "reason": "two_streets",
-                    "street": first["contributor_street_1"],
-                    "city": filed_a["contributor_city"].mode().iloc[0],
-                    "state": state,
-                    "zip": first["contributor_zip"],
-                    **_get_census_result(cache.get(first["key"], {})),
-                    "filings": len(filed_a),
-                    "donor_keys": donor,
-                    "sub_id": first["sub_id"],
-                    "other_street": place_b[0],
-                    "other_zip": place_b[1],
-                    "other_filings": len(filed_b),
-                    "other_sub_id": filed_b["sub_id"].iloc[0],
-                    "km_apart": _measure_distance_km(filed_a, filed_b),
-                }
-            )
+            census = _get_census_result(cache.get(filed_a["key"].iloc[0], {}))
+            rows.append(_build_two_streets_row(filed_a, filed_b) | census)
     return sorted(rows, key=lambda row: (-row["other_filings"], row["donor_keys"]))
+
+
+def _build_two_streets_row(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> dict:
+    """Return the review row of a house under two places."""
+    first, other = filed_a.iloc[0], filed_b.iloc[0]
+    return {
+        "reason": "two_streets",
+        "street": first["contributor_street_1"],
+        "city": filed_a["contributor_city"].mode().iloc[0],
+        "state": first["contributor_state"],
+        "zip": first["contributor_zip"],
+        "filings": len(filed_a),
+        "donor_keys": first["donor_key"],
+        "sub_id": first["sub_id"],
+        "other_street": other["contributor_street_1"],
+        "other_zip": other["contributor_zip"],
+        "other_filings": len(filed_b),
+        "other_sub_id": other["sub_id"],
+        "km_apart": _measure_distance_km(filed_a, filed_b),
+    }
 
 
 def _is_one_house_number(street_a: str, street_b: str) -> bool:

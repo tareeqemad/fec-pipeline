@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from fec import changes, common, gates, geocode, paths, pull
-from fec.clean import addresses, work
+from fec.clean import addresses, reports, work
 from fec.database import load, tables
 from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
@@ -52,7 +52,7 @@ def _proposal_kinds(rows, *identity_rows):
     identity = rule_rows.identity_rules(*identity_rows)
     df, left_apart = phases.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
-    return proof.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
+    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
 
 
 def _two_cities(street_b="2 OAK ST", zip_b="91436", employer=None):
@@ -440,7 +440,7 @@ def test_a_filing_with_no_name_stops_at_a_gate():
     nameless = _row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": None}
     df = pd.DataFrame([_row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
     df["previous_employer"] = None
-    assert gates.run_quality_gates(df, ()) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
+    assert gates.run_quality_gates(df) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
 
 
 def test_a_filing_the_fec_re_issued_is_not_a_new_place():

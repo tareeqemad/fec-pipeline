@@ -1,49 +1,19 @@
-"""Donor profiles, what proves one person, and identity proposals."""
+"""Donor profiles, and what proves two of them one person."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
-from itertools import product
 from typing import NamedTuple
 
 import pandas as pd
 
-from fec import common, map_points
+from fec import common
 from fec.clean import addresses, work
 from fec.match import keys
 
 GENERATION_SUFFIXES = common.get_words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | common.get_words("credential_suffixes")
-_SPELLING_PAIRS = [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
-SHORT_FORMS: dict[str, set] = {}
-for _row in common.get_word_rows("nicknames"):
-    SHORT_FORMS.setdefault(_row["word"], set()).add(_row["means"])
-for _full_names in SHORT_FORMS.values():
-    for _spelling, _other_spelling in _SPELLING_PAIRS:
-        if _spelling in _full_names or _other_spelling in _full_names:
-            _full_names |= {_spelling, _other_spelling}
-FULL_NAMES: dict[str, set] = {word: set(full_names) for word, full_names in SHORT_FORMS.items()}
-for _spelling, _other_spelling in _SPELLING_PAIRS:
-    FULL_NAMES.setdefault(_spelling, set()).add(_other_spelling)
 STREET, ZIP5, EMPLOYER = range(3)
-# Proposal kinds, the one listed first.
-_KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
-
-_LISTED = {
-    "name": "contributor_name",
-    "cities": "contributor_city",
-    "zips": "contributor_zip",
-    "streets": "contributor_street_1",
-    "employers": "_company",
-}
-_SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
-PROPOSAL_COLUMNS = [
-    "kind",
-    "money",
-    "distance_km",
-    *(f"{column}_{side}" for column in _SIDE_COLUMNS for side in "ab"),
-    "evidence",
-    "source",
-]
 
 
 @dataclass(frozen=True)
@@ -152,7 +122,35 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
 
 def share_a_full_name(first_a: str, first_b: str) -> bool:
     """Say whether two first names share a full name."""
-    return bool(({first_a} | FULL_NAMES.get(first_a, set())) & ({first_b} | FULL_NAMES.get(first_b, set())))
+    full_names = read_full_names()
+    return bool(({first_a} | full_names.get(first_a, set())) & ({first_b} | full_names.get(first_b, set())))
+
+
+@cache
+def read_full_names() -> dict[str, set]:
+    """Return the full names and other spellings of each name."""
+    full_names = {word: set(names) for word, names in read_short_forms().items()}
+    for spelling, other in _read_spelling_pairs():
+        full_names.setdefault(spelling, set()).add(other)
+    return full_names
+
+
+@cache
+def read_short_forms() -> dict[str, set]:
+    """Return the full names each short form stands for."""
+    short_forms = defaultdict(set)
+    for row in common.get_word_rows("nicknames"):
+        short_forms[row["word"]].add(row["means"])
+    for full_names in short_forms.values():
+        for pair in _read_spelling_pairs():
+            if full_names & set(pair):
+                full_names.update(pair)
+    return dict(short_forms)
+
+
+def _read_spelling_pairs() -> list[tuple[str, str]]:
+    """Return the first names that are two spellings of one."""
+    return [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
 
 
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
@@ -197,59 +195,3 @@ def collect_proof(cleaned: pd.DataFrame) -> Proof:
     employers = common.fill_text(cleaned["contributor_employer"])
     columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
     return Proof(**{name: frozenset(columns[name]) - {""} for name in columns})
-
-
-def list_identity_proposals(
-    cleaned: pd.DataFrame,
-    left_apart: list[tuple[str, str, str, str]],
-    geocode_cache: dict,
-    proposed_merges: tuple[dict, ...],
-) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv."""
-    people = cleaned[common.find_confirmed_people(cleaned)]
-    people["_address_key"] = common.make_address_keys(people)
-    points = {
-        key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
-    }
-    by_key = people.groupby("donor_key")
-    key_of = common.map_donor_keys(people)
-    rows, listed = [], set()
-    for proposal in proposed_merges:
-        key_a, key_b = key_of.get(proposal["sub_id_a"]), key_of.get(proposal["sub_id_b"])
-        if key_a and key_b and key_a != key_b:
-            listed.add(tuple(sorted((key_a, key_b))))
-            sides = (by_key.get_group(key_a), by_key.get_group(key_b))
-            rows.append(_build_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
-    unjoined = {}
-    for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
-        key_a, key_b = key_of.get(sub_id_a), key_of.get(sub_id_b)
-        if key_a and key_b and key_a != key_b:
-            unjoined.setdefault(tuple(sorted((key_a, key_b))), (kind, evidence))
-    for (key_a, key_b), (kind, evidence) in sorted(unjoined.items()):
-        if (key_a, key_b) not in listed:
-            rows.append(_build_proposal_row(kind, by_key.get_group(key_a), by_key.get_group(key_b), points, evidence))
-    report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
-    return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
-
-
-def _build_proposal_row(
-    kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict, evidence: str = "", source: str = ""
-) -> dict:
-    """Return one row of the identity proposals."""
-    row = {"kind": kind, "evidence": evidence, "source": source}
-    homes = []
-    for side, filings in (("a", side_a), ("b", side_b)):
-        homes.append([points[key] for key in set(filings["_address_key"]) if points.get(key)])
-        row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
-        for column, filed in _LISTED.items():
-            texts = filings[filed].dropna().str.strip()
-            row[f"{column}_{side}"] = " | ".join(sorted(set(texts[texts.ne("")])))
-        days = filings["contribution_receipt_date"].dropna()
-        row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
-        row[f"filings_{side}"] = len(filings)
-        row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)
-        row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
-    row["money"] = round(row["money_a"] + row["money_b"], 2)
-    if all(homes):
-        row["distance_km"] = round(min(common.measure_distance_km(a, b) for a, b in product(*homes)), 1)
-    return row

@@ -326,16 +326,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
     _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
     common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
-    is_new = not paths.REPLACED_FILINGS.exists() or paths.REPLACED_FILINGS.stat().st_size == 0
-    with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        if is_new:
-            writer.writerow(REPLACED_COLUMNS)
-        for row in gone:
-            old = row["sub_id"]
-            writer.writerow(
-                [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
-            )
+    _record_replaced(gone, new_id_of, committee_id, period)
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
@@ -356,3 +347,17 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
                 logger.warning("%s: the FEC changed the text of filing %s; read its row again", path.name, row[column])
         if moved:
             common.write_rows_atomic(path, list(rows[0]), rows)
+
+
+def _record_replaced(gone: list[dict], new_id_of: dict[str, str], committee_id: str, period: int) -> None:
+    """Add the dropped filings to replaced_filings.csv."""
+    is_new = not paths.REPLACED_FILINGS.exists() or paths.REPLACED_FILINGS.stat().st_size == 0
+    today = date.today().isoformat()
+    with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        if is_new:
+            writer.writerow(REPLACED_COLUMNS)
+        for row in gone:
+            writer.writerow(
+                [row["sub_id"], new_id_of[row["sub_id"]], committee_id, period, row["transaction_id"], today]
+            )

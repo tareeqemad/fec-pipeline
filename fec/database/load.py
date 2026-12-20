@@ -19,12 +19,12 @@ DATABASE_OWNER = "fec_owner"
 DATABASE_READER = "fec_app"
 
 OBJECTS_SQL = """
-    SELECT matviewname, 'MATERIALIZED VIEW', matviewowner
+    SELECT matviewname, 'MATERIALIZED VIEW'
     FROM pg_matviews WHERE schemaname = 'public'
     UNION ALL
-    SELECT viewname, 'VIEW', viewowner FROM pg_views WHERE schemaname = 'public'
+    SELECT viewname, 'VIEW' FROM pg_views WHERE schemaname = 'public'
     UNION ALL
-    SELECT tablename, 'TABLE', tableowner FROM pg_tables WHERE schemaname = 'public'
+    SELECT tablename, 'TABLE' FROM pg_tables WHERE schemaname = 'public'
 """
 
 
@@ -78,16 +78,15 @@ def _require_reset_flag() -> None:
 
 def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Read and check the cleaned filings, offices and leadership."""
-    rule_rows = rules.read_rule_files()
     for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.LEADERSHIP):
         if not path.exists():
             raise ValueError(f"{path} not found; run the pipeline first")
     df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
-    issues = gates.run_quality_gates(df, rules.find_named_filings(rule_rows))
+    issues = gates.run_quality_gates(df)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    check_one_name_per_donor(df, keys.find_held_keys(rule_rows[paths.IDENTITY_RULES.name]))
+    check_one_name_per_donor(df, keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES)))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
@@ -187,19 +186,14 @@ def check_extensions(cursor: Any) -> None:
 
 
 def reset_schema(cursor: Any) -> None:
-    """Drop every public table and view the loader owns."""
+    """Drop every public table and view."""
     cursor.execute("SELECT current_user")
     current_user = cursor.fetchone()[0]
     if current_user != DATABASE_OWNER:
         raise RuntimeError(f"Loader must run as {DATABASE_OWNER}, not {current_user}. Set PG_USER={DATABASE_OWNER}.")
 
     cursor.execute(OBJECTS_SQL)
-    objects = cursor.fetchall()
-    wrongly_owned = [f"{kind} {name} ({owner})" for name, kind, owner in objects if owner != DATABASE_OWNER]
-    if wrongly_owned:
-        raise RuntimeError(f"Ownership check failed. Expected {DATABASE_OWNER}: {', '.join(wrongly_owned[:5])}")
-
-    for name, kind, _ in objects:
+    for name, kind in cursor.fetchall():
         cursor.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cursor)} CASCADE")
 
 

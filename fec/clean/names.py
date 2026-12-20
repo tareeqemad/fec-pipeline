@@ -65,7 +65,8 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     df["entity_type"] = reviewed_type[reviewed_type.ne("")].reindex(df.index).fillna(filed_type)
     person = df["entity_type"].eq("INDIVIDUAL")
     name = reviewed_name.reindex(df.index).fillna(read["contributor_name"])
-    name[~person] = _name_businesses(name[~person], df.loc[~person, "entity_type"], company_names)
+    businesses = zip(name[~person], df.loc[~person, "entity_type"], strict=True)
+    name[~person] = [_name_business(filed, kind, company_names) for filed, kind in businesses]
     with_comma = person[reviewed_name.index] & reviewed_name.str.contains(",", regex=False)
     split = reviewed_name[with_comma].str.split(",", n=1)
     read.loc[split.index, "contributor_last_name"] = split.str[0].str.strip()
@@ -126,8 +127,6 @@ def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tup
     """Split a filed name into surname and given name."""
     if len(parts) == 3 and parts[1].replace(".", "").replace(" ", "") in _ENDINGS:
         return parts[0], parts[2].rstrip(".")
-    if not last and len(parts) == 2:
-        return parts[0], first
     return last, first
 
 
@@ -163,24 +162,8 @@ def _shorten_committee_name(name: str) -> str:
     return " ".join(_TITLE_PERIOD_RE.sub(r"\1 ", name).split())
 
 
-def _name_businesses(names: pd.Series, kinds: pd.Series, company_names: work.CompanyNames) -> pd.Series:
-    """Return organizations' and committees' reviewed names."""
-    keys = names.map(work.get_employer_key)
-    organizations = set(keys[kinds.eq("ORGANIZATION")])
-    named = [
-        _name_business(name, kind, key in organizations, company_names)
-        for name, kind, key in zip(names, kinds, keys, strict=True)
-    ]
-    return pd.Series(named, index=names.index, dtype=object)
-
-
-def _name_business(name: str, kind: str, organization: bool, company_names: work.CompanyNames) -> str:
-    """Return one organization's or committee's reviewed name."""
-    if organization:
-        return work.get_employer_spelling(name, company_names) or name
-    reviewed = work.find_reviewed_employer_name(name, company_names)
-    if reviewed is not None:
-        return reviewed or name
-    if kind == "COMMITTEE/PAC" and not _FOR_STATE_RE.search(name):
-        return common.LEGAL_SUFFIX_RE.sub("", name).strip() or name
-    return name
+def _name_business(name: str, kind: str, company_names: work.CompanyNames) -> str:
+    """Return the shown name of an organization or committee."""
+    if kind == "ORGANIZATION":
+        return work.get_employer_spelling(name, company_names)
+    return name if _FOR_STATE_RE.search(name) else common.LEGAL_SUFFIX_RE.sub("", name).strip()

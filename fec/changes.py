@@ -205,7 +205,7 @@ def build_report_row(kind: str, filings: pd.DataFrame, **cells: str) -> dict:
 
 def read_money(df: pd.DataFrame) -> pd.Series:
     """Return each filing's amount as a number."""
-    return pd.to_numeric(df["contribution_receipt_amount"], errors="coerce").fillna(0.0)
+    return df["contribution_receipt_amount"].astype(float)
 
 
 def is_reviewed_join(reviewed: common.UnionFind, donor_keys: list[str]) -> bool:

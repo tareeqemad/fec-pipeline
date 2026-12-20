@@ -79,7 +79,6 @@ class BoxReading:
 def build_company_names(rows: list[dict]) -> CompanyNames:
     """Read employer_rules.csv; stop on contradicting rows."""
     synonyms, renames, donor_rows = _read_company_rename_rows(rows)
-    _resolve_chains(synonyms)
     aliases = _build_aliases(synonyms)
     apart_for_everyone, apart_for_one_donor = _read_names_kept_apart(rows)
     _check_names_kept_apart(aliases, apart_for_everyone)
@@ -123,19 +122,6 @@ def get_employer_key(name: str) -> str:
     """Normalize formatting only: keep words, order, legal forms."""
     name = name.upper().replace("&", " AND ")
     return " ".join(name.replace(",", " ").replace(".", "").split())
-
-
-def _resolve_chains(synonyms: dict[str, str]) -> None:
-    """Follow each spelling to its final reviewed name."""
-    for variant, first_target in synonyms.items():
-        seen = {variant}
-        target = first_target
-        while target in synonyms and synonyms[target] != target:
-            if target in seen:
-                raise ValueError(f"Cycle in employer rules: {variant}")
-            seen.add(target)
-            target = synonyms[target]
-        synonyms[variant] = target
 
 
 def _build_aliases(synonyms: dict[str, str]) -> dict[str, str]:

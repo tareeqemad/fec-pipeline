@@ -12,6 +12,13 @@ from fec.match import proof
 logger = common.get_logger(__name__)
 _ASIDE_RE = re.compile(r"\([^()]*\)?")
 _FILED_ONCE_OR_TWICE = 2
+_SHOWN_COLUMNS = [
+    "contributor_last_name",
+    "contributor_first_name",
+    "contributor_name",
+    "_first_name_forms",
+    "_name_reviewed",
+]
 _PREFIX_INITIALS = common.get_words("surname_prefix_initials")
 _PREFIX_INITIALS_BEFORE_A_VOWEL = common.get_words("surname_prefix_initials_before_a_vowel")
 _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
@@ -19,37 +26,39 @@ _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
 
 def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
     """Give each donor one name, shown on all their filings."""
-    df["_first_name_forms"] = ""
-    df["_name_reviewed"] = False
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    donor_of_filing = dict(zip(people["sub_id"], donors[people.index], strict=True))
+    donor = donors[people.index]
+    reviewed = _find_reviewed_names(people["sub_id"], donor, reviewed_names)
+    last, first = common.fill_text(people["contributor_last_name"]), common.fill_text(people["contributor_first_name"])
+    filed = pd.DataFrame({"last": last, "first": first}).groupby(donor).agg(list)
+    shown = {
+        donor_key: _name_donor(lasts, firsts, reviewed.get(donor_key))
+        for donor_key, lasts, firsts in filed.itertuples(name=None)
+        if any(lasts)
+    }
+    df["_first_name_forms"], df["_name_reviewed"] = "", False
+    named = donor[donor.isin(shown.keys())]
+    names = pd.DataFrame([shown[donor_key] for donor_key in named], index=named.index, columns=_SHOWN_COLUMNS)
+    for column in _SHOWN_COLUMNS:
+        df.loc[named.index, column] = names[column]
+
+
+def _find_reviewed_names(sub_ids: pd.Series, donor: pd.Series, reviewed_names: dict[str, str]) -> dict[str, str]:
+    """Return the name a donor_name row gives each donor."""
+    donor_of_filing = dict(zip(sub_ids, donor, strict=True))
     unused = sorted(set(reviewed_names) - set(donor_of_filing))
     if unused:
         logger.warning("%s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
-    reviewed = {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
-    filed_lasts = common.fill_text(people["contributor_last_name"]).tolist()
-    filed_firsts = common.fill_text(people["contributor_first_name"]).tolist()
-    columns = [
-        "contributor_last_name",
-        "contributor_first_name",
-        "contributor_name",
-        "_first_name_forms",
-        "_name_reviewed",
-    ]
-    new = {column: people[column].to_numpy(dtype=object, copy=True) for column in columns}
-    for donor_key, positions in people.groupby(donors[people.index]).indices.items():
-        lasts = [filed_lasts[position] for position in positions]
-        if not any(lasts):
-            continue
-        surname, given, forms = choose_donor_name(lasts, [filed_firsts[position] for position in positions])
-        shown = (surname, given, f"{surname}, {given}" if given else surname, forms, False)
-        if donor_key in reviewed:
-            surname, _, given = reviewed[donor_key].partition(",")
-            shown = (surname.strip(), given.strip(), reviewed[donor_key], forms, True)
-        for column, name in zip(columns, shown, strict=True):
-            new[column][positions] = name
-    for column in columns:
-        df.loc[people.index, column] = new[column]
+    return {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
+
+
+def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) -> tuple:
+    """Return one donor's values of the shown columns."""
+    surname, given, forms = choose_donor_name(lasts, firsts)
+    if reviewed_name is None:
+        return surname, given, f"{surname}, {given}" if given else surname, forms, False
+    surname, _, given = reviewed_name.partition(",")
+    return surname.strip(), given.strip(), reviewed_name, forms, True
 
 
 def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | None, str]:
@@ -125,7 +134,7 @@ def _group_given_names(given: list[str], excluded: set) -> dict:
         if not tokens:
             continue
         others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in excluded)
-        initial = min(proof.FULL_NAMES.get(tokens[0], {tokens[0]}))[0]
+        initial = min(proof.read_full_names().get(tokens[0], {tokens[0]}))[0]
         groups[(initial, others)].append(position)
     _combine_abbreviations(groups, words)
     return groups
@@ -188,7 +197,7 @@ def _choose_first_word(first_words: list[str]) -> str:
     named = Counter({word: count for word, count in filed.items() if len(word) > 1}) or filed
     counted = Counter(named)
     for word, count in named.items():
-        formals = [formal for formal in proof.SHORT_FORMS.get(word, ()) if formal in named]
+        formals = [formal for formal in proof.read_short_forms().get(word, ()) if formal in named]
         if formals:
             counted[_choose_most_filed(formals, named)] += count
     return _choose_most_filed(counted, counted)

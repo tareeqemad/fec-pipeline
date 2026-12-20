@@ -8,18 +8,22 @@ from fec import common
 MOST_DAYS_DATED_AHEAD = 60
 
 
-def run_quality_gates(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
+def run_quality_gates(df: pd.DataFrame) -> list[str]:
     """Run every quality check and return what broke."""
     issues = []
     for must_hold, breaking in CHECKS:
         broken = df.loc[breaking(df), "sub_id"].fillna("(empty)")
         if len(broken):
             issues.append(f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5))}")
+    return issues
+
+
+def find_rules_without_a_filing(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
+    """Return the rule rows naming a sub_id not filed."""
     filed = set(df["sub_id"])
-    issues += [
+    return [
         f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
     ]
-    return issues
 
 
 def _find_not_a_unique_number(df: pd.DataFrame) -> pd.Series:

@@ -111,8 +111,6 @@ def mark_abroad(df: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.Series:
 
 def standardize_addresses(df: pd.DataFrame) -> None:
     """Rewrite every address in its standard form."""
-    if df.empty:
-        return
     filed = df[list(common.ADDRESS_COLUMNS)].apply(common.uppercase_series)
     distinct = filed.drop_duplicates()
     standard = {address: standardize_address(*address) for address in distinct.itertuples(index=False, name=None)}
@@ -596,26 +594,39 @@ def _count_of(counts: pd.Series, columns: list[pd.Series]) -> pd.Series:
 
 def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     """Give one donor's house one street spelling and type."""
-    zips = common.fill_text(df["contributor_zip"])
-    at_zip = donor + "|" + zips + "|"
-    street = common.fill_text(df["contributor_street_1"])
+    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     house = _make_house_key(donor, zips, street)
     _take_most_filed(df, "contributor_street_1", house, home & house.ne(""))
-    street = common.fill_text(df["contributor_street_1"])
-    named = home & house.ne("") & street.map(get_house_number).ne("")
+    _fill_street_type(df, donor, home)
+    _fill_lone_house_number(df, donor, home)
+
+
+def _fill_street_type(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
+    """Give a street without its type the donor's typed one."""
+    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
+    named = home & zips.ne("") & _has_house_and_street(street)
     named_streets = street[named].unique()
     readings = {text: get_street_reading(text) for text in named_streets}
     bare = street.map({text: get_street_reading(text, with_type=False) for text in named_streets})
-    typeless = at_zip + bare.fillna("")
     typed = named & street.map(readings).ne(bare)
-    typed_street = _find_the_one_value(typeless, street, typed)
+    typed_street = _find_the_one_value(donor + "|" + zips + "|" + bare.fillna(""), street, typed)
     fill = named & ~typed & typed_street.notna()
     df.loc[fill, "contributor_street_1"] = typed_street[fill]
-    street = common.fill_text(df["contributor_street_1"])
-    at_number = at_zip + street.map(get_house_number)
-    one_street = _find_the_one_value(at_number, street, named)
-    alone = home & zips.ne("") & street.str.isdigit() & one_street.notna()
+
+
+def _fill_lone_house_number(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
+    """Give a house number filed alone the donor's street there."""
+    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
+    at_home = home & zips.ne("")
+    at_number = donor + "|" + zips + "|" + street.map(get_house_number)
+    one_street = _find_the_one_value(at_number, street, at_home & _has_house_and_street(street))
+    alone = at_home & street.str.isdigit() & one_street.notna()
     df.loc[alone, "contributor_street_1"] = one_street[alone]
+
+
+def _has_house_and_street(street: pd.Series) -> pd.Series:
+    """Mark the streets filed with a house number and name."""
+    return street.map(get_house_number).ne("") & ~street.str.isdigit()
 
 
 def _take_most_filed(

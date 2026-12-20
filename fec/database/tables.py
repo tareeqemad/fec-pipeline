@@ -88,7 +88,7 @@ def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.D
     address = list(common.ADDRESS_TABLE_COLUMNS)
     columns = [*address, *common.POINT_COLUMNS]
     filed = df[[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]].set_axis(columns, axis=1)
-    every = pd.concat([filed, offices[columns]]) if len(offices) else filed
+    every = pd.concat([filed, offices[columns]])
     every[list(common.POINT_COLUMNS)] = every[list(common.POINT_COLUMNS)].astype(float)
     distinct = every.drop_duplicates()
     two_points = distinct.duplicated(address, keep=False)
