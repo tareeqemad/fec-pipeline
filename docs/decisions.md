@@ -283,8 +283,8 @@ What the error rate is: not measured. The reviews read the hardest slices (2026-
 were one person, 1 of 214 groups two people): the matcher leans to keeping people apart. A random sample read by
 hand would give the figure.
 
-Open: the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv` (67, 102 and 5
-on 2026-12-19). SUNPAC, SUNPAC is the committee by a reviewed `name_fix` row (2026-12-16).
+Open: the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv` (58, 92 and 3
+on 2026-12-20). SUNPAC, SUNPAC is the committee by a reviewed `name_fix` row (2026-12-16).
 
 Also in the archive: [The split pairs, read twice](decisions_archive.md#the-split-pairs-read-twice-2026-12-14), [The other 175 split pairs](decisions_archive.md#the-other-175-split-pairs-read-twice-2026-12-14), [The 44 pairs the score caps hid](decisions_archive.md#the-44-pairs-the-score-caps-hid-read-twice-2026-12-15), [Branch 11: the matcher, compact](decisions_archive.md#branch-11-the-matcher-compact-2026-12-16), [Review of the Fable rows, branch 27](decisions_archive.md#review-of-the-fable-rows-branch-27-2026-12-16).
 
@@ -1317,3 +1317,23 @@ Found by the read of the whole code, each measured as no change to any output fi
   (BARRY A once beside BARRY 7 times). A one-letter initial no longer makes a spelling fuller: between spellings with
   the same words the one filed most shows; a fuller word still wins as before (PAMELA KAUFMAN). 77 donors changed their
   shown name, all by dropping or choosing an initial (ROBINSON, AJ: AJ filed more than A J); no key changed.
+
+## The open pairs read by two teams (2026-12-20)
+
+The owner asked for two independent readings of the 169 pairs of `identity_proposals.csv` and the 20 unreviewed names
+of `name_forms.csv`: five Claude readers and two that tried to break their verdicts, and Codex on the same files. The
+two sides gave the same verdict on 166 of the 189. Every joined pair was then opened again at its source.
+
+- 15 pairs are joined (213 filings of $760,590 in all, 47 took another key), each a `merge_keys` row with its proof: FERENC, DAHAN,
+  REINES, SINENSKY, BENAUDIS, SLADKUS, BARZA, WINER and SHARAF were proposed rows; KLEIN (DANIEL, San Jose), GOLDMAN
+  (STUART), ROBERTS (BENJAMIN), COLLINS (HANNAH), SILVER (MARK) and JACOBS (BILLY, WILLIAM) are new rows. Three of them
+  (BENAUDIS, COLLINS, SHARAF) were found by Codex alone.
+- New kind of proof: AIPAC's Schedule B names the donor of each gift it passes on ("EARMARK OF <name>"). With the
+  receiving committee's record it can show one gift under two addresses (REINES, BARZA).
+- Its limit: a committee may print the address it already holds for a name, so one gift under two addresses can be
+  the committee's own guess. COHEN (JEAN), SHOUHED, BLANK, SCHEINMAN, LABOVITZ and KAPLAN (ALAN) rest on such a gift and
+  little else; they stay apart.
+- MILLER (DAVID) and COHEN (DAVID) are two people each, as their `separate` rows already said. No shown name of the 20
+  was found wrong.
+- Open: the `separate` row of KRAFT, DANIEL (Foxboro and Newton) says nothing links the two, but the joint filing
+  4042520241915814403 from Newton names IFP, CEO, the firm the Foxboro filer leads. Read it before KRAFT, WENDY.
