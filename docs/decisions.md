@@ -1459,3 +1459,10 @@ what is weak to stay apart: one person left as two is far better than two people
   `data/rules/` cite as their source.
 - The reports of the last run are kept in git (the owner, 2026-12-20), so a reader sees what waits for a decision
   without running anything. No command but `categorize.py` reads one back, so an old one can do no harm.
+
+## The progress bar of the pull counts filings (2026-12-20)
+
+- A quick pull reads only the newest pages, but its bar was measured against every page of the period: it stopped at
+  7% (55 of 796 pages) on a pull that was complete, and the owner read it as a pull that had failed.
+- The bar counts filings now: those saved out of those the FEC lists (a full scan: those read), so a complete pull ends
+  at 100% and the time left is the real one. The `[DONE]` line says its counts in words. What is saved did not change.
