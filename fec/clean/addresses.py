@@ -560,18 +560,17 @@ def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
 
 # Give a ZIP outside the city the donor's ZIP there.
 def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series) -> None:
-    city, state, zips = (common.fill_text(df[FIXED[field]]) for field in ("city", "state", "zip"))
+    city, zips = common.fill_text(df["contributor_city"]), common.fill_text(df["contributor_zip"])
     house = _make_house_key(donor, city, common.fill_text(df["contributor_street_1"]))
     filed = house.ne("") & ~common.is_abroad(df)
     in_city = are_cities_in_zips(city, zips)
-    place = zips + " " + state
-    right = _find_single_value(house, place, filed & in_city).fillna("")
-    times_filed = (house + "|" + place)[filed].value_counts()
-    filed_right = (house + "|" + right).map(times_filed).fillna(0)
-    filed_here = (house + "|" + place).map(times_filed).fillna(0)
-    settle = filed & ~in_city & right.ne("") & (zips.eq("") | (filed_right >= filed_here))
-    df.loc[settle, "contributor_zip"] = right[settle].str[:5]
-    df.loc[settle, "contributor_state"] = right[settle].str[6:]
+    right_zip = _find_single_value(house, zips, filed & in_city).fillna("")
+    times_filed = (house + "|" + zips)[filed].value_counts()
+    filed_right = (house + "|" + right_zip).map(times_filed).fillna(0)
+    filed_here = (house + "|" + zips).map(times_filed).fillna(0)
+    settle = filed & ~in_city & right_zip.ne("") & (zips.eq("") | (filed_right >= filed_here))
+    df.loc[settle, "contributor_zip"] = right_zip[settle]
+    df.loc[settle, "contributor_state"] = right_zip[settle].map(lambda code: look_up_zip(code)[0])
 
 
 # Return each filing's donor, place and street as one key.
