@@ -1397,3 +1397,21 @@ every report and every database table but the load time is the same as before, o
 - Those 16 names are reviewed `donor_name` rows now (the owner, 2026-12-20: by hand is better), and the code that
   found them is gone (the surname root, the folding of abbreviated groups, the fuller form filed often; 46 lines). No
   shown name changed. A new donor of the kind shows the form filed most until a row says otherwise.
+
+## work.py, addresses.py and common.py, plainer (2026-12-20)
+
+Each function was changed alone and kept only when every result stayed the same on all 228,100 filings: the five address
+columns, the donor keys, the groups without the key cache, the map points, the offices and the reports.
+
+- The order of the rows still decided one name (BEGOUN: HANNA-ESTHER and HANNA ESTHER, filed once each): a tie kept the
+  first filed, against the rule "the longer, then the first in alphabetical order". It follows the rule now; that name
+  is the one difference, and the whole file read backwards gives the same output.
+- What each special condition of `addresses.py` serves, by switching it off on the 25,453 distinct filed addresses: 25 of
+  26 serve between 1 and 195 of them. The ones serving one or two (HIGHWAY 101, C/O, BOX 137, a unit before the number)
+  are ordinary ways to write a US address, so a new filing can need them: kept. One served none and went: a ZIP city
+  read as the initials of another.
+- `common.py`: one function opens every file that is written (`_open_atomic`), with the process number in the temporary
+  name so two runs cannot share it, and removes it when a write fails. The address columns are written once. Importing
+  the module no longer sets up the log or the console; each command's `main` does. The word lists and the states are
+  still read at import: nearly every module builds its own lists from them at once.
+- Not done: a `files.py`, or a split of `work.py` (no reader asked the code a question they would answer).

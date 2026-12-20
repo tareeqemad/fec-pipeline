@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from functools import cache
 from typing import NamedTuple
@@ -20,7 +21,7 @@ from scourgify.address_constants import (
 
 from fec import common
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 ORDINAL_ENDINGS = common.get_word_map("address_ordinal_ending")
 
@@ -58,6 +59,7 @@ LOWEST_ZIP = "00501"
 # A street box naming the donor is cleared.
 SHORTEST_STREET_NAME = 3
 
+_NOT_A_LETTER_OR_DIGIT_RE = re.compile(r"[^A-Z0-9]")
 # The text columns a fix row matches, read in capitals.
 MATCH_TEXT = ("match_street", "match_state", "match_zip", "match_unit")
 MATCH = (*MATCH_TEXT, "match_sub_id")
@@ -111,20 +113,16 @@ def mark_abroad(df: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.Series:
 # Clear street lines holding only a name or placeholder.
 def clear_non_street(df: pd.DataFrame) -> None:
     street = common.uppercase_series(df["contributor_street_1"]).map(_strip_punctuation)
-    first, last = (
-        common.uppercase_series(df["contributor_first_name"]),
-        common.uppercase_series(df["contributor_last_name"]),
-    )
+    unit = common.uppercase_series(df["contributor_street_2"]).map(_strip_punctuation)
+    first, last = (common.uppercase_series(df[f"contributor_{box}_name"]) for box in ("first", "last"))
     is_name = (
         ((street == first) & (first.str.len() >= SHORTEST_STREET_NAME))
         | ((street == last) & (last.str.len() >= SHORTEST_STREET_NAME))
         | (street == first + " " + last)
         | (street == last + " " + first)
     )
-    df.loc[is_name, "contributor_street_1"] = np.nan
-    for line in ("contributor_street_1", "contributor_street_2"):
-        placeholder = common.uppercase_series(df[line]).map(_strip_punctuation).isin(_NOT_A_STREET)
-        df.loc[placeholder, line] = np.nan
+    df.loc[is_name | street.isin(_NOT_A_STREET), "contributor_street_1"] = np.nan
+    df.loc[unit.isin(_NOT_A_STREET), "contributor_street_2"] = np.nan
 
 
 # Rewrite every address in its standard form.
@@ -196,11 +194,7 @@ def _spell_out_city(city: str) -> str:
 # Return the full city names USPS gives a ZIP.
 def _find_full_zip_names(zipcode: str) -> list[str]:
     listed = [_spell_out_city(name) for name in look_up_zip(zipcode)[1] if set(name.split()[-1]) & _CITY_WORD_VOWELS]
-    full_names = (
-        name
-        for name in listed
-        if not any(_is_shortening(name, other) or common.get_initials(other) == name for other in listed)
-    )
+    full_names = (name for name in listed if not any(_is_shortening(name, other) for other in listed))
     return list(dict.fromkeys(full_names))
 
 
@@ -516,7 +510,7 @@ def get_street_reading(street: str, *, with_type: bool = True) -> str:
     if not get_house_number(street):
         return street
     first_word, *filed_words = street.split()
-    number = common.keep_letters_and_digits(first_word)
+    number = _keep_letters_and_digits(first_word)
     digits = re.match(r"\d*", number).group()
     letter_after_number = number[len(digits) :]
     read = [piece for word in filed_words for piece in _read_street_word(word)]
@@ -525,17 +519,21 @@ def get_street_reading(street: str, *, with_type: bool = True) -> str:
         name_words = name_words[:-1]
     name = "".join([letter_after_number, *(LONGHAND_STREET_TYPES.get(word, word) for word in name_words)])
     directions = "".join(sorted(_DIRECTIONS[word] for word in read if word in _DIRECTIONS))
-    return digits + " " + common.keep_letters_and_digits(name) + " | " + directions
+    return digits + " " + _keep_letters_and_digits(name) + " | " + directions
 
 
 # Read one street word as street_reading compares it.
 def _read_street_word(word: str) -> list[str]:
-    for direction in _SHORT_DIRECTIONS:
-        rest = word.removeprefix(direction)
-        if rest != word and rest[:1].isdigit():
-            return [direction, *_read_street_word(rest)]
+    glued = [short for short in _SHORT_DIRECTIONS if word.startswith(short) and word[len(short) :][:1].isdigit()]
+    if glued:
+        word = word.removeprefix(glued[0])
     word = _drop_ordinal_ending(_STREET_WORDS.get(word, word))
-    return [STREET_TYPE_ABBREVIATIONS.get(word, word)]
+    return [*glued[:1], STREET_TYPE_ABBREVIATIONS.get(word, word)]
+
+
+# Return only the capital letters and digits of a text.
+def _keep_letters_and_digits(text: str) -> str:
+    return _NOT_A_LETTER_OR_DIGIT_RE.sub("", text)
 
 
 # Return the house number a street starts with.
@@ -566,15 +564,14 @@ def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series) -> None:
     house = _make_house_key(donor, city, common.fill_text(df["contributor_street_1"]))
     filed = house.ne("") & ~common.is_abroad(df)
     in_city = are_cities_in_zips(city, zips)
-    places = pd.DataFrame({"house": house, "zip": zips, "state": state})
-    one = places[filed & in_city].drop_duplicates().drop_duplicates("house", keep=False).set_index("house")
-    right_zip, right_state = house.map(one["zip"]), house.map(one["state"])
-    counts = places[filed].value_counts()
-    filed_right = _count_of(counts, [house, right_zip.fillna(""), right_state.fillna("")])
-    filed_here = _count_of(counts, [house, zips, state])
-    settle = filed & ~in_city & right_zip.notna() & (zips.eq("") | (filed_right >= filed_here))
-    df.loc[settle, "contributor_zip"] = right_zip[settle]
-    df.loc[settle, "contributor_state"] = right_state[settle]
+    place = zips + " " + state
+    right = _find_single_value(house, place, filed & in_city).fillna("")
+    times_filed = (house + "|" + place)[filed].value_counts()
+    filed_right = (house + "|" + right).map(times_filed).fillna(0)
+    filed_here = (house + "|" + place).map(times_filed).fillna(0)
+    settle = filed & ~in_city & right.ne("") & (zips.eq("") | (filed_right >= filed_here))
+    df.loc[settle, "contributor_zip"] = right[settle].str[:5]
+    df.loc[settle, "contributor_state"] = right[settle].str[6:]
 
 
 # Return each filing's donor, place and street as one key.
@@ -587,12 +584,6 @@ def _make_house_key(donor: pd.Series, place: pd.Series, street: pd.Series) -> pd
 def _find_single_value(key: pd.Series, values: pd.Series, among: pd.Series) -> pd.Series:
     choices = pd.DataFrame({"key": key[among], "value": values[among]}).drop_duplicates()
     return key.map(choices.drop_duplicates("key", keep=False).set_index("key")["value"])
-
-
-# Return how often each row's values are filed together.
-def _count_of(counts: pd.Series, columns: list[pd.Series]) -> pd.Series:
-    found = counts.reindex(pd.MultiIndex.from_arrays(columns)).fillna(0).to_numpy()
-    return pd.Series(found, index=columns[0].index)
 
 
 # Give one donor's house one street spelling and type.
@@ -629,7 +620,7 @@ def _has_house_and_street(street: pd.Series) -> pd.Series:
     return street.map(get_house_number).ne("") & ~street.str.isdigit()
 
 
-# Give filings sharing a key the spelling filed most.
+# Preferred, no glued letter, filed most, then the longest wins.
 def _take_most_filed(
     df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series, preferred: pd.Series | bool = False
 ) -> None:
@@ -651,5 +642,5 @@ def _take_most_filed(
 def get_unit_core(unit: str) -> str:
     text = _UNIT_DESIGNATOR_RE.sub("|", unit.upper())
     text = _FLOOR_RE.sub("|FLOOR|", _BUILDING_RE.sub("|BUILDING|", text))
-    parts = (common.keep_letters_and_digits(piece) for piece in text.split("|"))
+    parts = (_keep_letters_and_digits(piece) for piece in text.split("|"))
     return " ".join(part for part in parts if part)

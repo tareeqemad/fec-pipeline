@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from collections.abc import Iterator
 from datetime import date
 
@@ -11,7 +12,7 @@ import anthropic
 
 from fec import common, paths, rules
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 SONNET = "claude-sonnet-5-5"
 UNSURE = "UNSURE"
@@ -33,6 +34,7 @@ Categories (a note follows some):
 
 # Categorize new occupations, or show answers for --try.
 def main() -> None:
+    common.set_up_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts

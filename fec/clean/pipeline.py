@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from dataclasses import dataclass
@@ -12,11 +13,12 @@ from fec import common, gates, paths, rules
 from fec.clean import addresses, names, offices, reports, work
 from fec.match import donor_names, keys, phases, proof
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 # Clean the raw filings, check them, save and report.
 def main() -> None:
+    common.set_up_logging()
     start = time.perf_counter()
     common.read_env_file()
     raw = _read_raw_filings()

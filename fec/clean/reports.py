@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import defaultdict
 from functools import cache
@@ -13,7 +14,7 @@ from rapidfuzz.distance import OSA
 from fec import common, map_points, paths
 from fec.clean import work
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 EMPLOYER_SPELLINGS_COLUMNS = [
     "kind",
@@ -37,6 +38,8 @@ FEC_EMPLOYER_LENGTH = 38
 # Company name lengths that allow one slip, then two.
 _SHORTEST_NAME_WITH_A_SLIP = 7
 _SHORTEST_NAME_WITH_TWO_SLIPS = 12
+# A text shorter than this is not read as initials.
+_SHORTEST_INITIALS = 2
 _SEPARATORS = common.get_words("company_name_separators")
 _SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
 # Proposal kinds, the one listed first.
@@ -170,7 +173,7 @@ def _explain_difference(key: str, other: str) -> str:
     if longer.startswith(shorter + " "):
         rest = longer[len(shorter) :].split()
         return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
-    if len(shorter) >= common.SHORTEST_INITIALS and common.get_initials(longer) == shorter:
+    if len(shorter) >= _SHORTEST_INITIALS and common.get_initials(longer) == shorter:
         return "initials"
     return ""
 

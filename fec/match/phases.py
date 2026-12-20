@@ -1,5 +1,6 @@
 """Give every person one donor key, joining on proof."""
 
+import logging
 from collections import defaultdict
 from itertools import combinations, product
 
@@ -8,7 +9,7 @@ import pandas as pd
 from fec import common
 from fec.match import keys, proof
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 # Give each person one key; return the left_apart pairs.

@@ -130,7 +130,7 @@ def _choose_fullest_spelling(spellings: list[str], asides: set) -> str:
             plain == spelling,
             len(spelling) if plain == spelling else 0,
         )
-    best = max(rank, key=rank.get)
+    best = min(rank, key=lambda spelling: ([-value for value in rank[spelling]], spelling))
     plain_best = _drop_repeated_asides(best, asides)
     balanced_aside = "(" in best and _strip_asides(best) == plain_best and best.count("(") == best.count(")")
     return best if balanced_aside else plain_best

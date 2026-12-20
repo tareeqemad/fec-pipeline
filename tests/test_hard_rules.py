@@ -499,8 +499,8 @@ def test_a_filing_the_fec_re_issued_is_not_a_new_place():
 
 
 @pytest.mark.parametrize("firsts", [["SAM J", "SAM K"], ["SAM K", "SAM J"]])
-def test_equally_frequent_name_spellings_keep_the_first_filed(firsts):
-    assert donor_names.choose_donor_name(["SMITH", "SMITH"], firsts) == ("SMITH", firsts[0], "")
+def test_equally_frequent_name_spellings_show_the_first_in_alphabetical_order(firsts):
+    assert donor_names.choose_donor_name(["SMITH", "SMITH"], firsts) == ("SMITH", "SAM J", "")
 
 
 def test_residential_building_is_a_house_but_a_residential_area_is_not():
@@ -559,3 +559,31 @@ def test_two_rules_of_one_donor_that_differ_stop_the_run_and_never_overwrite():
     assert same == {"a": "ACME", "b": "ZINC"}
     with pytest.raises(ValueError, match="'ACME', and 'ZINC' at filing 2"):
         common.map_rules_to_donors([("1", "ACME"), ("2", "ZINC")], donor_of, "test")
+
+
+def test_a_retired_filing_takes_the_reviewed_company_then_its_own_then_the_last_earlier():
+    company_names = work.build_company_names([])
+    rules = work.WorkRules(company_names, work.build_occupations(rule_rows.rule_rows("occupations.csv")))
+    df = pd.DataFrame(
+        {
+            "sub_id": list("123456"),
+            "donor_key": ["a", "a", "a", "b", "b", "h"],
+            "entity_type": "INDIVIDUAL",
+            "identity_status": ["confirmed"] * 5 + ["held"],
+            "contribution_receipt_date": pd.to_datetime([f"2026-0{month}-01" for month in (1, 2, 3, 1, 2, 1)]),
+        }
+    )
+    company = pd.Series(["ACME", "", "ZINC", "OLD", "OWN", "HELD CO"])
+    status = pd.Series([None, "retired", "retired", None, "retired", "retired"])
+    reviewed = ({"sub_id": "4", "previous_employer": "REVIEWED"}, {"sub_id": "6", "previous_employer": "REVIEWED"})
+    found = work.find_previous_employers(df, company, status, reviewed, rules)
+    assert found.tolist() == ["", "ACME", "ZINC", "", "REVIEWED", "HELD CO"]
+
+
+def test_a_write_that_fails_leaves_the_file_as_it_was_and_no_temporary_file(tmp_path):
+    path = tmp_path / "file.json"
+    common.write_json_atomic(path, {"a": 1})
+    with pytest.raises(TypeError):
+        common.write_json_atomic(path, {"a": object()})
+    assert path.read_text(encoding="utf-8") == '{"a": 1}'
+    assert [each.name for each in tmp_path.iterdir()] == ["file.json"]

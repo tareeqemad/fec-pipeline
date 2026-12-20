@@ -1,6 +1,7 @@
 """Load the cleaned data into PostgreSQL in one transaction."""
 
 import argparse
+import logging
 import time
 from typing import Any
 
@@ -11,7 +12,7 @@ from psycopg2.extensions import quote_ident
 from fec import common, gates, paths
 from fec.database import tables
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
 DATABASE_OWNER = "fec_owner"
@@ -29,6 +30,7 @@ OBJECTS_SQL = """
 
 # Reset and reload the database from the cleaned CSV.
 def main() -> None:
+    common.set_up_logging()
     total_start = time.perf_counter()
     _require_reset_flag()
     with common.stop_on_value_error():
