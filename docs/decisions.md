@@ -1237,3 +1237,18 @@ is ANDRE at Jim Costa's committee). 7 stay apart under a `separate` row: FUTROVS
 a real estate developer), BERENSON JANNA and JENNA, FRIEDMAN SAMANTHA and SAMANTA (two employers in the same weeks),
 ANSTEY JOSE at 19 Roosevelt Rd (a second JOSE ANSTEY files in the ZIP; JOSEY stays JOSEPH by the Cuellar earmark),
 BOHRER JAN and JANET, HAYM JOSE and JOSEPH, GITTLER GREG and GREGG. 34 filings ($34,450) take a key of their own.
+
+## A surname joins only by a reviewed row (2026-12-20)
+
+The owner asked what else is not logical after the first names. The same guess read surnames: two surnames at most
+two letters apart, with the same first name, joined on a street, or a ZIP and an employer (`_find_surname_pairs`).
+It went, with its constants. Measured on the whole file: 110 donors (2,296 filings, $7.68M) rested on it alone. Each
+was read against its filings to every committee at the FEC, one query at a time: 108 are one person and join again
+by a `merge_keys` row with its link (about half by a receiving committee that reports the rare spelling's gift under
+the common one, the same day and amount: ADER and ADLER, HOWARD at Jeffries for Congress; LEVY and LEVI, MIA at Friends
+of Lucy McBath). 2 stay apart under a `separate` row: MCFERRAN and MCFERREN, MICHAEL (retired and a managing member
+of Amatus, filing in the same weeks of 2024) and ZLETA and ZLETAH, SAL (work that changes within weeks at one house,
+and a SALIM there too). One filing, HELLLER, GAYLE of 2024-03-02 ($1,000), is held: Friends of Maria reports it under
+the joint name HELLER, GAYLE DAVID, like the household's other held filings (86 held filings now). The compound-surname
+phase (a married name beside the maiden one, at one street) and the reversed-name phase stay: they compare the same
+words, not letters.

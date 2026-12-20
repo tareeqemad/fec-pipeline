@@ -6,7 +6,6 @@ from itertools import product
 from typing import NamedTuple
 
 import pandas as pd
-from rapidfuzz.distance import Levenshtein
 
 from fec import common, map_points
 from fec.clean import addresses, work
@@ -28,9 +27,6 @@ for _spelling, _other_spelling in _SPELLING_PAIRS:
 STREET, ZIP5, EMPLOYER = range(3)
 # Proposal kinds, the one listed first.
 _KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
-# Surnames: shortest compared, edits allowed between two spellings.
-SHORTEST_SURNAME_COMPARED = 4
-SURNAME_EDITS_ALLOWED = 2
 
 _LISTED = {
     "name": "contributor_name",
@@ -157,17 +153,6 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
 def share_a_full_name(first_a: str, first_b: str) -> bool:
     """Say whether two first names share a full name."""
     return bool(({first_a} | FULL_NAMES.get(first_a, set())) & ({first_b} | FULL_NAMES.get(first_b, set())))
-
-
-def is_surname_variant(last_a: str, last_b: str) -> bool:
-    """Say whether two surnames are at most two edits apart."""
-    shorter = min(len(last_a), len(last_b))
-    return shorter >= SHORTEST_SURNAME_COMPARED and Levenshtein.distance(last_a, last_b) <= SURNAME_EDITS_ALLOWED
-
-
-def share_surname_evidence(a: Proof, b: Proof) -> bool:
-    """Require street or ZIP with employer for surname variants."""
-    return share_street(a, b) or bool(a.zip5s & b.zip5s and a.employers & b.employers)
 
 
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
