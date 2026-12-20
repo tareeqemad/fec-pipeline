@@ -49,10 +49,15 @@ def _keys(rows, *identity_rows):
 
 # Return the kinds of the identity proposals of these rows.
 def _proposal_kinds(rows, *identity_rows):
+    return _proposals(rows, *identity_rows)["kind"].tolist()
+
+
+# Return the identity proposals of these rows.
+def _proposals(rows, *identity_rows):
     identity = rule_rows.identity_rules(*identity_rows)
     df, left_apart = phases.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
-    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
+    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)
 
 
 # Return one name filed in two cities of one state.
@@ -92,14 +97,16 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     assert _proposal_kinds(rows, proposed) == ["proposed_merge"]
 
 
-def test_two_proposed_rows_for_one_pair_are_listed_once():
+def test_two_proposed_rows_for_one_pair_are_listed_once_with_both_reasons():
     rows = [
         _row("711", "ROSEN, DAVID", "CARMEL", "IN", "46032", "1 ELM ST"),
         _row("712", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
         _row("713", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
     ]
-    proposed = {"action": "merge_keys", "sub_id_a": "711", "review_status": "proposed", "evidence": "a page"}
-    assert _proposal_kinds(rows, proposed | {"sub_id_b": "712"}, proposed | {"sub_id_b": "713"}) == ["proposed_merge"]
+    proposed = {"action": "merge_keys", "sub_id_a": "711", "review_status": "proposed"}
+    reasons = ({"sub_id_b": "712", "evidence": "a page"}, {"sub_id_b": "713", "evidence": "a gift"})
+    listed = _proposals(rows, *(proposed | reason for reason in reasons))
+    assert listed["evidence"].tolist() == ["a page || a gift"]
 
 
 @pytest.mark.parametrize(
@@ -476,8 +483,8 @@ def test_a_pull_cut_before_the_raw_file_is_rewritten_keeps_the_record_of_replace
     with monkeypatch.context() as cut, pytest.raises(OSError, match="cut"):
         cut.setattr(common, "write_rows_atomic", Mock(side_effect=OSError("cut")))
         pull.drop_replaced("C00000001", 2026, {"9"})
-    assert common.read_rows(paths.REPLACED_FILINGS)[0]["old_sub_id"] == "1"
     pull.drop_replaced("C00000001", 2026, {"9"})
+    assert [row["old_sub_id"] for row in common.read_rows(paths.REPLACED_FILINGS)] == ["1"]
     assert [row["sub_id"] for row in common.read_rows(paths.RAW_FILINGS)] == ["9"]
 
 

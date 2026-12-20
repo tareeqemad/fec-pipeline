@@ -1367,7 +1367,8 @@ every report and every database table but the load time is the same as before, o
 
 - The row of DAHAN, OMRI named the wrong committee: the $1,500 gift went to C00446815, not C00557652. Corrected; the
   other filings cited in the 15 rows of the day were read again against the records and match.
-- Two proposed rows can name one pair of donors (KRAFT, WENDY; NUNLEY, DANYA). `identity_proposals.csv` lists a pair once.
+- Two proposed rows can name one pair of donors (KRAFT, WENDY; NUNLEY, DANYA). `identity_proposals.csv` lists a
+  pair once, with the evidence and the source of every row.
 - A street is proof with no state in common: three candidate pairs rest on it. EPSTEIN, NANCY (NJ, FL; also one employer)
   and FISCH, SHERI (NY, VT) are one person with a slip in the state or ZIP, SASSOON, LILY (NY, CA) is kept apart.
   Asking for a state in common would split the first two, so the rule stays.
@@ -1382,7 +1383,7 @@ every report and every database table but the load time is the same as before, o
 
 - An interrupted `pull.py --full` was cut at each of its five writes and run again: the rule files, the key cache and
   the raw file end the same every time, because the new filings are saved before any row is moved to them. Only the
-  record `replaced_filings.csv` could be lost; it is now written before the raw file (a repeat can write its lines twice).
+  record `replaced_filings.csv` could be lost; it is now written before the raw file, each filing once.
 - Matching costs 8 seconds of `clean.py`: 22,292 profiles, 4,465 candidate pairs, at most 11 profiles under one name
   (COHEN, DAVID). Pairs are made within one name, so more filings of the same donors add none. Nothing to change.
 - The quick pull misses an old filing the FEC replaces without changing the count. Known; `--full` finds it.

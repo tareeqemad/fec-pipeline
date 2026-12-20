@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from functools import cache
 from itertools import combinations, product
 
@@ -239,20 +240,22 @@ def list_identity_proposals(
     }
     by_key = people.groupby("donor_key")
     key_of = common.map_donor_keys(people)
-    rows, listed = [], set()
+    proposed = defaultdict(list)
     for row in proposed_merges:
         key_a, key_b = key_of.get(row["sub_id_a"]), key_of.get(row["sub_id_b"])
-        pair = frozenset((key_a, key_b))
-        if key_a and key_b and key_a != key_b and pair not in listed:
-            listed.add(pair)
-            sides = by_key.get_group(key_a), by_key.get_group(key_b)
-            rows.append(_build_proposal_row("proposed_merge", *sides, points, row["evidence"], row["source"]))
+        if key_a and key_b and key_a != key_b:
+            proposed[min(key_a, key_b), max(key_a, key_b)].append(row)
+    rows, listed = [], set(proposed)
+    for pair, reasons in proposed.items():
+        sides = (by_key.get_group(key) for key in pair)
+        evidence, source = (" || ".join(row[cell] for row in reasons) for cell in ("evidence", "source"))
+        rows.append(_build_proposal_row("proposed_merge", *sides, points, evidence, source))
     for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
-        pair = frozenset((key_of[sub_id_a], key_of[sub_id_b]))
-        if len(pair) == 1 or pair in listed:
+        pair = tuple(sorted((key_of[sub_id_a], key_of[sub_id_b])))
+        if pair[0] == pair[1] or pair in listed:
             continue
         listed.add(pair)
-        sides = (by_key.get_group(key) for key in sorted(pair))
+        sides = (by_key.get_group(key) for key in pair)
         rows.append(_build_proposal_row(kind, *sides, points, evidence))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
