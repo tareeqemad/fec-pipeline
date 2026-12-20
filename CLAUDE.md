@@ -347,8 +347,8 @@ official pages.
   `nicknames` row decides; a `nicknames` row is a matching row too, measured before it is added. The name each
   filing filed stays in `data/raw/contributions.csv`, by `sub_id` (the cleaned file's `contributor_name_filed`
   went with branch 34).
-- One donor is shown under one name. Code joins a middle or maiden name only when the donor files it three times
-  or more, in one form, with no initial against it (PAMELA beside PAMELA KAUFMAN). Anything else takes a reviewed
+- One donor is shown under one name. Code shows the form filed most; it never folds a
+  middle or maiden name into a longer form (2026-12-20). Anything else takes a reviewed
   `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
   per donor, named by one of their filings (`anchor_sub_id`), later filings included. A donor has one name, always
   (the owner, 2026-12-16, branch 35): forms the code does not join show the form filed most (a tie: the longer,

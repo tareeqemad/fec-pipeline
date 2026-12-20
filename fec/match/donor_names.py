@@ -10,7 +10,6 @@ from fec import common
 from fec.match import proof
 
 _ASIDE_RE = re.compile(r"\([^()]*\)?")
-_FILED_ONCE_OR_TWICE = 2
 _SHOWN_COLUMNS = [
     "contributor_last_name",
     "contributor_first_name",
@@ -62,7 +61,7 @@ def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) 
 
 # Return the surname, given name and unlinked first names.
 def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str, str]:
-    surname, initial = _choose_surname(lasts, firsts)
+    surname, initial = _choose_surname(lasts)
     surname_words = surname.split()
     own = {token for last in lasts for token in _split_tokens(last)}
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
@@ -86,32 +85,15 @@ def _choose_given_name(given: list[str], excluded: set, asides: set) -> str:
 
 
 # Return the surname the donor files most.
-def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
+def _choose_surname(lasts: list[str]) -> tuple[str, str]:
     filed = Counter(last for last in lasts if last)
-    roots = Counter()
-    for variant, count in filed.items():
-        roots[_find_surname_root(variant, lasts, firsts, filed)] += count
-    surname = min(roots, key=lambda root: (-roots[root], root))
+    surname = min(filed, key=lambda last: (-filed[last], last))
     initial, _, rest = surname.partition(" ")
     if not rest or len(initial) != 1 or initial in _PREFIX_INITIALS:
         return surname, ""
     if initial in _VOWEL_PREFIX_INITIALS and rest[0] in _SURNAME_PREFIX_VOWELS:
         return surname, ""
     return rest, initial
-
-
-# Return the surname a filed surname variant belongs to.
-def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed: Counter) -> str:
-    given = {
-        token for last, first in zip(lasts, firsts, strict=True) if last != variant for token in _split_tokens(first)
-    }
-    for shorter in sorted(filed, key=len):
-        head = variant[: -len(shorter)]
-        ends_with_shorter = shorter != variant and variant.endswith(shorter) and head[-1:] in (" ", ".")
-        head_tokens = _split_tokens(head)
-        if ends_with_shorter and head_tokens and all(len(token) == 1 or token in given for token in head_tokens):
-            return shorter
-    return variant
 
 
 # Return the letter-and-digit words of a text.
@@ -122,42 +104,14 @@ def _split_tokens(text: str) -> list:
 # Group the given names by initial and other words.
 def _group_given_names(given: list[str], excluded: set) -> dict:
     groups = defaultdict(list)
-    words = [_split_tokens(first) for first in given]
-    for position, tokens in enumerate(words):
+    for position, first in enumerate(given):
+        tokens = _split_tokens(first)
         if not tokens:
             continue
         others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in excluded)
         initial = min(proof.read_full_names().get(tokens[0], {tokens[0]}))[0]
         groups[(initial, others)].append(position)
-    _combine_abbreviations(groups, words)
     return groups
-
-
-# Fold abbreviated groups into fuller forms when supported.
-def _combine_abbreviations(groups: dict, words: list[list[str]]) -> None:
-    first_words = [tokens[0] if tokens else "" for tokens in words]
-    for key in sorted(groups, key=lambda group_key: len(group_key[1])):
-        initials = {token for position in groups[key] for token in words[position][1:] if len(token) == 1}
-        candidates = [other for other in groups if other[0] == key[0] and key[1] < other[1]]
-        if initials:
-            fuller = [other for other in candidates if all(word[0] in initials for word in other[1] - key[1])]
-        else:
-            fuller = _find_fuller_form(key, candidates, groups, first_words)
-        if fuller:
-            groups[max(fuller, key=lambda group_key: len(groups[group_key]))] += groups.pop(key)
-
-
-# Return the one fuller form the donor files often.
-def _find_fuller_form(key: tuple, candidates: list, groups: dict, first_words: list[str]) -> list:
-    own_first_words = {first_words[position] for position in groups[key]}
-    other_first_words = set(first_words) - own_first_words
-    fuller = [other for other in candidates if any(first_words[i] in own_first_words for i in groups[other])]
-    if len(fuller) != 1:
-        return []
-    added_words = fuller[0][1] - key[1]
-    filed_often = len(groups[fuller[0]]) > _FILED_ONCE_OR_TWICE
-    names_another = bool(added_words & other_first_words)
-    return fuller if filed_often and not names_another else []
 
 
 # Return the fullest words, then the spelling filed most.

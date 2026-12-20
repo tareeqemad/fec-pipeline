@@ -92,7 +92,7 @@ What holds:
   over other donors, so a stranger cannot change a name; the whole-file counts went on 2026-12-16 after they were
   measured to decide 163 filings of 16 donors. STEPHEN and STEVEN, PHILLIP and PHILIP, FREDRIC and FREDERICK are
   spellings of one name (`first_name_spellings`), not short forms: read as short forms they would have shown
-  STEVEN for a donor filing STEPHEN 93 times. A middle or maiden name joins only when filed three times or more in
+  STEVEN for a donor filing STEPHEN 93 times. Until 2026-12-20 a middle or maiden name joined when filed three times or more in
   one form with no initial against it: a fuller form filed once named a second person (CARLOS DAVID renamed 19
   filings of MICHAN, CARLOS). Forms the code does not join no longer stay two: a donor has one name, the form
   filed most (2026-12-16, branch 35, below), and a quality gate stops on a donor with two. A donor filing
@@ -1394,3 +1394,6 @@ every report and every database table but the load time is the same as before, o
 - What the choice of a shown name serves, measured on 19,804 donors: 18,738 file one spelling. The surname root decides
   7 names, folding abbreviated groups 9, the root's recursion none (removed). Showing the spelling filed most, short
   forms counted for the full name, in place of the groups and the fuller form, would change 25 names.
+- Those 16 names are reviewed `donor_name` rows now (the owner, 2026-12-20: by hand is better), and the code that
+  found them is gone (the surname root, the folding of abbreviated groups, the fuller form filed often; 46 lines). No
+  shown name changed. A new donor of the kind shows the form filed most until a row says otherwise.
