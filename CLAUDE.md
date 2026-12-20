@@ -337,7 +337,8 @@ official pages.
   asked for): a reviewed `donor_name` row wins; else the first name the donor files most, a short form counted
   for the full name it means when the donor files that too (a `nicknames` row of `words.csv`: BILL for WILLIAM,
   BRAD for BRADLEY; JON filed beside JOHN and JONATHAN goes to the one filed more); a tie shows the longer, then
-  the first in alphabetical order; an initial counts only when nothing longer is filed. STEPHEN and STEVEN,
+  the first in alphabetical order; an initial counts only when nothing longer is filed. A middle initial makes no spelling fuller: between BARRY and BARRY A the one filed
+  more shows (2026-12-20). STEPHEN and STEVEN,
   PHILLIP and PHILIP, FREDRIC and FREDERICK are two spellings (`first_name_spellings`, which matching reads like
   `nicknames`): the one filed more shows, and a short form of one is a short form of the other (STEVE beside
   STEPHEN shows STEPHEN). Nothing is counted over other donors, so no stranger changes a name; a given name with no
@@ -428,7 +429,8 @@ official pages.
   reads a filing's company and previous employer as `clean.py` wrote them: it decides nothing about them again.
   A company is inserted with its office, after the addresses. Each table's ID is its row number after sorting by
   its natural key (`number_rows`), set in pandas before the insert; foreign keys are matched in pandas (`find_ids`);
-  names, places and work are written in normal capitals as they are inserted. Before COMMIT the count and sum of
+  names, places and work are written in normal capitals as they are inserted. Each address carries one map point, set by
+  `geocode.py`; the loader stops on an address with two (2026-12-20). Before COMMIT the count and sum of
   the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`

@@ -1302,3 +1302,18 @@ Found by the read of the whole code, each measured as no change to any output fi
   lines stay as filed: OAKS at 127 La Fortuna, Newbury Park (no Thousand Oaks cut ends in OAKS), and # PO605 at 1051
   Port Washington Blvd (it may be a post office box). Three older rows written against the cut street moved into the
   new rows. Measured: no other cell of the cleaned file changed.
+
+## One point per address, and the middle initial in a shown name (2026-12-20)
+
+- The loader chose the map point of an address that the filings and the offices gave differently: it sorted the rows
+  with a point first and kept the first. 992 addresses are both a filing's and an office's, and 103 office addresses
+  had two points from `employer_locations.csv` (two companies in one building, median 57 m apart, at most 1 km).
+  `geocode.py` now writes one point per address, unit included, into both cleaned files: the filings' point where a
+  filing shares the address (what the loader kept), else the reference point when every office there gives the same
+  one, else the map cache's point, else none (67 addresses, logged); a filing with no point at an office address takes
+  the office's. The loader only checks that each address has one point and stops otherwise. Measured on the database:
+  67 addresses lose a point and 9 take the cache's; every other address is unchanged.
+- The shown first name took the spelling with the most letters within one name, so a middle initial filed once won
+  (BARRY A once beside BARRY 7 times). A one-letter initial no longer makes a spelling fuller: between spellings with
+  the same words the one filed most shows; a fuller word still wins as before (PAMELA KAUFMAN). 77 donors changed their
+  shown name, all by dropping or choosing an initial (ROBINSON, AJ: AJ filed more than A J); no key changed.
