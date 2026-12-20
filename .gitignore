@@ -24,9 +24,3 @@ env/
 # OS
 .DS_Store
 Thumbs.db
-
-# Claude
-.claude/
-
-# Lists and checks each run writes for the owner to read; only categorize.py reads one back (new_occupations.csv)
-data/reports/

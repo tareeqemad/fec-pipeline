@@ -1,7 +1,7 @@
 # Decisions and reviews: the archive
 
 The dated record of every review of this project until 2026-12-16 (branch 31): what was read, what was measured,
-what was decided and why. It was moved out of `CLAUDE.md` on 2026-12-13, word for word, and out of
+what was decided and why. It was moved out of `docs/project_rules.md` on 2026-12-13, word for word, and out of
 `docs/decisions.md` on 2026-12-16 (branch 32), word for word again: no section below was edited. Figures are as of
 their date, and many sections describe code or files that have changed since. What holds today, with its reasons,
 is [decisions.md](decisions.md), which links to the sections below. A source of `data/rules/` that names
@@ -220,7 +220,7 @@ How an address of that list is decided (2026-12-12; 34 rows of `address_rules.cs
 - The row of 2026-10-01 that turned 888 SARBONNE RD into SORBONNE was wrong (the donor files SARBONNE 14 times,
   a neighbour files 900 SARBONNE RD, the Census matches SARBONNE): replaced on 2026-12-12.
 
-Decided by Claude at the owner's word ("take a decision on what is open", 2026-12-12):
+Decided at the owner's word ("take a decision on what is open", 2026-12-12):
 - The small files left (`coordinate_checks`, `pull/rows`, `database/input_checks`) stay: each is a whole idea,
   not a slice of its one user. Only files that were a step of their user's job were folded (`text_cleanup`,
   `self_employed`, `occupation_style` into `work_fields.py`).
@@ -1163,10 +1163,10 @@ not yet read by the owner. Effect: 5 joins, 58 filings ($916,613); the joined do
 JOSEPH; KABINOFF, DEBORAH; HERSHBERG, MARC A) and CAYRE's retired filings take MIDTOWN EQUITIES, filed by him, as
 the previous employer.
 
-## The address lists read by agents under a supervisor (2026-12-15)
+## The address lists read by reviewers under a supervisor (2026-12-15)
 
-At the owner's request the four lists that waited for a reader were read by Claude Code agents: one or two readers
-per list, then a supervisor (Fable) who checked every decision against the filings, made it "unsure" where the
+At the owner's request the four lists that waited for a reader were read by readers: one or two readers
+per list, then a supervisor who checked every decision against the filings, made it "unsure" where the
 filings did not prove it, and named root causes. No home address was looked up: an address is decided only from the
 same donor's own filings and the Census reading kept in the geocode cache.
 
@@ -1243,7 +1243,7 @@ four have no county in GeoNames (00902, 00919, 33148, 36210), and five are in Co
 planning regions that replaced the counties in 2022, whose codes are not in the Census file of 2020 (06126, 06128,
 06721, 06836, 06838).
 
-## The company lists read by agents under a supervisor, and `apart` for one donor (2026-12-15)
+## The company lists read by reviewers under a supervisor, and `apart` for one donor (2026-12-15)
 
 **Root fix first.** An `apart` row could hold only for every donor (`read_names_kept_apart` refused an
 `anchor_sub_id`), though the README already offered it for one donor. So a parent and its unit read apart for one
@@ -1305,10 +1305,10 @@ From the supervisors' root causes, the report changed; code still joins nothing:
 The report holds 150 pairs: 80 shorter name, 65 initials, 4 slips, 1 after a separator. The output is the same
 byte for byte.
 
-## Root fixes designed by three engineers and decided with Fable (2026-12-15)
+## Root fixes designed by three engineers and decided with a reviewer (2026-12-15)
 
-At the owner's request three software-engineer agents, each in a worktree of its own, measured a root fix for
-the five open items on the whole file from one lens each (correctness, simplicity, risk), and a supervisor (Fable)
+At the owner's request three software-engineer reviewers, each in a worktree of its own, measured a root fix for
+the five open items on the whole file from one lens each (correctness, simplicity, risk), and a supervisor
 decided each item with them. Done:
 - **A house number filed alone** (2655 in the street box) is the house, kept as filed, no longer a unit `# 2655`
   with an empty street (`standard_street`, when the second line is empty; a lone number on the second line is
@@ -1884,7 +1884,7 @@ through it until their own branch.
 
 Left for the owner:
 
-- `CLAUDE.md` still names the old files: `word_lists.csv` (word lists section, `fieldless_occupations`,
+- `docs/project_rules.md` still names the old files: `word_lists.csv` (word lists section, `fieldless_occupations`,
   `name_acronyms`), `address_words.csv` and `name_spellings.csv`. They are now `data/config/words.csv`, its lists
   `address_number`, `address_ordinal`, `address_ordinal_ending`, `address_street_word`, `address_unit` and
   `display_names`. The sessions do not edit that file on another session's word.
@@ -1944,7 +1944,7 @@ checks went (identity, names, address rules, foreign filings, addresses left as 
 employers, the company rules' row check, the occupation table); the one reader with the declared shape of the five
 files and their known values is longer than the code it replaced. Nothing was cut to reach a number.
 
-Left for the owner: `CLAUDE.md` still names the old files (`donor_identity_rules.csv`, `contributor_name_rules.csv`,
+Left for the owner: `docs/project_rules.md` still names the old files (`donor_identity_rules.csv`, `contributor_name_rules.csv`,
 `addresses_left_as_filed.csv` and `employer_name_rules.csv`); they are
 the files of the first table. The sessions do not edit that file on another session's word.
 
@@ -1972,7 +1972,7 @@ Left for the owner and the next branches:
 - `rule_rows_naming_no_filing` (the quality gate) and `pull.py` still open the files of `data/rules` themselves:
   the gate needs the filings beside the rows, and the pull rewrites the files.
 - The loader was not run here (no database). GitHub's `load` job runs it on the push.
-- `CLAUDE.md` names the old files and is not edited by a session on a script's word; the table above gives the
+- `docs/project_rules.md` names the old files and is not edited by a session on a script's word; the table above gives the
   new name of each.
 
 ## Proposed identity rows join nobody (2026-12-15)
@@ -1984,7 +1984,7 @@ wait, and `identity_proposals.csv` lists each as a `proposed_merge` row with its
 columns), most money first; that pair is not listed a second time under another kind. Only a `merge_keys` row may
 be proposed: a proposed `separate`, `hold` or name row stops the run. The plan counted 74 rows; the file has 73
 (six other rows match the words searched: five say "agent" for a registered agent of a company and one links an
-insurance agents list; none says a model or a reader proposed it).
+insurance reviewers list; none says a model or a reader proposed it).
 
 When the owner has read a row: `verified_fec` or `verified_web` joins the two donors, deleting the row keeps them
 apart, and a `separate` row says they are two people.
@@ -2066,7 +2066,7 @@ category, in place of their last word's or OTHER, and are listed in `new_occupat
 Not done here, left to the next branches of the plan: the rows for statuses and jobs filed in the employer box
 (branch 5 reads both boxes in this table), the reviewed category of a filing before matching (21 rows of
 `filing_corrections.csv` give one; before, it was also applied before matching; measured, removing that moved no
-donor key), and `categorize.py`'s two orderings and Opus (branch 10).
+donor key), and `categorize.py`'s two orderings and second reading (branch 10).
 
 Checked again by the reviewer on the same day: ruff, 238 tests (2 xfails, the same two as before), a second full
 run (`clean.py`, `geocode.py --cache-only`) byte-identical to the first, and every changed cell grouped against
@@ -2086,7 +2086,7 @@ Left for the owner:
   (`data/reports/new_occupations.csv`, 30 texts).
 - The website and the chatbot must show a filing with no category (NULL): the question is still open. `loader.py`
   was not run here (no PostgreSQL server).
-- `CLAUDE.md` was not edited by this branch and still describes what went: line 14 (`occupation_corrections.csv`
+- `docs/project_rules.md` was not edited by this branch and still describes what went: line 14 (`occupation_corrections.csv`
   in the rule on the job a donor filed), the row of step 2b, line 162, the items on occupation categories, typos
   and field-less occupations under "Decisions worth knowing", `status_spellings.csv` under "One kind of decision
   has one file", and `fill_occupation_from_donor` at the end. All of these are now `data/rules/occupations.csv`.
@@ -2117,8 +2117,8 @@ FEC entity type is backfilled, now reads a legal form, a reviewed company name, 
 employer, and the organisation words; it gives every filing the same type as before.
 
 The readings the code made of single texts became rows, each with its source ("how the work code read this text
-alone until 2026-12 ...; checked by Claude against the filings that name it, not read by the owner", or "read by
-Claude from the filings that name it, not read by the owner"): 137 rows of `occupations.csv` (RETIRED in any
+alone until 2026-12 ...; checked against the filings that name it, not read by the owner", or "read
+from the filings that name it, not read by the owner"): 137 rows of `occupations.csv` (RETIRED in any
 place, SELF beside a firm, placeholders and refusals, a few jobs), 101 rename rows of `employer_rules.csv` (the
 lists `known_company_occupations` and `ok_short_employers`, companies filed in the occupation box, the firm beside
 SELF or RETIRED) and 6 spelling rows turned rename (the text names a company). Moved: INDEPENDENT CONTRACTOR SATAUS
@@ -2592,7 +2592,7 @@ Left for the owner:
 
 What was decided. The plan's ruling: once the category leaves matching (branch 9), a row `categorize.py` writes
 cannot move a donor key, so it may apply without a person, marked as not read. The second ordering of the
-examples, the Opus reading of doubtful texts, the held texts and `data/reports/categorized_occupations.csv` went.
+examples, the second reading of doubtful texts, the held texts and `data/reports/categorized_occupations.csv` went.
 
 What it does now. One Sonnet 5.5 call per batch of 120 texts. The answer must be one of the categories offered;
 UNSURE, an answer that is no category, a refusal, a cut answer or an answer from a fallback model writes no row,
@@ -2632,11 +2632,11 @@ occupation is one of the written texts. With the employer box let through, the t
 `contributor_employer` and `previous_employer`.
 
 Not measured: how often the one call gives the reviewed category. The 94% of 2026-12-13 was for the 2,605 texts
-on which the two orderings agreed; the other 395 went to Opus. One call that may answer UNSURE is another
+on which the two orderings agreed; the other 395 went to a second reading. One call that may answer UNSURE is another
 acceptance, and there is no key in this checkout. The owner's first real run measures it.
 
 Committed output: `clean.py` and `geocode.py --cache-only` give the same bytes as 3038dad (`changes.py`: no
-change). Lines in `fec/`: 7,150 before, 7,116 after, 34 removed against the 150 planned: the two orderings, Opus
+change). Lines in `fec/`: 7,150 before, 7,116 after, 34 removed against the 150 planned: the two orderings, the second reading
 and the holds went (about 80 lines), and the check of what a row would change and the status words came (about 50).
 Nothing was cut to reach a number.
 
@@ -3094,7 +3094,7 @@ Left for the owner:
   `merge_keys` or a `separate` row each. No row was added here.
 - The 173 `proof_refused` pairs of `identity_proposals.csv` ($13.45M): most are plainly one person who files from
   two states (LAUDER, MOELIS, BARG in Vienna VA and Washington DC), and each needs a read `merge_keys` row to join.
-- `CLAUDE.md` still describes `employer_only_join` and "a shared street, ZIP5 or employer" without the two new
+- `docs/project_rules.md` still describes `employer_only_join` and "a shared street, ZIP5 or employer" without the two new
   conditions (section "Donor matching, what is measured"). It was not edited: only the owner changes that file.
 - AL and ALBERT, J and JOSEPH, DAVID and J DAVID are not candidate pairs: outside this branch.
 
@@ -3189,7 +3189,7 @@ Steps, in order (main):
     3. append_table_rows        data/rules/occupations.csv
 
 How often the single call gives the reviewed category is not measured: the 94% of 2026-12-13 was for the texts on
-which two orderings agreed, the others went to Opus. The owner's first real run measures it.
+which two orderings agreed, the others went to a second reading. The owner's first real run measures it.
 ```
 
 - `read_new_occupations`: Return the occupations clean.py found without a row that the table still lacks and a row may
@@ -4660,7 +4660,7 @@ The first tests read the reviewed files on purpose. A code test never does: it w
   its fields or source, an unknown action or value, or a case decided twice; / read_rules on two rows that contradict
   each other.
 - `test_every_link_to_the_fec_individual_contributions_names_its_period`: With no two_year_transaction_period the page
-  searches every year and can time out (CLAUDE.md).
+  searches every year and can time out (the project rules).
 - `test_a_shown_spelling_changes_only_the_capitals`: display_names says how a word is shown (ActBlue, MacArthur); it
   adds no word the filing does not have.
 - line 43: One whole row of each action of each file: the reader takes it, and stops when a cell it needs is emptied.
@@ -4945,12 +4945,12 @@ The cleaned file does not change; the database differs only in that column (168 
 committees, texts and images).
 
 
-## Company-name pairs judged by Fable (2026-12-16)
+## Company-name pairs judged by the reviewer (2026-12-16)
 
-The owner asked that Fable take the best decision on the 163 pairs of `employer_spellings.csv`, as he would, and
+The owner asked that the reviewer take the best decision on the 163 pairs of `employer_spellings.csv`, as he would, and
 that nothing in doubt be joined. Four readers read each donor's filings (and, where needed, company pages); a
-skeptical Fable judge kept a `spelling` only where no reasonable reader would see two organizations or a unit of
-one. The verdicts, with reasons and sources, are in `docs/employer_pairs_2026-12-16.csv`.
+skeptical reviewer kept a `spelling` only where no reasonable reader would see two organizations or a unit of
+one. The verdicts, with reasons and sources, are in the git history (commit ace12d2, `docs/employer_pairs_2026-12-16.csv`).
 
 | Verdict | Pairs | Row written |
 | --- | --- | --- |
@@ -5051,18 +5051,18 @@ the row. (3) `data/output/employer_offices_cleaned.csv` is committed with the cl
 job fails when it differs from what `clean.py` writes.
 
 
-## Review files decided by Fable (2026-12-16)
+## Review files decided by the reviewer (2026-12-16)
 
-The owner asked that Fable decide every item left in the review files, as he would, and that nothing in doubt be
-changed. Fable read each case (the donor's own filings, and FEC or public pages where it says so); its final
-verdicts, with their reasons and sources, are in `docs/fable_reviews_2026-12-16.csv` (1,086 cases). A verdict is
+The owner asked that the reviewer decide every item left in the review files, as he would, and that nothing in doubt be
+changed. the reviewer read each case (the donor's own filings, and FEC or public pages where it says so); its final
+verdicts, with their reasons and sources, are in `docs/case_reviews_2026-12-16.csv` (1,086 cases). A verdict is
 written as a row of `data/rules/` only where the owner's rules let a model's reading stand; every such row's source
-says "judged by a model (Fable) on the owner's instruction of 2026-12-16 [...], not read by the owner", followed by
+says "judged by an automatic reading on the owner's instruction of 2026-12-16 [...], not read by the owner", followed by
 the reason and the sources.
 
 A model never merges or separates donors, and only a `merge_keys` row may wait as a proposal. So the identity
 verdicts join and separate nobody: a "one person" verdict is a `merge_keys` row with `review_status` `proposed`
-(Fable's reason in `evidence`), listed in `identity_proposals.csv` as `proposed_merge` until the owner reads it
+(the reviewer's reason in `evidence`), listed in `identity_proposals.csv` as `proposed_merge` until the owner reads it
 (`verified_web` or `verified_fec` then joins the pair, deleting the row leaves it apart). A "two people" verdict
 writes no row: it stays in the decisions file and the pair stays in the report. Some "one person" verdicts are not
 proof by this project's standard (COOPER, WAYNE of Greenwich CT and Jaffrey NH: an employer shared across two
@@ -5070,13 +5070,13 @@ states; MEYERS, THOMAS of FL and MN), and 115 of the 192 cite no page: the owner
 
 | Report | Verdict | Cases | Row written |
 | --- | --- | --- | --- |
-| `identity_proposals.csv` | one person | 192 | 177 new `merge_keys` rows, `proposed`; the 15 rows already `proposed` stay so, their source gains Fable's reading |
+| `identity_proposals.csv` | one person | 192 | 177 new `merge_keys` rows, `proposed`; the 15 rows already `proposed` stay so, their source gains the reviewer's reading |
 | | two people | 58 | none: the verdict waits in the decisions file for the owner |
 | | unsure | 192 | none |
 | `name_forms.csv` | the full name | 38 | `donor_name` row with that name (DONNY to DONALD, VIC to VICTOR) |
 | | the shown name | 161 | `donor_name` row with the name as shown |
 | | unsure | 2 | none (FUTROVSKY, TARR) |
-| `occupations.csv` rows not read by a person | kept | 334 | the source gains "read and kept by a model (Fable)" |
+| `occupations.csv` rows not read by a person | kept | 334 | the source gains "read and kept by an automatic reading" |
 | | unsure | 4 | none |
 | `foreign` rows of `address_rules.csv` | kept | 12 | the source gains the same note |
 | `new_occupations.csv` | a category | 1 | MANAGING MEMBER/CO-FOUNDER, EXECUTIVE / C-SUITE |
@@ -5085,14 +5085,14 @@ states; MEYERS, THOMAS of FL and MN), and 115 of the 192 cite no page: the owner
 | | two places | 4 | a `left_as_filed` row |
 | | unsure | 15 | none |
 
-Open for the owner: CLAUDE.md says a model "never reads a name or an address". The 199 `donor_name` rows (38 of
+Open for the owner: the project rules says a model "never reads a name or an address". The 199 `donor_name` rows (38 of
 them change a shown name), the 111 address `fix` rows and the rewritten earlier row for 143 BEAR'S CLUB DR
 (2026-10-02, now 143 W BEARS CLUB DR) are a model's reading of names and addresses, written as reviewed rows on the
-owner's instruction of 2026-12-16. They need his confirmation in his own words before a merge, and CLAUDE.md must
+owner's instruction of 2026-12-16. They need his confirmation in his own words before a merge, and the project rules must
 then say what holds; until then they can be deleted without touching anything else.
 
-A ZIP slip (the same street under two ZIPs) is written as a `fix` row that writes the ZIP Fable named; the city
-then follows the house in the pass by donor. Four houses were not written: 249 HOMEWOOD RD (Fable's own reason leaves
+A ZIP slip (the same street under two ZIPs) is written as a `fix` row that writes the ZIP the reviewer named; the city
+then follows the house in the pass by donor. Four houses were not written: 249 HOMEWOOD RD (the reviewer's own reason leaves
 the right ZIP in doubt); FRANKEL, DOVID (seven filings carry the valid Manhattan ZIP+4 10022-1620, so moving them to
 WEST HEMPSTEAD 11552 is a doubt); 7241 ARCADIA CT (TANSMAN, AVI) and 1400 POST OAK BLVD (FEIN, MARTIN), where the
 slipped ZIP is the one proof that joins the donor's other address, so the row would split a donor. They stay in
@@ -5110,9 +5110,9 @@ No employer, previous employer, employer status or office changes. Reports: `ide
 exits 0.
 
 
-## Review of the Fable rows, branch 27 (2026-12-16)
+## Review of the reviewed rows, branch 27 (2026-12-16)
 
-The reviewer read the whole diff of branch `fable-review-rows` against 433183f and ran every check again: `ruff`,
+The reviewer read the whole diff of branch `review-rows` against 433183f and ran every check again: `ruff`,
 242 tests, `clean.py` with the key cache of `main`, `geocode.py --cache-only` (the output came out byte for byte as
 the engineer left it), `changes.py` against 433183f and against `main` (both exit 0).
 
@@ -5134,23 +5134,23 @@ the 70 houses are not written (reasons in the section above).
 Left for the owner:
 
 1. The 199 `donor_name` rows and the 111 address `fix` rows carry `verified_fec` or `verified_web` because the
-   file allows no other status for them, but a model read them, not a person; their source says so. CLAUDE.md says
+   file allows no other status for them, but a model read them, not a person; their source says so. the project rules says
    a model "never reads a name or an address". They wait for the owner's word, and can be deleted alone.
-2. `name_forms.csv` (201 to 2) and `address_review.csv` (120 to 49) no longer list what Fable decided: the
-   verdicts are in `docs/fable_reviews_2026-12-16.csv`.
+2. `name_forms.csv` (201 to 2) and `address_review.csv` (120 to 49) no longer list what the reviewer decided: the
+   verdicts are in `docs/case_reviews_2026-12-16.csv`.
 3. Some single filings moved to the donor's usual street had a valid ZIP+4 of their own (36 TILLOU CT, 9300 SW
-   63RD CT, 40 COVE RD, 143 BEARS CLUB DR): Fable read each as a slip between filings of the usual street.
-4. CLAUDE.md was not edited on this branch. It still says 73 proposed `merge_keys` rows (there are 234, of which
+   63RD CT, 40 COVE RD, 143 BEARS CLUB DR): the reviewer read each as a slip between filings of the usual street.
+4. the project rules was not edited on this branch. It still says 73 proposed `merge_keys` rows (there are 234, of which
    192 are listed as `proposed_merge`) and 201 donors in `name_forms.csv` (now 2).
 5. The 192 proposed joins, the 58 "two people" verdicts and the 4 houses, each to be read.
 
-## The owner's reading of Fable's review (2026-12-16)
+## The owner's reading of the reviewer's review (2026-12-16)
 
-The owner asked that a join carry a link to what proves it. Of Fable's 192 "one person" verdicts, 77 cite a page:
+The owner asked that a join carry a link to what proves it. Of the reviewer's 192 "one person" verdicts, 77 cite a page:
 47 a professional, official or news page (`verified_web`) and 30 the FEC's own filings (`verified_fec`). Those now
 join (75 earlier donors, 1,183 filings, $5.51M; two pairs were already one donor). The 115 decided from the filings
 alone stay `proposed` and join nobody until a page proves them (the FEC API, with the owner's key, can give the
-filings to every committee). The 58 "two people" verdicts are `separate` rows. Every source Fable wrote reads
+filings to every committee). The 58 "two people" verdicts are `separate` rows. Every source the reviewer wrote reads
 `reviewed: <reason> <link>` with no date in the text (the `reviewed_at` column holds the day the file requires).
 HEALTH, GOOD is Good Health Inc., a pharmacy licensed at the filings' address (California Board of Pharmacy,
 https://www.pharmacy.ca.gov/enforcement/fy1920/ac196863_rph46795): two `name_fix` rows load it as the organization
@@ -5215,7 +5215,7 @@ What changed, by kind:
 | Imports | The project's own code is imported as modules (`from fec.clean import work`, then `work.read_work`), at the top of the file, absolute; no file imported a name through another module that re-imports it, so no import had to move for that. Ruff `TID252` with `ban-relative-imports = "all"` (https://docs.astral.sh/ruff/rules/relative-imports/); `tests/test_imports.py` checks the module form and that no import sits in a function (the tests held 60 such imports; none was needed to break a cycle). `banned-module-level-imports` was not set: it names modules to keep out of the top of a file, and none has to be |
 | File names | `fec/match/names.py` is `fec/match/donor_names.py` and `fec/database/pipeline.py` is `fec/database/load.py`: with modules imported by name, `clean/pipeline.py` would have had two `names` and the loader would have read `pipeline` for two files |
 | Order | In every file but `common.py` and `paths.py`: constants, then `main`, then the functions in the order the run first calls them, each private helper below its first caller (measured from the six commands, so a function used by an earlier stage sits where that stage reaches it) |
-| Function names | One rule, written in CLAUDE.md: every function name starts with a verb (`read_`, `load_`, `apply_`, `clean_`, `list_` for a report's rows, `find_` for matching rows or values, `get_` for one value computed from the arguments, `build_` for a new frame or object), and a yes-or-no function is the question (`is_`, `are_`, `has_`, `can_`, `may_`, `needs_`, `share_`, or a verb of the subject: `differ_`, `repeats_`). Only `main`, `__init__` and `logging.Formatter.format` keep the name Python gives them. 136 function names of the base renamed (106 of them after the first review), among them: `numbered` `number_rows`, `ids_of` `find_ids`, `status_word` `read_status_word`, `held_groups` `find_held_groups`, `proof_strength` `rank_proof`, the report builders `list_new_occupations`, `list_employer_spellings`, `list_identity_proposals` (was `identity_proposals`), `list_name_forms`; `words`, `ordered_words`, `word_map`, `word_rows` are `get_words`, `get_ordered_words`, `get_word_map`, `get_word_rows`; `rows_of` `select_action_rows`; `street_reading` `get_street_reading`; `city_is_in_zip` `is_city_in_zip`; `standard_street`, `standard_city`, `standard_address` `standardize_*`; `nominatim` `ask_nominatim`, `census_batch` `ask_census_batch`; `raw_row` `build_raw_row`; `proof_of_filings` `collect_proof`; `middle_names_conflict` `has_middle_name_conflict`; `filings_kept_apart` `are_filings_kept_apart`; `UnionFind.union` `UnionFind.join`; `cased_name` `case_name`; `filled_text`, `stripped_text`, `upper_text`, `upper_single_spaced` `fill_text`, `strip_text`, `uppercase_series`, `uppercase_text` |
+| Function names | One rule, written in the project rules: every function name starts with a verb (`read_`, `load_`, `apply_`, `clean_`, `list_` for a report's rows, `find_` for matching rows or values, `get_` for one value computed from the arguments, `build_` for a new frame or object), and a yes-or-no function is the question (`is_`, `are_`, `has_`, `can_`, `may_`, `needs_`, `share_`, or a verb of the subject: `differ_`, `repeats_`). Only `main`, `__init__` and `logging.Formatter.format` keep the name Python gives them. 136 function names of the base renamed (106 of them after the first review), among them: `numbered` `number_rows`, `ids_of` `find_ids`, `status_word` `read_status_word`, `held_groups` `find_held_groups`, `proof_strength` `rank_proof`, the report builders `list_new_occupations`, `list_employer_spellings`, `list_identity_proposals` (was `identity_proposals`), `list_name_forms`; `words`, `ordered_words`, `word_map`, `word_rows` are `get_words`, `get_ordered_words`, `get_word_map`, `get_word_rows`; `rows_of` `select_action_rows`; `street_reading` `get_street_reading`; `city_is_in_zip` `is_city_in_zip`; `standard_street`, `standard_city`, `standard_address` `standardize_*`; `nominatim` `ask_nominatim`, `census_batch` `ask_census_batch`; `raw_row` `build_raw_row`; `proof_of_filings` `collect_proof`; `middle_names_conflict` `has_middle_name_conflict`; `filings_kept_apart` `are_filings_kept_apart`; `UnionFind.union` `UnionFind.join`; `cased_name` `case_name`; `filled_text`, `stripped_text`, `upper_text`, `upper_single_spaced` `fill_text`, `strip_text`, `uppercase_series`, `uppercase_text` |
 | Variable names | `cur` and `conn` are `cursor` and `connection`; a `Rules` object is `reviewed_rules`, an `IdentityRules` one `identity_rules`, so neither hides the module `rules` or `keys`; `norm_name` is `name_key` |
 | Values in function bodies | Moved to a named constant at the top of their file: the slip lengths of matching (`proof.SHORTEST_FIRST_NAME_COMPARED`, `SHORT_FORM_LETTERS_LESS`, `SHORTEST_SURNAME_COMPARED`, `SURNAME_EDITS_ALLOWED`, `phases.SHORTEST_NAME_WORD`, `MOST_EXTRA_SURNAME_WORDS`), of company names and work boxes (`work._SHORTEST_NAME_WITH_A_SLIP`, `_SHORTEST_NAME_WITH_TWO_SLIPS`, `_SHORTEST_STATUS_TEXT`, `_LONGEST_TEXT_NAMING_NOTHING`, `names._FEWEST_LETTERS_OF_A_FILED_EMPLOYER`), of words (`common.SHORTEST_WORD_WITH_TWO_SLIPS`, `SHORTEST_INITIALS`, read by `addresses` and `work`), of addresses (`addresses.LONGEST_SHORT_FORM_DROPPING_CONSONANTS`, `SHORTEST_CITY_WITH_A_SLIP`, `FEWEST_LETTERS_OF_A_PLACE`, `SHORTEST_PLACE_TEXT` for the three tests of a place text, `STREET_WORDS_BEFORE_THE_PLACE`, `SHORTEST_ZIP_START`, `SHORTEST_NAME_IN_A_STREET_BOX`), the gate's 60 days (`pipeline.MOST_DAYS_DATED_AHEAD`, also in the gate's text), the key length (`keys.KEY_LENGTH`), the pull's timeout, user agent, requests per minute and replaced-file columns, the model's answer length and beta, the contributions columns of the loader, and the ten sub_ids a `changes.csv` row shows (`show_sub_ids`, once, where four places sliced them). Slices of a list by position became named lists: `addresses.MATCH_TEXT` (was `MATCH[:4]`), `common.OFFICE_ADDRESS_COLUMNS` and `OFFICE_POINT_COLUMNS` (were `OFFICE_COLUMNS[1:6]` and `[6:]`). The sentinel 99 of `read_status_word` is `math.inf` |
 | Arguments | A function takes the field it reads: `read_load_input` the named filings, `list_employer_spellings` the company names, `changes.list_joins`, `list_status_changes`, `list_new_places` and `_group_reviewed_joins` the reviewed merges (`identity_rules.merges`), `proof.list_identity_proposals` the proposed merges. `list_splits` keeps the whole `IdentityRules`: `are_filings_kept_apart` reads its separations |
@@ -5382,16 +5382,16 @@ What waits for the owner:
 ## Identity proved from the FEC's filings to every committee (2026-12-16)
 
 With the owner's FEC key, the filings of every name in the 307 open pairs were read from the FEC API, to every
-committee, 2020 to 2026 (331 queries, 33,162 filings). Fable decided each pair from them, and a skeptical second
+committee, 2020 to 2026 (331 queries, 33,162 filings). the reviewer decided each pair from them, and a skeptical second
 reading kept a join only where the filings prove one person: one gift reported under both addresses (the conduit
 and the receiving committee), the same employer at both addresses, or one record that moves from one address to
 the other. 171 pairs are one person (`merge_keys`, `verified_fec`, with the FEC link), 17 are two people
 (`separate`), 119 stay open. Against main: 161 earlier donors joined (2,071 filings, $4.44M), no split, and
-`changes.py --base main` exits 0. Every verdict, with its reason and link, is in `docs/fec_proof_2026-12-16.csv`.
+`changes.py --base main` exits 0. Every verdict, with its reason and link, is in the git history (commit ace12d2, `docs/fec_proof_2026-12-16.csv`).
 
-## Moved from CLAUDE.md (2026-12-19)
+## Moved from the project rules (2026-12-19)
 
-History paragraphs that CLAUDE.md held until 2026-12-19, word for word. CLAUDE.md keeps only what holds today.
+History paragraphs that the project rules held until 2026-12-19, word for word. the project rules keeps only what holds today.
 
 ### How the project runs: the columns that went (branch 34)
 

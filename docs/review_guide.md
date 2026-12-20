@@ -5,7 +5,7 @@ What each warning of the run means, and where each reviewed decision goes. The s
 ## Warnings and reports
 
 Each command prints its steps; a line that starts with `WARNING:` or `ERROR:` is a warning or a stop. Below, the
-lines to act on, in the order of the run (README, section 2). `N` is a count and `...` the first five rows it names.
+lines to act on, in the order of the run (README, section 5). `N` is a count and `...` the first five rows it names.
 
 ### `pull.py`
 

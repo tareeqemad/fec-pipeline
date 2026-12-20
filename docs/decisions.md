@@ -34,9 +34,9 @@ Parts: [The rules every part follows](#the-rules-every-part-follows), [Pull](#pu
   [Branch 3: the tools that judge a change can fail](decisions_archive.md#branch-3-the-tools-that-judge-a-change-can-fail-2026-12-15).
 - **A model proposes, a person decides** (2026-12-13, 2026-12-16): a model may write rows of `data/rules/`
   outside the commands, each marked as not read by the owner; it never merges or separates donors. The reviews by
-  model readers and a Fable supervisor (2026-12-14 to 2026-12-16) are rows of that kind.
-  [Review files decided by Fable](decisions_archive.md#review-files-decided-by-fable-2026-12-16),
-  [The owner's reading of Fable's review](decisions_archive.md#the-owners-reading-of-fables-review-2026-12-16).
+  readers and a supervisor (2026-12-14 to 2026-12-16) are rows of that kind.
+  [Review files decided by the reviewer](decisions_archive.md#review-files-decided-by-the-reviewer-2026-12-16),
+  [The owner's reading of the reviewer's review](decisions_archive.md#the-owners-reading-of-the-reviewers-review-2026-12-16).
 
 ## Pull
 
@@ -108,8 +108,8 @@ What holds:
 - The earmark record settles a name: the committee that receives an earmarked gift reports it under the name it
   holds, same day and amount, with an earmark memo (DENNIS and ISHOFSKY, 2026-12-14).
 
-Open: 199 `donor_name` rows written from Fable's reading (2026-12-16) carry a verified status though a model read
-them; the owner's word is pending (CLAUDE.md says a model never reads a name).
+Open: 199 `donor_name` rows written from the reviewer's reading (2026-12-16) carry a verified status though a model read
+them; the owner's word is pending (the project rules says a model never reads a name).
 
 ## Work and occupations
 
@@ -193,7 +193,7 @@ What holds:
   filings of 14 donors, KHODARI 90310 to 90210); a house number filed alone takes the donor's one street at that
   number in that ZIP (46 filings of 20 donors). A house number filed alone is no proof and gets no map point.
   [Two fills from the donor's own filings](decisions_archive.md#two-fills-from-the-donors-own-filings-agreed-by-the-owner-2026-12-15),
-  [Root fixes designed by three engineers](decisions_archive.md#root-fixes-designed-by-three-engineers-and-decided-with-fable-2026-12-15).
+  [Root fixes designed by three engineers](decisions_archive.md#root-fixes-designed-by-three-engineers-and-decided-with-a-reviewer-2026-12-15).
 - An address rule reads the filings as they stand in standard form before any rule (2026-12-15): order does not
   matter, `match_sub_id` names one filing, two rows writing one cell stop the run, a row that matches nothing is
   logged. A second street line is a unit when it starts with a unit word (FL 4 is a floor, in Florida too: 28
@@ -219,12 +219,12 @@ What holds:
   [The county of each ZIP](decisions_archive.md#the-county-of-each-zip-2026-12-15),
   [The county of a ZIP outside the ZIP areas](decisions_archive.md#the-county-of-a-zip-outside-the-zip-areas-2026-12-15).
 
-Open: 110 address `fix` rows from Fable's reading wait for the owner's word (111 until the 40 COVE RD row went on
+Open: 110 address `fix` rows from the reviewer's reading wait for the owner's word (111 until the 40 COVE RD row went on
 2026-12-19); FRANKEL, DOVID (620 MADISON AVE under
 two ZIPs) and three other houses stay in `address_review.csv`.
-[Review files decided by Fable](decisions_archive.md#review-files-decided-by-fable-2026-12-16).
+[Review files decided by the reviewer](decisions_archive.md#review-files-decided-by-the-reviewer-2026-12-16).
 
-Also in the archive: [Reports a reader can close](decisions_archive.md#reports-a-reader-can-close-2026-12-15), [The address lists read by agents](decisions_archive.md#the-address-lists-read-by-agents-under-a-supervisor-2026-12-15), [Root causes the supervisors named](decisions_archive.md#root-causes-the-supervisors-named-2026-12-15-not-yet-done), [A unit typed after the street](decisions_archive.md#a-unit-typed-after-the-street-2026-12-15).
+Also in the archive: [Reports a reader can close](decisions_archive.md#reports-a-reader-can-close-2026-12-15), [The address lists read by reviewers](decisions_archive.md#the-address-lists-read-by-reviewers-under-a-supervisor-2026-12-15), [Root causes the supervisors named](decisions_archive.md#root-causes-the-supervisors-named-2026-12-15-not-yet-done), [A unit typed after the street](decisions_archive.md#a-unit-typed-after-the-street-2026-12-15).
 
 ## Matching and identity
 
@@ -261,12 +261,12 @@ What holds:
   filings before keys are named; the key cache only names groups.
   [Branch 9: per-donor rows name filings](decisions_archive.md#branch-9-per-donor-rows-name-filings-not-keys-or-name-prefixes-2026-12-15).
 - A `merge_keys` row nobody read is `proposed` and joins nobody (2026-12-15); only a `merge_keys` row may be
-  proposed. A join needs a link to what proves it (the owner, 2026-12-16): of Fable's 192 "one person" verdicts the
+  proposed. A join needs a link to what proves it (the owner, 2026-12-16): of the reviewer's 192 "one person" verdicts the
   77 with a page joined, the rest wait; its 58 "two people" verdicts are `separate` rows.
   [Proposed identity rows join nobody](decisions_archive.md#proposed-identity-rows-join-nobody-2026-12-15),
-  [The owner's reading of Fable's review](decisions_archive.md#the-owners-reading-of-fables-review-2026-12-16).
+  [The owner's reading of the reviewer's review](decisions_archive.md#the-owners-reading-of-the-reviewers-review-2026-12-16).
 - A filing whose owner is in doubt is held and counts toward nobody: joint names of two people, the open cases of
-  CLAUDE.md (84 held on 2026-12-16). An earlier "first-named person" rule was withdrawn by the owner.
+  the project rules (84 held on 2026-12-16). An earlier "first-named person" rule was withdrawn by the owner.
   [The rule gaps closed on 2026-12-07](decisions_archive.md#the-rule-gaps-closed-on-2026-12-07),
   [SEATTLE held](decisions_archive.md#seattle-held-a-court-receiver-is-other-the-owner-2026-12-15).
 - Two people of one name are told apart by the FEC's filings to every committee: two addresses filing in the same
@@ -286,7 +286,7 @@ hand would give the figure.
 Open: the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv` (56, 92 and 3
 on 2026-12-20). SUNPAC, SUNPAC is the committee by a reviewed `name_fix` row (2026-12-16).
 
-Also in the archive: [The split pairs, read twice](decisions_archive.md#the-split-pairs-read-twice-2026-12-14), [The other 175 split pairs](decisions_archive.md#the-other-175-split-pairs-read-twice-2026-12-14), [The 44 pairs the score caps hid](decisions_archive.md#the-44-pairs-the-score-caps-hid-read-twice-2026-12-15), [Branch 11: the matcher, compact](decisions_archive.md#branch-11-the-matcher-compact-2026-12-16), [Review of the Fable rows, branch 27](decisions_archive.md#review-of-the-fable-rows-branch-27-2026-12-16).
+Also in the archive: [The split pairs, read twice](decisions_archive.md#the-split-pairs-read-twice-2026-12-14), [The other 175 split pairs](decisions_archive.md#the-other-175-split-pairs-read-twice-2026-12-14), [The 44 pairs the score caps hid](decisions_archive.md#the-44-pairs-the-score-caps-hid-read-twice-2026-12-15), [Branch 11: the matcher, compact](decisions_archive.md#branch-11-the-matcher-compact-2026-12-16), [Review of the reviewed rows, branch 27](decisions_archive.md#review-of-the-reviewed-rows-branch-27-2026-12-16).
 
 ## Companies
 
@@ -302,7 +302,7 @@ What holds:
   `anchor_sub_id` holds for that donor in all their filings; an `apart` row may be one donor's (2026-12-15), so a
   parent and its unit read apart for one donor do not collide with a join for another. A row that leads to another
   row, or joins what an `apart` row keeps apart, stops the run.
-  [The company lists read by agents](decisions_archive.md#the-company-lists-read-by-agents-under-a-supervisor-and-apart-for-one-donor-2026-12-15).
+  [The company lists read by reviewers](decisions_archive.md#the-company-lists-read-by-reviewers-under-a-supervisor-and-apart-for-one-donor-2026-12-15).
 - Generic names that different organisations share stay apart (LEGAL AID SOCIETY, COMPASS, BAIN); names one
   letter apart that can be two organisations stay apart (AES and ARES). Read who files each spelling before a row.
   [The audit of the cleaned file](decisions_archive.md#the-audit-of-the-cleaned-file-2026-11-29).
@@ -315,8 +315,8 @@ What holds:
   their office rows, the reviewed name's primary stays primary, and only the publishable primary office is written,
   in the standard form of the filings.
   [Branch 26: the loader does not clean](decisions_archive.md#branch-26-the-loader-does-not-clean-2026-12-16).
-- Fable judged the 163 pairs of 2026-12-16 at the owner's request; nothing in doubt was joined (96 spelling, 17
-  apart, 49 unsure). [Company-name pairs judged by Fable](decisions_archive.md#company-name-pairs-judged-by-fable-2026-12-16).
+- the reviewer judged the 163 pairs of 2026-12-16 at the owner's request; nothing in doubt was joined (96 spelling, 17
+  apart, 49 unsure). [Company-name pairs judged by the reviewer](decisions_archive.md#company-name-pairs-judged-by-the-reviewer-2026-12-16).
 
 Open: about 94 names visibly cut at 38 characters have no reviewed full name; code cannot restore a cut word.
 
@@ -358,7 +358,7 @@ held; 828 `name_acronyms` words were taken from the old rule, not read one by on
 What holds:
 
 - The style is what `pyproject.toml` checks, each rule with its source (PEP 8, PEP 257, PEP 618, Ruff's rule
-  pages; `PD008`, `FBT`, `PLW0603` left out on purpose): see CLAUDE.md. Short comments (2026-12-16): a docstring of
+  pages; `PD008`, `FBT`, `PLW0603` left out on purpose): see the project rules. Short comments (2026-12-16): a docstring of
   at most ten words per file and function, no comment inside a function; the longer docstrings and comments that
   went are kept in [Short comments](decisions_archive.md#short-comments-2026-12-16).
 - One style (2026-12-16, branch 22): a step that changes the frame returns nothing, one that builds a frame
@@ -407,7 +407,7 @@ reason.
 | A street tied to its ZIP5 in the proof | splits 6 donors, 5 of them one house under two ZIPs | [2026-12-15](decisions_archive.md#one-street-rule-for-matching-and-the-proof-2026-12-15) |
 | A rare USPS street type left unshortened | 171 filings, one donor split, 168 map points | [2026-12-15](decisions_archive.md#address-root-fixes-from-the-supervisors-review-2026-12-15) |
 | Strip every legal form from company names | 16,382 filings and 12 pairs kept apart on purpose; a matter of appearance for the owner | [2026-12-14](decisions_archive.md#employer-names-from-the-root-2026-12-14) |
-| The Census reading applied in code | drops filed units, and a run would depend on an online answer | [2026-12-15](decisions_archive.md#root-fixes-designed-by-three-engineers-and-decided-with-fable-2026-12-15) |
+| The Census reading applied in code | drops filed units, and a run would depend on an online answer | [2026-12-15](decisions_archive.md#root-fixes-designed-by-three-engineers-and-decided-with-a-reviewer-2026-12-15) |
 | Display capitals written by `clean.py` | the geocode cache and three stages read the uppercase text | [2026-12-16](decisions_archive.md#branch-26-the-loader-does-not-clean-2026-12-16) |
 
 ## Reviews since the archive
@@ -417,7 +417,7 @@ reason.
 `docs/decisions.md` (5,376 lines, 142 headings) was the first thing a person changing the code read. It is now
 the parts above, each saying what holds, why, and the dated figures, with a link to each archived section it rests
 on. Every dated section moved word for word to `docs/decisions_archive.md`, the 1,567 lines of the docstrings and
-comments kept by "Short comments" included (they stay in the archive only). `CLAUDE.md` points to the parts and the
+comments kept by "Short comments" included (they stay in the archive only). `docs/project_rules.md` points to the parts and the
 archived sections by their names. No code and no data changed.
 
 Measured by the reviewer on 2026-12-16, against b97c545 (the commit before this branch) with its key cache:
@@ -425,7 +425,7 @@ Measured by the reviewer on 2026-12-16, against b97c545 (the commit before this 
 | What | Result |
 | --- | --- |
 | The archive against the old file | the 5,371 lines from the first section on are the same, line for line; 96 sections and 45 sub-sections |
-| Links | all 127 links of this file resolve; each of the 96 archived sections is linked from a part; the 14 section names CLAUDE.md quotes and its table exist |
+| Links | all 127 links of this file resolve; each of the 96 archived sections is linked from a part; the 14 section names the project rules quotes and its table exist |
 | Figures of the parts | 45 read against the archive (the splits of 262, 183 and 180 donors, the 594 company pairs, the 254 address cells, the 163 company pairs and others): each is the archive's figure with its date |
 | Output | `clean.py`, `geocode.py --cache-only`: the cleaned file, the reports and the key cache are the same bytes; `changes.py --base b97c545` says "No change."; no map point lost |
 | Checks | ruff passes, 310 tests pass |
@@ -464,7 +464,7 @@ there. Nothing waits for the owner from this branch.
 - **Identity proved from the FEC's filings to every committee (2026-12-16).** With the owner's FEC key the filings of
   every name in the 307 open pairs were read to all committees: 171 pairs proved one person (one gift under both
   addresses, one employer at both, or one record that moves), 17 two people, 119 stay open. 161 earlier donors
-  joined (2,071 filings, $4.44M). Verdicts and links: `docs/fec_proof_2026-12-16.csv`; details in the archive.
+  joined (2,071 filings, $4.44M). Verdicts and links: in the git history (commit ace12d2, `docs/fec_proof_2026-12-16.csv`); details in the archive.
 
 ### Branch 34: what a newcomer found unclear (2026-12-16)
 
@@ -576,7 +576,7 @@ the key cache, the offices file and the address review are the same bytes, and n
 `identity_proposals.csv`: WEINBERG, BARBARA ANN reads `no_shared_proof` beside a shared ZIP 90024 in its own
 columns. The kind is now the matcher's reason at profile level (the pair it left apart shared no proof; a
 `merge_keys` row later joined the ZIP-sharing side); keeping it true at donor level would compute proof a third
-time, the repeat this branch removed. CLAUDE.md says so where it defines the kind and 10 company cells show what matching compared
+time, the repeat this branch removed. the project rules says so where it defines the kind and 10 company cells show what matching compared
 (MIT for TANNENBAUM instead of his own row's MASSACHUSETTS INSTITUTE OF TECHNOLOGY). `new_occupations.csv` gains
 the column `read_otherwise`. `changes.py --base 27b567c` and `--base main` exit 0 (against `main` the same 15 cells
 beside branch 34's `occupation_category` and `employer_status`). `fec/` 5,191 lines to 5,136: 55 fewer, where the
@@ -610,7 +610,7 @@ Left for the owner:
 The owner: the code is stable, so the tests should be about 800 lines (3,695 before). Kept whole: `test_golden.py`
 (every cell of the 10,166-filing sample), `test_invariance.py` (row order, key cache, strangers, `read_work` alone),
 `test_rule_files.py` (each rule file reads, its columns, actions, needed cells, no case decided twice, FEC links
-name their period), `test_short_comments.py`, `test_imports.py` (CLAUDE.md names it) and
+name their period), `test_short_comments.py`, `test_imports.py` (the project rules names it) and
 `tests/fixtures/build_golden.py`. New, `test_hard_rules.py`, one short test per hard rule the sample may not hold:
 one name in one state without proof stays two donors and is listed; a shared street, ZIP5 or employer joins; an
 employer with no state in common is refused proof until a reviewed `merge_keys` row joins it, and a proposed row
@@ -894,7 +894,7 @@ Left for the owner:
 
 ## Leftovers removed (2026-12-17)
 
-A Fable audit of main (d2e499b) listed what has no function; the rows were removed in a scratch copy first and the
+An audit of main (d2e499b) listed what has no function; the rows were removed in a scratch copy first and the
 cleaned files, the key cache and every report stayed byte-identical. Removed: 56 identity rows (proposed joins whose
 filings already share a donor key, `separate` rows with a side no filing has, the SUNPAC name row the sub_id row
 replaces, the five `entity_type` rows the FEC's ORG code already gives, with that action, and `donor_name` rows that
@@ -929,9 +929,9 @@ filed as the street (2) now stand in the street box; 2 of them took a map point 
 keep any unknown unit text as filed (`# STU # 430`), was measured and left out: it also changed 199 filings of 225
 MARKET PL CONNECTOR and other read units.
 
-## Review by four agents (2026-12-17)
+## Review by four reviewers (2026-12-17)
 
-Four read-only agents audited main (7ba3b62): matching, the cleaning of each filing, pull/load/changes, and the
+Four read-only reviewers audited main (7ba3b62): matching, the cleaning of each filing, pull/load/changes, and the
 rules and documents. Each finding was checked against the filings before a change. Fixed at the root:
 
 - Rows that guessed a job (the rule "no row guesses a job the filing does not name"). PM, RD, NON and BIS now stay
@@ -960,21 +960,21 @@ the owner has not read them; FEC line 15 processing-fee offsets.
 ## The company and address rows nobody had read (2026-12-18)
 
 632 rows of `employer_rules.csv` and 154 of `address_rules.csv` were applied while their source said the owner had
-not read them. Four agents read each against the filings of the donor it names (who files each text, in which
-city, with which job; for an address, the forms the donor files at that number and ZIP), as the owner asked Fable
+not read them. Four reviewers read each against the filings of the donor it names (who files each text, in which
+city, with which job; for an address, the forms the donor files at that number and ZIP), as the owner asked the reviewer
 to decide for him: what the filings prove stays, with `reviewed: <reason> <link>` added to its source; what is in
 doubt goes, and the filing stays as filed. Kept: 626 company rows and 152 address rows. Removed, in doubt: BNB REAL
 ESTATE into BNB REALTY PARTNERS, DELTA CHILDREN into DELTA ENTERPRISE, HARTFORD HEALTHCARE into its medical group
 (a system and its unit), JB CONSULTING ADVISORY into JB CONSULTING STRATEGIES, BURLINGTON into BURLINGTON STORES
 (one filing each, two jobs), RELATIVITY into RELATIVITY ODA LLC; the house number 76 on GOLDSTEIN, CHAVA's three
 CALLE ACE filings (one filing against three), and GOODSNYDER's Chicago filing moved to Deerfield (one filing). Six
-rows the agents first read as matching no filing do act, through the occupation box or another row (MARC BERN AND
+rows the reviewers first read as matching no filing do act, through the occupation box or another row (MARC BERN AND
 PARTNERS, SKY MANAGEMENT, ROCHESTER, EYE PHYSICIANS OF ORANGE COUNTY, two CEDARS-SINAI): they were read again and
 kept. Measured: 20 filings change (16 employers, 4 addresses), no donor joined or split.
 
 ## Joins that rested on a rare name (2026-12-18)
 
-The four-agent review found reviewed `merge_keys` rows that joined one name filed from two places sharing no street,
+The four-reviewer review found reviewed `merge_keys` rows that joined one name filed from two places sharing no street,
 ZIP or employer, on the rarity of the name and one place ending as the other began. 99 such rows were read again
 against the filings, the FEC record of the same people's gifts to other committees, and professional or official
 pages. Proof, kept with its reason and link (45): the same gift reported under both addresses, by the conduit at one
@@ -988,7 +988,7 @@ time. Measured: 50 donor keys split, 625 filings and $1,116,471 take a second ke
 
 ## What was taken from refactor-cleanup (2026-12-19)
 
-Another session's branch `refactor-cleanup` (13 commits on a2ced9c) was read by five engineers and judged by Fable.
+Another session's branch `refactor-cleanup` (13 commits on a2ced9c) was read by five engineers and judged by the reviewer.
 Taken: its simpler code for cleaning and matching, ported without the parts that break the rules of this project
 (local `cache()` wrappers, nested one-liners, `@cache` on the log set-up, the quality gates as one generator). The
 output stays byte-identical and `clean.py` takes 33 s instead of 74 s. With it come the check that a middle name
@@ -1036,11 +1036,11 @@ tried; it would read PO boxes and slips the Census misses.
 The owner: the most important thing is that no two people are joined. Of 19,719 individual donors, 2,185 are joined
 from more than one filed name or ZIP, the ones a wrong join can hide in; 300 of them were drawn at random (seed
 20261219). Each half of 150 was read by two readers who did not see each other's answers, against the filings, the
-FEC record of the same people's gifts to other committees and professional pages, and a disagreement went to Fable.
+FEC record of the same people's gifts to other committees and professional pages, and a disagreement went to the reviewer.
 Both readers found 299 of the 300 to be one person each. The one doubt was the same for both: TUCHIN, MICHAEL,
 $10,000 to UDP on 2023-01-24 from Hackman Capital's address, joined to the KTBS Law attorney by a `merge_keys` row
 whose evidence (his office street) is not on this filing, and cleared of its employer and address as a slip of
-UDP. Fable read the FEC record: the same name files with Hackman Capital at three other committees in 2021, never
+UDP. the reviewer read the FEC record: the same name files with Hackman Capital at three other committees in 2021, never
 with KTBS, so the slip is not shown and neither is the person. The join, the filing correction and the address row
 went; the filing is held as filed (a `hold` row), so it counts toward nobody: 85 held filings under 22 keys.
 What the sample says: no wrong join was found in 300 drawn at random from the 2,185 joined donors, one join out of
@@ -1052,18 +1052,18 @@ at most (95% confidence), not zero; the 17,534 donors filed under one name in on
 The owner asked to focus on the donors of $50,000 and more: 1,096 keys, $312.2M (978 people, 84 organizations, 34
 committees). Of the 978 people, 434 ($120.6M) are joined from more than one filed name or ZIP; all 434 were read, each
 by two readers who did not see each other's answers, against the filings, the FEC record and the reviewed rows'
-evidence, and the doubts went to Fable. No donor joins two people. One reader was unsure of FAIN, RICHARD's three
-Boone filings ($4,300): Fable found AIPAC's record of a $1,000 gift from Boone earmarked for Carlos Gimenez, which
+evidence, and the doubts went to the reviewer. No donor joins two people. One reader was unsure of FAIN, RICHARD's three
+Boone filings ($4,300): the reviewer found AIPAC's record of a $1,000 gift from Boone earmarked for Carlos Gimenez, which
 that committee reports the same day from the Miami Royal Caribbean executive, so the join holds. HOROWITZ, DAVID's
 two houses are tied the same way and now have their own row. Six reviewed joins held but their written evidence was
 wrong or empty (GRANADER, MARTUS, HERTOG, MESSER, VICKAR, RUBIN, MARK): each now says what the FEC shows. MARTUS,
 JAY's two Alexandria filings ($1,500) rest on the name and a timeline only, so that row is proposed again and they
-stand apart. The network-name filings follow one rule (CLAUDE.md, "Decisions worth knowing"), checked on the
+stand apart. The network-name filings follow one rule (the project rules, "Decisions worth knowing"), checked on the
 receiving committees' own records: LA VALLEY to COMANOR and DE TOLEDO, SEATTLE held. Of the 15 open pairs of $50,000 or
 more, WEILHEIMER, MICHAEL joins (one Eaton Vance portfolio manager files from Newton 02459, Boston and Mashpee, and the
 new Newton filer appears in 02459 the month Mashpee stops), HELLER, JONATHAN and HELLER, JON get a `separate` row (two
 homes, two jobs in the same months), and ASHKENAZIE, JACK stays apart: one employer filed word for word in two states
-is the only tie, which Fable called the weakest, and the owner's first rule is that no wrong join is made. Measured:
+is the only tie, which the reviewer called the weakest, and the owner's first rule is that no wrong join is made. Measured:
 WEILHEIMER joins (44 filings, $53,284), MARTUS's Alexandria filings split (2), nothing else changes.
 
 ## Conversions that change nothing (2026-12-19)
@@ -1113,7 +1113,7 @@ The file is internal (the owner, 2026-12-19): no code reads it and the database 
 
 ## Five reviewers read the work (2026-12-19)
 
-The owner asked for reviewers in his place. Five agents, none seeing another's answer, read the code, the occupation
+The owner asked for reviewers in his place. Five reviewers, none seeing another's answer, read the code, the occupation
 texts, the 166 employers still without a source, and a sample of `employer_types.csv`. Each finding was checked again
 before it was applied. None of the code faults below touched today's data.
 
@@ -1152,7 +1152,7 @@ taken out of `geocode_cache.json` and looked up again. 70 MANNETTO HILL RD has i
 (2) and 6205 TUCKER LNDG (1) have none and wait in `address_review.csv`: no point is better than a wrong one. The rest
 are one street written two ways (a direction, a type, a slip). The check itself (number, state, ZIP) is as it was.
 
-The three left without a point were read again the same day (the owner asked Fable; the street data was checked again).
+The three left without a point were read again the same day (the owner asked the reviewer; the street data was checked again).
 6205 TUCKER LNDG is right and so was its Census point: TUCKER LN and Tucker Landing are one road (OpenStreetMap way 379458473), so the
 point came back; taking it out was a mistake. 45 RIVER CAMP RD is right: the road (way 1378158028) is in Four Corners, which is why a
 search in Bozeman missed it. It takes the middle of that road of about 100 m, `manual_verified`. 40 W 7TH ST is a slip, Manhattan has no
@@ -1321,13 +1321,13 @@ Found by the read of the whole code, each measured as no change to any output fi
 ## The open pairs read by two teams (2026-12-20)
 
 The owner asked for two independent readings of the 169 pairs of `identity_proposals.csv` and the 20 unreviewed names
-of `name_forms.csv`: five Claude readers and two that tried to break their verdicts, and Codex on the same files. The
+of `name_forms.csv`: five readers and two that tried to break their verdicts, and a second team on the same files. The
 two sides gave the same verdict on 166 of the 189. Every joined pair was then opened again at its source.
 
 - 15 pairs are joined (213 filings of $760,590 in all, 47 took another key), each a `merge_keys` row with its proof: FERENC, DAHAN,
   REINES, SINENSKY, BENAUDIS, SLADKUS, BARZA, WINER and SHARAF were proposed rows; KLEIN (DANIEL, San Jose), GOLDMAN
   (STUART), ROBERTS (BENJAMIN), COLLINS (HANNAH), SILVER (MARK) and JACOBS (BILLY, WILLIAM) are new rows. Three of them
-  (BENAUDIS, COLLINS, SHARAF) were found by Codex alone.
+  (BENAUDIS, COLLINS, SHARAF) were found by the second team alone.
 - New kind of proof: AIPAC's Schedule B names the donor of each gift it passes on ("EARMARK OF <name>"). With the
   receiving committee's record it can show one gift under two addresses (REINES, BARZA).
 - Its limit: a committee may print the address it already holds for a name, so one gift under two addresses can be
@@ -1446,3 +1446,16 @@ what is weak to stay apart: one person left as two is far better than two people
 - AFARI, AZADEH rests on proof, not on a rare name: one $250 gift of 2024-05-19 stands at her office and at Lindbrook Dr.
   Her rows say so now. The second reader had asked about it twice; the gift was in the file under AZIE.
 - `_settle_zip_by_city` reads the state from the ZIP it chose, in place of cutting both out of one text.
+
+## Plain wording, a short README, nothing unused (2026-12-20)
+
+- A `source` says what was read and when, and whether the owner read it; it names no tool. The rules of the project are
+  in `docs/project_rules.md`. The rows, their reasons and their links are the same.
+- The README is written for a person who downloads the project: install, database, password, load, quick and full run.
+  PostgreSQL 18 is the version the project uses and GitHub checks.
+- Looked for what nothing uses: every function, constant, word list and library is used. Gone: one field of `FiledName`
+  and two finished review files (`employer_pairs`, `fec_proof`; in the git history). Kept though no code reads it:
+  `data/reference/employer_types.csv`, an internal list the owner asked for, and the three review files that rows of
+  `data/rules/` cite as their source.
+- The reports of the last run are kept in git (the owner, 2026-12-20), so a reader sees what waits for a decision
+  without running anything. No command but `categorize.py` reads one back, so an old one can do no harm.

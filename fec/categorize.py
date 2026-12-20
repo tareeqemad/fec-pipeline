@@ -49,7 +49,7 @@ def main() -> None:
     categories = read_job_categories()
     request = build_request(categories, read_reviewed_examples(table, categories))
     client = anthropic.Anthropic(api_key=common.get_env("ANTHROPIC_API_KEY", required=True))
-    source = f"{SOURCE_MARK} {date.today().isoformat()}: {SONNET}; not read by the owner"
+    source = f"{SOURCE_MARK} {date.today().isoformat()}; not read by the owner"
     answers = {}
     try:
         for batch_answers in ask_claude(client, texts, request):

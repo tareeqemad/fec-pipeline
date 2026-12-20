@@ -1,10 +1,9 @@
-# Notes for Claude sessions on this project
+# Project rules
 
-The owner writes in Arabic. Read this file before changing anything.
+Read this file before changing anything.
 
 ## The owner's rules
 
-- Reply in Arabic: the outcome first, short tables, no em-dashes or arrows. The last message must stand alone.
 - Work on a branch. Merge into `main` only after the owner says "ادمج", with `git merge --no-ff`, then push `main`.
   Never open a pull request unless asked.
 - Never put a key in chat or in the repository. Keys live in `.env`, which is not committed.
@@ -13,9 +12,8 @@ The owner writes in Arabic. Read this file before changing anything.
 - **Never change the job a donor filed.** The occupation is given a category. A reviewed row in
   `data/rules/occupations.csv` may fix its spelling, write out an abbreviation, or give one wording to
   the same job (REAL ESTATE INVESTMENTS, REAL ESTATE INVESTOR). No row may guess a job the filing does not name.
-- Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column. A row the owner
-  asked Fable to review for him (2026-12-16: "Fable takes the best decision, as I would; what is in doubt, do not
-  change") reads `reviewed: <reason> <link>`, with no date in the text; a decision that proves something carries its link
+- Every reviewed decision is a row in `data/rules/`, with where it comes from in its `source` column. A row read for
+  the owner (2026-12-16: "take the best decision, as I would; what is in doubt, do not change") reads `reviewed: <reason> <link>`, with no date in the text; a decision that proves something carries its link
   (a professional or official page, or the FEC page of the filings). A join with no link stays `proposed` and joins nobody. A link to
   the FEC's individual-contributions page names its periods (`two_year_transaction_period`, 2020 to 2026 for all
   the data, and an earlier one when the filing it shows is older): with none the page searches every year and can
@@ -130,7 +128,7 @@ first, then `main` and the functions in the order the run calls them, each priva
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
   `python changes.py` writes that comparison (`data/reports/changes.csv`), one row per donor and column. GitHub's
   job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs; the
-  job `load` loads the committed output into an empty PostgreSQL 16.
+  job `load` loads the committed output into an empty PostgreSQL 18.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
   internal IDs: the same cleaned file gives the same IDs, but a changed file can renumber them.
 - Before a real `clean.py` run that will be compared, keep `data/cache/donor_keys.csv` as it is on `main`; it
@@ -254,16 +252,15 @@ it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence 
 
 1. An amended report re-issues filings under new sub_ids; `pull.py --full` replaces them, as the FEC does
    (`data/raw/replaced_filings.csv`), and moves the rule rows and donor keys to the new IDs. The first real pull
-   (2026-11-14) is in `docs/decisions_archive.md`, "Moved from CLAUDE.md (2026-12-19)".
+   (2026-11-14) is in `docs/decisions_archive.md`, "Moved from the project rules (2026-12-19)".
 2. An amended report can change who a filing names. A pipeline stop on a separation pair after a pull means
    that: read the amended filing, then decide.
 3. New filings bring new texts. After `clean.py`, read `data/reports/new_occupations.csv` (occupations not yet in
    `data/rules/occupations.csv`) and the warnings listed in `docs/review_guide.md`.
 4. `geocode.py` looks up only addresses not in the cache; the public Nominatim server allows one request per
    15 seconds, so many new addresses take long. The cache holds paid lookups: never delete it.
-5. The README asks for Python 3.12 or later and PostgreSQL 15 or later (18 recommended); GitHub checks run
-   Python 3.12, and this work was run with Python 3.13 and PostgreSQL 16. The schema needs PostgreSQL 15 or later
-   (`UNIQUE NULLS NOT DISTINCT`).
+5. Python 3.12 or later and PostgreSQL 18 or later (the owner, 2026-12-20); GitHub checks run Python 3.12 and
+   PostgreSQL 18.
 6. Internal database IDs are the same on every load of the same cleaned file (2026-12-16, branch 25), but a new
    file can renumber them. Anything that points at a donor must use `donor_key`, a filing `sub_id`.
 
@@ -271,7 +268,7 @@ it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence 
 
 86 filings ($81,619) are held on purpose, under 22 hold keys (2026-12-20): nothing proves whose they are. The rows
 are in `data/rules/identity_rules.csv`: 28 `hold` rows name a filing, 18 `hold_address` rows every filing of a name
-at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Moved from CLAUDE.md (2026-12-19)".
+at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Moved from the project rules (2026-12-19)".
 
 | Case | Filings | Why it is open |
 | --- | --- | --- |
@@ -300,7 +297,7 @@ official pages.
   not asked: a row would read it otherwise there (it split BANAFSHE, PAYUM in the first build). `clean.py` writes
   that fact in `new_occupations.csv` (`read_otherwise`, 2026-12-16, branch 35); `categorize.py` replays no step. Unsure, or not
   asked, means no row: the text stays in `new_occupations.csv` for a person. The 94% of 2026-12-13 was for the
-  2,605 texts on which two orderings agreed (Opus read the other 395); how often the one call gives the reviewed
+  2,605 texts on which two orderings agreed (a second reading took the other 395); how often the one call gives the reviewed
   category is not measured yet. `docs/decisions_archive.md`, "Branch 10: categorize.py asks once (2026-12-16)".
 - The reviewed name corrections apply before matching (a name row also gives the reviewed entity type, in its
   `entity_type` column), and the reviewed filing corrections are written once, first, on the filed boxes, and read

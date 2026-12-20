@@ -1,57 +1,97 @@
-# FEC Pipeline
+# Donor ETL Pipeline
 
-Pulls political contributions from the FEC, cleans them, puts each address on the map and loads everything into
-PostgreSQL. Every decision a person made is a row in `data/rules/`, with its reason and a link.
+Takes political donations from the FEC, cleans them, and loads them into PostgreSQL.
 
-## What you need
+The cleaned data is already in the project. To only load the database, do steps 1 to 4.
 
-| Thing | Why |
-| --- | --- |
-| Git, Python 3.12 or later | to run the commands |
-| PostgreSQL 15 or later (18 recommended) | the database the website reads |
-| An FEC API key, free from https://api.data.gov/signup/ | only to pull new data |
-| A Claude API key, from https://platform.claude.com | only to give new occupations a category (`categorize.py`) |
+## 1. Install
 
-## 1. Set up once
+The commands are for Ubuntu 24.04 or later.
 
-Download the project and install it.
-
-Windows (PowerShell):
-
-```powershell
-git clone https://github.com/tareeqemad/fec-pipeline.git
-cd fec-pipeline
-py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Linux / macOS:
+Install Python, Git and PostgreSQL 18:
 
 ```bash
-git clone https://github.com/tareeqemad/fec-pipeline.git
-cd fec-pipeline
-python3.12 -m venv .venv
+sudo apt update
+sudo apt install -y git python3-venv postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+sudo apt install -y postgresql-18
+```
+
+Download the project:
+
+```bash
+git clone https://ns3114398.ip-54-38-192.eu:8929/yasser-team/donor-etl-pipeline.git
+cd donor-etl-pipeline
+```
+
+Make the Python environment, turn it on, and install the requirements:
+
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Each time you come back, enter the folder and activate the environment again.
+You see `(.venv)` at the start of the line. It works.
 
-Create the database: open `psql` as the administrator (on Linux: `sudo -u postgres psql`) and run:
+Each time you come back:
+
+```bash
+cd donor-etl-pipeline
+source .venv/bin/activate
+```
+
+**To give the environment another name** (here `donor`), delete it and make it again:
+
+```bash
+deactivate
+rm -r .venv
+python3 -m venv .venv --prompt donor
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Do the same if you rename or move the project folder.
+
+## 2. Make the database
+
+Open PostgreSQL:
+
+```bash
+sudo -u postgres psql
+```
+
+**Make the two users.** Write your own passwords:
 
 ```sql
-CREATE ROLE fec_owner LOGIN;
-\password fec_owner
-CREATE ROLE fec_app LOGIN;
-\password fec_app
+CREATE ROLE fec_owner LOGIN PASSWORD 'your_password_here';
+CREATE ROLE fec_app LOGIN PASSWORD 'another_password_here';
+```
+
+| User | What it does |
+| --- | --- |
+| `fec_owner` | Loads the data. Do not change this name |
+| `fec_app` | Only reads. The website uses it. Do not change this name |
+
+**Make the database** and enter it:
+
+```sql
 CREATE DATABASE fec_db OWNER fec_owner;
 \connect fec_db
+```
+
+**Turn on the three extensions:**
+
+```sql
 CREATE EXTENSION pg_trgm;
 CREATE EXTENSION cube;
 CREATE EXTENSION earthdistance;
+```
+
+**Give the permissions,** then leave:
+
+```sql
 REVOKE ALL PRIVILEGES ON DATABASE fec_db FROM PUBLIC;
 GRANT CONNECT ON DATABASE fec_db TO fec_owner, fec_app;
 REVOKE ALL PRIVILEGES ON SCHEMA public FROM PUBLIC;
@@ -62,22 +102,50 @@ ALTER DEFAULT PRIVILEGES FOR ROLE fec_owner IN SCHEMA public GRANT SELECT ON TAB
 \quit
 ```
 
-`fec_owner` loads the data; `fec_app` only reads it (the website uses that one).
+## 3. Write the password
 
-Open `.env` and set `PG_PASSWORD` (the `fec_owner` password), `FEC_API_KEY` and, if you will categorize,
-`ANTHROPIC_API_KEY`. Never commit `.env`.
+Open `.env`:
 
-The project comes with the data already cleaned. To load it now:
+```bash
+nano .env
+```
+
+Change only `PG_PASSWORD`. Write the password of `fec_owner`:
+
+```ini
+PG_HOST=localhost
+PG_PORT=5432
+PG_DBNAME=fec_db
+PG_USER=fec_owner
+PG_PASSWORD=your_password_here
+```
+
+The two keys are needed only for new data:
+
+| Key in `.env` | Needed for | Where to get it |
+| --- | --- | --- |
+| `FEC_API_KEY` | `pull.py` | https://api.data.gov/signup/ (free, comes by email) |
+| `ANTHROPIC_API_KEY` | `categorize.py` | https://platform.claude.com (paid) |
+
+The maps need no key. Never put `.env` in git.
+
+## 4. Load the database
 
 ```bash
 python loader.py --reset
 ```
 
-It ends with `Database load committed.`
+The end says `Database load committed.` Run it again each time the data changes.
 
-## 2. Each time you want new data
+## 5. Get new data
 
-Run these in order. If one stops, read its message, fix the cause, and run that command again, then the ones after it.
+| Committee | Committee ID |
+| --- | --- |
+| AIPAC | `C00797670` |
+| DMFI | `C00710848` |
+| UDP | `C00799031` |
+
+**Quick run.** The usual one. It takes only the new donations:
 
 ```bash
 python pull.py C00797670
@@ -89,83 +157,103 @@ python changes.py
 python loader.py --reset
 ```
 
+**Full run.** Once a month. It reads everything again and finds old donations that the FEC changed. AIPAC takes about
+50 minutes:
+
+```bash
+python pull.py C00797670 --full
+python pull.py C00710848 --full
+python pull.py C00799031 --full
+python clean.py
+python geocode.py
+python changes.py
+python loader.py --reset
+```
+
+**An older year** (here 2023 and 2024):
+
+```bash
+python pull.py C00797670 --full --period 2024
+```
+
 | Command | What it does |
 | --- | --- |
-| `pull.py` | Adds the committee's new filings to `data/raw/contributions.csv`, reading from the newest back to the last date saved, then compares the count with the FEC's. Safe to run twice. The three lines are AIPAC, DMFI and UDP. Add `--full` once a month, or when it asks for it: it reads the whole period (AIPAC: about 50 minutes) and also finds the filings the FEC re-issued under new numbers, and drops the old ones. It reads the current two-year period; in January, run each line once more with `--full`, `--period` and the year that just ended, so the amendments of the closed period are taken too |
-| `clean.py` | Cleans names, work and addresses, gives each person one donor key, checks everything, and writes `data/output/`. If a check fails, nothing is saved |
-| `geocode.py` | Puts each new address on the map (Census first, then OpenStreetMap). Addresses seen before come from the cache |
-| `changes.py` | Compares the result with `main` and lists what changed. It stops if two donors became one, or one became two, with no reviewed row |
-| `loader.py --reset` | Rebuilds the database from the cleaned files, all or nothing, and checks the totals before it saves |
+| `pull.py` | Brings the donations from the FEC |
+| `clean.py` | Cleans them and finds who is the same donor |
+| `geocode.py` | Finds each address on the map (US Census, then OpenStreetMap) |
+| `geocode.py --cache-only` | The same, but asks no map website. Takes a few seconds |
+| `changes.py` | Shows what changed |
+| `loader.py --reset` | Loads the database again |
 
-If the first `clean.py` says `New occupations: N`, run `python categorize.py`, then `python clean.py` again.
+OpenStreetMap takes one address every 15 seconds. You can stop `geocode.py` and run it again; it continues.
 
-## 3. After cleaning: what to read
+**If a command stops:** read the message, fix it, run the same command again, then continue with the next ones.
 
-`clean.py` and `geocode.py` write lists to `data/reports/`, most money first. Read them when you have time; nothing
-in them is joined or changed until you write a row.
+## 6. The CSV files
 
-| Report | What it holds |
+### Made by the commands. Do not edit them
+
+| File | Made by | What it is |
+| --- | --- | --- |
+| `data/raw/contributions.csv` | `pull.py` | The donations as the FEC gives them |
+| `data/raw/replaced_filings.csv` | `pull.py --full` | Old donations that the FEC replaced |
+| `data/output/contributions_cleaned.csv` | `clean.py`, then `geocode.py` adds the map points | The clean donations. This goes to the database |
+| `data/output/employer_offices_cleaned.csv` | `clean.py`, then `geocode.py` | One office for each company. This goes to the database |
+| `data/cache/donor_keys.csv` | `clean.py` | Keeps the same key for each donor. Never delete it |
+| `data/cache/geocode_cache.json` | `geocode.py` | Addresses already found. Never delete it |
+
+### Reports: what you review
+
+They are in `data/reports/`. Nothing is joined or changed until you write a row.
+
+| Report | Made by | What it shows | What you do |
+| --- | --- | --- | --- |
+| `new_occupations.csv` | `clean.py` | Jobs with no category | **First.** Run `python categorize.py`, then `python clean.py`. If some stay, write them in `occupations.csv` |
+| `changes.csv` | `changes.py` | Everything that changed | **Before each load.** Read it. Anything strange: fix it first |
+| `changes_summary.csv` | `changes.py` | The same, as totals | Look at it |
+| `identity_proposals.csv` | `clean.py` | Two donors who may be one person | Sure and you have proof: write a row in `identity_rules.csv`. Not sure: leave them apart |
+| `address_review.csv` | `geocode.py` | Addresses not found on the map, or one house written in two ways | Write the right address in `address_rules.csv` |
+| `employer_spellings.csv` | `clean.py` | Two company names that may be one | Write `spelling` (one company) or `apart` (two) in `employer_rules.csv` |
+| `name_forms.csv` | `clean.py` | A donor with two first names | Wrong name shown: write the right one in `identity_rules.csv` |
+
+The first two matter in every run. The others can wait; the biggest amounts are at the top.
+
+### Rules: what you write
+
+They are in `data/rules/`. One row is one decision. After you write, run `clean.py` and the commands after it.
+
+| File | Write here to |
 | --- | --- |
-| `new_occupations.csv` | Occupations with no category yet |
-| `identity_proposals.csv` | Donors that may be one person, kept apart until proven |
-| `name_forms.csv` | Donors who file two first names that no row links |
-| `employer_spellings.csv` | Company names that may be one company |
-| `address_review.csv` | Addresses with no map point, and one house filed under two streets |
-| `changes.csv` | What changed since `main` |
+| `identity_rules.csv` | Join two donors, keep two apart, fix a name |
+| `address_rules.csv` | Fix an address |
+| `employer_rules.csv` | Join two spellings of a company, or keep them apart |
+| `occupations.csv` | Give a job its category |
+| `filing_corrections.csv` | Fix the company or job of one donation |
 
-[`docs/review_guide.md`](docs/review_guide.md) explains each column of each report and each warning.
+- Every row needs a `source`: the reason and a link.
+- Never join two people without proof.
 
-## 4. How to write a decision
+The columns of each file, with examples: [`docs/review_guide.md`](docs/review_guide.md).
 
-A decision is one row in a file of `data/rules/`, then run `clean.py` again. No code changes.
+### Lists the project needs. Change them only when needed
 
-| To do this | File |
+| File | What it is |
 | --- | --- |
-| Join two donors, keep two apart, hold a filing, fix a name | `identity_rules.csv` |
-| Fix an address, or say it stays as filed | `address_rules.csv` |
-| Join two spellings of a company, or keep them apart | `employer_rules.csv` |
-| Give an occupation its category or its right spelling | `occupations.csv` |
-| Fix the employer or occupation of one filing | `filing_corrections.csv` |
+| `data/reference/committees.csv` | The committees. Add a new one here |
+| `data/reference/leadership.csv` | The leaders the website shows |
+| `data/reference/employer_locations.csv` | Company addresses |
+| `data/reference/us_states.csv`, `zip_centroids.csv`, `zcta_county_rel.csv` | States, ZIP codes and counties |
+| `data/reference/employer_types.csv` | A list of company types, for your information. No command reads it |
+| `data/config/words.csv` | The word lists used in cleaning |
 
-The rules every row follows:
-
-- The `source` column says why, with a link that proves it (an FEC page with its periods, a company or official
-  page): `reviewed: <reason> <link>`.
-- Two donors are joined only when it is proven. In doubt, no row: they stay apart.
-- A filing whose owner is in doubt is held (a `hold` row): it is loaded as its own donor and counts toward no one
-  else.
-- A row never changes the job a donor filed; it may fix its spelling or give it a category.
-
-The full table of rows, with examples, is in [`docs/review_guide.md`](docs/review_guide.md).
-
-## 5. Where things are
-
-| Folder | What is in it |
-| --- | --- |
-| `data/raw/` | The FEC data as pulled. Never edit it by hand |
-| `data/output/` | The two cleaned files the database loads: filings and company offices |
-| `data/reports/` | The lists to read (not kept in git) |
-| `data/rules/` | Your reviewed decisions |
-| `data/config/` | `words.csv`, the one vocabulary file the code reads |
-| `data/reference/` | Committees, company offices, leaders (`leadership.csv`), states, ZIP centres and counties |
-| `data/cache/` | Map points and donor keys from earlier runs. Keep it |
-| `fec/` | The code, one module per stage |
-| `docs/` | `code_map.md` (every file and function, in run order), `review_guide.md`, `decisions.md` (why things are as they are) |
-
-## 6. For people who change the code
+## 7. Change the code
 
 ```bash
 pip install -r requirements-dev.txt
-ruff check . && ruff format --check .
+ruff check .
+ruff format --check .
 python -m pytest
 ```
 
-Start with [`docs/code_map.md`](docs/code_map.md): it lists every file and public function in the order of the run,
-and where each usual change goes. `CLAUDE.md` holds the project's rules; `docs/decisions.md` holds the reasons.
-
-`tests/test_golden.py` cleans a fixed sample of donors and compares every cell with the accepted output. When a
-change is meant to alter the output, read the cells it lists, then accept them with
-`python tests/fixtures/build_golden.py --expected`.
-
-Optional settings in `.env`: `FEC_RPM` (FEC requests per minute, 15 is safe), and `NOMINATIM_URL`,
-`NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS` for your own map server.
+Read [`docs/code_map.md`](docs/code_map.md) first: it shows the code in the order it runs. The rules are in
+[`docs/project_rules.md`](docs/project_rules.md), and the reasons are in [`docs/decisions.md`](docs/decisions.md).

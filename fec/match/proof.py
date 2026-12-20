@@ -31,7 +31,6 @@ class Proof:
 # A filed name read once, as matching compares it.
 class FiledName(NamedTuple):
     key: str
-    last: str
     first: str
     middle: str
     suffix: str
@@ -48,13 +47,13 @@ def read_name_parts(name: str) -> FiledName:
     suffixes = {tokens[-1] for tokens in parts if tokens} & GENERATION_SUFFIXES
     suffix = suffixes.pop() if len(suffixes) == 1 else ""
     if not comma:
-        return FiledName(name, name, "", "", suffix, words)
+        return FiledName(name, "", "", suffix, words)
     last = " ".join(word for word in last.split() if word not in NAME_SUFFIXES).replace("'", "").strip()
     given_words = [word for word in given.split() if word not in NAME_SUFFIXES]
     first = given_words[0] if given_words else ""
     middle_words = [word for word in given_words if not word.startswith("(")]
     middle = middle_words[1] if len(middle_words) > 1 else ""
-    return FiledName(f"{last}|{first}", last, first, middle, suffix, words)
+    return FiledName(f"{last}|{first}", first, middle, suffix, words)
 
 
 # One name in one ZIP5 and its proof.
