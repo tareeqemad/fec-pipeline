@@ -421,16 +421,9 @@ def _find_earlier_company(df: pd.DataFrame, named: pd.Series) -> pd.Series:
 
 # Return the reviewed previous employer of each donor.
 def _map_reviewed_employers(reviewed_rows: tuple[dict, ...], donors: dict, work_rules: WorkRules) -> dict:
-    found, missing = {}, []
-    for row in reviewed_rows:
-        value = row["previous_employer"]
-        donor = donors.get(row["sub_id"])
-        if not donor:
-            missing.append(row["sub_id"])
-        else:
-            found[donor] = (
-                "" if value.upper() == common.CLEAR else read_box(tidy_box_text(value), True, work_rules).company
-            )
-    if missing:
-        logger.warning("%s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))
-    return found
+    texts = {row["sub_id"]: row["previous_employer"] for row in reviewed_rows}
+    companies = {
+        sub_id: "" if text.upper() == common.CLEAR else read_box(tidy_box_text(text), True, work_rules).company
+        for sub_id, text in texts.items()
+    }
+    return common.map_rules_to_donors(companies.items(), donors, "previous employer")

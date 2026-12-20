@@ -9,7 +9,6 @@ import pandas as pd
 from fec import common
 from fec.match import proof
 
-logger = common.get_logger(__name__)
 _ASIDE_RE = re.compile(r"\([^()]*\)?")
 _FILED_ONCE_OR_TWICE = 2
 _SHOWN_COLUMNS = [
@@ -28,7 +27,8 @@ _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
 def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor = donors[people.index]
-    reviewed = _find_reviewed_names(people["sub_id"], donor, reviewed_names)
+    donor_of = dict(zip(people["sub_id"], donor, strict=True))
+    reviewed = common.map_rules_to_donors(reviewed_names.items(), donor_of, "donor name")
     last, first = common.fill_text(people["contributor_last_name"]), common.fill_text(people["contributor_first_name"])
     filed = pd.DataFrame({"last": last, "first": first}).groupby(donor).agg(list)
     shown = {
@@ -49,15 +49,6 @@ def name_hold_groups(df: pd.DataFrame) -> None:
     latest = held.drop_duplicates("donor_key", keep="last").set_index("donor_key")
     for column in ("contributor_last_name", "contributor_first_name", "contributor_name"):
         df.loc[held.index, column] = held["donor_key"].map(latest[column])
-
-
-# Return the name a donor_name row gives each donor.
-def _find_reviewed_names(sub_ids: pd.Series, donor: pd.Series, reviewed_names: dict[str, str]) -> dict[str, str]:
-    donor_of = dict(zip(sub_ids, donor, strict=True))
-    unused = sorted(set(reviewed_names) - set(donor_of))
-    if unused:
-        logger.warning("%s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
-    return {donor_of[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of}
 
 
 # Return one donor's values of the shown columns.
@@ -119,7 +110,7 @@ def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed:
         ends_with_shorter = shorter != variant and variant.endswith(shorter) and head[-1:] in (" ", ".")
         head_tokens = _split_tokens(head)
         if ends_with_shorter and head_tokens and all(len(token) == 1 or token in given for token in head_tokens):
-            return _find_surname_root(shorter, lasts, firsts, filed)
+            return shorter
     return variant
 
 

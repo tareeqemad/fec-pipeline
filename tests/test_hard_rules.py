@@ -551,3 +551,11 @@ def test_an_occupation_row_no_tidied_box_reaches_stops_the_run():
 # A Canadian postal code gives no US ZIP.
 def test_a_zip_with_letters_is_no_zip_and_no_proof():
     assert addresses.get_five_digit_zip("M5V 3L9") == ""
+
+
+def test_two_rules_of_one_donor_that_differ_stop_the_run_and_never_overwrite():
+    donor_of = {"1": "a", "2": "a", "3": "b"}
+    same = common.map_rules_to_donors([("1", "ACME"), ("2", "ACME"), ("3", "ZINC")], donor_of, "test")
+    assert same == {"a": "ACME", "b": "ZINC"}
+    with pytest.raises(ValueError, match="'ACME', and 'ZINC' at filing 2"):
+        common.map_rules_to_donors([("1", "ACME"), ("2", "ZINC")], donor_of, "test")

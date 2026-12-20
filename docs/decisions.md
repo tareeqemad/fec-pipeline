@@ -1388,3 +1388,9 @@ every report and every database table but the load time is the same as before, o
   (COHEN, DAVID). Pairs are made within one name, so more filings of the same donors add none. Nothing to change.
 - The quick pull misses an old filing the FEC replaces without changing the count. Known; `--full` finds it.
 - `docs/code_map.md` lists the working columns, who writes and who reads each.
+- Two reviewed rules of one donor that differ stop the run (`common.map_rules_to_donors`): until now a second
+  `donor_name` row or previous employer took the place of the first without a word once two donors were joined. Today
+  213 and 350 rows hold no such pair. The three places that gave a donor its rule's value share this one function.
+- What the choice of a shown name serves, measured on 19,804 donors: 18,738 file one spelling. The surname root decides
+  7 names, folding abbreviated groups 9, the root's recursion none (removed). Showing the spelling filed most, short
+  forms counted for the full name, in place of the groups and the fuller form, would change 25 names.

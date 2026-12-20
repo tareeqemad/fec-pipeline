@@ -244,7 +244,7 @@ def list_identity_proposals(
     for row in proposed_merges:
         key_a, key_b = key_of.get(row["sub_id_a"]), key_of.get(row["sub_id_b"])
         if key_a and key_b and key_a != key_b:
-            proposed[min(key_a, key_b), max(key_a, key_b)].append(row)
+            proposed[tuple(sorted((key_a, key_b)))].append(row)
     rows, listed = [], set(proposed)
     for pair, reasons in proposed.items():
         sides = (by_key.get_group(key) for key in pair)

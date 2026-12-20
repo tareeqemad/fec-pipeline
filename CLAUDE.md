@@ -118,7 +118,7 @@ first, then `main` and the functions in the order the run calls them, each priva
   `python tests/fixtures/build_golden.py --expected`.
 - `tests/test_hard_rules.py` holds one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
   join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row, the stop of
-  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (889 on 2026-12-19, 75
+  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (889 on 2026-12-19, 76
   tests): the quality gates, `categorize.py` and what the reports say have no test (that they are written has one); the loader's empty values, the Nominatim
   house check, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
   JR beside SR guard since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".

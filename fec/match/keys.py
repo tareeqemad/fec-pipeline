@@ -129,6 +129,11 @@ def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
     return df["donor_key"].isin(held_keys)
 
 
+# Name the identity status of each filing.
+def name_status(held: pd.Series) -> pd.Series:
+    return held.map({True: "held", False: "confirmed"})
+
+
 # Stop on a donor with JR and SR, or separated.
 def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]

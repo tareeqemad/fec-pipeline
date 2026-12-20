@@ -133,7 +133,7 @@ def build_report(
 
 # Add each filing's status, from the hold rows, and name.
 def add_status_and_name(cleaned: pd.DataFrame, held_keys: set[str]) -> pd.DataFrame:
-    status = keys.find_held_filings(cleaned, held_keys).map({True: "held", False: "confirmed"})
+    status = keys.name_status(keys.find_held_filings(cleaned, held_keys))
     return cleaned.assign(identity_status=status, contributor_name=common.show_names(cleaned))
 
 

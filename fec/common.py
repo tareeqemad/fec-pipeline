@@ -339,6 +339,22 @@ def map_donor_keys(filings: pd.DataFrame) -> dict[str, str]:
     return dict(zip(filings["sub_id"], filings["donor_key"], strict=True))
 
 
+# Give each donor their rule's value; stop when two differ.
+def map_rules_to_donors(rules: Iterable[tuple[str, str]], donor_of: dict[str, str], what: str) -> dict[str, str]:
+    found, missing = {}, []
+    for sub_id, value in rules:
+        donor = donor_of.get(sub_id)
+        if not donor:
+            missing.append(sub_id)
+        elif found.setdefault(donor, value) != value:
+            raise ValueError(
+                f"Two {what} rules of one donor differ: {found[donor]!r}, and {value!r} at filing {sub_id}"
+            )
+    if missing:
+        logger.warning("%s %s rules found no filing: %s", len(missing), what, ", ".join(missing[:5]))
+    return found
+
+
 # Return each filing's name as LAST, FIRST, or LAST alone.
 def show_names(df: pd.DataFrame) -> pd.Series:
     first, last = fill_text(df["contributor_first_name"]), fill_text(df["contributor_last_name"])
