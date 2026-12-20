@@ -88,8 +88,6 @@ def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile)
     middle_a, middle_b = profile_a.filed.middle, profile_b.filed.middle
     if profile_a.filed.words == profile_b.filed.words or not middle_a or not middle_b:
         return False
-    if len(middle_a) == len(middle_b) == 1:
-        return middle_a != middle_b
     if middle_a[0] == middle_b[0] and min(len(middle_a), len(middle_b)) == 1:
         return False
     return middle_a != middle_b

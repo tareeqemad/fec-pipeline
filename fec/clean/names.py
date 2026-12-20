@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import cache
 
 import numpy as np
 import pandas as pd
@@ -45,9 +46,7 @@ def build_name_rules(rows: list[dict]) -> NameRules:
         if bool(row["sub_id"]) == bool(row["name_a"]):
             raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
         found, key = (name_rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (name_rules.by_name, row["name_a"])
-        if key in found:
-            raise ValueError(f"{row['where']} names {key} again: one name has one row")
-        found[key] = NameRule(row["canonical_name"] or row["name_a"], row["entity_type"])
+        found[key] = NameRule(row["canonical_name"], row["entity_type"])
     return name_rules
 
 
@@ -75,6 +74,7 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
 
 
 # Read a filed name and boxes by the FEC type.
+@cache
 def _read_name_boxes(name: str, first: str, last: str, filed_type: object) -> tuple[str, str, str]:
     if filed_type == "INDIVIDUAL":
         return read_name(name, first, last)

@@ -9,12 +9,10 @@ from dataclasses import dataclass
 import pandas as pd
 
 from fec import common, gates, paths, rules
-from fec.clean import addresses, names, reports, work
+from fec.clean import addresses, names, offices, reports, work
 from fec.match import donor_names, keys, phases, proof
 
 logger = common.get_logger(__name__)
-
-_WORKING_COLUMNS = ("contributor_name", "_generational_suffix")
 
 
 # Clean the raw filings, check them, save and report.
@@ -24,10 +22,11 @@ def main() -> None:
     raw = _read_raw_filings()
     with common.stop_on_value_error(logger):
         reviewed_rules = read_rules()
+        _stop_on_issues(gates.find_unmatched_rules(raw, reviewed_rules.named_filings))
         output, left_apart = clean(raw, reviewed_rules, _read_earlier_keys())
     company_names, proposed_merges = reviewed_rules.work_rules.company_names, reviewed_rules.identity.proposed_merges
     logger.info("[6/6] Checking data and saving")
-    _stop_on_failed_gates(output, reviewed_rules.named_filings)
+    _stop_on_issues(gates.run_quality_gates(output))
     _save_cleaned_files(output, company_names)
     reports.write_reports(output, left_apart, raw, company_names, proposed_merges)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
@@ -74,7 +73,7 @@ def read_rules() -> Rules:
         address_fixes=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
         abroad_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
         work_rules=work_rules,
-        filing_corrections=rules.build_filing_corrections(correction_rows),
+        filing_corrections=work.build_filing_corrections(correction_rows),
         previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
         named_filings=rules.find_named_filings(rows),
     )
@@ -84,14 +83,13 @@ def read_rules() -> Rules:
 def clean(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
     df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
-    rules.apply_filing_corrections(df, reviewed_rules.filing_corrections)
+    work.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
     names.read_names(df, reviewed_rules.name_fixes, reviewed_rules.work_rules.company_names)
     logger.info("[3/6] Cleaning addresses")
     df = addresses.clean_addresses(df, reviewed_rules.address_fixes, reviewed_rules.abroad_filings)
-    df = df[[column for column in df.columns if column in common.CLEANED_COLUMNS or column in _WORKING_COLUMNS]]
     logger.info("[4/6] Reading the work fields")
-    work.read_work(df, reviewed_rules.work_rules, rules.get_reviewed_categories(reviewed_rules.filing_corrections))
+    work.read_work(df, reviewed_rules.work_rules, work.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
     df, left_apart = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
     _align_donors(df, reviewed_rules)
@@ -123,9 +121,8 @@ def _read_earlier_keys() -> dict:
     return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
-# Stop before saving when a quality gate fails.
-def _stop_on_failed_gates(output: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> None:
-    issues = gates.run_quality_gates(output) + gates.find_unmatched_rules(output, named_filings)
+# Stop before saving when a check fails.
+def _stop_on_issues(issues: list[str]) -> None:
     if not issues:
         return
     logger.error("  ABORT - quality gates failed, %s kept as it was:", paths.CLEANED_FILINGS)
@@ -137,8 +134,10 @@ def _stop_on_failed_gates(output: pd.DataFrame, named_filings: tuple[tuple[str, 
 # Save the filings, the company offices and the key cache.
 def _save_cleaned_files(output: pd.DataFrame, company_names: work.CompanyNames) -> None:
     locations = common.read_text_csv(paths.EMPLOYER_LOCATIONS)
-    offices = work.clean_employer_offices(locations, company_names, common.get_employer_names(output))
+    named_companies = common.get_employer_names(output)
     confirmed = common.find_confirmed_people(output)
     common.write_csv_atomic(output[list(common.CLEANED_COLUMNS)], paths.CLEANED_FILINGS)
-    common.write_csv_atomic(offices, paths.CLEANED_OFFICES)
+    common.write_csv_atomic(
+        offices.clean_employer_offices(locations, company_names, named_companies), paths.CLEANED_OFFICES
+    )
     common.write_csv_atomic(output.loc[confirmed, ["sub_id", "donor_key"]], paths.DONOR_KEYS_CACHE)

@@ -7,7 +7,6 @@ import csv
 import io
 import json
 import logging
-import math
 import os
 import re
 import sys
@@ -20,8 +19,6 @@ from typing import Any
 import pandas as pd
 
 from fec import paths
-
-_CONFIGURED = False
 
 CLEAR = "[CLEAR]"
 # Keep NULL, NA and n/a as text: real names.
@@ -42,7 +39,6 @@ REPLACE_WAIT_SECONDS = 0.5
 SHORTEST_INITIALS = 2
 # A legal form this short may be filed dotted (L.L.C.).
 LONGEST_DOTTED_LEGAL_FORM = 4
-EARTH_RADIUS_KM = 6371.0
 
 # The letter-and-digit words of uppercase text.
 WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
@@ -82,8 +78,6 @@ ADDRESS_COLUMNS = (
     "contributor_state",
     "contributor_zip",
 )
-# A geocode cache key: the address without its unit.
-KEY_COLUMNS = ("contributor_street_1", "contributor_city", "contributor_state", "contributor_zip")
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.
 _POINT_AT = CLEANED_COLUMNS.index("previous_employer") + 1
@@ -103,22 +97,14 @@ class _LevelFormatter(logging.Formatter):
 
 
 # Send every log message to the console, once.
+@cache
 def set_up_logging() -> None:
-    global _CONFIGURED
-    if _CONFIGURED:
-        return
-
-    if sys.platform == "win32":
-        console_stream = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    else:
-        console_stream = sys.stdout
-    console = logging.StreamHandler(console_stream)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    console = logging.StreamHandler(sys.stdout)
     console.setFormatter(_LevelFormatter("%(message)s"))
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(console)
-
-    _CONFIGURED = True
 
 
 # Log invalid input and exit the command.
@@ -256,8 +242,7 @@ def get_initials(text: str) -> str:
 
 
 # Return the words of a name, without initials.
-def get_full_words(*parts: Any) -> frozenset[str]:
-    text = " ".join(str(part) for part in parts if isinstance(part, str))
+def get_full_words(text: str) -> frozenset[str]:
     return frozenset(word for word in NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
 
 
@@ -337,9 +322,6 @@ ORDINAL_ENDING = "(?:" + "|".join(sorted(set(get_word_map("address_ordinal_endin
 _STATES = read_rows(paths.STATES)
 US_STATES = frozenset(row["code"] for row in _STATES)
 US_TERRITORIES = frozenset(row["code"] for row in _STATES if row["territory"])
-# Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
-_BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
-US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
 
 
 # Return the rule rows of one action, in file order.
@@ -404,33 +386,9 @@ def is_abroad(df: pd.DataFrame) -> pd.Series:
     return uppercase_series(df["contributor_state"]).eq(ABROAD_STATE_CODE)
 
 
-# Return the geocode cache key of one address.
-def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:
-    return "|".join((street, city, state, zipcode))
-
-
-# Return the street, city, state and ZIP of a key.
-def split_address_key(key: str) -> tuple[str, str, str, str]:
-    street, city, state, zipcode = key.split("|")
-    return street, city, state, zipcode
-
-
-# Return each filing's geocode cache key.
-def make_address_keys(df: pd.DataFrame) -> pd.Series:
-    address = df[list(KEY_COLUMNS)].fillna("")
-    return pd.Series([join_address_key(*parts) for parts in address.itertuples(index=False)], index=df.index)
-
-
 # Return the companies the filings name.
 def get_employer_names(df: pd.DataFrame) -> list[str]:
     return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
-
-
-# Return the distance in km between two points.
-def measure_distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
-    lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
-    half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half))
 
 
 # Track connected items and the items of each group.

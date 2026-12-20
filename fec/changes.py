@@ -124,13 +124,13 @@ def build_report(
         *list_removed_filings(before, after),
         *list_new_places(added, before_by_key, after_by_key, earlier_donors, identity_rules.merges),
         *list_changed_cells(before, after),
-        *sum_new_filings(before, after),
+        *sum_new_filings(before, added),
     ]
     report = pd.DataFrame(rows, columns=CHANGES_COLUMNS)
     text_columns = [column for column in CHANGES_COLUMNS if column not in ("filings", "money")]
     report[text_columns] = report[text_columns].fillna("")
-    report["filings"] = report["filings"].fillna(0).astype(int)
-    report["money"] = report["money"].fillna(0.0).round(2)
+    report["filings"] = report["filings"].astype(int)
+    report["money"] = report["money"].round(2)
     return report
 
 
@@ -147,8 +147,9 @@ def _map_keys_of_confirmed(before: pd.DataFrame, after: pd.DataFrame) -> tuple[p
         before.loc[old, "identity_status"].eq("confirmed") & after.loc[old, "identity_status"].eq("confirmed")
     ]
     moves = pd.DataFrame({"before": before.loc[confirmed, "donor_key"], "after": after.loc[confirmed, "donor_key"]})
-    earlier = moves.groupby("after")["before"].unique().map(sorted)
-    now = moves.groupby("before")["after"].unique().map(sorted)
+    moves = moves.drop_duplicates()
+    earlier = moves.groupby("after")["before"].agg(sorted)
+    now = moves.groupby("before")["after"].agg(sorted)
     return earlier, now
 
 
@@ -325,10 +326,11 @@ def list_changed_cells(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
     old = before.index.intersection(after.index)
     left_out = ("donor_key", "identity_status", "contributor_name")
     columns = [column for column in before.columns if column in after.columns and column not in left_out]
-    amounts = read_money(after.loc[old])
+    before, after = before.loc[old], after.loc[old]
+    amounts = read_money(after)
     rows = []
     for column in columns:
-        changed = old[before.loc[old, column].ne(after.loc[old, column])]
+        changed = old[before[column].ne(after[column])]
         cells = after.loc[changed, ["donor_key", "contributor_name"]].assign(
             before=before.loc[changed, column], after=after.loc[changed, column], money=amounts[changed]
         )
@@ -342,8 +344,7 @@ def list_changed_cells(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
 
 
 # Sum new filings and new donors per committee.
-def sum_new_filings(before: pd.DataFrame, after: pd.DataFrame) -> list[dict]:
-    added = after.loc[after.index.difference(before.index)]
+def sum_new_filings(before: pd.DataFrame, added: pd.DataFrame) -> list[dict]:
     known = added["donor_key"].isin(set(before["donor_key"]))
     rows = []
     for kind, filings in ((NEW_FILINGS_OF_EARLIER_DONORS, added[known]), (NEW_DONORS, added[~known])):

@@ -74,7 +74,7 @@ def main() -> None:
         address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
         held_keys = keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES))
     left_as_filed = common.select_action_rows(address_rules, "left_as_filed")
-    address_keys = common.make_address_keys(df)
+    address_keys = map_points.make_address_keys(df)
     geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)
     set_coordinates(df, address_keys, cache)
     offices = common.read_text_csv(paths.CLEANED_OFFICES)
@@ -143,7 +143,7 @@ def ask_census_batch(address_keys: list[str]) -> dict[str, dict]:
     lines = io.StringIO()
     writer = csv.writer(lines)
     for number, key in enumerate(address_keys):
-        writer.writerow([number, *common.split_address_key(key)])
+        writer.writerow([number, *map_points.split_address_key(key)])
     files = {"addressFile": ("addresses.csv", lines.getvalue(), "text/csv")}
     data = {"benchmark": "Public_AR_Current"}
     response = _send_request(
@@ -182,7 +182,7 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
     if row[2] != "Match":
         return {"census_check": row[2]}
     check = {"census_check": row[3], "census_address": row[4]}
-    street, _, state, zipcode = common.split_address_key(key)
+    street, _, state, zipcode = map_points.split_address_key(key)
     matched = [part.strip() for part in row[4].split(",")]
     number = matched[0].split()[0] if matched[0] else ""
     matched_state, matched_zip = (matched[-2], matched[-1]) if len(matched) >= 4 else ("", "")
@@ -228,7 +228,7 @@ def _needs_lookup(key: str, entry: dict | None) -> bool:
 
 # Look up one address in OpenStreetMap and record it.
 def _look_up_and_record(key: str, cache: dict) -> str:
-    street, city, state, zipcode = common.split_address_key(key)
+    street, city, state, zipcode = map_points.split_address_key(key)
     try:
         entry = ask_nominatim(street, city, state, zipcode)
     except GeocoderUnavailableError as error:
@@ -322,42 +322,37 @@ def set_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) -> N
 def set_office_points(offices: pd.DataFrame, df: pd.DataFrame, cache: dict) -> None:
     points = list(common.POINT_COLUMNS)
     as_filed = offices.set_axis(_OFFICE_AS_FILED, axis=1)
-    office_places = _get_full_addresses(as_filed)
-    cache_keys = common.make_address_keys(as_filed)
-    filed_points = df[df["latitude"].notna()].groupby(_get_full_addresses(df))[points].first()
+    office_places = map_points.make_address_keys(as_filed, common.ADDRESS_COLUMNS)
+    cache_keys = map_points.make_address_keys(as_filed)
+    filed_points = (
+        df[df["latitude"].notna()].groupby(map_points.make_address_keys(df, common.ADDRESS_COLUMNS))[points].first()
+    )
     agreed = offices.groupby(office_places)[points].nunique().le(1).all(axis=1)
-    disputed = 0
-    for place in office_places.unique():
-        rows = office_places.eq(place)
-        key = cache_keys[rows].iloc[0]
+    filed = office_places.isin(filed_points.index)
+    for column in points:
+        offices.loc[filed, column] = office_places[filed].map(filed_points[column]).map(repr)
+    unplaced = set()
+    for row in offices.index[~filed & ~office_places.map(agreed)]:
+        key = cache_keys[row]
         cached = map_points.get_accepted_coordinates(key, cache.get(key))
-        if place in filed_points.index:
-            offices.loc[rows, points] = [repr(value) for value in filed_points.loc[place]]
-        elif agreed[place]:
-            continue
-        elif cached is not None:
-            offices.loc[rows, points] = [repr(value) for value in cached]
-        else:
-            offices.loc[rows, points] = ""
-            disputed += 1
-    if disputed:
-        logger.warning("%s office addresses give two map points and have none in the cache: left without one", disputed)
+        offices.loc[row, points] = ["", ""] if cached is None else [repr(value) for value in cached]
+        if cached is None:
+            unplaced.add(office_places[row])
+    if unplaced:
+        logger.warning(
+            "%s office addresses give two map points and have none in the cache: left without one", len(unplaced)
+        )
 
 
 # Give a filing without a point its office address's.
 def fill_missing_points(df: pd.DataFrame, offices: pd.DataFrame) -> None:
     points = list(common.POINT_COLUMNS)
-    office_places = _get_full_addresses(offices.set_axis(_OFFICE_AS_FILED, axis=1))
-    filing_places = _get_full_addresses(df)
+    office_places = map_points.make_address_keys(offices.set_axis(_OFFICE_AS_FILED, axis=1), common.ADDRESS_COLUMNS)
+    filing_places = map_points.make_address_keys(df, common.ADDRESS_COLUMNS)
     office_points = offices[offices["latitude"].ne("")].groupby(office_places)[points].first()
     missing = df["latitude"].isna() & filing_places.isin(office_points.index)
     for column in points:
         df.loc[missing, column] = filing_places[missing].map(office_points[column]).astype(float)
-
-
-# Return each row's whole address, unit included, as one key.
-def _get_full_addresses(df: pd.DataFrame) -> pd.Series:
-    return df[list(common.ADDRESS_COLUMNS)].fillna("").astype(str).agg("|".join, axis=1)
 
 
 # Write the addresses a person must read.
@@ -383,7 +378,7 @@ def _find_unmapped_addresses(
 ) -> list[dict]:
     address_keys = address_keys[~common.is_abroad(df)]
     filings = address_keys.value_counts()
-    read = {common.join_address_key(row["street"], row["city"], row["state"], row["zip"]) for row in left_as_filed}
+    read = {map_points.join_address_key(row["street"], row["city"], row["state"], row["zip"]) for row in left_as_filed}
     first_sub_id = df.loc[address_keys.index, "sub_id"].groupby(address_keys).first()
     donors_at = df.loc[address_keys.index, "donor_key"].groupby(address_keys)
     rows = []
@@ -396,7 +391,7 @@ def _find_unmapped_addresses(
             and key not in read
             and map_points.get_accepted_coordinates(key, entry) is None
         ):
-            place = dict(zip(("street", "city", "state", "zip"), common.split_address_key(key), strict=True))
+            place = dict(zip(("street", "city", "state", "zip"), map_points.split_address_key(key), strict=True))
             donors = " ".join(sorted(set(donors_at.get_group(key))))
             found_by = {"filings": filings[key], "donor_keys": donors, "sub_id": first_sub_id[key]}
             rows.append({"reason": "no_map", **place, **_get_census_result(entry), **found_by})
@@ -408,21 +403,9 @@ def _get_census_result(entry: dict) -> dict:
     return {column: entry.get(column, "") for column in ("lookup_status", "census_check", "census_address")}
 
 
-# Index reviewed house pairs regardless of filing order.
-def _reviewed_house_pairs(df: pd.DataFrame, left_as_filed: list[dict]) -> set:
-    donor_of = common.map_donor_keys(df)
-    read = set()
-    for row in left_as_filed:
-        if row["other_street"]:
-            donor, other_zip = donor_of.get(row["anchor_sub_id"], ""), row["other_zip"] or row["zip"]
-            pair = frozenset(((row["street"], row["zip"]), (row["other_street"], other_zip)))
-            read.add((donor, pair))
-    return read
-
-
 # List one donor's house filed under two places.
 def _find_split_houses(df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict]) -> list[dict]:
-    read = _reviewed_house_pairs(df, left_as_filed)
+    read = _read_house_pairs(df, left_as_filed)
     house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
     has_house = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
     filings = df[has_house].assign(key=address_keys[has_house])
@@ -439,6 +422,18 @@ def _find_split_houses(df: pd.DataFrame, address_keys: pd.Series, cache: dict, l
             census = _get_census_result(cache.get(filed_a["key"].iloc[0], {}))
             rows.append(_build_split_house_row(filed_a, filed_b) | census)
     return sorted(rows, key=lambda row: (-row["other_filings"], row["donor_keys"]))
+
+
+# Index reviewed house pairs regardless of filing order.
+def _read_house_pairs(df: pd.DataFrame, left_as_filed: list[dict]) -> set:
+    donor_of = common.map_donor_keys(df)
+    read = set()
+    for row in left_as_filed:
+        if row["other_street"]:
+            donor, other_zip = donor_of.get(row["anchor_sub_id"], ""), row["other_zip"] or row["zip"]
+            pair = frozenset(((row["street"], row["zip"]), (row["other_street"], other_zip)))
+            read.add((donor, pair))
+    return read
 
 
 # Return the review row of a house under two places.
@@ -465,7 +460,7 @@ def _build_split_house_row(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> dict
 def _is_one_house_number(street_a: str, street_b: str) -> bool:
     numbers = (addresses.get_house_number(street_a), addresses.get_house_number(street_b))
     digits = [_NOT_A_DIGIT_RE.sub("", _LEADING_NUMBER_RE.match(street).group()) for street in (street_a, street_b)]
-    return all(numbers) and (numbers[0] == numbers[1] or digits[0] == digits[1])
+    return numbers[0] == numbers[1] or digits[0] == digits[1]
 
 
 # Return the distance between two places' map points.
@@ -474,4 +469,4 @@ def _measure_distance(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> float | s
     point_b = filed_b[["latitude", "longitude"]].dropna()
     if point_a.empty or point_b.empty:
         return ""
-    return round(common.measure_distance_km(tuple(point_a.iloc[0]), tuple(point_b.iloc[0])), 3)
+    return round(map_points.measure_distance_km(tuple(point_a.iloc[0]), tuple(point_b.iloc[0])), 3)

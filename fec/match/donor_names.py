@@ -62,28 +62,27 @@ def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) 
 
 
 # Return the surname, given name and unlinked first names.
-def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | None, str]:
+def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str, str]:
     surname, initial = _choose_surname(lasts, firsts)
     surname_words = surname.split()
-    own = {token for last in lasts for token in _split_tokens(last)} | set(surname_words)
+    own = {token for last in lasts for token in _split_tokens(last)}
     asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
     given = [" ".join(word for word in first.split() if word not in surname_words) or first for first in firsts]
-    first_words = {name: _get_first_word(name) for name in set(given)}
-    shown_name = _choose_given_name(given, own, asides, first_words)
-    if initial and initial not in _split_tokens(shown_name or ""):
-        shown_name = f"{shown_name or ''} {initial}".strip()
-    return surname, shown_name, list_unlinked_first_names([first_words[name] for name in given])
+    shown_name = _choose_given_name(given, own | asides, asides)
+    if initial and initial not in _split_tokens(shown_name):
+        shown_name = f"{shown_name} {initial}".strip()
+    return surname, shown_name, list_unlinked_first_names([_get_first_word(name) for name in given])
 
 
 # Choose the fullest spelling from the most filed group.
-def _choose_given_name(given: list[str], own: set, asides: set, first_words: dict[str, str]) -> str | None:
-    groups = _group_given_names(given, own | asides)
+def _choose_given_name(given: list[str], excluded: set, asides: set) -> str:
+    groups = _group_given_names(given, excluded)
     if len(groups) <= 1:
-        return _choose_fullest_spelling([name for name in given if name], asides, first_words)
+        return _choose_fullest_spelling([name for name in given if name], asides)
     filed = Counter()
     for positions in groups.values():
         spellings = [given[position] for position in positions]
-        filed[_choose_fullest_spelling(spellings, asides, first_words)] += len(positions)
+        filed[_choose_fullest_spelling(spellings, asides)] += len(positions)
     return _choose_most_filed(filed, filed)
 
 
@@ -95,16 +94,11 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
         roots[_find_surname_root(variant, lasts, firsts, filed)] += count
     surname = min(roots, key=lambda root: (-roots[root], root))
     initial, _, rest = surname.partition(" ")
-    if (
-        rest
-        and len(initial) == 1
-        and not (
-            initial[0] in _PREFIX_INITIALS
-            or (initial[0] in _VOWEL_PREFIX_INITIALS and rest[0] in _SURNAME_PREFIX_VOWELS)
-        )
-    ):
-        return rest, initial
-    return surname, ""
+    if not rest or len(initial) != 1 or initial in _PREFIX_INITIALS:
+        return surname, ""
+    if initial in _VOWEL_PREFIX_INITIALS and rest[0] in _SURNAME_PREFIX_VOWELS:
+        return surname, ""
+    return rest, initial
 
 
 # Return the surname a filed surname variant belongs to.
@@ -168,11 +162,11 @@ def _find_fuller_form(key: tuple, candidates: list, groups: dict, first_words: l
 
 
 # Return the fullest words, then the spelling filed most.
-def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dict[str, str]) -> str | None:
+def _choose_fullest_spelling(spellings: list[str], asides: set) -> str:
     if not spellings:
-        return None
-    first = _choose_first_word([first_words[name] for name in spellings])
-    filed = Counter(_replace_first_word(name, first_words[name], first) for name in spellings)
+        return ""
+    first = _choose_first_word([_get_first_word(name) for name in spellings])
+    filed = Counter(_replace_first_word(name, first) for name in spellings)
 
     rank = {}
     for spelling in filed:
@@ -220,8 +214,9 @@ def _strip_asides(first: str) -> str:
 
 
 # Return the spelling with its first word replaced, initials aside.
-def _replace_first_word(spelling: str, old: str, first: str) -> str:
-    return first + spelling[len(old) :] if first and len(old) > 1 and spelling.startswith(old) else spelling
+def _replace_first_word(spelling: str, first: str) -> str:
+    old = _get_first_word(spelling)
+    return first + spelling[len(old) :] if len(old) > 1 and spelling.startswith(old) else spelling
 
 
 # Drop words of a given name that repeat asides.

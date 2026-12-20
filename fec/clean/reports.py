@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
+from functools import cache
 from itertools import combinations, product
 
 import pandas as pd
+from rapidfuzz.distance import OSA
 
 from fec import common, map_points, paths
 from fec.clean import work
@@ -30,6 +33,11 @@ EMPLOYER_SPELLINGS_COLUMNS = [
     "anchor_sub_id",
 ]
 FEC_EMPLOYER_LENGTH = 38
+# Company name lengths that allow one slip, then two.
+_SHORTEST_NAME_WITH_A_SLIP = 7
+_SHORTEST_NAME_WITH_TWO_SLIPS = 12
+_SEPARATORS = common.get_words("company_name_separators")
+_SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
 # Proposal kinds, the one listed first.
 _KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
 
@@ -99,7 +107,7 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     everyone = _count_employer_filings(people)
     cut = _find_cut_employers(people, raw)
     rows = []
-    by_form = everyone.index.to_series().groupby(everyone.index.map(work.get_bare_employer_key))
+    by_form = everyone.index.to_series().groupby(everyone.index.map(_get_bare_key))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
             if not work.are_kept_apart(name, other, company_names):
@@ -107,22 +115,91 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
     donors = confirmed.groupby("donor_key")
-    a_filing = donors["sub_id"].min()
-    for donor, name, other, kind in work.find_spelling_pairs(output, company_names):
-        own = _count_employer_filings(donors.get_group(donor))
+    for donor, name, other, kind in _find_spelling_pairs(output, company_names):
+        filings = donors.get_group(donor)
+        own = _count_employer_filings(filings)
         pair = _build_pair_row(name, other, own, everyone, cut, company_names)
-        rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": a_filing[donor]})
+        rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": filings["sub_id"].min()})
     report = pd.DataFrame(rows, columns=EMPLOYER_SPELLINGS_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
 
 
+# Return the name without THE and legal form.
+def _get_bare_key(name: str) -> str:
+    parts = work.get_employer_key(name).split()
+    if len(parts) > 1 and parts[0] == "THE":
+        parts = parts[1:]
+    while len(parts) > 1 and parts[-1] in common.LEGAL_FORMS:
+        parts.pop()
+    return " ".join(parts)
+
+
+# Return the name as the spellings report compares it.
+@cache
+def _get_compared_key(name: str) -> str:
+    return _get_bare_key(name.replace("'", ""))
+
+
+# Find one donor's employer names that may be one.
+def _find_spelling_pairs(df: pd.DataFrame, company_names: work.CompanyNames) -> list[tuple[str, str, str, str]]:
+    named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
+    filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
+    apart_for_donors = work.find_donor_apart_rows(work.map_anchors_to_donors(df), company_names)
+    pairs = []
+    for donor, names in filed.groupby("donor_key")["contributor_employer"]:
+        for name, other in combinations(sorted(names), 2):
+            if work.are_kept_apart(name, other, company_names, apart_for_donors, donor):
+                continue
+            apart = _explain_difference(_get_compared_key(name), _get_compared_key(other))
+            if apart:
+                pairs.append((donor, name, other, apart))
+    return pairs
+
+
+# Return what parts two company names of one donor.
+def _explain_difference(key: str, other: str) -> str:
+    if key == other:
+        return ""
+    if _is_slip(key, other):
+        return "slip"
+    if _differ_by_short_words(key, other):
+        return "short word"
+    shorter, longer = sorted((key, other), key=len)
+    if longer.startswith(shorter + " "):
+        rest = longer[len(shorter) :].split()
+        return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
+    if len(shorter) >= common.SHORTEST_INITIALS and common.get_initials(longer) == shorter:
+        return "initials"
+    return ""
+
+
+# Say whether two company names are a slip apart.
+def _is_slip(one: str, two: str) -> bool:
+    if re.sub(r"\D", "", one) != re.sub(r"\D", "", two):
+        return False
+    if one.replace(" ", "") == two.replace(" ", ""):
+        return True
+    shorter = min(len(one), len(two))
+    allowed = 2 if shorter >= _SHORTEST_NAME_WITH_TWO_SLIPS else 1
+    return shorter >= _SHORTEST_NAME_WITH_A_SLIP and OSA.distance(one, two) <= allowed
+
+
+# Say whether two names differ only by short words.
+def _differ_by_short_words(key: str, other: str) -> bool:
+    words_a, words_b = key.split(), other.split()
+    if len(words_a) != len(words_b):
+        return False
+    differing = [(a, b) for a, b in zip(words_a, words_b, strict=True) if a != b]
+    return bool(differing) and all((a, b) in _SHORT_WORDS or (b, a) in _SHORT_WORDS for a, b in differing)
+
+
 # Count each employer's filings, dates and donors.
 def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
-    dates = people["contribution_receipt_date"].astype(str)
-    named = people.assign(date=dates)
-    return named.groupby("contributor_employer").agg(
-        filings=("sub_id", "size"), first=("date", "min"), last=("date", "max"), donors=("donor_key", "nunique")
+    date = "contribution_receipt_date"
+    counts = people.groupby("contributor_employer").agg(
+        filings=("sub_id", "size"), first=(date, "min"), last=(date, "max"), donors=("donor_key", "nunique")
     )
+    return counts.astype({"first": str, "last": str})
 
 
 # Return the employers filed at the FEC's length limit.
@@ -155,7 +232,7 @@ def list_identity_proposals(
     proposed_merges: tuple[dict, ...],
 ) -> pd.DataFrame:
     people = cleaned[common.find_confirmed_people(cleaned)]
-    people["_address_key"] = common.make_address_keys(people)
+    people["_address_key"] = map_points.make_address_keys(people)
     points = {
         key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
     }
@@ -169,8 +246,8 @@ def list_identity_proposals(
             sides = by_key.get_group(key_a), by_key.get_group(key_b)
             rows.append(_build_proposal_row("proposed_merge", *sides, points, row["evidence"], row["source"]))
     for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
-        pair = frozenset((key_of.get(sub_id_a), key_of.get(sub_id_b)))
-        if None in pair or len(pair) == 1 or pair in listed:
+        pair = frozenset((key_of[sub_id_a], key_of[sub_id_b]))
+        if len(pair) == 1 or pair in listed:
             continue
         listed.add(pair)
         sides = (by_key.get_group(key) for key in sorted(pair))
@@ -191,25 +268,24 @@ def _build_proposal_row(
         for column, filed in _LISTED.items():
             texts = filings[filed].dropna().str.strip()
             row[f"{column}_{side}"] = " | ".join(sorted(set(texts[texts.ne("")])))
-        days = filings["contribution_receipt_date"].dropna()
-        row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
+        days = filings["contribution_receipt_date"]
+        row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}"
         row[f"filings_{side}"] = len(filings)
         row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)
         row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
     row["money"] = round(row["money_a"] + row["money_b"], 2)
     if all(homes):
-        row["distance_km"] = round(min(common.measure_distance_km(a, b) for a, b in product(*homes)), 1)
+        row["distance_km"] = round(min(map_points.measure_distance_km(a, b) for a, b in product(*homes)), 1)
     return row
 
 
 # List donors filing unlinked first names, most money first.
 def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     listed = matched[matched["_first_name_forms"].ne("")]
-    listed = listed.assign(shown_name=common.show_names(listed))
     report = (
         listed.groupby("donor_key")
         .agg(
-            shown_name=("shown_name", "first"),
+            shown_name=("contributor_name", "first"),
             forms=("_first_name_forms", "first"),
             reviewed=("_name_reviewed", "first"),
             filings=("sub_id", "size"),

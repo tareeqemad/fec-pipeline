@@ -78,7 +78,8 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
     facts = {
-        column: values[values.ne("")].groupby(profile_ids).agg(frozenset).to_dict() for column, values in proof.items()
+        column: values[values.ne("")].astype(object).groupby(profile_ids).agg(frozenset).to_dict()
+        for column, values in proof.items()
     }
     places = keys.build_name_places(individuals).groupby(profile_ids).agg(frozenset).to_dict()
     first = ~profile_ids.duplicated()
@@ -97,9 +98,8 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 # Return each filing's facts as proof compares them.
 def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
     streets = common.fill_text(filings["contributor_street_1"])
-    distinct = streets.unique()
-    proof_streets = streets.map({street: addresses.get_street_reading(street) for street in distinct})
-    bare = streets.map({street: addresses.get_street_reading(street, with_type=False) for street in distinct})
+    proof_streets = streets.map(addresses.get_street_reading)
+    bare = streets.map(addresses.get_street_reading, with_type=False)
     zip5s = common.fill_text(filings["contributor_zip"])
     employers = common.fill_text(employers)
     names = common.fill_text(filings["contributor_name"])

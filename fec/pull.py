@@ -352,11 +352,10 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
 
 # Add the dropped filings to replaced_filings.csv.
 def _record_replaced(gone: list[dict], new_id_of: dict[str, str], committee_id: str, period: int) -> None:
-    is_new = not paths.REPLACED_FILINGS.exists() or paths.REPLACED_FILINGS.stat().st_size == 0
     today = date.today().isoformat()
     with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
-        if is_new:
+        if handle.tell() == 0:
             writer.writerow(REPLACED_COLUMNS)
         for row in gone:
             writer.writerow(

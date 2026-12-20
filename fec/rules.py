@@ -5,12 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import pandas as pd
-
 from fec import common, paths
-
-_FILED_BOXES = ["contributor_employer", "contributor_occupation"]
-
 
 # Every category an occupation can take.
 VALID_CATEGORIES = common.get_words("category_names")
@@ -173,12 +168,6 @@ def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
     return action
 
 
-# Read the rows of filing_corrections.csv by sub_id.
-def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
-    columns = ["sub_id", *_FILED_BOXES, "occupation_category"]
-    return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
-
-
 # Return where each row names a sub_id, and that sub_id.
 def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ...]:
     return tuple(
@@ -188,18 +177,3 @@ def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ..
         for column in common.RULE_SUB_ID_COLUMNS
         if row.get(column)
     )
-
-
-# Write the reviewed work boxes of each named filing.
-def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
-    sub_ids = df["sub_id"]
-    for column in _FILED_BOXES:
-        cells = corrections.loc[corrections[column].ne(""), column]
-        cells = cells.where(cells.str.upper().ne(common.CLEAR), pd.NA)
-        found = sub_ids[sub_ids.isin(cells.index)]
-        df.loc[found.index, column] = found.map(cells)
-
-
-# Return the category a row gives its filing, by sub_id.
-def get_reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
-    return corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]

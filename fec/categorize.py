@@ -157,8 +157,5 @@ def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> d
 # Append one row per answered text to occupations.csv.
 def append_table_rows(answers: dict[str, str], source: str) -> None:
     columns = list(rules.RULE_FILES[paths.OCCUPATIONS.name][0])
-    added = [
-        dict.fromkeys(columns, "") | {"text": text, "category": category, "source": source}
-        for text, category in answers.items()
-    ]
+    added = [{"text": text, "category": category, "source": source} for text, category in answers.items()]
     common.write_rows_atomic(paths.OCCUPATIONS, columns, common.read_rows(paths.OCCUPATIONS) + added)
