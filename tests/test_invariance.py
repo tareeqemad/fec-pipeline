@@ -93,7 +93,7 @@ def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, reviewed_rules) ->
 
 
 def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
-    reviewed_rules = rules.read_rules()
+    reviewed_rules = pipeline.read_rules()
     categories = rules.get_reviewed_categories(reviewed_rules.filing_corrections)
     raw, _ = build_golden.read_sample()
     expected = build_golden.read_expected()

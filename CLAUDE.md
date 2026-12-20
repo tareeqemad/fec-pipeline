@@ -38,7 +38,8 @@ Each command at the root only calls `main` in its stage's module. One module per
 (`load.py`, `tables.py`, `display_case.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
 files, text, words, columns, places), `fec/rules.py` (the five rule files), `fec/gates.py` (the quality gates) and
 `fec/map_points.py` (the geocode cache as `clean.py` reads it) are shared. Imports run one way (2026-12-19): the
-loader does not import the cleaning pipeline, `pull.py` imports only `common` and `paths`, and `clean.py` does not
+loader loads no cleaning code (2026-12-20: `Rules` and `read_rules` are in `fec/clean/pipeline.py`, `rules.py` reads the
+files only), `pull.py` imports only `common` and `paths`, and `clean.py` does not
 import `geocode.py`. Each stage's main function
 calls its steps in order: start reading there. `docs/code_map.md` lists every file and public function in the order
 of the run, and where a usual change goes (2026-12-16, branch 29). The step lists the docstrings

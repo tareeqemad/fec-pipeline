@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from fec import changes, common, gates, geocode, paths, pull
-from fec.clean import addresses
+from fec.clean import addresses, work
 from fec.database import load, tables
 from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
@@ -498,8 +498,9 @@ def test_a_reviewed_name_still_shows_another_first_name():
 def test_an_occupation_row_no_tidied_box_reaches_stops_the_run():
     """A row written V.P. is never matched: refused."""
     row = {"text": "V.P.", "occupation": "VICE PRESIDENT", "status": "", "category": "", "source": "test"}
+    rows = rule_rows.rule_rows("occupations.csv", row)
     with pytest.raises(ValueError, match="no filed box keeps"):
-        rule_rows.rule_rows("occupations.csv", row)
+        work.build_occupations(rows)
 
 
 def test_a_zip_with_letters_is_no_zip_and_no_proof():

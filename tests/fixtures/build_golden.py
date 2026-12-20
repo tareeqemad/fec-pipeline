@@ -97,7 +97,7 @@ def read_sample() -> tuple[pd.DataFrame, dict]:
 
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
     """Run clean on these filings; return the written columns."""
-    resolved, _ = pipeline.clean(raw, rules.read_rules(), earlier_keys)
+    resolved, _ = pipeline.clean(raw, pipeline.read_rules(), earlier_keys)
     return resolved[list(common.CLEANED_COLUMNS)].sort_values("sub_id").reset_index(drop=True)
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from fec import common, paths, rules
+from fec.clean import pipeline
 from tests import rule_rows
 
 FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
@@ -14,7 +15,7 @@ FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
 def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row():
     assert sorted(path.name for path in Path(paths.RULES_DIR).glob("*.csv")) == sorted(rules.RULE_FILES)
     assert [path.name for path in paths.RULE_FILE_PATHS] == list(rules.RULE_FILES)
-    reviewed_rules = rules.read_rules()
+    reviewed_rules = pipeline.read_rules()
     assert (
         reviewed_rules.identity.merges
         and reviewed_rules.work_rules.company_names.aliases
