@@ -58,33 +58,20 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
     for profile_id, profile in profiles.items():
         ids_of_name[profile.filed.key].append(profile_id)
     pairs = set()
-    by_last, by_first = defaultdict(list), defaultdict(list)
+    by_last = defaultdict(list)
     for name, ids in ids_of_name.items():
         pairs.update(combinations(ids, 2))
         last, _, first = name.partition("|")
         if first:
             by_last[last].append((first, ids))
-            if last:
-                by_first[first].append((last, ids))
 
     for names in by_last.values():
         for (first_a, left), (first_b, right) in combinations(names, 2):
             if proof.share_a_full_name(first_a, first_b):
                 pairs.update(product(left, right))
-    pairs.update(_find_surname_pairs(by_first, profiles))
     pairs.update(_find_compound_surname_pairs(ids_of_name, profiles))
     pairs.update(_find_name_format_pairs(profiles))
     return {tuple(sorted(pair)) for pair in pairs}
-
-
-def _find_surname_pairs(by_first: dict, profiles: dict) -> set[tuple[str, str]]:
-    """Surname variants require street or both ZIP and employer."""
-    pairs = set()
-    for names in by_first.values():
-        for (last_a, left), (last_b, right) in combinations(names, 2):
-            if proof.is_surname_variant(last_a, last_b):
-                pairs.update(product(left, right))
-    return {(a, b) for a, b in pairs if proof.share_surname_evidence(profiles[a].proof, profiles[b].proof)}
 
 
 def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple[str, str]]:

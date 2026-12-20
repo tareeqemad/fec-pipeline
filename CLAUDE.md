@@ -235,7 +235,8 @@ filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A 
 form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN) or a
 `first_name_spellings` row, and by nothing else (2026-12-19): no letter distance and no shared start, so ERIC and ERICA,
 or a slip such as JEFREY, stay two donors until a reviewed row joins them (a `merge_keys` row with its FEC link), never
-by counting the other first names of the surname in the file. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
+by counting the other first names of the surname in the file. A surname is read the same way (2026-12-20): two
+surnames a letter or two apart (EPSTIEN and EPSTEIN, ADER and ADLER) join only by a reviewed `merge_keys` row. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
 
 Since 2026-12-16 (branch 19) proof proves one person (`rank_proof` in `fec/match/proof.py`): a street is proof;
 a ZIP5 is proof unless the two sides file two different first-name forms and each files a street in that ZIP5 the
@@ -264,10 +265,10 @@ it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence 
 6. Internal database IDs are the same on every load of the same cleaned file (2026-12-16, branch 25), but a new
    file can renumber them. Anything that points at a donor must use `donor_key`, a filing `sub_id`.
 
-## The 85 open filings
+## The 86 open filings
 
-85 filings ($80,619) are held on purpose, under 22 hold keys (2026-12-19): nothing proves whose they are. The rows
-are in `data/rules/identity_rules.csv`: 27 `hold` rows name a filing, 18 `hold_address` rows every filing of a name
+86 filings ($81,619) are held on purpose, under 22 hold keys (2026-12-20): nothing proves whose they are. The rows
+are in `data/rules/identity_rules.csv`: 28 `hold` rows name a filing, 18 `hold_address` rows every filing of a name
 at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Moved from CLAUDE.md (2026-12-19)".
 
 | Case | Filings | Why it is open |
@@ -276,10 +277,10 @@ at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Move
 | GOLDSTEIN, RICHARD, retired, 200 SE Mizner Blvd, Boca Raton | 12 | Probably the Nixon Peabody attorney: his Boca filings stop in 2024-01 and these start in 2024-10 in the same ZIP, three of the same candidate committees, and he files as retired from Chevy Chase in 2025. Not proven: the name is common in Boca Raton. The closest case to proof, if the owner wants to restore one |
 | VIOLIN, JON | 1 | Filed once from the address of Joan and George Violin; maybe a slip for JOAN, not proven |
 | POLITICAL NETWORK, SEATTLE (held as filed, with RYAN SWANSON AND CLEVELAND PLLC, ATTORNEY) | 2 | No public trace of the name was found |
-| Joint filings of nine more households, each held by its address: RUB (9), BREIN (5), LERNER (4), BLECHER, DAITCH, GELLER, GOLDBERG, GROSS, HELLER | 24 | The filing names two people of one household and no record says which of them gave |
+| Joint filings of nine more households, each held by its address: RUB (9), BREIN (5), LERNER (4), BLECHER, DAITCH, GELLER, GOLDBERG, GROSS, HELLER (2: one filed as HELLLER, GAYLE, reported by Friends of Maria as HELLER, GAYLE DAVID) | 25 | The filing names two people of one household and no record says which of them gave |
 | HABER, JAMES, 133 E 80th St, New York | 7 | A second James Haber after a move, in the first one's ZIP; no filing says which of the two gave |
 | TUCHIN, MICHAEL, Hackman Capital, 4060 Ince Blvd, Culver City | 1 | $10,000 to UDP, 2023-01-24. It had been joined to the KTBS Law attorney as a slip of UDP, but the same name files with Hackman Capital at three other committees in 2021, never with KTBS; nothing shows which Michael Tuchin gave (the random sample of 2026-12-19) |
-| Total | 85 | |
+| Total | 86 | |
 
 Do not look up private people's home addresses to settle these; use the filings themselves and professional or
 official pages.

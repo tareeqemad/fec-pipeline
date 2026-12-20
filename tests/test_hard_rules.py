@@ -97,13 +97,13 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     [
         ("EXAMPLER", "2 OAK ST", "94105", None, False),
         ("EXAMPLER", "2 OAK ST", "94106", "ACME LLP", False),
-        ("EXAMPLER", "2 OAK ST", "94105", "ACME LLP", True),
-        ("EXAMPLER", "1 ELM ST", "94106", None, True),
+        ("EXAMPLER", "2 OAK ST", "94105", "ACME LLP", False),
+        ("EXAMPLER", "1 ELM ST", "94106", None, False),
         ("EXAMPLE GREEN", "2 OAK ST", "94105", "ACME LLP", False),
         ("EXAMPLE GREEN", "1 ELM ST", "94106", None, True),
     ],
 )
-def test_surname_variants_need_evidence_before_ranking(surname, street, zip5, employer, candidate):
+def test_a_surname_letters_apart_is_no_candidate(surname, street, zip5, employer, candidate):
     rows = [
         _row("1", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
         _row("2", f"{surname}, LEE", "CITY", "CA", zip5, street, employer),
