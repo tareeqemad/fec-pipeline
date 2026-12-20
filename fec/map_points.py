@@ -48,11 +48,6 @@ def can_have_point(key: str) -> bool:
     return is_street and state in common.US_STATES
 
 
-# Return the geocode cache key of one address.
-def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:
-    return "|".join((street, city, state, zipcode))
-
-
 # Return the street, city, state and ZIP of a key.
 def split_address_key(key: str) -> tuple[str, str, str, str]:
     street, city, state, zipcode = key.split("|")

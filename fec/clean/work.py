@@ -309,11 +309,8 @@ def _choose_status(statuses: set[str]) -> str:
 
 
 # Say whether an apart row keeps two names apart.
-def are_kept_apart(
-    name: str, other: str, company_names: CompanyNames, apart_for_donors: set = frozenset(), donor: str = ""
-) -> bool:
-    pair = frozenset(map(get_employer_key, (name, other)))
-    return pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors
+def are_kept_apart(name: str, other: str, apart: frozenset) -> bool:
+    return frozenset(map(get_employer_key, (name, other))) in apart
 
 
 # Write each filing's employer, status and previous employer.
@@ -366,18 +363,23 @@ def map_anchors_to_donors(df: pd.DataFrame) -> dict[str, str]:
 
 
 # Stop on donor rows that contradict other rows.
-def _check_donor_rows(by_donor: dict[tuple[str, str], str], apart_for_donors: set, company_names: CompanyNames) -> None:
+def _check_donor_rows(by_donor: dict[tuple[str, str], str], apart_of: dict, company_names: CompanyNames) -> None:
     for (donor, variant), name in by_donor.items():
         canonical = get_employer_key(name)
-        if are_kept_apart(variant, name, company_names, apart_for_donors, donor):
+        if are_kept_apart(variant, name, apart_of.get(donor, company_names.apart_for_everyone)):
             raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
         if by_donor.get((donor, canonical), name) != name:
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
-# Return the apart rows that hold for one donor.
-def find_donor_apart_rows(anchors: dict[str, str], company_names: CompanyNames) -> set:
-    return {(anchors[anchor], pair) for anchor, pair in company_names.apart_for_one_donor if anchor in anchors}
+# Return the names kept apart for each donor with rows.
+def find_donor_apart_rows(anchors: dict[str, str], company_names: CompanyNames) -> dict[str, frozenset]:
+    apart_of = {}
+    for anchor, pair in company_names.apart_for_one_donor:
+        if anchor in anchors:
+            donor = anchors[anchor]
+            apart_of[donor] = apart_of.get(donor, company_names.apart_for_everyone) | {pair}
+    return apart_of
 
 
 # Return a donor's own reviewed name for a spelling.

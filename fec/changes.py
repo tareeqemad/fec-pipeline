@@ -41,7 +41,7 @@ _REVIEW_INSTRUCTIONS = {
 # Compare, write both reports, stop on unreviewed changes.
 def main() -> None:
     arguments = _read_arguments()
-    with common.stop_on_value_error(logger):
+    with common.stop_on_value_error():
         identity_rows = rules.read_rule_rows(paths.IDENTITY_RULES)
         identity_rules = keys.build_identity_rules(identity_rows)
         held_keys = keys.find_held_keys(identity_rows)
@@ -58,7 +58,8 @@ def main() -> None:
     logger.info(
         "Comparing %s (%s rows) with %s (%s rows)", paths.CLEANED_FILINGS.name, rows_after, earlier_name, rows_before
     )
-    report = build_report(before, after, earlier_held_keys, held_keys, identity_rules)
+    before, after = add_status_and_name(before, earlier_held_keys), add_status_and_name(after, held_keys)
+    report = build_report(before, after, identity_rules)
     waiting = report["reviewed"].eq(NO_SHARED_PROOF).sum()
     if waiting:
         logger.info("%s donors kept apart for want of proof wait for the owner (identity_proposals.csv)", waiting)
@@ -105,12 +106,8 @@ def _show_from_git(revision: str, file: Path) -> io.BytesIO:
 def build_report(
     before: pd.DataFrame,
     after: pd.DataFrame,
-    earlier_held_keys: set[str],
-    held_keys: set[str],
     identity_rules: keys.IdentityRules,
 ) -> pd.DataFrame:
-    before = add_status_and_name(before, earlier_held_keys)
-    after = add_status_and_name(after, held_keys)
     earlier_per_key, now_per_key = _map_keys_of_confirmed(before, after)
     reviewed = _group_reviewed_joins(before, identity_rules.merges)
     earlier_donors = set(before.loc[before["identity_status"].eq("confirmed"), "donor_key"])

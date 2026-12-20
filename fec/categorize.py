@@ -37,7 +37,7 @@ def main() -> None:
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
     common.read_env_file()
-    with common.stop_on_value_error(logger):
+    with common.stop_on_value_error():
         table = rules.read_rule_rows(paths.OCCUPATIONS)
     texts = sorted({common.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
     if not texts:

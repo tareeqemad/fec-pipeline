@@ -70,17 +70,17 @@ def main() -> None:
 
     logger.info("[1/2] Finding contributor coordinates")
     cache = map_points.read_geocode_cache()
-    with common.stop_on_value_error(logger):
+    with common.stop_on_value_error():
         address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
         held_keys = keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES))
     left_as_filed = common.select_action_rows(address_rules, "left_as_filed")
-    address_keys = map_points.make_address_keys(df)
-    geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)
-    set_coordinates(df, address_keys, cache)
+    df["_address_key"] = map_points.make_address_keys(df)
+    geocode_addresses(df.loc[~common.is_abroad(df), "_address_key"], cache, arguments.cache_only)
+    set_coordinates(df, cache)
     offices = common.read_text_csv(paths.CLEANED_OFFICES)
     set_office_points(offices, df, cache)
     fill_missing_points(df, offices)
-    write_address_review(df, address_keys, cache, left_as_filed, held_keys)
+    write_address_review(df, cache, left_as_filed, held_keys)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Saving")
@@ -182,11 +182,10 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
     if row[2] != "Match":
         return {"census_check": row[2]}
     check = {"census_check": row[3], "census_address": row[4]}
-    street, _, state, zipcode = map_points.split_address_key(key)
     matched = [part.strip() for part in row[4].split(",")]
     number = matched[0].split()[0] if matched[0] else ""
     matched_state, matched_zip = (matched[-2], matched[-1]) if len(matched) >= 4 else ("", "")
-    if row[5] and _is_same_house(street, state, zipcode, (number, matched_state, matched_zip)):
+    if row[5] and _is_same_house(key, (number, matched_state, matched_zip)):
         longitude, latitude = row[5].split(",")
         check["lat"] = float(latitude)
         check["lng"] = float(longitude)
@@ -194,7 +193,8 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
 
 
 # Say whether an answer names the house asked.
-def _is_same_house(street: str, state: str, zipcode: str, found: tuple[object, object, object]) -> bool:
+def _is_same_house(key: str, found: tuple[object, object, object]) -> bool:
+    street, _, state, zipcode = map_points.split_address_key(key)
     number, found_state, found_zip = (str(part or "").strip().upper() for part in found)
     expected = addresses.get_house_number(street)
     if expected:
@@ -228,9 +228,8 @@ def _needs_lookup(key: str, entry: dict | None) -> bool:
 
 # Look up one address in OpenStreetMap and record it.
 def _look_up_and_record(key: str, cache: dict) -> str:
-    street, city, state, zipcode = map_points.split_address_key(key)
     try:
-        entry = ask_nominatim(street, city, state, zipcode)
+        entry = ask_nominatim(key)
     except GeocoderUnavailableError as error:
         logger.debug("Geocoding unavailable for %s: %s", key, error)
         entry, outcome = None, "transient_fail"
@@ -244,10 +243,12 @@ def _look_up_and_record(key: str, cache: dict) -> str:
 
 
 # Look up a US address in OpenStreetMap, at its pace.
-def ask_nominatim(street: str, city: str, state: str, zipcode: str) -> dict | None:
+def ask_nominatim(key: str) -> dict | None:
     global _last_nominatim_request
+    address = map_points.split_address_key(key)
+    state = address[2]
     params = {
-        "q": ", ".join(part for part in (street, city, state, zipcode) if part),
+        "q": ", ".join(part for part in address if part),
         "format": "jsonv2",
         "limit": 1,
         "addressdetails": 1,
@@ -264,7 +265,7 @@ def ask_nominatim(street: str, city: str, state: str, zipcode: str) -> dict | No
     finally:
         _last_nominatim_request = time.monotonic()
     try:
-        return _read_nominatim_answer(response.json(), street, state, zipcode)
+        return _read_nominatim_answer(response.json(), key)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise GeocoderUnavailableError("Invalid Nominatim response") from error
 
@@ -280,7 +281,7 @@ def read_nominatim_settings() -> tuple[str, str, float]:
 
 
 # Return the point of a Nominatim answer, or None.
-def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str) -> dict | None:
+def _read_nominatim_answer(results: list, key: str) -> dict | None:
     if not isinstance(results, list):
         raise ValueError("expected a result list")
     if not results:
@@ -291,7 +292,7 @@ def _read_nominatim_answer(results: list, street: str, state: str, zipcode: str)
     if not _is_nominatim_house(result, number):
         return None
     found = (number, address.get("ISO3166-2-lvl4") or address.get("state_code"), address.get("postcode"))
-    if not _is_same_house(street, state, zipcode, found):
+    if not _is_same_house(key, found):
         return None
     country = str(address.get("country_code") or "").upper() or None
     return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": NOMINATIM_SOURCE, "country": country}
@@ -308,7 +309,8 @@ def _is_nominatim_house(result: dict, number: str) -> bool:
 
 
 # Set latitude and longitude from accepted cache entries.
-def set_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) -> None:
+def set_coordinates(df: pd.DataFrame, cache: dict) -> None:
+    address_keys = df["_address_key"]
     latitudes, longitudes = {}, {}
     for key in address_keys.unique():
         point = map_points.get_accepted_coordinates(key, cache.get(key))
@@ -356,13 +358,11 @@ def fill_missing_points(df: pd.DataFrame, offices: pd.DataFrame) -> None:
 
 
 # Write the addresses a person must read.
-def write_address_review(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict], held_keys: set[str]
-) -> None:
+def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: list[dict], held_keys: set[str]) -> None:
     confirmed = ~keys.find_held_filings(df, held_keys)
     rows = [
-        *_find_unmapped_addresses(df, address_keys, cache, left_as_filed),
-        *_find_split_houses(df[confirmed], address_keys[confirmed], cache, left_as_filed),
+        *_find_unmapped_addresses(df, cache, left_as_filed),
+        *_find_split_houses(df[confirmed], cache, left_as_filed),
     ]
     blank = dict.fromkeys(REVIEW_COLUMNS, "")
     common.write_csv_atomic(
@@ -373,14 +373,12 @@ def write_address_review(
 
 
 # List the addresses no map service placed.
-def _find_unmapped_addresses(
-    df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict]
-) -> list[dict]:
-    address_keys = address_keys[~common.is_abroad(df)]
-    filings = address_keys.value_counts()
-    read = {map_points.join_address_key(row["street"], row["city"], row["state"], row["zip"]) for row in left_as_filed}
-    first_sub_id = df.loc[address_keys.index, "sub_id"].groupby(address_keys).first()
-    donors_at = df.loc[address_keys.index, "donor_key"].groupby(address_keys)
+def _find_unmapped_addresses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
+    home = df[~common.is_abroad(df)]
+    filings = home["_address_key"].value_counts()
+    read = {"|".join((row["street"], row["city"], row["state"], row["zip"])) for row in left_as_filed}
+    by_key = home.groupby("_address_key")
+    first_sub_id, donors_at = by_key["sub_id"].first(), by_key["donor_key"]
     rows = []
     for key in filings.index:
         entry = cache.get(key, {})
@@ -404,11 +402,11 @@ def _get_census_result(entry: dict) -> dict:
 
 
 # List one donor's house filed under two places.
-def _find_split_houses(df: pd.DataFrame, address_keys: pd.Series, cache: dict, left_as_filed: list[dict]) -> list[dict]:
+def _find_split_houses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
     read = _read_house_pairs(df, left_as_filed)
     house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
     has_house = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
-    filings = df[has_house].assign(key=address_keys[has_house])
+    filings = df[has_house]
     by_state = ["donor_key", "contributor_state"]
     places_per_donor = filings.groupby(by_state)[["contributor_street_1", "contributor_zip"]].transform("nunique")
     multiple = filings[places_per_donor.gt(1).any(axis=1)]
@@ -419,7 +417,7 @@ def _find_split_houses(df: pd.DataFrame, address_keys: pd.Series, cache: dict, l
         for (place_a, filed_a), (place_b, filed_b) in combinations(places, 2):
             if not _is_one_house_number(place_a[0], place_b[0]) or (donor, frozenset((place_a, place_b))) in read:
                 continue
-            census = _get_census_result(cache.get(filed_a["key"].iloc[0], {}))
+            census = _get_census_result(cache.get(filed_a["_address_key"].iloc[0], {}))
             rows.append(_build_split_house_row(filed_a, filed_b) | census)
     return sorted(rows, key=lambda row: (-row["other_filings"], row["donor_keys"]))
 

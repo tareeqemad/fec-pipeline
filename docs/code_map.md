@@ -13,7 +13,7 @@ constant of `fec/paths.py`; the project's own code is imported as modules (`from
 | `fec/common.py` | Constants and column lists at the top (`CLEANED_COLUMNS`, `ADDRESS_COLUMNS`, `POINT_COLUMNS`, `LOADED_COLUMNS`: the cleaned columns with the map point after `previous_employer`, `ADDRESS_TABLE_COLUMNS`, `OFFICE_COLUMNS`), log (`get_logger`, `get_elapsed_text` for the closing line), settings (`read_env_file`, `get_env`), the two CSV readers (`read_text_csv`: every cell text; `read_pipeline_csv`: IDs text, blanks missing, numbers parsed), atomic writing (`write_csv_atomic`, `write_rows_atomic`, `write_json_atomic`), text helpers, the word lists of `data/config/words.csv` (`get_words`, `get_ordered_words`, `get_word_map`, `get_word_rows`), `select_action_rows`, `show_names` (LAST, FIRST from the two name boxes), the committees (`read_committees`, `read_committee_short_names`, `map_committee_names`), the states, a filing abroad (`is_abroad`, `ABROAD_STATE_CODE`), the ordinal pattern of a street number (`ORDINAL_ENDING`), `UnionFind`, `check_input` (logs and stops a stage on a missing column) |
 | `fec/rules.py` | The five files of `data/rules`: `RULE_FILES` (each file's columns and actions, as tuples, the one list), `read_rule_files` (every file's rows, by file name, each file read once), `read_rule_rows` (one file, by its path constant; stops on a bad row), `find_named_filings` (every rule row naming a sub_id, for `gates.find_unmatched_rules`) |
 | `fec/gates.py` | The quality gates: `run_quality_gates` and the list `CHECKS` (what must hold, the function that finds the breaking rows), read by `clean.py` and by the loader's input check; `find_unmatched_rules` (a rule row naming a filing that is not in the raw file stops `clean.py` before it cleans) |
-| `fec/map_points.py` | The geocode cache as the other stages read it: `read_geocode_cache`, `get_accepted_coordinates` (a cached point a map may give), `can_have_point`; the cache key (`make_address_keys`, `join_address_key`, `split_address_key`) and `measure_distance_km`. `geocode.py` writes the cache; `clean.py` reads it here for the distance between two homes in the identity proposals |
+| `fec/map_points.py` | The geocode cache as the other stages read it: `read_geocode_cache`, `get_accepted_coordinates` (a cached point a map may give), `can_have_point`; the cache key (`make_address_keys`, `split_address_key`) and `measure_distance_km`. `geocode.py` writes the cache; `clean.py` reads it here for the distance between two homes in the identity proposals |
 
 ## 1. `pull.py` (`fec/pull.py`): FEC API to `data/raw/contributions.csv`
 
@@ -77,7 +77,7 @@ the columns `common.LOADED_COLUMNS` (the cleaned columns as read, and `latitude`
 
 `main` reads both files (`read_cleaned`: today's, and the base's from git, `--base`, default `main`, or from disk,
 `--base-file`) today's identity rules, and the held keys of each side (today's, and those of the base's own
-`identity_rules.csv`, `read_held_keys_at`), `build_report` (`add_status_and_name`: a filing is held when
+`identity_rules.csv`, `read_held_keys_at`), adds each side's status and name, then `build_report` (`add_status_and_name`: a filing is held when
 its key is a held key of its own side's `hold` rows, and its name is written from the two name boxes; the key maps,
 the reviewed joins and each side's filings by donor key are built once, then `list_joins`, `list_splits`, `list_renames`, `list_status_changes`,
 `list_removed_filings`, `list_new_places`, `list_changed_cells`, `sum_new_filings`; proof is `proof.collect_proof`,

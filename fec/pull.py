@@ -327,7 +327,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
     _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
     common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
-    _record_replaced(gone, new_id_of, committee_id, period)
+    _record_replaced(gone, new_id_of)
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
@@ -351,7 +351,7 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
 
 
 # Add the dropped filings to replaced_filings.csv.
-def _record_replaced(gone: list[dict], new_id_of: dict[str, str], committee_id: str, period: int) -> None:
+def _record_replaced(gone: list[dict], new_id_of: dict[str, str]) -> None:
     today = date.today().isoformat()
     with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
@@ -359,5 +359,12 @@ def _record_replaced(gone: list[dict], new_id_of: dict[str, str], committee_id: 
             writer.writerow(REPLACED_COLUMNS)
         for row in gone:
             writer.writerow(
-                [row["sub_id"], new_id_of[row["sub_id"]], committee_id, period, row["transaction_id"], today]
+                [
+                    row["sub_id"],
+                    new_id_of[row["sub_id"]],
+                    row["committee_id"],
+                    row["two_year_transaction_period"],
+                    row["transaction_id"],
+                    today,
+                ]
             )

@@ -110,7 +110,7 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     by_form = everyone.index.to_series().groupby(everyone.index.map(_get_bare_key))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
-            if not work.are_kept_apart(name, other, company_names):
+            if not work.are_kept_apart(name, other, company_names.apart_for_everyone):
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
@@ -144,15 +144,16 @@ def _get_compared_key(name: str) -> str:
 def _find_spelling_pairs(df: pd.DataFrame, company_names: work.CompanyNames) -> list[tuple[str, str, str, str]]:
     named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
     filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
-    apart_for_donors = work.find_donor_apart_rows(work.map_anchors_to_donors(df), company_names)
+    apart_of = work.find_donor_apart_rows(work.map_anchors_to_donors(df), company_names)
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
+        apart = apart_of.get(donor, company_names.apart_for_everyone)
         for name, other in combinations(sorted(names), 2):
-            if work.are_kept_apart(name, other, company_names, apart_for_donors, donor):
+            if work.are_kept_apart(name, other, apart):
                 continue
-            apart = _explain_difference(_get_compared_key(name), _get_compared_key(other))
-            if apart:
-                pairs.append((donor, name, other, apart))
+            difference = _explain_difference(_get_compared_key(name), _get_compared_key(other))
+            if difference:
+                pairs.append((donor, name, other, difference))
     return pairs
 
 
