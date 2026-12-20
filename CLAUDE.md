@@ -247,7 +247,7 @@ in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not
 `merge_keys` row joins it. `docs/decisions_archive.md`, "Branch 19: proof that proves".
 
 A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
-it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The rows still proposed wait there (69 on 2026-12-19; the report lists 67, since the two filings of DUNKELMAN, DANIEL and of WAX, CHARLES now join on proof): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
+it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The rows still proposed wait there (60 on 2026-12-20; the report lists 58, since the two filings of DUNKELMAN, DANIEL and of WAX, CHARLES now join on proof): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
 `merge_keys` row may be proposed. `docs/decisions_archive.md`, "Proposed identity rows join nobody (2026-12-15)".
 
 ## First real run on the owner's machine: what to watch
