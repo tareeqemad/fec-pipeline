@@ -3,6 +3,7 @@
 import argparse
 import csv
 import io
+import logging
 import re
 import time
 from functools import cache
@@ -15,7 +16,7 @@ from fec import common, map_points, paths, rules
 from fec.clean import addresses
 from fec.match import keys
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"
@@ -55,6 +56,7 @@ class GeocoderUnavailableError(RuntimeError):
 
 # Geocode the addresses not in the cache and save.
 def main() -> None:
+    common.set_up_logging()
     parser = argparse.ArgumentParser(description="Find map points for the cleaned addresses")
     parser.add_argument("--cache-only", action="store_true", help="ask no map service; use the cache alone")
     arguments = parser.parse_args()

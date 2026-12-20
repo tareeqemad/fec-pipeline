@@ -1,5 +1,6 @@
 """Give every person one donor key, joining on proof."""
 
+import logging
 from collections import defaultdict
 from itertools import combinations, product
 
@@ -8,7 +9,7 @@ import pandas as pd
 from fec import common
 from fec.match import keys, proof
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 # Give each person one key; return the left_apart pairs.
@@ -28,7 +29,7 @@ def identify_donors(
     organization_keys = keys.build_organization_keys(df.loc[organization, "contributor_name"])
     held_keys = hold_group[held].map(keys.build_hold_key)
     df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
-    df["identity_status"] = held.map({True: "held", False: "confirmed"})
+    df["identity_status"] = keys.name_status(held)
     keys.check_donors(df, identity_rules)
     return df, left_apart
 

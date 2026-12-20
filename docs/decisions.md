@@ -92,7 +92,7 @@ What holds:
   over other donors, so a stranger cannot change a name; the whole-file counts went on 2026-12-16 after they were
   measured to decide 163 filings of 16 donors. STEPHEN and STEVEN, PHILLIP and PHILIP, FREDRIC and FREDERICK are
   spellings of one name (`first_name_spellings`), not short forms: read as short forms they would have shown
-  STEVEN for a donor filing STEPHEN 93 times. A middle or maiden name joins only when filed three times or more in
+  STEVEN for a donor filing STEPHEN 93 times. Until 2026-12-20 a middle or maiden name joined when filed three times or more in
   one form with no initial against it: a fuller form filed once named a second person (CARLOS DAVID renamed 19
   filings of MICHAN, CARLOS). Forms the code does not join no longer stay two: a donor has one name, the form
   filed most (2026-12-16, branch 35, below), and a quality gate stops on a donor with two. A donor filing
@@ -1367,7 +1367,8 @@ every report and every database table but the load time is the same as before, o
 
 - The row of DAHAN, OMRI named the wrong committee: the $1,500 gift went to C00446815, not C00557652. Corrected; the
   other filings cited in the 15 rows of the day were read again against the records and match.
-- Two proposed rows can name one pair of donors (KRAFT, WENDY; NUNLEY, DANYA). `identity_proposals.csv` lists a pair once.
+- Two proposed rows can name one pair of donors (KRAFT, WENDY; NUNLEY, DANYA). `identity_proposals.csv` lists a
+  pair once, with the evidence and the source of every row.
 - A street is proof with no state in common: three candidate pairs rest on it. EPSTEIN, NANCY (NJ, FL; also one employer)
   and FISCH, SHERI (NY, VT) are one person with a slip in the state or ZIP, SASSOON, LILY (NY, CA) is kept apart.
   Asking for a state in common would split the first two, so the rule stays.
@@ -1382,8 +1383,56 @@ every report and every database table but the load time is the same as before, o
 
 - An interrupted `pull.py --full` was cut at each of its five writes and run again: the rule files, the key cache and
   the raw file end the same every time, because the new filings are saved before any row is moved to them. Only the
-  record `replaced_filings.csv` could be lost; it is now written before the raw file (a repeat can write its lines twice).
+  record `replaced_filings.csv` could be lost; it is now written before the raw file, each filing once.
 - Matching costs 8 seconds of `clean.py`: 22,292 profiles, 4,465 candidate pairs, at most 11 profiles under one name
   (COHEN, DAVID). Pairs are made within one name, so more filings of the same donors add none. Nothing to change.
 - The quick pull misses an old filing the FEC replaces without changing the count. Known; `--full` finds it.
 - `docs/code_map.md` lists the working columns, who writes and who reads each.
+- Two reviewed rules of one donor that differ stop the run (`common.map_rules_to_donors`): until now a second
+  `donor_name` row or previous employer took the place of the first without a word once two donors were joined. Today
+  213 and 350 rows hold no such pair. The three places that gave a donor its rule's value share this one function.
+- What the choice of a shown name serves, measured on 19,804 donors: 18,738 file one spelling. The surname root decides
+  7 names, folding abbreviated groups 9, the root's recursion none (removed). Showing the spelling filed most, short
+  forms counted for the full name, in place of the groups and the fuller form, would change 25 names.
+- Those 16 names are reviewed `donor_name` rows now (the owner, 2026-12-20: by hand is better), and the code that
+  found them is gone (the surname root, the folding of abbreviated groups, the fuller form filed often; 46 lines). No
+  shown name changed. A new donor of the kind shows the form filed most until a row says otherwise.
+
+## work.py, addresses.py and common.py, plainer (2026-12-20)
+
+Each function was changed alone and kept only when every result stayed the same on all 228,100 filings: the five address
+columns, the donor keys, the groups without the key cache, the map points, the offices and the reports.
+
+- The order of the rows still decided one name (BEGOUN: HANNA-ESTHER and HANNA ESTHER, filed once each): a tie kept the
+  first filed, against the rule "the longer, then the first in alphabetical order". It follows the rule now; that name
+  is the one difference, and the whole file read backwards gives the same output.
+- What each special condition of `addresses.py` serves, by switching it off on the 25,453 distinct filed addresses: 25 of
+  26 serve between 1 and 195 of them. The ones serving one or two (HIGHWAY 101, C/O, BOX 137, a unit before the number)
+  are ordinary ways to write a US address, so a new filing can need them: kept. One served none and went: a ZIP city
+  read as the initials of another.
+- `common.py`: one function opens every file that is written (`_open_atomic`), with the process number in the temporary
+  name so two runs cannot share it, and removes it when a write fails. The address columns are written once. Importing
+  the module no longer sets up the log or the console; each command's `main` does. The word lists and the states are
+  still read at import: nearly every module builds its own lists from them at once.
+- Not done: a `files.py`, or a split of `work.py` (no reader asked the code a question they would answer).
+
+## The 685 reviewed joins read again (2026-12-20)
+
+The owner asked for every older join that the code cannot see a fact for to be read by the standard of today, and for
+what is weak to stay apart: one person left as two is far better than two people joined. He also said most are right.
+
+- 685 `merge_keys` rows joined two sides sharing no street, ZIP5 or employer in one state. 188 are settled by the
+  filings themselves (179 file one specific employer in two states). For the other 497 the FEC's whole record of the name
+  was read: 236 show one gift, or one specific employer, at both addresses; seven readers read the rest, and two
+  sceptics tried to split the 120 kept without a proof.
+- 20 are apart again (226 filings of $303,565; the smaller sides come to about $68,000): CARROLL, DEUTSCH, JAKOBOVITS,
+  FREED (SHARON; JEFFREY H), SCHNEIDER (RHODA), ABRAHAMS, KAYNE, GERSHON, HOFFMAN (STEVEN), ADLER, GROSSMAN
+  (RICHARD), GOLDBERG (NANCY), TURK, GORDON, KIRSCH, MINAS, HAINES, WEISS (ANDREW), REICH. Nothing proves any of them
+  two people; each row is `proposed` with its reason, so `identity_proposals.csv` shows it until a proof comes.
+- The kept rows carry what the filings show in place of the older text, which was wrong in some thirty rows (dates,
+  "never in the same month", a committee). A join that rests on a rare name and one story says that no filing or page
+  names both addresses. Two links to people-search sites, one to a property site and one to a document showing a
+  person's number are gone.
+- KOUM, JAN stays joined by the owner's own knowledge.
+- A split moves the reviewed rows that name a filing of the donor to one side: the previous employer of ADLER, ILENE was
+  on the wrong one and names a filing of the right address now. Look for such rows after every split.

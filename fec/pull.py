@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import logging
 import math
 from collections.abc import Iterable, Iterator
 from datetime import date
@@ -13,7 +14,7 @@ from tqdm import tqdm
 
 from fec import common, paths
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 BASE_URL = "https://api.open.fec.gov/v1/schedules/schedule_a/"
 PER_PAGE = 100
@@ -62,6 +63,7 @@ class PullError(RuntimeError):
 
 # Check the committee and period, then pull new records.
 def main() -> None:
+    common.set_up_logging()
     parser = argparse.ArgumentParser(description="Save a committee's new FEC filings.")
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
@@ -353,11 +355,14 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
 # Add the dropped filings to replaced_filings.csv.
 def _record_replaced(gone: list[dict], new_id_of: dict[str, str]) -> None:
     today = date.today().isoformat()
+    recorded = set()
+    if paths.REPLACED_FILINGS.exists():
+        recorded = {row["old_sub_id"] for row in common.read_rows(paths.REPLACED_FILINGS)}
     with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         if handle.tell() == 0:
             writer.writerow(REPLACED_COLUMNS)
-        for row in gone:
+        for row in (row for row in gone if row["sub_id"] not in recorded):
             writer.writerow(
                 [
                     row["sub_id"],

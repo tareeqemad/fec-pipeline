@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import re
+from collections import defaultdict
 from functools import cache
 from itertools import combinations, product
 
@@ -12,7 +14,7 @@ from rapidfuzz.distance import OSA
 from fec import common, map_points, paths
 from fec.clean import work
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 EMPLOYER_SPELLINGS_COLUMNS = [
     "kind",
@@ -36,6 +38,8 @@ FEC_EMPLOYER_LENGTH = 38
 # Company name lengths that allow one slip, then two.
 _SHORTEST_NAME_WITH_A_SLIP = 7
 _SHORTEST_NAME_WITH_TWO_SLIPS = 12
+# A text shorter than this is not read as initials.
+_SHORTEST_INITIALS = 2
 _SEPARATORS = common.get_words("company_name_separators")
 _SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
 # Proposal kinds, the one listed first.
@@ -169,7 +173,7 @@ def _explain_difference(key: str, other: str) -> str:
     if longer.startswith(shorter + " "):
         rest = longer[len(shorter) :].split()
         return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
-    if len(shorter) >= common.SHORTEST_INITIALS and common.get_initials(longer) == shorter:
+    if len(shorter) >= _SHORTEST_INITIALS and common.get_initials(longer) == shorter:
         return "initials"
     return ""
 
@@ -239,20 +243,22 @@ def list_identity_proposals(
     }
     by_key = people.groupby("donor_key")
     key_of = common.map_donor_keys(people)
-    rows, listed = [], set()
+    proposed = defaultdict(list)
     for row in proposed_merges:
         key_a, key_b = key_of.get(row["sub_id_a"]), key_of.get(row["sub_id_b"])
-        pair = frozenset((key_a, key_b))
-        if key_a and key_b and key_a != key_b and pair not in listed:
-            listed.add(pair)
-            sides = by_key.get_group(key_a), by_key.get_group(key_b)
-            rows.append(_build_proposal_row("proposed_merge", *sides, points, row["evidence"], row["source"]))
+        if key_a and key_b and key_a != key_b:
+            proposed[tuple(sorted((key_a, key_b)))].append(row)
+    rows, listed = [], set(proposed)
+    for pair, reasons in proposed.items():
+        sides = (by_key.get_group(key) for key in pair)
+        evidence, source = (" || ".join(row[cell] for row in reasons) for cell in ("evidence", "source"))
+        rows.append(_build_proposal_row("proposed_merge", *sides, points, evidence, source))
     for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
-        pair = frozenset((key_of[sub_id_a], key_of[sub_id_b]))
-        if len(pair) == 1 or pair in listed:
+        pair = tuple(sorted((key_of[sub_id_a], key_of[sub_id_b])))
+        if pair[0] == pair[1] or pair in listed:
             continue
         listed.add(pair)
-        sides = (by_key.get_group(key) for key in sorted(pair))
+        sides = (by_key.get_group(key) for key in pair)
         rows.append(_build_proposal_row(kind, *sides, points, evidence))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])

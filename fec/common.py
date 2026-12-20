@@ -14,11 +14,13 @@ import time
 from collections.abc import Iterable, Iterator
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import pandas as pd
 
 from fec import paths
+
+logger = logging.getLogger(__name__)
 
 CLEAR = "[CLEAR]"
 # Keep NULL, NA and n/a as text: real names.
@@ -35,18 +37,22 @@ ID_DTYPES = {
 # Allow short Windows file locks to clear.
 REPLACE_ATTEMPTS = 10
 REPLACE_WAIT_SECONDS = 0.5
-# A text shorter than this is not read as initials.
-SHORTEST_INITIALS = 2
 # A legal form this short may be filed dotted (L.L.C.).
 LONGEST_DOTTED_LEGAL_FORM = 4
 
 # The letter-and-digit words of uppercase text.
 WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
 NOT_A_LETTER_RE = re.compile(r"[^A-Z]")
-NOT_A_LETTER_OR_DIGIT_RE = re.compile(r"[^A-Z0-9]")
 
 RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
 
+ADDRESS_COLUMNS = (
+    "contributor_street_1",
+    "contributor_street_2",
+    "contributor_city",
+    "contributor_state",
+    "contributor_zip",
+)
 # The cleaned columns, in this order: what clean.py writes.
 CLEANED_COLUMNS = (
     "sub_id",
@@ -58,11 +64,7 @@ CLEANED_COLUMNS = (
     "entity_type",
     "contributor_first_name",
     "contributor_last_name",
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_city",
-    "contributor_state",
-    "contributor_zip",
+    *ADDRESS_COLUMNS,
     "contributor_employer",
     "contributor_occupation",
     "occupation_category",
@@ -70,13 +72,6 @@ CLEANED_COLUMNS = (
     "contribution_receipt_amount",
     "previous_employer",
     "employer_status",
-)
-ADDRESS_COLUMNS = (
-    "contributor_street_1",
-    "contributor_street_2",
-    "contributor_city",
-    "contributor_state",
-    "contributor_zip",
 )
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.
@@ -115,15 +110,6 @@ def stop_on_value_error() -> Iterator[None]:
     except ValueError as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
-
-
-# Set up logging once and return the module logger.
-def get_logger(name: str) -> logging.Logger:
-    set_up_logging()
-    return logging.getLogger(name)
-
-
-logger = get_logger(__name__)
 
 
 # Load .env without replacing existing environment variables.
@@ -170,55 +156,55 @@ def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
     return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)
 
 
+# Open a temporary file that replaces the target once whole.
+@contextlib.contextmanager
+def _open_atomic(path: str | Path) -> Iterator[TextIO]:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+    try:
+        with open(temporary, "w", newline="", encoding="utf-8") as handle:
+            yield handle
+        _replace_file(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 # Replace the target after lock retries; on failure keep it.
-def replace_file(temp_path: str | Path, path: str | Path) -> None:
+def _replace_file(temporary: Path, target: Path) -> None:
     for attempt in range(REPLACE_ATTEMPTS):
         try:
-            os.replace(temp_path, path)
+            os.replace(temporary, target)
             return
         except PermissionError:
             if attempt + 1 < REPLACE_ATTEMPTS:
                 time.sleep(REPLACE_WAIT_SECONDS)
-    with contextlib.suppress(OSError):
-        os.remove(temp_path)
     logger.error(
         "%s is open in another program (Excel, an editor, a viewer or a sync tool); "
         "close it and run the same command again. The file was left as it was.",
-        path,
+        target,
     )
     raise SystemExit(1)
 
 
-# Create the directory and name the temporary file.
-def _prepare_temporary_path(path: str | Path) -> Path:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    return target.with_name(target.name + ".tmp")
-
-
-# Write UTF-8 JSON to a temporary file, then replace.
+# Write UTF-8 JSON safely.
 def write_json_atomic(path: str | Path, data: Any) -> None:
-    temp_path = _prepare_temporary_path(path)
-    with open(temp_path, "w", encoding="utf-8") as handle:
+    with _open_atomic(path) as handle:
         json.dump(data, handle, ensure_ascii=False)
-    replace_file(temp_path, path)
 
 
-# Write a CSV to a temporary file, then replace.
+# Write a frame as CSV safely.
 def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
-    temp_path = _prepare_temporary_path(path)
-    df.to_csv(temp_path, index=False, lineterminator="\n")
-    replace_file(temp_path, path)
+    with _open_atomic(path) as handle:
+        df.to_csv(handle, index=False, lineterminator="\n")
 
 
-# Write CSV rows to a temporary file, then replace.
+# Write rows as CSV safely.
 def write_rows_atomic(path: Path, columns: list[str], rows: list[dict]) -> None:
-    temporary = _prepare_temporary_path(path)
-    with open(temporary, "w", newline="", encoding="utf-8") as handle:
+    with _open_atomic(path) as handle:
         writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    replace_file(temporary, path)
 
 
 # Uppercase text with single spaces; '' for a missing value.
@@ -231,19 +217,9 @@ def keep_letters(text: str) -> str:
     return NOT_A_LETTER_RE.sub("", text)
 
 
-# Return only the capital letters and digits of a text.
-def keep_letters_and_digits(text: str) -> str:
-    return NOT_A_LETTER_OR_DIGIT_RE.sub("", text)
-
-
 # Return the first letter of each word starting with one.
 def get_initials(text: str) -> str:
     return "".join(word[0] for word in text.split() if word[0].isalpha())
-
-
-# Return the words of a name, without initials.
-def get_full_words(text: str) -> frozenset[str]:
-    return frozenset(word for word in NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
 
 
 # Fill blanks with '' and read every value as text.
@@ -337,6 +313,22 @@ def find_confirmed_people(df: pd.DataFrame) -> pd.Series:
 # Map each filing's sub_id to its donor key.
 def map_donor_keys(filings: pd.DataFrame) -> dict[str, str]:
     return dict(zip(filings["sub_id"], filings["donor_key"], strict=True))
+
+
+# Give each donor their rule's value; stop when two differ.
+def map_rules_to_donors(rules: Iterable[tuple[str, str]], donor_of: dict[str, str], what: str) -> dict[str, str]:
+    found, missing = {}, []
+    for sub_id, value in rules:
+        donor = donor_of.get(sub_id)
+        if not donor:
+            missing.append(sub_id)
+        elif found.setdefault(donor, value) != value:
+            raise ValueError(
+                f"Two {what} rules of one donor differ: {found[donor]!r}, and {value!r} at filing {sub_id}"
+            )
+    if missing:
+        logger.warning("%s %s rules found no filing: %s", len(missing), what, ", ".join(missing[:5]))
+    return found
 
 
 # Return each filing's name as LAST, FIRST, or LAST alone.

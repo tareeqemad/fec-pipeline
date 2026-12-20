@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import logging
 import subprocess
 from itertools import combinations
 from pathlib import Path
@@ -12,7 +13,7 @@ from pandas.api.typing import DataFrameGroupBy
 from fec import common, paths, rules
 from fec.match import keys, proof
 
-logger = common.get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 CHANGES_COLUMNS = ["kind", "donor_key", "name", "column", "before", "after", "filings", "money", "evidence", "reviewed"]
 FILINGS_SHOWN = 10  # sub_ids a report row shows as its evidence
@@ -40,6 +41,7 @@ _REVIEW_INSTRUCTIONS = {
 
 # Compare, write both reports, stop on unreviewed changes.
 def main() -> None:
+    common.set_up_logging()
     arguments = _read_arguments()
     with common.stop_on_value_error():
         identity_rows = rules.read_rule_rows(paths.IDENTITY_RULES)
@@ -133,7 +135,7 @@ def build_report(
 
 # Add each filing's status, from the hold rows, and name.
 def add_status_and_name(cleaned: pd.DataFrame, held_keys: set[str]) -> pd.DataFrame:
-    status = keys.find_held_filings(cleaned, held_keys).map({True: "held", False: "confirmed"})
+    status = keys.name_status(keys.find_held_filings(cleaned, held_keys))
     return cleaned.assign(identity_status=status, contributor_name=common.show_names(cleaned))
 
 

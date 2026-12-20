@@ -49,10 +49,15 @@ def _keys(rows, *identity_rows):
 
 # Return the kinds of the identity proposals of these rows.
 def _proposal_kinds(rows, *identity_rows):
+    return _proposals(rows, *identity_rows)["kind"].tolist()
+
+
+# Return the identity proposals of these rows.
+def _proposals(rows, *identity_rows):
     identity = rule_rows.identity_rules(*identity_rows)
     df, left_apart = phases.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
-    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
+    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)
 
 
 # Return one name filed in two cities of one state.
@@ -92,14 +97,16 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     assert _proposal_kinds(rows, proposed) == ["proposed_merge"]
 
 
-def test_two_proposed_rows_for_one_pair_are_listed_once():
+def test_two_proposed_rows_for_one_pair_are_listed_once_with_both_reasons():
     rows = [
         _row("711", "ROSEN, DAVID", "CARMEL", "IN", "46032", "1 ELM ST"),
         _row("712", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
         _row("713", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
     ]
-    proposed = {"action": "merge_keys", "sub_id_a": "711", "review_status": "proposed", "evidence": "a page"}
-    assert _proposal_kinds(rows, proposed | {"sub_id_b": "712"}, proposed | {"sub_id_b": "713"}) == ["proposed_merge"]
+    proposed = {"action": "merge_keys", "sub_id_a": "711", "review_status": "proposed"}
+    reasons = ({"sub_id_b": "712", "evidence": "a page"}, {"sub_id_b": "713", "evidence": "a gift"})
+    listed = _proposals(rows, *(proposed | reason for reason in reasons))
+    assert listed["evidence"].tolist() == ["a page || a gift"]
 
 
 @pytest.mark.parametrize(
@@ -476,8 +483,8 @@ def test_a_pull_cut_before_the_raw_file_is_rewritten_keeps_the_record_of_replace
     with monkeypatch.context() as cut, pytest.raises(OSError, match="cut"):
         cut.setattr(common, "write_rows_atomic", Mock(side_effect=OSError("cut")))
         pull.drop_replaced("C00000001", 2026, {"9"})
-    assert common.read_rows(paths.REPLACED_FILINGS)[0]["old_sub_id"] == "1"
     pull.drop_replaced("C00000001", 2026, {"9"})
+    assert [row["old_sub_id"] for row in common.read_rows(paths.REPLACED_FILINGS)] == ["1"]
     assert [row["sub_id"] for row in common.read_rows(paths.RAW_FILINGS)] == ["9"]
 
 
@@ -492,8 +499,8 @@ def test_a_filing_the_fec_re_issued_is_not_a_new_place():
 
 
 @pytest.mark.parametrize("firsts", [["SAM J", "SAM K"], ["SAM K", "SAM J"]])
-def test_equally_frequent_name_spellings_keep_the_first_filed(firsts):
-    assert donor_names.choose_donor_name(["SMITH", "SMITH"], firsts) == ("SMITH", firsts[0], "")
+def test_equally_frequent_name_spellings_show_the_first_in_alphabetical_order(firsts):
+    assert donor_names.choose_donor_name(["SMITH", "SMITH"], firsts) == ("SMITH", "SAM J", "")
 
 
 def test_residential_building_is_a_house_but_a_residential_area_is_not():
@@ -544,3 +551,39 @@ def test_an_occupation_row_no_tidied_box_reaches_stops_the_run():
 # A Canadian postal code gives no US ZIP.
 def test_a_zip_with_letters_is_no_zip_and_no_proof():
     assert addresses.get_five_digit_zip("M5V 3L9") == ""
+
+
+def test_two_rules_of_one_donor_that_differ_stop_the_run_and_never_overwrite():
+    donor_of = {"1": "a", "2": "a", "3": "b"}
+    same = common.map_rules_to_donors([("1", "ACME"), ("2", "ACME"), ("3", "ZINC")], donor_of, "test")
+    assert same == {"a": "ACME", "b": "ZINC"}
+    with pytest.raises(ValueError, match="'ACME', and 'ZINC' at filing 2"):
+        common.map_rules_to_donors([("1", "ACME"), ("2", "ZINC")], donor_of, "test")
+
+
+def test_a_retired_filing_takes_the_reviewed_company_then_its_own_then_the_last_earlier():
+    company_names = work.build_company_names([])
+    rules = work.WorkRules(company_names, work.build_occupations(rule_rows.rule_rows("occupations.csv")))
+    df = pd.DataFrame(
+        {
+            "sub_id": list("123456"),
+            "donor_key": ["a", "a", "a", "b", "b", "h"],
+            "entity_type": "INDIVIDUAL",
+            "identity_status": ["confirmed"] * 5 + ["held"],
+            "contribution_receipt_date": pd.to_datetime([f"2026-0{month}-01" for month in (1, 2, 3, 1, 2, 1)]),
+        }
+    )
+    company = pd.Series(["ACME", "", "ZINC", "OLD", "OWN", "HELD CO"])
+    status = pd.Series([None, "retired", "retired", None, "retired", "retired"])
+    reviewed = ({"sub_id": "4", "previous_employer": "REVIEWED"}, {"sub_id": "6", "previous_employer": "REVIEWED"})
+    found = work.find_previous_employers(df, company, status, reviewed, rules)
+    assert found.tolist() == ["", "ACME", "ZINC", "", "REVIEWED", "HELD CO"]
+
+
+def test_a_write_that_fails_leaves_the_file_as_it_was_and_no_temporary_file(tmp_path):
+    path = tmp_path / "file.json"
+    common.write_json_atomic(path, {"a": 1})
+    with pytest.raises(TypeError):
+        common.write_json_atomic(path, {"a": object()})
+    assert path.read_text(encoding="utf-8") == '{"a": 1}'
+    assert [each.name for each in tmp_path.iterdir()] == ["file.json"]
