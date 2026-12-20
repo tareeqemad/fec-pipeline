@@ -98,7 +98,7 @@ RULE_FILES = {
     "address_rules.csv": (
         _ADDRESS_RULE_COLUMNS,
         {
-            "fix": Action(("match_street", "match_state", "street"), _FIX_CASE),
+            "fix": Action(("match_street", "match_state"), _FIX_CASE),
             "left_as_filed": Action(("street", "zip"), _LEFT_AS_FILED_CASE),
             "foreign": Action(("match_sub_id",), ("match_sub_id",)),
         },

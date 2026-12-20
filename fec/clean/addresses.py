@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 import usaddress
 import zipcodes
-from rapidfuzz.distance import OSA
 from scourgify.address_constants import (
     CITY_ABBREVIATIONS,
     DIRECTIONAL_REPLACEMENTS,
@@ -43,17 +42,13 @@ _PO_BOX_RE = re.compile(
     r"^(?:" + "|".join(common.get_ordered_words("po_box_patterns")) + r")(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$"
 )
 _VOWELS = common.get_words("vowels")
+# Filed cities a reviewed row writes as a ZIP city.
+CITY_SPELLINGS = common.get_word_map("city_spellings")
 _CITY_WORD_VOWELS = common.get_words("city_word_vowels")
 _GLUED_LETTER_RE = re.compile("|".join(common.get_ordered_words("glued_letter_patterns")))
 _CARE_OF = "(?:" + "|".join(map(re.escape, common.get_ordered_words("care_of_words"))) + r")\b"
 # A longer city short form drops only vowels.
 LONGEST_SHORT_FORM_DROPPING_CONSONANTS = 4
-# A shorter filed city is not read through a slip.
-SHORTEST_CITY_WITH_A_SLIP = 5
-# A text of fewer letters repeats no place name.
-FEWEST_LETTERS_OF_A_PLACE = 2
-# Shorter text is not read as the place repeated.
-SHORTEST_PLACE_TEXT = 4
 # The place is looked for after this many street words.
 STREET_WORDS_BEFORE_THE_PLACE = 3
 # A state and these digits start a ZIP.
@@ -169,22 +164,8 @@ def standardize_city(city: str, zipcode: str) -> str:
     same_letters = [name for name in names if common.keep_letters(name) == full_letters]
     if same_letters:
         return same_letters[0]
-    shortened = [
-        name
-        for name in names
-        if _is_shortening(full, name)
-        or (" " in name and len(full) >= common.SHORTEST_INITIALS and common.get_initials(name) == full)
-    ]
-    if shortened:
-        return max(shortened, key=len)
-    allowed = common.count_allowed_slips(len(full_letters))
-    slipped = [
-        name
-        for name in names
-        if len(full_letters) >= SHORTEST_CITY_WITH_A_SLIP
-        and OSA.distance(common.keep_letters(name), full_letters) <= allowed
-    ]
-    return slipped[0] if len(slipped) == 1 else full
+    reviewed = CITY_SPELLINGS.get(full, "")
+    return reviewed if reviewed in names else full
 
 
 def _spell_out_city(city: str) -> str:
@@ -267,18 +248,7 @@ def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:
     rest = " ".join(text_words)
     if not rest:
         return bool(re.sub(r"[#\d ]", "", text))
-    letters = common.keep_letters(rest)
-    if len(letters) < FEWEST_LETTERS_OF_A_PLACE:
-        return False
-    if common.keep_letters(city).startswith(letters) or common.get_initials(city) == rest:
-        return True
-    if len(rest) < SHORTEST_PLACE_TEXT:
-        return False
-    for name in (city, *_get_zip_city_names(zipcode)):
-        cut_word = any(word.startswith(rest) for word in name.split())
-        if cut_word or name.endswith(rest) or common.keep_letters(name).startswith(letters):
-            return True
-    return False
+    return common.keep_letters(rest) == common.keep_letters(city)
 
 
 def _is_unit_with_id(text: str, state: str, zipcode: str) -> bool:
@@ -302,16 +272,9 @@ def _get_zip_city_names(zipcode: str) -> frozenset[str]:
 def _drop_place_after_street(line: str, city: str, state: str, zipcode: str) -> list[str]:
     """Drop the city or state written after the street."""
     street_words = _strip_punctuation(line).split()
-    if len(city) < SHORTEST_PLACE_TEXT:
-        return street_words
-    place = f"{city} {state} {zipcode}"
-    last_piece = _strip_punctuation(re.split(r"[.,;]", line)[-1])
+    places = {city, f"{city} {state}", f"{city} {state} {zipcode}", f"{city} {zipcode}"}
     for place_start in range(STREET_WORDS_BEFORE_THE_PLACE, len(street_words)):
-        tail = " ".join(street_words[place_start:])
-        if len(tail) < SHORTEST_PLACE_TEXT or not (place.startswith(tail) or f"{city} {zipcode}".startswith(tail)):
-            continue
-        after_type = street_words[place_start - 1] in STREET_TYPE_ABBREVIATIONS
-        if len(tail) >= len(city) or (after_type and (" " in tail or tail == last_piece)):
+        if city and " ".join(street_words[place_start:]) in places:
             return street_words[:place_start]
     return street_words
 

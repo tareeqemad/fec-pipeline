@@ -395,9 +395,10 @@ official pages.
   of the rows does not matter and no row is written against another row's result. A row with `match_sub_id`
   names that filing alone; two rows that write one cell of one filing stop the run; a row that matches nothing
   or changes no cell is logged. A second street line is a unit when it starts with a unit word (FL 4 is a floor,
-  in Florida too); a line that repeats the place or names who receives the mail (C/O, ATTN) and a placeholder
+  in Florida too); a line that is the filed city or state, word for word (2026-12-20: a cut place such as TEAN NJ is a reviewed row), or names who receives the mail (C/O, ATTN) and a placeholder
   (NONE, HOME) are emptied; anything else stays as filed, and only a reviewed row (`unit` `[CLEAR]`) empties it.
-  "Is this city in this ZIP" is `is_city_in_zip` in `fec/clean/addresses.py`, the one definition. The state is
+  A filed city is read as a USPS city of its ZIP only when its letters are that city's, or a `city_spellings` row of
+  `words.csv` writes it so (PBG, STAMFOTD; 2026-12-20): no slip, initial or shortening is read in code. "Is this city in this ZIP" is `is_city_in_zip` in `fec/clean/addresses.py`, the one definition. The state is
   settled against the ZIP inside `standardize_address`, before the rules (2026-12-16, branch 35): a ZIP of another
   state gives its state when the city is in it, else the ZIP is cleared; a rule then has the last word, and
   matches the settled state and ZIP. The cleaned file holds five-digit ZIPs only (a quality gate), so no later
