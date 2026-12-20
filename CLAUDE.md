@@ -64,7 +64,7 @@ display capitals (`display_case.get_display_case`, at insert), with its reason i
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
 `contributor_name` are working columns inside `clean.py` only (branch 34); a report or `changes.py` that shows a name writes it from the two name boxes
-(`common.show_names`), and `geocode.py`, `changes.py` and the loader know a held filing by its key (`keys.find_held_keys`, from
+(`common.show_names`), and `geocode.py` and `changes.py` know a held filing by its key (`keys.find_held_keys`, from
 the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
@@ -352,12 +352,13 @@ official pages.
   `donor_name` row of `identity_rules.csv` (JOEL and YOEL, DAVID and J DAVID, a name filed once): one row
   per donor, named by one of their filings (`anchor_sub_id`), later filings included. A donor has one name, always
   (the owner, 2026-12-16, branch 35): forms the code does not join show the form filed most (a tie: the longer,
-  then the first in alphabetical order), and the loader stops on a confirmed donor with two names instead of
+  then the first in alphabetical order), and a quality gate stops on a donor with two names instead of
   choosing. The 12 donors that kept a fuller form filed once or twice were read against their filings to every
   committee (FEC API, 2026-12-16): all 12 are one person each, so no row was needed and none was held (84
   held filings, as before)
-  (`docs/decisions.md`, "Branch 35"). Held filings keep what they say; a hold group is loaded under its latest
-  filing's name.
+  (`docs/decisions.md`, "Branch 35"). A hold group shows its latest
+  filing's name on all its filings (2026-12-20, `name_hold_groups`), written by `clean.py`; the filed name stays in the
+  raw file.
 - A filing under a network's name (POLITICAL NETWORK, LA VALLEY) is a person's only when the receiving
   committee's record of the earmark names that person, or, with no earmark to read, when it carries a street, an
   employer and an occupation that person files, at a house where only that person files that work; otherwise it

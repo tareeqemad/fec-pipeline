@@ -333,15 +333,12 @@ def test_a_split_is_reviewed_only_when_every_side_is_kept_apart():
     assert changes.is_split_reviewed(after.groupby("donor_key"), ["1", "2", "3"], identity) == changes.NOT_REVIEWED
 
 
-def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
+def test_the_load_stops_when_the_totals_differ():
     df = pd.DataFrame(
         {
             "committee_id": pd.array([1, 1, 2], dtype="Int64"),
             "two_year_transaction_period": [2024, 2024, 2026],
             "contribution_receipt_amount": [10.5, 4.5, 100.0],
-            "donor_key": ["a", "b", "b"],
-            "contributor_first_name": ["JO", "JAN", "JANE"],
-            "contributor_last_name": ["DOE", "DOE", "DOE"],
         }
     )
     cursor = Mock(spec_set=["execute", "fetchall"])
@@ -351,9 +348,25 @@ def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
     cursor.fetchall.return_value = totals[:1]
     with pytest.raises(RuntimeError, match="differ from the cleaned file"):
         load.check_loaded_totals(cursor, df)
-    load.check_donor_names(df, {"b"})
-    with pytest.raises(ValueError, match="1 donors are shown under two names, the first b"):
-        load.check_donor_names(df, set())
+
+
+def test_a_hold_group_takes_its_latest_filings_name_and_two_names_break_a_gate():
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3"],
+            "donor_key": ["a", "b", "b"],
+            "identity_status": ["confirmed", "held", "held"],
+            "contribution_receipt_date": pd.to_datetime(["2026-01-01", "2026-03-01", "2026-02-01"]),
+            "contributor_first_name": ["JO", "JAN", "JANE"],
+            "contributor_last_name": ["DOE", "DOE", "DOE"],
+            "contributor_name": ["DOE, JO", "DOE, JAN", "DOE, JANE"],
+        }
+    )
+    two_names = dict(gates.CHECKS)["every donor is shown under one name"]
+    assert two_names(df).tolist() == [False, True, True]
+    donor_names.name_hold_groups(df)
+    assert df["contributor_name"].tolist() == ["DOE, JO", "DOE, JAN", "DOE, JAN"]
+    assert not two_names(df).any()
 
 
 # Return one FEC API result for this sub_id.
@@ -440,7 +453,7 @@ def test_a_quick_pull_stops_past_the_last_saved_date_and_compares_the_counts(
 def test_a_filing_with_no_name_stops_at_a_gate():
     nameless = _row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": None}
     df = pd.DataFrame([_row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
-    df["previous_employer"] = None
+    df["previous_employer"], df["donor_key"] = None, ["a", "b"]
     assert gates.run_quality_gates(df) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
 
 

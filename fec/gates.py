@@ -63,6 +63,12 @@ def _find_bad_names(df: pd.DataFrame) -> pd.Series:
     return full_names.str.contains(r"[`;\[\]@]")
 
 
+# Find donors shown under two names.
+def _find_two_names(df: pd.DataFrame) -> pd.Series:
+    shown = df[["donor_key", "contributor_first_name", "contributor_last_name"]].drop_duplicates()
+    return df["donor_key"].isin(shown.loc[shown["donor_key"].duplicated(), "donor_key"])
+
+
 # Find employers that are a work status.
 def _find_bad_employers(df: pd.DataFrame) -> pd.Series:
     no_company = (common.STATUS_WORDS | common.MISSING_VALUES) - {""}
@@ -84,6 +90,7 @@ CHECKS = (
     ("the recipient is a committee of data/reference/committees.csv", _find_bad_committees),
     ("no name holds ` ; [ ] or @", _find_bad_names),
     ("every filing has a last name", lambda df: common.strip_text(df["contributor_last_name"]).eq("")),
+    ("every donor is shown under one name", _find_two_names),
     ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
     ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
     ("an employer or previous employer is not a work status or no answer", _find_bad_employers),

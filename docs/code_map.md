@@ -37,7 +37,7 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | addresses | `addresses.clean_addresses` (`fec/clean/addresses.py`) | Each filing alone, in this order: `mark_abroad` (filings abroad are left out of the rest), `clear_non_street`, `standardize_addresses` (USPS form, ZIP5, state and ZIP: `standardize_address`, `standardize_street`, `standardize_city`), `apply_address_rules` (rows of `address_rules.csv`) |
 | work | `work.read_work` (`fec/clean/work.py`) | Each box looked up in `occupations.csv` and `employer_rules.csv` (`read_filing_work`, `read_box`) |
 | match | `phases.identify_donors` (`fec/match/phases.py`) | Holds (`keys.find_held_groups`), profiles (`proof.build_profiles`), candidate pairs (`find_candidate_pairs`), joins on proof (`proof.rank_proof`, strongest first), reviewed merges, earlier keys (`keys.keep_earlier_keys`), checks (`keys.check_donors`) |
-| by donor | `pipeline._align_donors` | `donor_names.name_donors` (the shown name, `choose_donor_name`), `addresses.align_donor_addresses` (one spelling per house). Here a held filing becomes a donor of its own: the pass groups by `donor_key` for a confirmed filing and by `donor_key|sub_id` for a held one, because the filings of one hold group (one joint name) are not proven to be one person's, so no name, company or address of one may be written on another |
+| by donor | `pipeline._align_donors` | `donor_names.name_donors` (the shown name, `choose_donor_name`), `donor_names.name_hold_groups` (a hold group shows its latest filing's name), `addresses.align_donor_addresses` (one spelling per house). Here a held filing becomes a donor of its own: the pass groups by `donor_key` for a confirmed filing and by `donor_key|sub_id` for a held one, because the filings of one hold group (one joint name) are not proven to be one person's, so no name, company or address of one may be written on another |
 | employers | `work.resolve_employers` | A donor's own company rows, the donor rows (`_apply_donor_rows`), `employer_status` (what the filing states: retired, not_employed, self_employed, else empty), a retired filing's company to `previous_employer` (`find_previous_employers`) |
 | gates | `gates.run_quality_gates` (`fec/gates.py`) | The list `CHECKS`; a failed gate stops the run and keeps the old file |
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` only: `identity_status`, `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`offices.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
@@ -49,7 +49,7 @@ two sides of cleaned filings, for `changes.py`),
 `share_a_full_name`, the identity proposals, `collect_proof` for `changes.py`), `fec/match/phases.py` (the name
 phases and the joins; `identify_donors` gives a held filing the status `held` and its hold key),
 `fec/match/keys.py` (`IdentityRules`, held filings and their keys (`find_held_groups`; `find_held_keys`, the keys
-the `hold` and `hold_address` rows give, and `find_held_filings`, which `geocode.py`, `changes.py` and the loader
+the `hold` and `hold_address` rows give, and `find_held_filings`, which `geocode.py` and `changes.py`
 read without building the other identity rules), keys, `separate` rows (`build_name_places`), `check_donors`), `fec/match/donor_names.py` (one shown
 name per donor; `choose_donor_name` also notes the first names no row links, `list_unlinked_first_names`, which
 `reports.list_name_forms` writes to `name_forms.csv`).
@@ -86,9 +86,8 @@ then `stop_on_unreviewed` exits 1 on a join or split with no reviewed row.
 
 ## 4. `loader.py` (`fec/database/load.py`): cleaned file to PostgreSQL
 
-`main` stops unless given `--reset`, reads and checks the input (`read_load_input`: the rows of `identity_rules.csv`,
-for the held keys; the same `gates.run_quality_gates`,
-`check_donor_names`, `check_leadership`), connects (`get_db_config`; the roles `DATABASE_OWNER` and
+`main` stops unless given `--reset`, reads and checks the input (`read_load_input`: the
+same `gates.run_quality_gates`, `check_leadership`; no rule file), connects (`get_db_config`; the roles `DATABASE_OWNER` and
 `DATABASE_READER` are constants of `load.py`), checks the roles and extensions (`check_reader_role`,
 `check_extensions`), then in one transaction (`_reload_tables`): `reset_schema`, `create_schema`
 (`fec/database/schema.sql`), the tables (`fec/database/tables.py`: `load_categories_and_committees`, `load_donors`, `load_addresses`,
