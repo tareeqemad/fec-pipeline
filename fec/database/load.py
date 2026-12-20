@@ -28,8 +28,8 @@ OBJECTS_SQL = """
 """
 
 
+# Reset and reload the database from the cleaned CSV.
 def main() -> None:
-    """Reset and reload the database from the cleaned CSV."""
     total_start = time.perf_counter()
     _require_reset_flag()
     with common.stop_on_value_error(logger):
@@ -57,8 +57,8 @@ def main() -> None:
     logger.info("Completed in %s.", common.get_elapsed_text(total_start))
 
 
+# Build PostgreSQL connection settings from the environment.
 def get_db_config() -> dict:
-    """Build PostgreSQL connection settings from the environment."""
     return {
         "host": common.get_env("PG_HOST", "localhost"),
         "port": int(common.get_env("PG_PORT", "5432")),
@@ -68,16 +68,16 @@ def get_db_config() -> dict:
     }
 
 
+# Stop unless the command was given --reset.
 def _require_reset_flag() -> None:
-    """Stop unless the command was given --reset."""
     parser = argparse.ArgumentParser(description="Load FEC data into normalized PostgreSQL")
     parser.add_argument("--reset", action="store_true", help="Drop all objects & reload")
     if not parser.parse_args().reset:
         parser.error("use --reset to reload the database")
 
 
+# Read and check the cleaned filings, offices and leadership.
 def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Read and check the cleaned filings, offices and leadership."""
     for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.LEADERSHIP):
         if not path.exists():
             raise ValueError(f"{path} not found; run the pipeline first")
@@ -86,7 +86,7 @@ def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     issues = gates.run_quality_gates(df)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    check_one_name_per_donor(df, keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES)))
+    check_donor_names(df, keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES)))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
@@ -94,8 +94,8 @@ def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return df, offices, people
 
 
-def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
-    """Stop on a donor shown under two names."""
+# Stop on a donor shown under two names.
+def check_donor_names(df: pd.DataFrame, held_keys: set[str]) -> None:
     shown = df[["donor_key", "contributor_first_name", "contributor_last_name"]].drop_duplicates()
     confirmed = ~keys.find_held_filings(shown, held_keys)
     two = sorted(set(shown.loc[shown["donor_key"].duplicated() & confirmed, "donor_key"]))
@@ -103,8 +103,8 @@ def check_one_name_per_donor(df: pd.DataFrame, held_keys: set[str]) -> None:
         raise ValueError(f"{len(two)} donors are shown under two names, the first {', '.join(two[:5])}")
 
 
+# Stop on a leadership.csv row that breaks a check.
 def check_leadership(people: pd.DataFrame) -> None:
-    """Stop on a leadership.csv row that breaks a check."""
     names = people["first_name"] + " " + people["last_name"]
     leader = people["is_leader"]
     accomplice = people["is_key_accomplice"]
@@ -121,8 +121,8 @@ def check_leadership(people: pd.DataFrame) -> None:
         raise ValueError("leadership.csv: " + "; ".join(issues))
 
 
+# Rebuild the schema and load every table.
 def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) -> None:
-    """Rebuild the schema and load every table."""
     logger.info("[1/5] Checking database")
     check_reader_role(cursor)
     check_extensions(cursor)
@@ -150,8 +150,8 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people:
     grant_read_access(cursor)
 
 
+# Require a reader login without admin rights or inherited roles.
 def check_reader_role(cursor: Any) -> None:
-    """Require a reader login without admin rights or inherited roles."""
     cursor.execute(
         """
         SELECT
@@ -171,8 +171,8 @@ def check_reader_role(cursor: Any) -> None:
         raise RuntimeError(f"{DATABASE_READER} must not inherit another role")
 
 
+# Require the extensions the schema uses.
 def check_extensions(cursor: Any) -> None:
-    """Require the extensions the schema uses."""
     cursor.execute("SELECT extname FROM pg_extension")
     present = {row[0] for row in cursor.fetchall()}
     missing = [extension for extension in REQUIRED_EXTENSIONS if extension not in present]
@@ -185,8 +185,8 @@ def check_extensions(cursor: Any) -> None:
         )
 
 
+# Drop every public table and view.
 def reset_schema(cursor: Any) -> None:
-    """Drop every public table and view."""
     cursor.execute("SELECT current_user")
     current_user = cursor.fetchone()[0]
     if current_user != DATABASE_OWNER:
@@ -197,13 +197,13 @@ def reset_schema(cursor: Any) -> None:
         cursor.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cursor)} CASCADE")
 
 
+# Run schema.sql on the emptied database.
 def create_schema(cursor: Any) -> None:
-    """Run schema.sql on the emptied database."""
     cursor.execute(paths.DATABASE_SCHEMA.read_text(encoding="utf-8"))
 
 
+# Stop unless counts and sums per committee and cycle match.
 def check_loaded_totals(cursor: Any, df: pd.DataFrame) -> None:
-    """Stop unless counts and sums per committee and cycle match."""
     cursor.execute(
         "SELECT committee_id, election_cycle, count(*), sum(amount) FROM contributions GROUP BY 1, 2 ORDER BY 1, 2"
     )
@@ -216,15 +216,15 @@ def check_loaded_totals(cursor: Any, df: pd.DataFrame) -> None:
         raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")
 
 
+# Update the table statistics and fill the cached donor profiles.
 def refresh_donor_profiles(cursor: Any) -> None:
-    """Update the table statistics and fill the cached donor profiles."""
     cursor.execute("ANALYZE")
     cursor.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
     cursor.execute("ANALYZE mv_donor_profile")
 
 
+# Give the reader login SELECT on every table.
 def grant_read_access(cursor: Any) -> None:
-    """Give the reader login SELECT on every table."""
     for statement in (
         "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC",
         f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_READER}",

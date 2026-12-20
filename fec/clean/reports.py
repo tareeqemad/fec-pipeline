@@ -51,6 +51,7 @@ PROPOSAL_COLUMNS = [
 ]
 
 
+# Write each report and log its row count.
 def write_reports(
     output: pd.DataFrame,
     left_apart: list,
@@ -58,7 +59,6 @@ def write_reports(
     company_names: work.CompanyNames,
     proposed_merges: tuple[dict, ...],
 ) -> None:
-    """Write each report and log its row count."""
     reports = (
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
         (
@@ -79,8 +79,8 @@ def write_reports(
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
 
 
+# List occupations without a category row, most money first.
 def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
-    """List occupations without a category row, most money first."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     occupation = common.fill_text(people["contributor_occupation"])
     shown_otherwise = people["_occupation_text"][people["_occupation_text"].ne(occupation)]
@@ -93,22 +93,22 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     return report.reset_index().sort_values(["amount", "contributor_occupation"], ascending=[False, True])
 
 
+# List employer name pairs that may be one company.
 def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_names: work.CompanyNames) -> pd.DataFrame:
-    """List employer name pairs that may be one company."""
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
     everyone = _count_employer_filings(people)
-    cut = _find_employers_cut_at_the_limit(people, raw)
+    cut = _find_cut_employers(people, raw)
     rows = []
-    by_form = everyone.index.to_series().groupby(everyone.index.map(work.get_employer_key_without_legal_form))
+    by_form = everyone.index.to_series().groupby(everyone.index.map(work.get_bare_employer_key))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
-            if not work.are_names_kept_apart(name, other, company_names):
+            if not work.are_kept_apart(name, other, company_names):
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
     donors = confirmed.groupby("donor_key")
     a_filing = donors["sub_id"].min()
-    for donor, name, other, kind in work.find_donor_spelling_pairs(output, company_names):
+    for donor, name, other, kind in work.find_spelling_pairs(output, company_names):
         own = _count_employer_filings(donors.get_group(donor))
         pair = _build_pair_row(name, other, own, everyone, cut, company_names)
         rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": a_filing[donor]})
@@ -116,8 +116,8 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
 
 
+# Count each employer's filings, dates and donors.
 def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
-    """Count each employer's filings, dates and donors."""
     dates = people["contribution_receipt_date"].astype(str)
     named = people.assign(date=dates)
     return named.groupby("contributor_employer").agg(
@@ -125,35 +125,35 @@ def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def _find_employers_cut_at_the_limit(output: pd.DataFrame, raw: pd.DataFrame) -> set:
-    """Return the employers filed at the FEC's length limit."""
+# Return the employers filed at the FEC's length limit.
+def _find_cut_employers(output: pd.DataFrame, raw: pd.DataFrame) -> set:
     filed = common.fill_text(raw.set_index("sub_id")["contributor_employer"])
     long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
     return set(output.loc[output["sub_id"].isin(long_enough.index), "contributor_employer"].dropna())
 
 
+# Return one row of the employer spellings report.
 def _build_pair_row(
     name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set, company_names: work.CompanyNames
 ) -> dict:
-    """Return one row of the employer spellings report."""
     row = {"name_a": name, "name_b": other}
     for side, text in (("a", name), ("b", other)):
         row[f"filings_{side}"] = own.at[text, "filings"]
         row[f"first_{side}"] = own.at[text, "first"]
         row[f"last_{side}"] = own.at[text, "last"]
         row[f"donors_{side}"] = everyone.at[text, "donors"]
-        row[f"reviewed_{side}"] = work.find_reviewed_employer_name(text, company_names) or ""
+        row[f"reviewed_{side}"] = work.find_reviewed_name(text, company_names) or ""
     row["cut_at_38"] = " ".join(side for side, text in (("a", name), ("b", other)) if text in cut)
     return row
 
 
+# Return the rows of identity_proposals.csv.
 def list_identity_proposals(
     cleaned: pd.DataFrame,
     left_apart: list[tuple[str, str, str, str]],
     geocode_cache: dict,
     proposed_merges: tuple[dict, ...],
 ) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv."""
     people = cleaned[common.find_confirmed_people(cleaned)]
     people["_address_key"] = common.make_address_keys(people)
     points = {
@@ -179,10 +179,10 @@ def list_identity_proposals(
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
 
+# Return one row of the identity proposals.
 def _build_proposal_row(
     kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict, evidence: str = "", source: str = ""
 ) -> dict:
-    """Return one row of the identity proposals."""
     row = {"kind": kind, "evidence": evidence, "source": source}
     homes = []
     for side, filings in (("a", side_a), ("b", side_b)):
@@ -202,8 +202,8 @@ def _build_proposal_row(
     return row
 
 
+# List donors filing unlinked first names, most money first.
 def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
-    """List donors filing unlinked first names, most money first."""
     listed = matched[matched["_first_name_forms"].ne("")]
     listed = listed.assign(shown_name=common.show_names(listed))
     report = (

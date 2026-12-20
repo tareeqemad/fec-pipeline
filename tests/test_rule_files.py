@@ -63,8 +63,8 @@ WHOLE_ROWS = {
 }
 
 
+# Return a rule row with every cell its action needs.
 def _whole(name: str, row: dict) -> dict:
-    """Return a rule row with every cell its action needs."""
     needs_review = name == "identity_rules.csv" and row["action"] != "name_fix"
     return (rule_rows.REVIEWED if needs_review else {}) | row | {"source": "test"}
 

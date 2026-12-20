@@ -48,15 +48,15 @@ _CITY_WORD_VOWELS = common.get_words("city_word_vowels")
 _GLUED_LETTER_RE = re.compile("|".join(common.get_ordered_words("glued_letter_patterns")))
 _CARE_OF = "(?:" + "|".join(map(re.escape, common.get_ordered_words("care_of_words"))) + r")\b"
 # A longer city short form drops only vowels.
-LONGEST_SHORT_FORM_DROPPING_CONSONANTS = 4
+LONGEST_SHORT_FORM = 4
 # The place is looked for after this many street words.
-STREET_WORDS_BEFORE_THE_PLACE = 3
+MIN_STREET_WORDS = 3
 # A state and these digits start a ZIP.
 SHORTEST_ZIP_START = 3
 # ZIPs below this one are not assigned.
 LOWEST_ZIP = "00501"
 # A street box naming the donor is cleared.
-SHORTEST_NAME_IN_A_STREET_BOX = 3
+SHORTEST_STREET_NAME = 3
 
 # The text columns a fix row matches, read in capitals.
 MATCH_TEXT = ("match_street", "match_state", "match_zip", "match_unit")
@@ -73,15 +73,14 @@ _FLOOR_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("floor_words
 _BUILDING_RE = re.compile(r"\b(?:" + "|".join(common.get_ordered_words("building_words")) + r")\b\.?")
 
 
+# The street and unit one filed line holds.
 class Line(NamedTuple):
-    """The street and unit one filed line holds."""
-
     street: str
     unit: str
 
 
+# Read the fix rows of address_rules.csv.
 def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
-    """Read the fix rows of address_rules.csv."""
     fixes = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source", "where"], dtype=object)
     for column in MATCH_TEXT:
         fixes[column] = fixes[column].str.upper()
@@ -91,8 +90,8 @@ def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
     return fixes
 
 
+# Mark filings abroad, then clean every US address.
 def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.DataFrame:
-    """Mark filings abroad, then clean every US address."""
     abroad = mark_abroad(df, abroad_filings)
     home = df.loc[~abroad]
     clear_non_street(home)
@@ -101,16 +100,16 @@ def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, abroad_filing
     return pd.concat([home, df.loc[abroad]]).loc[df.index]
 
 
+# Give filings abroad the state ZZ and no ZIP.
 def mark_abroad(df: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.Series:
-    """Give filings abroad the state ZZ and no ZIP."""
     abroad = common.is_abroad(df) | df["sub_id"].isin(abroad_filings)
     df.loc[abroad, "contributor_state"] = common.ABROAD_STATE_CODE
     df["contributor_zip"] = df["contributor_zip"].mask(abroad).astype("str")
     return abroad
 
 
+# Rewrite every address in its standard form.
 def standardize_addresses(df: pd.DataFrame) -> None:
-    """Rewrite every address in its standard form."""
     filed = df[list(common.ADDRESS_COLUMNS)].apply(common.uppercase_series)
     distinct = filed.drop_duplicates()
     standard = {address: standardize_address(*address) for address in distinct.itertuples(index=False, name=None)}
@@ -119,8 +118,8 @@ def standardize_addresses(df: pd.DataFrame) -> None:
         df.loc[:, column] = after[position].replace("", np.nan)
 
 
+# Return the standard street, city, state and ZIP5.
 def standardize_address(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
-    """Return the standard street, city, state and ZIP5."""
     five = get_five_digit_zip(zipcode)
     town = standardize_city(city, five)
     zip_state = look_up_zip(five)[0]
@@ -132,21 +131,21 @@ def standardize_address(street_1: str, street_2: str, city: str, state: str, zip
     return (*standardize_street(street_1, street_2, town, state, five), town, state, five)
 
 
+# Return an office's standard address; abroad keeps its postal code.
 def standardize_office_address(street: str, city: str, state: str, zipcode: str) -> tuple[str, ...]:
-    """Return an office's standard address; abroad keeps its postal code."""
     if state in common.US_STATES:
         return standardize_address(street, "", city, state, zipcode)
     town = _spell_out_city(city)
     return (*standardize_street(street, "", town, state, ""), town, state, zipcode)
 
 
+# Replace periods, commas and semicolons with single spaces.
 def _strip_punctuation(text: str) -> str:
-    """Replace periods, commas and semicolons with single spaces."""
     return re.sub(r"\s+", " ", re.sub(r"[.,;]", " ", text)).strip()
 
 
+# Return a filed ZIP's five digits, or empty if unassigned.
 def get_five_digit_zip(zipcode: str) -> str:
-    """Return a filed ZIP's five digits, or empty if unassigned."""
     if re.search(r"[A-Za-z]", zipcode):
         return ""
     digits = re.sub(r"\D", "", zipcode)
@@ -154,8 +153,8 @@ def get_five_digit_zip(zipcode: str) -> str:
     return five if five >= LOWEST_ZIP else ""
 
 
+# Return the city in full, read through its ZIP.
 def standardize_city(city: str, zipcode: str) -> str:
-    """Return the city in full, read through its ZIP."""
     full = _spell_out_city(city)
     names = _find_full_zip_names(zipcode)
     full_letters = common.keep_letters(full)
@@ -166,16 +165,16 @@ def standardize_city(city: str, zipcode: str) -> str:
     return reviewed if reviewed in names else full
 
 
+# Write a city's short words in full.
 def _spell_out_city(city: str) -> str:
-    """Write a city's short words in full."""
     city_words = [CITY_ABBREVIATIONS.get(word, word) for word in _strip_punctuation(city).split()]
     if len(city_words) > 1 and not set(city_words[-1]) & _CITY_WORD_VOWELS:
         city_words[-1] = LONGHAND_STREET_TYPES.get(city_words[-1], city_words[-1])
     return " ".join(city_words)
 
 
+# Return the full city names USPS gives a ZIP.
 def _find_full_zip_names(zipcode: str) -> list[str]:
-    """Return the full city names USPS gives a ZIP."""
     listed = [_spell_out_city(name) for name in look_up_zip(zipcode)[1] if set(name.split()[-1]) & _CITY_WORD_VOWELS]
     full_names = (
         name
@@ -185,16 +184,16 @@ def _find_full_zip_names(zipcode: str) -> list[str]:
     return list(dict.fromkeys(full_names))
 
 
+# Return a ZIP's state and its USPS cities.
 @cache
 def look_up_zip(zipcode: str) -> tuple[str, tuple[str, ...]]:
-    """Return a ZIP's state and its USPS cities."""
     found = zipcodes.matching(zipcode) if len(zipcode) == 5 and zipcode.isdigit() else []
     names = [name.upper() for record in found for name in (record["city"], *record.get("acceptable_cities", []))]
     return (found[0]["state"] if found else ""), tuple(dict.fromkeys(names))
 
 
+# Say whether one city name shortens another.
 def _is_shortening(short: str, full: str) -> bool:
-    """Say whether one city name shortens another."""
     words, full_words = short.split(), full.split()
     if len(words) != len(full_words) or short == full:
         return False
@@ -202,13 +201,13 @@ def _is_shortening(short: str, full: str) -> bool:
         letters = iter(whole)
         if word[0] != whole[0] or not all(char in letters for char in word):
             return False
-        if len(word) > LONGEST_SHORT_FORM_DROPPING_CONSONANTS and set(whole) - set(word) - _VOWELS:
+        if len(word) > LONGEST_SHORT_FORM and set(whole) - set(word) - _VOWELS:
             return False
     return True
 
 
+# Return the two street lines in standard form.
 def standardize_street(street_1: str, street_2: str, city: str, state: str, zipcode: str) -> tuple[str, str]:
-    """Return the two street lines in standard form."""
     if street_2 and city and _repeats_the_place(_strip_punctuation(street_2), city, state, zipcode):
         street_2 = ""
     street_words = _drop_place_after_street(street_1, city, state, zipcode)
@@ -221,25 +220,25 @@ def standardize_street(street_1: str, street_2: str, city: str, state: str, zipc
     if first is None and second is not None and second.street and re.match(_CARE_OF, street_1):
         return second
     one = first if first is not None else Line(street_1, "")
-    two = second if second is not None else _read_unnamed_second_line(street_2)
+    two = second if second is not None else _read_second_line(street_2)
     return _combine_lines(one, two)
 
 
+# Keep distinct streets and remove repeated units.
 def _combine_lines(one: Line, two: Line) -> tuple[str, str]:
-    """Keep distinct streets and remove repeated units."""
     if one.street and two.street and one.street != two.street:
         return one.street, " ".join(filter(None, (one.unit, two.street, two.unit)))
     units = dict.fromkeys((one.unit, two.unit))
     return one.street or two.street, " ".join(filter(None, units))
 
 
+# Say whether a text holds a unit word.
 def _has_unit_word(text: str) -> bool:
-    """Say whether a text holds a unit word."""
     return any(word in _UNIT_TYPES for word in _strip_punctuation(text).replace("#", " # ").split())
 
 
+# Say whether a text only repeats the city or state.
 def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:
-    """Say whether a text only repeats the city or state."""
     if _is_unit_with_id(text, state, zipcode):
         return False
     text_words = [word for word in re.sub(r"[#\d]", " ", text).split() if word not in _COUNTRY_WORDS and word != state]
@@ -249,8 +248,8 @@ def _repeats_the_place(text: str, city: str, state: str, zipcode: str) -> bool:
     return common.keep_letters(rest) == common.keep_letters(city)
 
 
+# Say whether a text is a unit with its id.
 def _is_unit_with_id(text: str, state: str, zipcode: str) -> bool:
-    """Say whether a text is a unit with its id."""
     text_words = text.split()
     if len(text_words) != 2 or text_words[0] not in _UNIT_TYPES or text_words[0] == "#":
         return False
@@ -261,25 +260,25 @@ def _is_unit_with_id(text: str, state: str, zipcode: str) -> bool:
     )
 
 
+# Return the standard city names of a ZIP.
 @cache
 def _get_zip_city_names(zipcode: str) -> frozenset[str]:
-    """Return the standard city names of a ZIP."""
     return frozenset(standardize_city(name, zipcode) for name in look_up_zip(zipcode)[1])
 
 
+# Drop the city or state written after the street.
 def _drop_place_after_street(line: str, city: str, state: str, zipcode: str) -> list[str]:
-    """Drop the city or state written after the street."""
     street_words = _strip_punctuation(line).split()
     places = {city, f"{city} {state}", f"{city} {state} {zipcode}", f"{city} {zipcode}"}
-    for place_start in range(STREET_WORDS_BEFORE_THE_PLACE, len(street_words)):
+    for place_start in range(MIN_STREET_WORDS, len(street_words)):
         if city and " ".join(street_words[place_start:]) in places:
             return street_words[:place_start]
     return street_words
 
 
+# Return the street and unit of one filed line.
 @cache
 def parse_line(line: str) -> Line | None:
-    """Return the street and unit of one filed line."""
     text = _strip_punctuation(line)
     if "@" in text:
         return Line("", "")
@@ -304,8 +303,8 @@ def parse_line(line: str) -> Line | None:
     return Line(street, unit) if street or unit else None
 
 
+# Drop a mail recipient and repeated place from a line.
 def _strip_line_extras(text: str) -> str:
-    """Drop a mail recipient and repeated place from a line."""
     text = re.sub(rf"^{_CARE_OF}\D*(?=\d+ \S)", "", text)
     text = re.sub(rf"^(\d+)(?!{common.ORDINAL_ENDING}\b)([A-Z]{{3,}})\b", r"\1 \2", text)
     text = re.sub(rf"^({_UNIT_FIRST} [\w-]+) (\d+ [A-Z].*)$", r"\2 \1", text)
@@ -314,8 +313,8 @@ def _strip_line_extras(text: str) -> str:
     return text
 
 
+# Return where the street words end.
 def _find_street_end(tagged: list[tuple[str, str]]) -> int:
-    """Return where the street words end."""
     unit_starts = [i for i, (_, label) in enumerate(tagged) if label.startswith(("Occupancy", "Subaddress"))]
     cut = unit_starts[0] if unit_starts else len(tagged)
     if not cut or cut == len(tagged) or not tagged[cut][1].endswith("Identifier"):
@@ -330,8 +329,8 @@ def _find_street_end(tagged: list[tuple[str, str]]) -> int:
     return cut + 1
 
 
+# Write the street from parsed words, or None.
 def _build_street(tagged: list[tuple[str, str]]) -> str | None:
-    """Write the street from parsed words, or None."""
     labels = ["StreetName" if label == "StreetNameNumber" else label for _, label in tagged]
     if any(not label.startswith(("AddressNumber", "StreetName")) for label in labels):
         return None
@@ -349,8 +348,8 @@ def _build_street(tagged: list[tuple[str, str]]) -> str | None:
     return " ".join(words)
 
 
+# Normalize one street word according to its neighbors.
 def _street_word(word: str, labels: list[str], i: int, shorten_direction: bool) -> str:
-    """Normalize one street word according to its neighbors."""
     label = labels[i]
     if label == "AddressNumber":
         return _NUMBERS.get(word, word)
@@ -372,15 +371,15 @@ def _street_word(word: str, labels: list[str], i: int, shorten_direction: bool) 
     return word
 
 
+# Write a number as an ordinal (78TH).
 def _write_ordinal(number: str) -> str:
-    """Write a number as an ordinal (78TH)."""
     if not number.isdigit():
         return _ORDINALS.get(number, number)
     return number + (ORDINAL_ENDINGS.get(number[-2:]) or ORDINAL_ENDINGS[number[-1]])
 
 
+# Write a unit text in standard form.
 def _build_unit(text: str) -> str:
-    """Write a unit text in standard form."""
     parts, kind = [], ""
     for word in text.replace("#", " # ").split():
         number = re.fullmatch(rf"(\d+){common.ORDINAL_ENDING}", _ORDINALS.get(word, word))
@@ -397,8 +396,8 @@ def _build_unit(text: str) -> str:
     return " ".join(dict.fromkeys(parts)) or (kind if kind in _NEEDS_NO_ID else "")
 
 
-def _read_unnamed_second_line(street_2: str) -> Line:
-    """Read a second line that starts with no unit word."""
+# Read a second line that starts with no unit word.
+def _read_second_line(street_2: str) -> Line:
     alone = _strip_punctuation(street_2).replace("#", " # ").split()
     if len(alone) <= 2 and alone[0] in _UNIT_TYPES:
         return Line("", _build_unit(street_2))
@@ -407,16 +406,16 @@ def _read_unnamed_second_line(street_2: str) -> Line:
     return Line("", _strip_punctuation(street_2))
 
 
+# Clear street lines holding only a name or placeholder.
 def clear_non_street(df: pd.DataFrame) -> None:
-    """Clear street lines holding only a name or placeholder."""
     street = common.uppercase_series(df["contributor_street_1"]).map(_strip_punctuation)
     first, last = (
         common.uppercase_series(df["contributor_first_name"]),
         common.uppercase_series(df["contributor_last_name"]),
     )
     is_name = (
-        ((street == first) & (first.str.len() >= SHORTEST_NAME_IN_A_STREET_BOX))
-        | ((street == last) & (last.str.len() >= SHORTEST_NAME_IN_A_STREET_BOX))
+        ((street == first) & (first.str.len() >= SHORTEST_STREET_NAME))
+        | ((street == last) & (last.str.len() >= SHORTEST_STREET_NAME))
         | (street == first + " " + last)
         | (street == last + " " + first)
     )
@@ -426,8 +425,8 @@ def clear_non_street(df: pd.DataFrame) -> None:
         df.loc[placeholder, line] = np.nan
 
 
+# Apply each address rule to the filings it names.
 def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
-    """Apply each address rule to the filings it names."""
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     named = df["sub_id"].isin(address_rules["match_sub_id"])
     street = df[FIXED["street"]].fillna("").isin(address_rules["match_street"])
@@ -452,8 +451,8 @@ def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
             logger.warning(message, len(rows), "; ".join(rows[:5]))
 
 
+# Return the filings one address rule names.
 def _find_rule_filings(before: pd.DataFrame, rule: tuple) -> pd.Index:
-    """Return the filings one address rule names."""
     if rule.match_sub_id:
         return before.index[before["sub_id"].eq(rule.match_sub_id)]
     mask = (
@@ -466,10 +465,10 @@ def _find_rule_filings(before: pd.DataFrame, rule: tuple) -> pd.Index:
     return before.index[mask]
 
 
+# Write one fix and report whether any cell changed.
 def _apply_address_fix(
     df: pd.DataFrame, before: pd.DataFrame, written: pd.DataFrame, rows: pd.Index, rule: tuple
 ) -> bool:
-    """Write one fix and report whether any cell changed."""
     changed = False
     for field, column in FIXED.items():
         value = getattr(rule, field)
@@ -484,23 +483,23 @@ def _apply_address_fix(
     return changed
 
 
+# Describe a rule by what it matches, for the log.
 def _describe(rule: tuple) -> str:
-    """Describe a rule by what it matches, for the log."""
     return f"{rule.match_street} | {rule.match_state} | {rule.match_zip} | {rule.match_sub_id}"
 
 
+# Say, per filing, whether its city is in its ZIP.
 def are_cities_in_zips(city: pd.Series, zips: pd.Series) -> pd.Series:
-    """Say, per filing, whether its city is in its ZIP."""
     return pd.Series([is_city_in_zip(town, code) for town, code in zip(city, zips, strict=True)], index=city.index)
 
 
+# Say whether USPS names this city for a ZIP.
 def is_city_in_zip(city: str, zipcode: str) -> bool:
-    """Say whether USPS names this city for a ZIP."""
     return city in _get_zip_city_names(zipcode)
 
 
+# Read a street so two spellings read the same.
 def get_street_reading(street: str, *, with_type: bool = True) -> str:
-    """Read a street so two spellings read the same."""
     if street.isdigit():
         return ""
     if not get_house_number(street):
@@ -518,8 +517,8 @@ def get_street_reading(street: str, *, with_type: bool = True) -> str:
     return digits + " " + common.keep_letters_and_digits(name) + " | " + directions
 
 
+# Read one street word as street_reading compares it.
 def _read_street_word(word: str) -> list[str]:
-    """Read one street word as street_reading compares it."""
     for direction in _SHORT_DIRECTIONS:
         rest = word.removeprefix(direction)
         if rest != word and rest[:1].isdigit():
@@ -531,16 +530,16 @@ def _read_street_word(word: str) -> list[str]:
     return [STREET_TYPE_ABBREVIATIONS.get(word, word)]
 
 
+# Return the house number a street starts with.
 def get_house_number(street: str) -> str:
-    """Return the house number a street starts with."""
     parts = street.split(maxsplit=1)
     if street.isdigit() or (len(parts) == 2 and parts[0][:1].isdigit()):
         return parts[0]
     return ""
 
 
+# Give each donor's filings of one house one spelling.
 def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
-    """Give each donor's filings of one house one spelling."""
     home = ~common.is_abroad(df)
     _settle_zip_by_city(df, donors, home)
     _align_streets(df, donors, home)
@@ -554,8 +553,8 @@ def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
     _take_most_filed(df, "contributor_city", house, home & house.ne(""), preferred=in_city)
 
 
+# Give a ZIP outside the city the donor's ZIP there.
 def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
-    """Give a ZIP outside the city the donor's ZIP there."""
     city, state, zips = (common.fill_text(df[FIXED[field]]) for field in ("city", "state", "zip"))
     house = _make_house_key(donor, city, common.fill_text(df["contributor_street_1"]))
     filed = home & house.ne("")
@@ -572,67 +571,67 @@ def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> 
     df.loc[settle, "contributor_state"] = right_state[settle]
 
 
+# Return each filing's donor, place and street as one key.
 def _make_house_key(donor: pd.Series, place: pd.Series, street: pd.Series) -> pd.Series:
-    """Return each filing's donor, place and street as one key."""
     readings = {text: get_street_reading(text) for text in street.unique()}
     key = donor + "|" + place + "|" + street.map(readings)
     return key.where(place.ne("") & street.ne("") & ~street.str.isdigit(), "")
 
 
-def _find_the_one_value(key: pd.Series, values: pd.Series, among: pd.Series) -> pd.Series:
-    """Return the one value each key has, else NaN."""
+# Return the one value each key has, else NaN.
+def _find_single_value(key: pd.Series, values: pd.Series, among: pd.Series) -> pd.Series:
     choices = pd.DataFrame({"key": key[among], "value": values[among]}).drop_duplicates()
     one = choices[~choices["key"].duplicated(keep=False)].set_index("key")["value"]
     return key.map(one)
 
 
+# Return how often each row's values are filed together.
 def _count_of(counts: pd.Series, columns: list[pd.Series]) -> pd.Series:
-    """Return how often each row's values are filed together."""
     found = counts.reindex(pd.MultiIndex.from_arrays(columns)).fillna(0).to_numpy()
     return pd.Series(found, index=columns[0].index)
 
 
+# Give one donor's house one street spelling and type.
 def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
-    """Give one donor's house one street spelling and type."""
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     house = _make_house_key(donor, zips, street)
     _take_most_filed(df, "contributor_street_1", house, home & house.ne(""))
     _fill_street_type(df, donor, home)
-    _fill_lone_house_number(df, donor, home)
+    _fill_lone_number(df, donor, home)
 
 
+# Give a street without its type the donor's typed one.
 def _fill_street_type(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
-    """Give a street without its type the donor's typed one."""
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     named = home & zips.ne("") & _has_house_and_street(street)
     named_streets = street[named].unique()
     readings = {text: get_street_reading(text) for text in named_streets}
     bare = street.map({text: get_street_reading(text, with_type=False) for text in named_streets})
     typed = named & street.map(readings).ne(bare)
-    typed_street = _find_the_one_value(donor + "|" + zips + "|" + bare.fillna(""), street, typed)
+    typed_street = _find_single_value(donor + "|" + zips + "|" + bare.fillna(""), street, typed)
     fill = named & ~typed & typed_street.notna()
     df.loc[fill, "contributor_street_1"] = typed_street[fill]
 
 
-def _fill_lone_house_number(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
-    """Give a house number filed alone the donor's street there."""
+# Give a house number filed alone the donor's street there.
+def _fill_lone_number(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     at_home = home & zips.ne("")
     at_number = donor + "|" + zips + "|" + street.map(get_house_number)
-    one_street = _find_the_one_value(at_number, street, at_home & _has_house_and_street(street))
+    one_street = _find_single_value(at_number, street, at_home & _has_house_and_street(street))
     alone = at_home & street.str.isdigit() & one_street.notna()
     df.loc[alone, "contributor_street_1"] = one_street[alone]
 
 
+# Mark the streets filed with a house number and name.
 def _has_house_and_street(street: pd.Series) -> pd.Series:
-    """Mark the streets filed with a house number and name."""
     return street.map(get_house_number).ne("") & ~street.str.isdigit()
 
 
+# Give filings sharing a key the spelling filed most.
 def _take_most_filed(
     df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series, preferred: pd.Series | bool = False
 ) -> None:
-    """Give filings sharing a key the spelling filed most."""
     values = common.fill_text(df[column])
     filed = eligible & values.ne("")
     counts = pd.DataFrame({"key": key, "value": values, "preferred": preferred})[filed]
@@ -647,8 +646,8 @@ def _take_most_filed(
     df.loc[change, column] = winner[change]
 
 
+# Return the bare id of a unit.
 def get_unit_core(unit: str) -> str:
-    """Return the bare id of a unit."""
     text = _UNIT_DESIGNATOR_RE.sub("|", unit.upper())
     text = _FLOOR_RE.sub("|FLOOR|", _BUILDING_RE.sub("|BUILDING|", text))
     parts = (common.keep_letters_and_digits(piece) for piece in text.split("|"))

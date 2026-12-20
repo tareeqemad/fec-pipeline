@@ -94,17 +94,16 @@ ADDRESS_TABLE_COLUMNS = ("street_1", "street_2", "city", "state_code", "zip_code
 OFFICE_COLUMNS = ("employer_name", *ADDRESS_TABLE_COLUMNS, *POINT_COLUMNS)
 
 
+# Write the level before a warning or an error.
 class _LevelFormatter(logging.Formatter):
-    """Write the level before a warning or an error."""
-
+    # Return the message, after its level when it warns.
     def format(self, record: logging.LogRecord) -> str:
-        """Return the message, after its level when it warns."""
         message = super().format(record)
         return message if record.levelno < logging.WARNING else f"{record.levelname}: {message}"
 
 
+# Send every log message to the console, once.
 def set_up_logging() -> None:
-    """Send every log message to the console, once."""
     global _CONFIGURED
     if _CONFIGURED:
         return
@@ -122,9 +121,9 @@ def set_up_logging() -> None:
     _CONFIGURED = True
 
 
+# Log invalid input and exit the command.
 @contextlib.contextmanager
 def stop_on_value_error(logger: logging.Logger) -> Iterator[None]:
-    """Log invalid input and exit the command."""
     try:
         yield
     except ValueError as error:
@@ -132,8 +131,8 @@ def stop_on_value_error(logger: logging.Logger) -> Iterator[None]:
         raise SystemExit(1) from error
 
 
+# Set up logging once and return the module logger.
 def get_logger(name: str) -> logging.Logger:
-    """Set up logging once and return the module logger."""
     set_up_logging()
     return logging.getLogger(name)
 
@@ -141,8 +140,8 @@ def get_logger(name: str) -> logging.Logger:
 logger = get_logger(__name__)
 
 
+# Load .env without replacing existing environment variables.
 def read_env_file() -> None:
-    """Load .env without replacing existing environment variables."""
     path = paths.ENV_FILE
     if not path.exists():
         logger.warning(".env not found at %s - using environment variables only", path)
@@ -160,8 +159,8 @@ def read_env_file() -> None:
                 os.environ[key] = value
 
 
+# Read a setting and report missing required values.
 def get_env(key: str, default: str | None = None, required: bool = False) -> str | None:
-    """Read a setting and report missing required values."""
     value = os.environ.get(key, default)
     if required and not value:
         logger.error("The setting %s is not set: add it to .env or export it.", key)
@@ -169,24 +168,24 @@ def get_env(key: str, default: str | None = None, required: bool = False) -> str
     return value
 
 
+# Read a CSV file into a list of row dicts.
 def read_rows(path: Path) -> list[dict]:
-    """Read a CSV file into a list of row dicts."""
     with open(path, encoding="utf-8-sig", newline="") as handle:
         return list(csv.DictReader(handle))
 
 
+# Read a CSV: every cell text, a blank cell ''.
 def read_text_csv(path: str | Path | io.BytesIO) -> pd.DataFrame:
-    """Read a CSV: every cell text, a blank cell ''."""
     return pd.read_csv(path, dtype=str, keep_default_na=False)
 
 
+# Read a filings CSV: IDs text, blanks missing, numbers parsed.
 def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
-    """Read a filings CSV: IDs text, blanks missing, numbers parsed."""
     return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)
 
 
+# Replace the target after lock retries; on failure keep it.
 def replace_file(temp_path: str | Path, path: str | Path) -> None:
-    """Replace the target after lock retries; on failure keep it."""
     for attempt in range(REPLACE_ATTEMPTS):
         try:
             os.replace(temp_path, path)
@@ -204,30 +203,30 @@ def replace_file(temp_path: str | Path, path: str | Path) -> None:
     raise SystemExit(1)
 
 
+# Create the directory and name the temporary file.
 def _prepare_temporary_path(path: str | Path) -> Path:
-    """Create the directory and name the temporary file."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     return target.with_name(target.name + ".tmp")
 
 
+# Write UTF-8 JSON to a temporary file, then replace.
 def write_json_atomic(path: str | Path, data: Any) -> None:
-    """Write UTF-8 JSON to a temporary file, then replace."""
     temp_path = _prepare_temporary_path(path)
     with open(temp_path, "w", encoding="utf-8") as handle:
         json.dump(data, handle, ensure_ascii=False)
     replace_file(temp_path, path)
 
 
+# Write a CSV to a temporary file, then replace.
 def write_csv_atomic(df: pd.DataFrame, path: str | Path) -> None:
-    """Write a CSV to a temporary file, then replace."""
     temp_path = _prepare_temporary_path(path)
     df.to_csv(temp_path, index=False, lineterminator="\n")
     replace_file(temp_path, path)
 
 
+# Write CSV rows to a temporary file, then replace.
 def write_rows_atomic(path: Path, columns: list[str], rows: list[dict]) -> None:
-    """Write CSV rows to a temporary file, then replace."""
     temporary = _prepare_temporary_path(path)
     with open(temporary, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
@@ -236,58 +235,58 @@ def write_rows_atomic(path: Path, columns: list[str], rows: list[dict]) -> None:
     replace_file(temporary, path)
 
 
+# Uppercase text with single spaces; '' for a missing value.
 def uppercase_text(value: Any) -> str:
-    """Uppercase text with single spaces; '' for a missing value."""
     return " ".join(str(value or "").upper().split())
 
 
+# Return only the capital letters of a text.
 def keep_letters(text: str) -> str:
-    """Return only the capital letters of a text."""
     return NOT_A_LETTER_RE.sub("", text)
 
 
+# Return only the capital letters and digits of a text.
 def keep_letters_and_digits(text: str) -> str:
-    """Return only the capital letters and digits of a text."""
     return NOT_A_LETTER_OR_DIGIT_RE.sub("", text)
 
 
+# Return the first letter of each word starting with one.
 def get_initials(text: str) -> str:
-    """Return the first letter of each word starting with one."""
     return "".join(word[0] for word in text.split() if word[0].isalpha())
 
 
-def get_name_words_without_initials(*parts: Any) -> frozenset[str]:
-    """Return the words of a name, without initials."""
+# Return the words of a name, without initials.
+def get_full_words(*parts: Any) -> frozenset[str]:
     text = " ".join(str(part) for part in parts if isinstance(part, str))
     return frozenset(word for word in NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
 
 
+# Fill blanks with '' and read every value as text.
 def fill_text(values: pd.Series) -> pd.Series:
-    """Fill blanks with '' and read every value as text."""
     return values.fillna("").astype(str)
 
 
+# Fill blanks with '' and trim spaces.
 def strip_text(values: pd.Series) -> pd.Series:
-    """Fill blanks with '' and trim spaces."""
     return fill_text(values).str.strip()
 
 
+# Fill blanks, trim spaces and uppercase text.
 def uppercase_series(values: pd.Series) -> pd.Series:
-    """Fill blanks, trim spaces and uppercase text."""
     return strip_text(values).str.upper()
 
 
+# Read every row of words.csv, grouped by list.
 @cache
 def _read_words_by_list() -> dict[str, tuple]:
-    """Read every row of words.csv, grouped by list."""
     grouped: dict[str, list] = {}
     for row in read_rows(paths.WORDS):
         grouped.setdefault(row["list"], []).append(row)
     return {name: tuple(rows) for name, rows in grouped.items()}
 
 
+# Return the rows of one named list.
 def get_word_rows(name: str) -> tuple:
-    """Return the rows of one named list."""
     rows = _read_words_by_list().get(name)
     if not rows:
         logger.error("words.csv has no list named %s", name)
@@ -295,18 +294,18 @@ def get_word_rows(name: str) -> tuple:
     return rows
 
 
+# Return the words of one named list, in file order.
 def get_ordered_words(name: str) -> tuple:
-    """Return the words of one named list, in file order."""
     return tuple(row["word"] for row in get_word_rows(name))
 
 
+# Return the words of one named list.
 def get_words(name: str) -> frozenset:
-    """Return the words of one named list."""
     return frozenset(get_ordered_words(name))
 
 
+# Map each word of one list to its meaning.
 def get_word_map(name: str) -> dict:
-    """Map each word of one list to its meaning."""
     found = {}
     for row in get_word_rows(name):
         if row["word"] in found:
@@ -316,8 +315,8 @@ def get_word_map(name: str) -> dict:
     return found
 
 
+# Return the pattern of a legal form ending a name.
 def _build_legal_suffix_re(legal_forms: tuple[str, ...]) -> re.Pattern:
-    """Return the pattern of a legal form ending a name."""
     kept = get_words("legal_forms_kept_in_committee_names")
     written = [
         r"\.?".join(form) if len(form) <= LONGEST_DOTTED_LEGAL_FORM else form
@@ -343,35 +342,35 @@ _BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
 US_STATE_BBOX = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in _STATES}
 
 
+# Return the rule rows of one action, in file order.
 def select_action_rows(rows: list[dict], action: str) -> list[dict]:
-    """Return the rule rows of one action, in file order."""
     return [row for row in rows if row["action"] == action]
 
 
+# Mark the filings of people whose identity is confirmed.
 def find_confirmed_people(df: pd.DataFrame) -> pd.Series:
-    """Mark the filings of people whose identity is confirmed."""
     return df["entity_type"].eq("INDIVIDUAL") & df["identity_status"].eq("confirmed")
 
 
+# Map each filing's sub_id to its donor key.
 def map_donor_keys(filings: pd.DataFrame) -> dict[str, str]:
-    """Map each filing's sub_id to its donor key."""
     return dict(zip(filings["sub_id"], filings["donor_key"], strict=True))
 
 
+# Return each filing's name as LAST, FIRST, or LAST alone.
 def show_names(df: pd.DataFrame) -> pd.Series:
-    """Return each filing's name as LAST, FIRST, or LAST alone."""
     first, last = fill_text(df["contributor_first_name"]), fill_text(df["contributor_last_name"])
     return last.where(first.eq(""), last + ", " + first)
 
 
+# Return the minutes and seconds since start.
 def get_elapsed_text(start: float) -> str:
-    """Return the minutes and seconds since start."""
     minutes, seconds = divmod(round(time.perf_counter() - start), 60)
     return f"{minutes}m {seconds:02d}s"
 
 
+# Stop the command when a column it reads is missing.
 def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = CLEANED_COLUMNS) -> None:
-    """Stop the command when a column it reads is missing."""
     found = set(columns)
     missing = [column for column in expected if column not in found]
     if missing:
@@ -379,20 +378,20 @@ def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = 
         raise SystemExit(1)
 
 
+# Cache committee rows; empty CSV values become None.
 @cache
 def read_committees() -> list[dict]:
-    """Cache committee rows; empty CSV values become None."""
     rows = read_rows(paths.COMMITTEES)
     return [{column: (value if value != "" else None) for column, value in row.items()} for row in rows]
 
 
+# Return the short names of the configured committees.
 def read_committee_short_names() -> set[str]:
-    """Return the short names of the configured committees."""
     return {committee["committee_short"] for committee in read_committees() if committee["committee_short"]}
 
 
+# Map configured FEC committee IDs to their short names.
 def map_committee_names() -> dict[str, str]:
-    """Map configured FEC committee IDs to their short names."""
     return {
         committee["committee_number"]: committee["committee_short"]
         for committee in read_committees()
@@ -400,51 +399,50 @@ def map_committee_names() -> dict[str, str]:
     }
 
 
+# Mark the filings whose state is ZZ.
 def is_abroad(df: pd.DataFrame) -> pd.Series:
-    """Mark the filings whose state is ZZ."""
     return uppercase_series(df["contributor_state"]).eq(ABROAD_STATE_CODE)
 
 
+# Return the geocode cache key of one address.
 def join_address_key(street: str, city: str, state: str, zipcode: str) -> str:
-    """Return the geocode cache key of one address."""
     return "|".join((street, city, state, zipcode))
 
 
+# Return the street, city, state and ZIP of a key.
 def split_address_key(key: str) -> tuple[str, str, str, str]:
-    """Return the street, city, state and ZIP of a key."""
     street, city, state, zipcode = key.split("|")
     return street, city, state, zipcode
 
 
+# Return each filing's geocode cache key.
 def make_address_keys(df: pd.DataFrame) -> pd.Series:
-    """Return each filing's geocode cache key."""
     address = df[list(KEY_COLUMNS)].fillna("")
     return pd.Series([join_address_key(*parts) for parts in address.itertuples(index=False)], index=df.index)
 
 
+# Return the companies the filings name.
 def get_employer_names(df: pd.DataFrame) -> list[str]:
-    """Return the companies the filings name."""
     return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
 
 
+# Return the distance in km between two points.
 def measure_distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
-    """Return the distance in km between two points."""
     lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
     half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half))
 
 
+# Track connected items and the items of each group.
 class UnionFind:
-    """Track connected items and the items of each group."""
-
+    # Start with no items.
     def __init__(self) -> None:
-        """Start with no items."""
         self.parent = {}
         self.rank = {}
         self.members = {}
 
+    # Return the root of an item's group.
     def find(self, item: str) -> str:
-        """Return the root of an item's group."""
         if item not in self.parent:
             self.parent[item] = item
             self.rank[item] = 0
@@ -454,8 +452,8 @@ class UnionFind:
             item = self.parent[item]
         return item
 
+    # Join two items' groups.
     def join(self, item_a: str, item_b: str) -> None:
-        """Join two items' groups."""
         root_a, root_b = self.find(item_a), self.find(item_b)
         if root_a == root_b:
             return

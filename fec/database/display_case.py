@@ -21,8 +21,8 @@ CASED_COLUMNS = {
 }
 
 
+# Write a stored name in normal capitals.
 def get_display_case(name: object) -> object:
-    """Write a stored name in normal capitals."""
     if not isinstance(name, str) or not name.strip():
         return name
     cased = []
@@ -34,14 +34,14 @@ def get_display_case(name: object) -> object:
     return " ".join(cased)
 
 
+# Write one word with its commas and brackets.
 def _write_name_word(word: str) -> str:
-    """Write one word with its commas and brackets."""
     head, core, tail = re.fullmatch(r"([(\"]*)(.*?)([,;:)\"]*)", word).groups()
     return head + _case_word(core) + tail
 
 
+# Write one word of a name in normal capitals.
 def _case_word(word: str) -> str:
-    """Write one word of a name in normal capitals."""
     if word[:1].isdigit():
         return ORDINAL_RE.sub(lambda match: match[1] + match[2].lower(), word)
     spelling = SPELLINGS.get(word.upper())

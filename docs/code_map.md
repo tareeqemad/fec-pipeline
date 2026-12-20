@@ -58,7 +58,7 @@ name per donor; `choose_donor_name` also notes the first names no row links, `li
 
 `main` reads `new_occupations.csv` (`read_new_occupations`, leaving out the texts the report marks `read_otherwise`;
 `--try` asks for the texts given and writes nothing),
-builds the request from the reviewed rows (`read_person_categories`, `build_request`, `read_reviewed_examples`), asks
+builds the request from the reviewed rows (`read_job_categories`, `build_request`, `read_reviewed_examples`), asks
 once per batch (`ask_claude`) and appends the answers to `occupations.csv` (`append_table_rows`, LF, the columns of
 `rules.RULE_FILES`), marked as not read by the owner, after each batch. An API error stops it; a batch the model
 answers in another format, or does not finish, is logged as a warning and gets no row.
@@ -68,7 +68,7 @@ answers in another format, or does not finish, is logged as a warning and gets n
 `main` reads the cleaned file as text (`common.read_text_csv`), the cache (`map_points.read_geocode_cache`), the `left_as_filed`
 rows of `address_rules.csv` and the held keys, makes each filing's address key once (`common.make_address_keys`),
 then `geocode_addresses` (with `--cache-only` it asks no map service; else Census batch `ask_census`,
-then `ask_nominatim`, which keeps the Nominatim pace of `read_nominatim_settings`), `apply_coordinates` (only points
+then `ask_nominatim`, which keeps the Nominatim pace of `read_nominatim_settings`), `set_coordinates` (only points
 `map_points.get_accepted_coordinates` passes), `write_address_review` (`address_review.csv`; a held key,
 `keys.find_held_keys`, is no donor's house; the house number is `addresses.get_house_number`), then writes the cleaned file in place with
 the columns `common.LOADED_COLUMNS` (the cleaned columns as read, and `latitude`, `longitude`).
@@ -88,7 +88,7 @@ then `stop_on_unreviewed` exits 1 on a join or split with no reviewed row.
 
 `main` stops unless given `--reset`, reads and checks the input (`read_load_input`: the rule files once,
 `rules.read_rule_files`, for the sub_ids they name and the held keys; the same `gates.run_quality_gates`,
-`check_one_name_per_donor`, `check_leadership`), connects (`get_db_config`; the roles `DATABASE_OWNER` and
+`check_donor_names`, `check_leadership`), connects (`get_db_config`; the roles `DATABASE_OWNER` and
 `DATABASE_READER` are constants of `load.py`), checks the roles and extensions (`check_reader_role`,
 `check_extensions`), then in one transaction (`_reload_tables`): `reset_schema`, `create_schema`
 (`fec/database/schema.sql`), the tables (`fec/database/tables.py`: `load_categories_and_committees`, `load_donors`, `load_addresses`,
@@ -111,7 +111,7 @@ number after sorting by its natural key (`tables.number_rows`); foreign keys are
 | Add a word to a word list | A row of `data/config/words.csv` |
 | Add a report | Its path in `fec/paths.py` and one entry of the list in `pipeline.write_reports` |
 | Add a quality gate | One entry of `gates.CHECKS` (what must hold, the function that finds the breaking rows) |
-| Change a threshold | The constant at the top of its file. Pull: `pull.PER_PAGE`, `pull.MAX_TOTAL_WAIT`. Map: `geocode.CENSUS_BATCH_SIZE`. Model: `categorize.TEXTS_PER_REQUEST`. Gates: `gates.MOST_DAYS_DATED_AHEAD`. Reports: `pipeline.FEC_EMPLOYER_LENGTH`. Matching: `keys.KEY_LENGTH`. Words and names: `common.SHORTEST_WORD_WITH_TWO_SLIPS`, `common.SHORTEST_INITIALS`. Work boxes: `work._SHORTEST_NAME_WITH_A_SLIP`, `work._SHORTEST_NAME_WITH_TWO_SLIPS`, `work._LONGEST_TEXT_NAMING_NOTHING`. Addresses: `addresses.LONGEST_SHORT_FORM_DROPPING_CONSONANTS`, `addresses.STREET_WORDS_BEFORE_THE_PLACE`, `addresses.SHORTEST_ZIP_START`, `addresses.SHORTEST_NAME_IN_A_STREET_BOX` |
+| Change a threshold | The constant at the top of its file. Pull: `pull.PER_PAGE`, `pull.MAX_TOTAL_WAIT`. Map: `geocode.CENSUS_BATCH_SIZE`. Model: `categorize.TEXTS_PER_REQUEST`. Gates: `gates.MOST_DAYS_DATED_AHEAD`. Reports: `pipeline.FEC_EMPLOYER_LENGTH`. Matching: `keys.KEY_LENGTH`. Words and names: `common.SHORTEST_WORD_WITH_TWO_SLIPS`, `common.SHORTEST_INITIALS`. Work boxes: `work._SHORTEST_NAME_WITH_A_SLIP`, `work._SHORTEST_NAME_WITH_TWO_SLIPS`, `work._LONGEST_EMPTY_TEXT`. Addresses: `addresses.LONGEST_SHORT_FORM`, `addresses.MIN_STREET_WORDS`, `addresses.SHORTEST_ZIP_START`, `addresses.SHORTEST_STREET_NAME` |
 | Fix a reading of one text, address, name or person | A row of `data/rules/` with its `source`, never code |
 
 ## Where to find

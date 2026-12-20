@@ -20,12 +20,12 @@ _SHOWN_COLUMNS = [
     "_name_reviewed",
 ]
 _PREFIX_INITIALS = common.get_words("surname_prefix_initials")
-_PREFIX_INITIALS_BEFORE_A_VOWEL = common.get_words("surname_prefix_initials_before_a_vowel")
+_VOWEL_PREFIX_INITIALS = common.get_words("surname_prefix_initials_before_a_vowel")
 _SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
 
 
+# Give each donor one name, shown on all their filings.
 def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, str]) -> None:
-    """Give each donor one name, shown on all their filings."""
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor = donors[people.index]
     reviewed = _find_reviewed_names(people["sub_id"], donor, reviewed_names)
@@ -43,17 +43,17 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
         df.loc[named.index, column] = names[column]
 
 
+# Return the name a donor_name row gives each donor.
 def _find_reviewed_names(sub_ids: pd.Series, donor: pd.Series, reviewed_names: dict[str, str]) -> dict[str, str]:
-    """Return the name a donor_name row gives each donor."""
-    donor_of_filing = dict(zip(sub_ids, donor, strict=True))
-    unused = sorted(set(reviewed_names) - set(donor_of_filing))
+    donor_of = dict(zip(sub_ids, donor, strict=True))
+    unused = sorted(set(reviewed_names) - set(donor_of))
     if unused:
         logger.warning("%s donor name rules found no filing: %s", len(unused), ", ".join(unused[:5]))
-    return {donor_of_filing[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of_filing}
+    return {donor_of[sub_id]: name for sub_id, name in reviewed_names.items() if sub_id in donor_of}
 
 
+# Return one donor's values of the shown columns.
 def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) -> tuple:
-    """Return one donor's values of the shown columns."""
     surname, given, forms = choose_donor_name(lasts, firsts)
     if reviewed_name is None:
         return surname, given, f"{surname}, {given}" if given else surname, forms, False
@@ -61,8 +61,8 @@ def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) 
     return surname.strip(), given.strip(), reviewed_name, forms, True
 
 
+# Return the surname, given name and unlinked first names.
 def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | None, str]:
-    """Return the surname, given name and unlinked first names."""
     surname, initial = _choose_surname(lasts, firsts)
     surname_words = surname.split()
     own = {token for last in lasts for token in _split_tokens(last)} | set(surname_words)
@@ -75,8 +75,8 @@ def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str | N
     return surname, shown_name, list_unlinked_first_names([first_words[name] for name in given])
 
 
+# Choose the fullest spelling from the most filed group.
 def _choose_given_name(given: list[str], own: set, asides: set, first_words: dict[str, str]) -> str | None:
-    """Choose the fullest spelling from the most filed group."""
     groups = _group_given_names(given, own | asides)
     if len(groups) <= 1:
         return _choose_fullest_spelling([name for name in given if name], asides, first_words)
@@ -87,8 +87,8 @@ def _choose_given_name(given: list[str], own: set, asides: set, first_words: dic
     return _choose_most_filed(filed, filed)
 
 
+# Return the surname the donor files most.
 def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
-    """Return the surname the donor files most."""
     filed = Counter(last for last in lasts if last)
     roots = Counter()
     for variant, count in filed.items():
@@ -100,15 +100,15 @@ def _choose_surname(lasts: list[str], firsts: list[str]) -> tuple[str, str]:
         and len(initial) == 1
         and not (
             initial[0] in _PREFIX_INITIALS
-            or (initial[0] in _PREFIX_INITIALS_BEFORE_A_VOWEL and rest[0] in _SURNAME_PREFIX_VOWELS)
+            or (initial[0] in _VOWEL_PREFIX_INITIALS and rest[0] in _SURNAME_PREFIX_VOWELS)
         )
     ):
         return rest, initial
     return surname, ""
 
 
+# Return the surname a filed surname variant belongs to.
 def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed: Counter) -> str:
-    """Return the surname a filed surname variant belongs to."""
     given = {
         token for last, first in zip(lasts, firsts, strict=True) if last != variant for token in _split_tokens(first)
     }
@@ -121,13 +121,13 @@ def _find_surname_root(variant: str, lasts: list[str], firsts: list[str], filed:
     return variant
 
 
+# Return the letter-and-digit words of a text.
 def _split_tokens(text: str) -> list:
-    """Return the letter-and-digit words of a text."""
     return common.WORD_TOKEN_RE.findall(text.upper())
 
 
+# Group the given names by initial and other words.
 def _group_given_names(given: list[str], excluded: set) -> dict:
-    """Group the given names by initial and other words."""
     groups = defaultdict(list)
     words = [_split_tokens(first) for first in given]
     for position, tokens in enumerate(words):
@@ -140,8 +140,8 @@ def _group_given_names(given: list[str], excluded: set) -> dict:
     return groups
 
 
+# Fold abbreviated groups into fuller forms when supported.
 def _combine_abbreviations(groups: dict, words: list[list[str]]) -> None:
-    """Fold abbreviated groups into fuller forms when supported."""
     first_words = [tokens[0] if tokens else "" for tokens in words]
     for key in sorted(groups, key=lambda group_key: len(group_key[1])):
         initials = {token for position in groups[key] for token in words[position][1:] if len(token) == 1}
@@ -149,13 +149,13 @@ def _combine_abbreviations(groups: dict, words: list[list[str]]) -> None:
         if initials:
             fuller = [other for other in candidates if all(word[0] in initials for word in other[1] - key[1])]
         else:
-            fuller = _find_fuller_form_filed_often(key, candidates, groups, first_words)
+            fuller = _find_fuller_form(key, candidates, groups, first_words)
         if fuller:
             groups[max(fuller, key=lambda group_key: len(groups[group_key]))] += groups.pop(key)
 
 
-def _find_fuller_form_filed_often(key: tuple, candidates: list, groups: dict, first_words: list[str]) -> list:
-    """Return the one fuller form the donor files often."""
+# Return the one fuller form the donor files often.
+def _find_fuller_form(key: tuple, candidates: list, groups: dict, first_words: list[str]) -> list:
     own_first_words = {first_words[position] for position in groups[key]}
     other_first_words = set(first_words) - own_first_words
     fuller = [other for other in candidates if any(first_words[i] in own_first_words for i in groups[other])]
@@ -167,8 +167,8 @@ def _find_fuller_form_filed_often(key: tuple, candidates: list, groups: dict, fi
     return fuller if filed_often and not names_another else []
 
 
+# Return the fullest words, then the spelling filed most.
 def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dict[str, str]) -> str | None:
-    """Return the fullest words, then the spelling filed most."""
     if not spellings:
         return None
     first = _choose_first_word([first_words[name] for name in spellings])
@@ -189,8 +189,8 @@ def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dic
     return best if balanced_aside else plain_best
 
 
+# Return the most filed first name, short forms counted.
 def _choose_first_word(first_words: list[str]) -> str:
-    """Return the most filed first name, short forms counted."""
     filed = Counter(word for word in first_words if word)
     if not filed:
         return ""
@@ -203,29 +203,29 @@ def _choose_first_word(first_words: list[str]) -> str:
     return _choose_most_filed(counted, counted)
 
 
+# Return the form filed most; tie: the longer, then alphabetical.
 def _choose_most_filed(forms: Iterable[str], counts: Counter) -> str:
-    """Return the form filed most; tie: the longer, then alphabetical."""
     return min(forms, key=lambda form: (-counts[form], -len(form), form))
 
 
+# Return the first word of a given name, asides apart.
 def _get_first_word(spelling: str) -> str:
-    """Return the first word of a given name, asides apart."""
     name_words = _split_tokens(_strip_asides(spelling))
     return name_words[0] if name_words else ""
 
 
+# Drop the bracketed asides of a given name.
 def _strip_asides(first: str) -> str:
-    """Drop the bracketed asides of a given name."""
     return " ".join(_ASIDE_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
 
 
+# Return the spelling with its first word replaced, initials aside.
 def _replace_first_word(spelling: str, old: str, first: str) -> str:
-    """Return the spelling with its first word replaced, initials aside."""
     return first + spelling[len(old) :] if first and len(old) > 1 and spelling.startswith(old) else spelling
 
 
+# Drop words of a given name that repeat asides.
 def _drop_repeated_asides(spelling: str, asides: set) -> str:
-    """Drop words of a given name that repeat asides."""
     first, *rest = _strip_asides(spelling).split() or [""]
     kept = [first]
     for word in rest:
@@ -235,8 +235,8 @@ def _drop_repeated_asides(spelling: str, asides: set) -> str:
     return " ".join(kept)
 
 
+# Return first names with counts when two are unlinked.
 def list_unlinked_first_names(first_words: list[str]) -> str:
-    """Return first names with counts when two are unlinked."""
     named = Counter(word for word in first_words if len(word) > 1)
     if all(proof.share_a_full_name(form, other) for form in named for other in named):
         return ""

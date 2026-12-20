@@ -10,15 +10,15 @@ STREET_LEVEL_SOURCES = common.get_words("street_level_geocode_sources")
 _NO_HOUSE_RE = re.compile(r"^(?:P ?O ?BOX\b|[^A-Z0-9\s]+\d)")
 
 
+# Read the cache of earlier lookups by address.
 def read_geocode_cache() -> dict:
-    """Read the cache of earlier lookups by address."""
     if not paths.GEOCODE_CACHE.exists():
         return {}
     return json.loads(paths.GEOCODE_CACHE.read_text(encoding="utf-8"))
 
 
+# Return a cache entry's point when it passes the checks.
 def get_accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float] | None:
-    """Return a cache entry's point when it passes the checks."""
     if not entry or entry.get("lat") is None or entry.get("lng") is None:
         return None
     if entry.get("source") not in STREET_LEVEL_SOURCES or not can_have_point(key):
@@ -32,8 +32,8 @@ def get_accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float
     return (lat, lng) if in_us and in_state else None
 
 
+# Say whether a map can place this cache key.
 def can_have_point(key: str) -> bool:
-    """Say whether a map can place this cache key."""
     street, _, state, _ = common.split_address_key(key)
     is_street = bool(street) and not street.isdigit() and not _NO_HOUSE_RE.match(street)
     return is_street and state in common.US_STATES

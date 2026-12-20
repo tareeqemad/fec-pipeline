@@ -13,16 +13,16 @@ from tests.fixtures import build_golden
 STRANGERS = 300
 
 
+# Return the rows that differ between two outputs.
 def _changed_rows(expected: pd.DataFrame, actual: pd.DataFrame) -> list[str]:
-    """Return the rows that differ between two outputs."""
     changed = expected.ne(actual)
     rows = changed.index[changed.any(axis=1)]
     names = common.show_names(expected)
     return [f"{names[row]} {expected.at[row, 'sub_id']}" for row in rows]
 
 
+# Return each donor's set of filings.
 def _donors(output: pd.DataFrame) -> set[frozenset]:
-    """Return each donor's set of filings."""
     return {frozenset(sub_ids) for _, sub_ids in output.groupby("donor_key")["sub_id"]}
 
 
@@ -46,8 +46,8 @@ def test_without_the_key_cache_the_donors_and_their_names_are_the_same():
     assert list(expected.loc[renamed, "sub_id"]) == []
 
 
+# Return filings of strangers sharing a surname and city.
 def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
-    """Return filings of strangers sharing a surname and city."""
     people = expected[
         expected["entity_type"].eq("INDIVIDUAL")
         & ~keys.find_held_filings(expected, keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES)))
@@ -79,12 +79,13 @@ def test_a_stranger_with_a_shared_surname_and_city_changes_no_other_donor():
     assert _changed_rows(expected, others) == []
 
 
+# Raised in place of read_work, once its frame is kept.
 class StoppedBeforeReadWorkError(Exception):
-    """Raised in place of read_work, once its frame is kept."""
+    pass
 
 
+# Return the frame clean passes to read_work.
 def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, reviewed_rules) -> pd.DataFrame:
-    """Return the frame clean passes to read_work."""
     read = Mock(side_effect=StoppedBeforeReadWorkError)
     with monkeypatch.context() as patch, pytest.raises(StoppedBeforeReadWorkError):
         patch.setattr(work, "read_work", read)

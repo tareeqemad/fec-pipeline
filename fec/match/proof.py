@@ -16,10 +16,9 @@ NAME_SUFFIXES = GENERATION_SUFFIXES | common.get_words("credential_suffixes")
 STREET, ZIP5, EMPLOYER = range(3)
 
 
+# The facts that may prove two donors one person.
 @dataclass(frozen=True)
 class Proof:
-    """The facts that may prove two donors one person."""
-
     streets: frozenset
     zip5s: frozenset
     employers: frozenset
@@ -29,9 +28,8 @@ class Proof:
     zip5s_with_street: frozenset
 
 
+# A filed name read once, as matching compares it.
 class FiledName(NamedTuple):
-    """A filed name read once, as matching compares it."""
-
     key: str
     last: str
     first: str
@@ -40,9 +38,9 @@ class FiledName(NamedTuple):
     words: frozenset
 
 
+# Read a name's key, parts, generation suffix and words.
 @cache
 def read_name_parts(name: str) -> FiledName:
-    """Read a name's key, parts, generation suffix and words."""
     name = name.strip().upper()
     last, comma, given = name.partition(",")
     parts = (common.WORD_TOKEN_RE.findall(last), common.WORD_TOKEN_RE.findall(given))
@@ -59,18 +57,17 @@ def read_name_parts(name: str) -> FiledName:
     return FiledName(f"{last}|{first}", last, first, middle, suffix, words)
 
 
+# One name in one ZIP5 and its proof.
 @dataclass(frozen=True)
 class Profile:
-    """One name in one ZIP5 and its proof."""
-
     first_sub_id: str
     filed: FiledName
     places: frozenset
     proof: Proof
 
 
+# Build profiles by name, ZIP5 and generation suffix.
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
-    """Build profiles by name, ZIP5 and generation suffix."""
     proof = _build_proof_columns(individuals, individuals["_company"])
     name = common.fill_text(individuals["contributor_name"])
     suffix = individuals["_generational_suffix"]
@@ -97,8 +94,8 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     return profiles, profile_ids
 
 
+# Return each filing's facts as proof compares them.
 def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
-    """Return each filing's facts as proof compares them."""
     streets = common.fill_text(filings["contributor_street_1"])
     distinct = streets.unique()
     proof_streets = streets.map({street: addresses.get_street_reading(street) for street in distinct})
@@ -120,24 +117,24 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
     )
 
 
+# Say whether two first names share a full name.
 def share_a_full_name(first_a: str, first_b: str) -> bool:
-    """Say whether two first names share a full name."""
     full_names = read_full_names()
     return bool(({first_a} | full_names.get(first_a, set())) & ({first_b} | full_names.get(first_b, set())))
 
 
+# Return the full names and other spellings of each name.
 @cache
 def read_full_names() -> dict[str, set]:
-    """Return the full names and other spellings of each name."""
     full_names = {word: set(names) for word, names in read_short_forms().items()}
     for spelling, other in _read_spelling_pairs():
         full_names.setdefault(spelling, set()).add(other)
     return full_names
 
 
+# Return the full names each short form stands for.
 @cache
 def read_short_forms() -> dict[str, set]:
-    """Return the full names each short form stands for."""
     short_forms = defaultdict(set)
     for row in common.get_word_rows("nicknames"):
         short_forms[row["word"]].add(row["means"])
@@ -148,13 +145,13 @@ def read_short_forms() -> dict[str, set]:
     return dict(short_forms)
 
 
+# Return the first names that are two spellings of one.
 def _read_spelling_pairs() -> list[tuple[str, str]]:
-    """Return the first names that are two spellings of one."""
     return [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
 
 
+# Rank shared proof: 0 street, 1 ZIP5, 2 employer, None.
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
-    """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
     if share_street(proof_a, proof_b):
         return STREET
     if share_zip5(proof_a, proof_b):
@@ -163,14 +160,14 @@ def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
     return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None
 
 
+# Say whether two sides share a street.
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
-    """Say whether two sides share a street."""
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
 
+# Tell whether a shared ZIP5 proves one person.
 def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether a shared ZIP5 proves one person."""
     shared = proof_a.zip5s & proof_b.zip5s
     if proof_a.first_names & proof_b.first_names:
         return bool(shared)
@@ -178,20 +175,20 @@ def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
     return bool(shared - both_have_streets)
 
 
+# Name the shared fact that is not proof.
 def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
-    """Name the shared fact that is not proof."""
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
 
 
+# Say whether two sides share a street, ZIP5 or employer.
 def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
-    """Say whether two sides share a street, ZIP5 or employer."""
     return rank_proof(collect_proof(left), collect_proof(right)) is not None
 
 
+# Return the proof of cleaned filings, previous employers included.
 def collect_proof(cleaned: pd.DataFrame) -> Proof:
-    """Return the proof of cleaned filings, previous employers included."""
     employers = common.fill_text(cleaned["contributor_employer"])
     columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
     return Proof(**{name: frozenset(columns[name]) - {""} for name in columns})

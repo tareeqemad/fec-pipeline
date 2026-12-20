@@ -11,10 +11,10 @@ from fec.match import keys, proof
 logger = common.get_logger(__name__)
 
 
+# Give each person one key; return the left_apart pairs.
 def identify_donors(
     df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict
 ) -> tuple[pd.DataFrame, list]:
-    """Give each person one key; return the left_apart pairs."""
     df = df.reset_index(drop=True)
     hold_group = keys.find_held_groups(df, identity_rules)
     held = hold_group.ne("")
@@ -33,8 +33,8 @@ def identify_donors(
     return df, left_apart
 
 
+# Return each filing's key and the left_apart pairs of filings.
 def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) -> tuple[pd.Series, list]:
-    """Return each filing's key and the left_apart pairs of filings."""
     profiles, profile_ids = proof.build_profiles(individuals)
     matcher = _Matcher(profiles, identity_rules)
     candidates = sorted(find_candidate_pairs(profiles))
@@ -45,8 +45,8 @@ def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) 
     return profile_ids.map(key_of_profile), left_apart
 
 
+# Return every pair of profiles the name phases find.
 def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, str]]:
-    """Return every pair of profiles the name phases find."""
     ids_of_name = defaultdict(list)
     for profile_id, profile in profiles.items():
         ids_of_name[profile.filed.key].append(profile_id)
@@ -66,8 +66,8 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
     return {tuple(sorted(pair)) for pair in pairs}
 
 
+# Pair a compound surname with the shorter one it holds.
 def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple[str, str]]:
-    """Pair a compound surname with the shorter one it holds."""
     surnames_of_first = defaultdict(list)
     for name in ids_of_name:
         last, _, first = name.partition("|")
@@ -83,8 +83,8 @@ def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple
     return pairs
 
 
+# Say whether two profiles file two different middle names.
 def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile) -> bool:
-    """Say whether two profiles file two different middle names."""
     middle_a, middle_b = profile_a.filed.middle, profile_b.filed.middle
     if profile_a.filed.words == profile_b.filed.words or not middle_a or not middle_b:
         return False
@@ -95,17 +95,16 @@ def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile)
     return middle_a != middle_b
 
 
+# The profiles, their groups and the reviewed separations.
 class _Matcher:
-    """The profiles, their groups and the reviewed separations."""
-
+    # Start with each profile a group of its own.
     def __init__(self, profiles: dict[str, proof.Profile], identity_rules: keys.IdentityRules) -> None:
-        """Start with each profile a group of its own."""
         self.profiles = profiles
         self.rules = identity_rules
         self.groups = common.UnionFind()
 
+    # Join pairs on proof, strongest first; return those left apart.
     def join_on_proof(self, candidates: list) -> list[tuple[str, str, str, str]]:
-        """Join pairs on proof, strongest first; return those left apart."""
         profiles = self.profiles
         ranks = {
             (a, b): proof.rank_proof(profiles[a].proof, profiles[b].proof)
@@ -124,8 +123,8 @@ class _Matcher:
 
         return self._list_left_apart(ranks, blocked)
 
+    # Say whether two profiles' groups may join.
     def may_join(self, a: str, b: str, rank: int | None) -> bool:
-        """Say whether two profiles' groups may join."""
         root_a, root_b = self.groups.find(a), self.groups.find(b)
         if root_a == root_b:
             return False
@@ -136,19 +135,19 @@ class _Matcher:
             return False
         return not self._is_kept_apart(root_a, root_b)
 
+    # Return the generation suffixes of a group.
     def _get_suffixes(self, root: str) -> set[str]:
-        """Return the generation suffixes of a group."""
         return {self.profiles[pid].filed.suffix for pid in self.groups.members[root]} - {""}
 
+    # Check reviewed separations across both groups.
     def _is_kept_apart(self, root_a: str, root_b: str) -> bool:
-        """Check reviewed separations across both groups."""
         members = self.groups.members
         places_a = {place for pid in members[root_a] for place in self.profiles[pid].places}
         places_b = {place for pid in members[root_b] for place in self.profiles[pid].places}
         return keys.are_places_kept_apart(places_a, places_b, self.rules)
 
+    # Explain conflicts before committing any joins of equal strength.
     def _find_batch_conflicts(self, pairs: list) -> dict[tuple[str, str], str]:
-        """Explain conflicts before committing any joins of equal strength."""
         trial = common.UnionFind()
         find = self.groups.find
         for a, b in pairs:
@@ -158,8 +157,8 @@ class _Matcher:
             reasons.update(dict.fromkeys(roots, self._find_conflict(roots)))
         return {(a, b): reasons[find(a)] for a, b in pairs}
 
+    # Check every profile connected by this batch of joins.
     def _find_conflict(self, roots: set[str]) -> str:
-        """Check every profile connected by this batch of joins."""
         profiles = [self.profiles[pid] for root in roots for pid in self.groups.members[root]]
         if len({p.filed.suffix for p in profiles if p.filed.suffix}) > 1:
             return "conflicting generation suffixes"
@@ -169,8 +168,8 @@ class _Matcher:
             return "indirect middle-name conflict"
         return ""
 
+    # Explain unresolved candidates that remain eligible for review.
     def _list_left_apart(self, ranks: dict, blocked: dict) -> list[tuple[str, str, str, str]]:
-        """Explain unresolved candidates that remain eligible for review."""
         left_apart = []
         for (a, b), rank in ranks.items():
             if not self.may_join(a, b, rank):
@@ -185,8 +184,8 @@ class _Matcher:
                 left_apart.append((*pair, "no_shared_proof", ""))
         return left_apart
 
+    # Join reviewed pairs whose filings both entered matching.
     def apply_reviewed_merges(self, profile_of: dict[str, str]) -> None:
-        """Join reviewed pairs whose filings both entered matching."""
         matched = [(profile_of[a], profile_of[b]) for a, b in self.rules.merges if a in profile_of and b in profile_of]
         for a, b in matched:
             self.groups.join(a, b)

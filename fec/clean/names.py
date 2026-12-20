@@ -24,24 +24,22 @@ _ONLY_A_TITLE = common.get_words("pure_title")
 _NAME_COLUMNS = ("contributor_name", "contributor_first_name", "contributor_last_name")
 
 
+# A reviewed name of a filing and its type.
 @dataclass(frozen=True)
 class NameRule:
-    """A reviewed name of a filing and its type."""
-
     name: str
     entity_type: str
 
 
+# The name_fix rows, by filing and by name.
 @dataclass(frozen=True)
 class NameRules:
-    """The name_fix rows, by filing and by name."""
-
     by_sub_id: dict[str, NameRule] = field(default_factory=dict)
     by_name: dict[str, NameRule] = field(default_factory=dict)
 
 
+# Read the name_fix rows.
 def build_name_rules(rows: list[dict]) -> NameRules:
-    """Read the name_fix rows."""
     name_rules = NameRules()
     for row in common.select_action_rows(rows, "name_fix"):
         if bool(row["sub_id"]) == bool(row["name_a"]):
@@ -53,8 +51,8 @@ def build_name_rules(rows: list[dict]) -> NameRules:
     return name_rules
 
 
+# Write each filing's name, name boxes and entity type.
 def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.CompanyNames) -> None:
-    """Write each filing's name, name boxes and entity type."""
     filed_type = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
     boxes = zip(*(common.uppercase_series(df[column]) for column in _NAME_COLUMNS), filed_type, strict=True)
     read = pd.DataFrame([_read_name_boxes(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
@@ -76,16 +74,16 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.Comp
     df["contributor_first_name"] = read["contributor_first_name"].where(person, "").replace("", np.nan)
 
 
+# Read a filed name and boxes by the FEC type.
 def _read_name_boxes(name: str, first: str, last: str, filed_type: object) -> tuple[str, str, str]:
-    """Read a filed name and boxes by the FEC type."""
     if filed_type == "INDIVIDUAL":
         return read_name(name, first, last)
     name = _tidy_name(name)
     return (_shorten_committee_name(name) if filed_type == "COMMITTEE/PAC" else name), first, last
 
 
+# Tidy a filed name's stray punctuation and spaces.
 def _tidy_name(name: str) -> str:
-    """Tidy a filed name's stray punctuation and spaces."""
     name = re.sub(r"^\.+", "", _tidy(name))
     name = re.sub(r",\s*\.+\s*", ", ", name)
     name = re.sub(r",{2,}", ",", name)
@@ -94,12 +92,12 @@ def _tidy_name(name: str) -> str:
     return " ".join(name.split())
 
 
+# Return a person's name and two name boxes.
 def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
-    """Return a person's name and two name boxes."""
     name, first, last = _tidy_name(name), _tidy(first).lstrip(". "), _tidy(last)
     first = re.sub(r"\b([A-Z])\.(?=[A-Z]{2})", r"\1. ", first)
     parts = [part.strip() for part in name.split(",")]
-    last, first = _read_surname_and_given_name(parts, last, first)
+    last, first = _split_name(parts, last, first)
     given = first.split()
     while len(given) > 1 and given[0].replace(".", "") in _TITLES:
         given.pop(0)
@@ -108,7 +106,7 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
     if first == last and " " in first:
         first, _, last = first.partition(" ")
     if first and parts[0] == last:
-        first = _add_filed_given_names(name, first, given)
+        first = _add_given_names(name, first, given)
     if first in _ONLY_A_TITLE:
         first = ""
     if not first and len(last.split()) == 2:
@@ -118,20 +116,20 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
     return _drop_periods(name), _drop_periods(first), _drop_periods(last)
 
 
+# Drop backticks and semicolons, and collapse spaces.
 def _tidy(text: str) -> str:
-    """Drop backticks and semicolons, and collapse spaces."""
     return re.sub(r"\s+", " ", re.sub(r"[`;]", "", text)).strip().replace("''", "'")
 
 
-def _read_surname_and_given_name(parts: list[str], last: str, first: str) -> tuple[str, str]:
-    """Split a filed name into surname and given name."""
+# Split a filed name into surname and given name.
+def _split_name(parts: list[str], last: str, first: str) -> tuple[str, str]:
     if len(parts) == 3 and parts[1].replace(".", "").replace(" ", "") in _ENDINGS:
         return parts[0], parts[2].rstrip(".")
     return last, first
 
 
+# Drop a generation or credential ending from the surname.
 def _drop_endings(last: str) -> str:
-    """Drop a generation or credential ending from the surname."""
     family = last.replace(",", " ").split()
     while len(family) > 1 and (
         family[-1].replace(".", "") in _ENDINGS or ("," in last and family[-1] in _ENDINGS_AFTER_A_COMMA)
@@ -140,8 +138,8 @@ def _drop_endings(last: str) -> str:
     return " ".join(family)
 
 
-def _add_filed_given_names(name: str, first: str, given: list[str]) -> str:
-    """Add given names filed in the first-name box."""
+# Add given names filed in the first-name box.
+def _add_given_names(name: str, first: str, given: list[str]) -> str:
     filed_first = name.partition(",")[2].strip().split()
     extra = filed_first[len(given) :]
     if filed_first[: len(given)] != given or not extra:
@@ -151,19 +149,19 @@ def _add_filed_given_names(name: str, first: str, given: list[str]) -> str:
     return first
 
 
+# Drop the periods of a name and their spaces.
 def _drop_periods(text: str) -> str:
-    """Drop the periods of a name and their spaces."""
     return " ".join(text.replace(".", " ").split()).replace(" ,", ",")
 
 
+# Write a committee name without its ending words.
 def _shorten_committee_name(name: str) -> str:
-    """Write a committee name without its ending words."""
     name = _COMMITTEE_TAIL_RE.sub("", name).strip().rstrip(",").strip()
     return " ".join(_TITLE_PERIOD_RE.sub(r"\1 ", name).split())
 
 
+# Return the shown name of an organization or committee.
 def _name_business(name: str, kind: str, company_names: work.CompanyNames) -> str:
-    """Return the shown name of an organization or committee."""
     if kind == "ORGANIZATION":
         return work.get_employer_spelling(name, company_names)
     return name if _FOR_STATE_RE.search(name) else common.LEGAL_SUFFIX_RE.sub("", name).strip()
