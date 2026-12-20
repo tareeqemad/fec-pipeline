@@ -1377,3 +1377,13 @@ every report and every database table but the load time is the same as before, o
   ZIP5 or employer in one state. By their wording, about 124 cite one gift under both addresses and 177 a page outside
   the FEC; the other 384 cite an employer, a move or a rare name, and some (SCHNEIDER, RHODA; AFARI, AZADEH) do not meet
   the standard of today's review. Not one of them is shown to be wrong.
+
+## An outside reading of the code (2026-12-20)
+
+- An interrupted `pull.py --full` was cut at each of its five writes and run again: the rule files, the key cache and
+  the raw file end the same every time, because the new filings are saved before any row is moved to them. Only the
+  record `replaced_filings.csv` could be lost; it is now written before the raw file (a repeat can write its lines twice).
+- Matching costs 8 seconds of `clean.py`: 22,292 profiles, 4,465 candidate pairs, at most 11 profiles under one name
+  (COHEN, DAVID). Pairs are made within one name, so more filings of the same donors add none. Nothing to change.
+- The quick pull misses an old filing the FEC replaces without changing the count. Known; `--full` finds it.
+- `docs/code_map.md` lists the working columns, who writes and who reads each.
