@@ -1357,3 +1357,6 @@ every report and every database table but the load time is the same as before, o
   indexed once, a text is read once (`@cache`), and whole addresses are joined by column, not by row.
 - Open for the owner: the loader shows a hold group under its latest filing's name (4 groups file two names), the one
   choice besides the display capitals still made in the database stage.
+- Parameters (2026-12-20): of 655 none was unused; those a function can work out itself went (the address key is a column
+  of the frame in `geocode.py`, a lookup takes the key and not its four parts, the pass by donor needs no mark of the
+  filings at home, whose ZIP says it). The reports of `clean.py` are now written by a test on the sample.

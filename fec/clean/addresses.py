@@ -548,24 +548,23 @@ def get_house_number(street: str) -> str:
 
 # Give each donor's filings of one house one spelling.
 def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
-    home = ~common.is_abroad(df)
-    _settle_zip_by_city(df, donors, home)
-    _align_streets(df, donors, home)
+    _settle_zip_by_city(df, donors)
+    _align_streets(df, donors)
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     unit = common.fill_text(df["contributor_street_2"])
     core = unit.map(get_unit_core)
-    has_unit = home & street.ne("") & zips.ne("") & core.ne("")
+    has_unit = street.ne("") & zips.ne("") & core.ne("")
     _take_most_filed(df, "contributor_street_2", donors + "|" + zips + "|" + street + "|" + core, has_unit)
     house = _make_house_key(donors, zips, street)
     in_city = are_cities_in_zips(common.fill_text(df["contributor_city"]), zips)
-    _take_most_filed(df, "contributor_city", house, home & house.ne(""), preferred=in_city)
+    _take_most_filed(df, "contributor_city", house, house.ne(""), preferred=in_city)
 
 
 # Give a ZIP outside the city the donor's ZIP there.
-def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
+def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series) -> None:
     city, state, zips = (common.fill_text(df[FIXED[field]]) for field in ("city", "state", "zip"))
     house = _make_house_key(donor, city, common.fill_text(df["contributor_street_1"]))
-    filed = home & house.ne("")
+    filed = house.ne("") & ~common.is_abroad(df)
     in_city = are_cities_in_zips(city, zips)
     places = pd.DataFrame({"house": house, "zip": zips, "state": state})
     one = places[filed & in_city].drop_duplicates().drop_duplicates("house", keep=False).set_index("house")
@@ -597,18 +596,18 @@ def _count_of(counts: pd.Series, columns: list[pd.Series]) -> pd.Series:
 
 
 # Give one donor's house one street spelling and type.
-def _align_streets(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
+def _align_streets(df: pd.DataFrame, donor: pd.Series) -> None:
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
     house = _make_house_key(donor, zips, street)
-    _take_most_filed(df, "contributor_street_1", house, home & house.ne(""))
-    _fill_street_type(df, donor, home)
-    _fill_lone_number(df, donor, home)
+    _take_most_filed(df, "contributor_street_1", house, house.ne(""))
+    _fill_street_type(df, donor)
+    _fill_lone_number(df, donor)
 
 
 # Give a street without its type the donor's typed one.
-def _fill_street_type(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
+def _fill_street_type(df: pd.DataFrame, donor: pd.Series) -> None:
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
-    named = home & zips.ne("") & _has_house_and_street(street)
+    named = zips.ne("") & _has_house_and_street(street)
     bare = street.map(get_street_reading, with_type=False)
     typed = named & street.map(get_street_reading).ne(bare)
     typed_street = _find_single_value(donor + "|" + zips + "|" + bare, street, typed)
@@ -617,12 +616,11 @@ def _fill_street_type(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> No
 
 
 # Give a house number filed alone the donor's street there.
-def _fill_lone_number(df: pd.DataFrame, donor: pd.Series, home: pd.Series) -> None:
+def _fill_lone_number(df: pd.DataFrame, donor: pd.Series) -> None:
     street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
-    at_home = home & zips.ne("")
     at_number = donor + "|" + zips + "|" + street.map(get_house_number)
-    one_street = _find_single_value(at_number, street, at_home & _has_house_and_street(street))
-    alone = at_home & street.str.isdigit() & one_street.notna()
+    one_street = _find_single_value(at_number, street, zips.ne("") & _has_house_and_street(street))
+    alone = zips.ne("") & street.str.isdigit() & one_street.notna()
     df.loc[alone, "contributor_street_1"] = one_street[alone]
 
 

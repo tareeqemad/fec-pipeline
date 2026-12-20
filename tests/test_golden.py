@@ -1,5 +1,7 @@
 """Clean the golden sample and compare every cell."""
 
+from fec import common, paths
+from fec.clean import pipeline, reports
 from tests.fixtures import build_golden
 
 
@@ -15,3 +17,16 @@ def test_sample_output_is_the_accepted_one():
             filing = actual.at[row, "sub_id"]
             report.append(f"{column} of {filing}: {expected.at[row, column]!r} is now {actual.at[row, column]!r}")
     assert not report, f"{int(changed.to_numpy().sum())} cells differ:\n" + "\n".join(report)
+
+
+def test_the_four_reports_are_written_from_the_sample(tmp_path, monkeypatch):
+    written = {"NEW_OCCUPATIONS_REPORT", "EMPLOYER_SPELLINGS_REPORT", "IDENTITY_PROPOSALS_REPORT", "NAME_FORMS_REPORT"}
+    for report in written:
+        monkeypatch.setattr(paths, report, tmp_path / f"{report}.csv")
+    raw, earlier_keys = build_golden.read_sample()
+    reviewed = pipeline.read_rules()
+    output, left_apart = pipeline.clean(raw, reviewed, earlier_keys)
+    reports.write_reports(output, left_apart, raw, reviewed.work_rules.company_names, reviewed.identity.proposed_merges)
+    assert {path.stem for path in tmp_path.iterdir()} == written
+    assert len(common.read_rows(paths.IDENTITY_PROPOSALS_REPORT)) > 0
+    assert len(common.read_rows(paths.NAME_FORMS_REPORT)) > 0

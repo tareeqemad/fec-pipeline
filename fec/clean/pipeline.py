@@ -20,7 +20,7 @@ def main() -> None:
     start = time.perf_counter()
     common.read_env_file()
     raw = _read_raw_filings()
-    with common.stop_on_value_error(logger):
+    with common.stop_on_value_error():
         reviewed_rules = read_rules()
         _stop_on_issues(gates.find_unmatched_rules(raw, reviewed_rules.named_filings))
         output, left_apart = clean(raw, reviewed_rules, _read_earlier_keys())

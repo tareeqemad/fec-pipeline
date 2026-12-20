@@ -32,7 +32,7 @@ OBJECTS_SQL = """
 def main() -> None:
     total_start = time.perf_counter()
     _require_reset_flag()
-    with common.stop_on_value_error(logger):
+    with common.stop_on_value_error():
         df, offices, people = read_load_input()
 
     common.read_env_file()
