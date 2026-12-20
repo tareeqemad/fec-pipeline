@@ -20,7 +20,7 @@ _PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(common.get_ordered_words("web_
 _SEPARATORS = common.get_words("company_name_separators")
 _SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
 _ADDRESS_TRUST = common.get_word_map("address_trust")
-_EMPLOYER_STATUS_OF = {"RETIRED": "retired", "NOT EMPLOYED": "not_employed", "SELF-EMPLOYED": "self_employed"}
+_EMPLOYER_STATUS_OF = {word: value for word, value in common.get_word_map("status_words").items() if value}
 # Replaced in file order, before any other entity is dropped.
 _HTML_ENTITIES = common.get_word_map("html_entities")
 # A web form's unchosen menu left before the text.
@@ -183,6 +183,9 @@ def _check_names_kept_apart(aliases: dict[str, str], kept_apart: set[frozenset[s
 
 def build_occupations(rows: list[dict]) -> Occupations:
     """Read occupations.csv; stop on a contradiction."""
+    for row in rows:
+        if row["text"] != tidy_box_text(row["text"]):
+            raise ValueError(f"{row['where']} names {row['text']!r}, which no filed box keeps once tidied")
     readings = {
         row["text"]: ("" if row["occupation"] == common.CLEAR else row["occupation"])
         for row in rows
@@ -225,8 +228,8 @@ def find_reviewed_employer_name(name: str, company_names: CompanyNames) -> str |
 def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.Series) -> None:
     """Set every person's company, occupation, category and status."""
     rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
-    employers = df.loc[rows, "contributor_employer"].map(lambda text: tidy_box_text(text, employer=True))
-    occupations = df.loc[rows, "contributor_occupation"].map(lambda text: tidy_box_text(text, employer=False))
+    employers = df.loc[rows, "contributor_employer"].map(tidy_box_text)
+    occupations = df.loc[rows, "contributor_occupation"].map(tidy_box_text)
     first = common.fill_text(df.loc[rows, "contributor_first_name"])
     last = common.fill_text(df.loc[rows, "contributor_last_name"])
     keys = list(zip(employers, occupations, zip(first, last, strict=True), strict=True))
@@ -242,7 +245,7 @@ def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.S
     df.loc[rows, readings.columns] = readings
 
 
-def tidy_box_text(text: object, employer: bool) -> str:
+def tidy_box_text(text: object) -> str:
     """Return a box text tidied, or empty for no answer."""
     if not isinstance(text, str):
         return ""
@@ -252,9 +255,6 @@ def tidy_box_text(text: object, employer: bool) -> str:
     tidy = re.sub(r"&[A-Z]+;|[{}]", "", tidy)
     for prefix in _FORM_MENU_PREFIXES:
         tidy = tidy.removeprefix(prefix).strip()
-    if not employer:
-        tidy = re.sub(r"(\b[A-Z]{3,})\d+\b", r"\1", tidy)
-        tidy = re.sub(r"^([A-Z ]+?)\s+\d+$", r"\1", tidy)
     tidy = re.sub(r"[.,;:/\\]+\s*$", "", tidy)
     tidy = " ".join(tidy.split())
     return "" if tidy in common.MISSING_VALUES or tidy.replace(".", "") in common.MISSING_VALUES else tidy
@@ -472,7 +472,7 @@ def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: di
             missing.append(row["sub_id"])
         else:
             found[donor] = (
-                "" if value.upper() == common.CLEAR else read_box(tidy_box_text(value, True), True, work_rules).company
+                "" if value.upper() == common.CLEAR else read_box(tidy_box_text(value), True, work_rules).company
             )
     if missing:
         logger.warning("%s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))

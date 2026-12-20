@@ -8,8 +8,6 @@ from pathlib import Path
 import pandas as pd
 
 from fec import common, paths
-from fec.clean import addresses, names, work
-from fec.match import keys
 
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
 
@@ -127,40 +125,6 @@ _KNOWN_VALUES = {
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-@dataclass(frozen=True)
-class Rules:
-    """Every file of data/rules, as clean.py reads it."""
-
-    identity: keys.IdentityRules  # identity_rules.csv: who a filer is
-    name_fixes: names.NameRules  # identity_rules.csv: name_fix rows
-    address_fixes: pd.DataFrame  # address_rules.csv: fix rows
-    abroad_filings: frozenset[str]  # address_rules.csv: foreign rows
-    work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
-    filing_corrections: pd.DataFrame  # filing_corrections.csv
-    previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
-    named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
-
-
-def read_rules() -> Rules:
-    """Read every rule file clean.py reads."""
-    rows = read_rule_files()
-    identity_rows = rows[paths.IDENTITY_RULES.name]
-    address_rows = rows[paths.ADDRESS_RULES.name]
-    correction_rows = rows[paths.FILING_CORRECTIONS.name]
-    company_names = work.build_company_names(rows[paths.EMPLOYER_RULES.name])
-    work_rules = work.WorkRules(company_names, work.build_occupations(rows[paths.OCCUPATIONS.name]))
-    return Rules(
-        identity=keys.build_identity_rules(identity_rows),
-        name_fixes=names.build_name_rules(identity_rows),
-        address_fixes=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
-        abroad_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
-        work_rules=work_rules,
-        filing_corrections=build_filing_corrections(correction_rows),
-        previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
-        named_filings=find_named_filings(rows),
-    )
-
-
 def read_rule_files() -> dict[str, list[dict]]:
     """Read every rule file, by file name."""
     return {path.name: read_rule_rows(path) for path in paths.RULE_FILE_PATHS}
@@ -203,18 +167,11 @@ def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
             raise ValueError(f"{where} has the unknown {column} {row[column]!r}")
     if name == "occupations.csv" and not (row["occupation"] or row["status"] or row["category"]):
         raise ValueError(f"{where} gives the text no occupation, status or category")
-    if name == "occupations.csv" and row["text"] not in _read_tidied_forms(row["text"]):
-        raise ValueError(f"{where} names {row['text']!r}, which no filed box keeps once tidied")
     if row.get("review_status") == "proposed" and row["action"] != "merge_keys":
         raise ValueError(f"{where} is proposed: only a merge_keys row can wait as a proposal")
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
     return action
-
-
-def _read_tidied_forms(text: str) -> set[str]:
-    """Return a text as each work box tidies it."""
-    return {work.tidy_box_text(text, employer=True), work.tidy_box_text(text, employer=False)}
 
 
 def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:

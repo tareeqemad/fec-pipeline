@@ -1272,3 +1272,18 @@ the work boxes; each went:
 - `read_status_word` read a status through a letter distance or a prefix of SELFEMPLOYED (REWIRED, SEPT EMPLOYED). It
   now reads a status only as its own letters (SELF EMPLOYED, (RETIRED)); the 31 slipped texts the data holds are rows
   of `occupations.csv` that give today's reading, so no filing changed. A new slip lands in `new_occupations.csv`.
+
+## Structure: the loader loads no cleaning code, and three small fixes (2026-12-20)
+
+Found by the read of the whole code, each measured as no change to any output file:
+
+- `fec/rules.py` imported the cleaning modules to build `Rules`, so the loader, `geocode.py`, `changes.py` and
+  `categorize.py` loaded the whole cleaning code. `Rules` and `read_rules` moved to `fec/clean/pipeline.py`, and the
+  check that an occupation row names a text a box keeps moved into `work.build_occupations`. `rules.py` now imports
+  only `common` and `paths`; the loader loads `fec.match.keys` and nothing of `fec.clean`.
+- `pull.py` wrote `replaced_filings.csv` before it rewrote the raw file, so a run stopped between the two and run again
+  wrote the same rows twice. The log is now written after the raw file.
+- The work status each filing states (`retired`, `not_employed`, `self_employed`) was a word map inside `work.py`; it is
+  the `means` column of `status_words` in `words.csv`.
+- A regex dropped digits from a job text (ATTORNEY377281168686005, CEO 41). It went: the 9 such texts are rows of
+  `occupations.csv` that give the same job, and `tidy_box_text` treats both boxes alike.

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import os
 import time
+from dataclasses import dataclass
 from itertools import combinations
 
 import pandas as pd
 
 from fec import common, gates, map_points, paths, rules
 from fec.clean import addresses, names, work
-from fec.match import donor_names, phases, proof
+from fec.match import donor_names, keys, phases, proof
 
 logger = common.get_logger(__name__)
 
@@ -47,7 +48,7 @@ def main() -> None:
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     with common.stop_on_value_error(logger):
-        reviewed_rules = rules.read_rules()
+        reviewed_rules = read_rules()
         proposed = len(reviewed_rules.identity.proposed_merges)
         if proposed:
             logger.info("Skipped %s unreviewed merge proposals. See identity_proposals.csv.", proposed)
@@ -77,7 +78,41 @@ def main() -> None:
     logger.info("Completed in %s. Next: python geocode.py", common.get_elapsed_text(start))
 
 
-def clean(raw: pd.DataFrame, reviewed_rules: rules.Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
+@dataclass(frozen=True)
+class Rules:
+    """Every file of data/rules, as clean.py reads it."""
+
+    identity: keys.IdentityRules  # identity_rules.csv: who a filer is
+    name_fixes: names.NameRules  # identity_rules.csv: name_fix rows
+    address_fixes: pd.DataFrame  # address_rules.csv: fix rows
+    abroad_filings: frozenset[str]  # address_rules.csv: foreign rows
+    work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
+    filing_corrections: pd.DataFrame  # filing_corrections.csv
+    previous_employers: tuple[dict, ...]  # filing_corrections.csv: the rows with a previous_employer
+    named_filings: tuple[tuple[str, str], ...]  # every file: each row naming a sub_id
+
+
+def read_rules() -> Rules:
+    """Read every rule file clean.py reads."""
+    rows = rules.read_rule_files()
+    identity_rows = rows[paths.IDENTITY_RULES.name]
+    address_rows = rows[paths.ADDRESS_RULES.name]
+    correction_rows = rows[paths.FILING_CORRECTIONS.name]
+    company_names = work.build_company_names(rows[paths.EMPLOYER_RULES.name])
+    work_rules = work.WorkRules(company_names, work.build_occupations(rows[paths.OCCUPATIONS.name]))
+    return Rules(
+        identity=keys.build_identity_rules(identity_rows),
+        name_fixes=names.build_name_rules(identity_rows),
+        address_fixes=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
+        abroad_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
+        work_rules=work_rules,
+        filing_corrections=rules.build_filing_corrections(correction_rows),
+        previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
+        named_filings=rules.find_named_filings(rows),
+    )
+
+
+def clean(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
     """Return the cleaned filings and the left_apart pairs."""
     df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
@@ -105,7 +140,7 @@ def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _align_donors(df: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
+def _align_donors(df: pd.DataFrame, reviewed_rules: Rules) -> None:
     """Give each donor one name and one house spelling."""
     held = df["identity_status"].ne("confirmed")
     donors = df["donor_key"].where(~held, df["donor_key"] + "|" + df["sub_id"])
@@ -120,7 +155,7 @@ def _read_earlier_donor_keys() -> dict:
     return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
-def write_reports(output: pd.DataFrame, left_apart: list, raw: pd.DataFrame, reviewed_rules: rules.Rules) -> None:
+def write_reports(output: pd.DataFrame, left_apart: list, raw: pd.DataFrame, reviewed_rules: Rules) -> None:
     """Write each report and log its row count."""
     reports = (
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
