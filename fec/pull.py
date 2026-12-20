@@ -3,7 +3,6 @@
 import argparse
 import csv
 import logging
-import math
 from collections.abc import Iterable, Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -100,18 +99,20 @@ def pull_committee(committee_id: str, period: int, full: bool) -> None:
     pages = iter_pages(query)
     if not full:
         last_saved = max(saved_dates.values(), default="")
-        logger.info("[QUICK] reading back to %s, the last date saved", last_saved or "the start of the period")
+        logger.info("[QUICK] reading only the filings since %s", last_saved or "the start of the period")
         pages = _stop_before(pages, last_saved)
-    counts, current_ids, filings_in_period = _append_new_filings(pages, known, f"{committee_id}/{period}")
+    counts, current_ids, filings_in_period = _append_new_filings(pages, known, full, f"{committee_id}/{period}")
     if not full:
         _compare_counts(len(known), filings_in_period or 0)
     elif filings_in_period and len(current_ids) == filings_in_period:
         drop_replaced(committee_id, period, current_ids)
     else:
         logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), filings_in_period)
-    summary = f"new={counts['new']:,} skipped={counts['skipped']:,} no_sub_id={counts['no_sub_id']:,}"
+    summary = (
+        f"{counts['new']:,} new filings added, {counts['skipped']:,} read again, {counts['no_sub_id']:,} without an ID"
+    )
     logger.info(
-        "[DONE] %s / %s: %s pages=%s file=%s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
+        "[DONE] %s / %s: %s, %s pages, in %s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
     )
 
 
@@ -253,21 +254,26 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
 
 
 # Append new filings; return counts, listed IDs, the FEC's count.
-def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
+def _append_new_filings(
+    pages: Iterator[dict], known: set[str], full: bool, label: str
+) -> tuple[dict, set[str], int | None]:
     counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
     current_ids, filings_in_period = set(), None
-    with open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
+    shown_ids = current_ids if full else known
+    with (
+        open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle,
+        tqdm(desc=label, unit=" filings", initial=len(shown_ids)) as progress,
+    ):
         writer = csv.DictWriter(handle, fieldnames=RAW_COLUMNS, lineterminator="\n")
         if handle.tell() == 0:
             writer.writeheader()
         for page in pages:
             filings_in_period = (page.get("pagination") or {}).get("count") or filings_in_period
-            if filings_in_period:
-                progress.total = math.ceil(filings_in_period / PER_PAGE)
-            progress.update(1)
             counts["pages"] += 1
             _write_page(page.get("results", []), writer, known, counts, current_ids)
             handle.flush()
+            progress.total = filings_in_period
+            progress.update(len(shown_ids) - progress.n)
     return counts, current_ids, filings_in_period
 
 
