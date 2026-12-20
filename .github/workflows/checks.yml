@@ -1,4 +1,4 @@
-# The checks of CLAUDE.md ("Checking a change"), run on every push and pull request.
+# The checks of the project rules ("Checking a change"), run on every push and pull request.
 # The job full-run runs steps 2 and 3 and compares the output with the committed one; the job load runs step 4.
 name: checks
 
@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: ci
         ports:
@@ -71,7 +71,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - name: Create the database (README, step 1)
+      - name: Create the database (README, step 2)
         env:
           PGPASSWORD: ci
         run: |
