@@ -43,6 +43,14 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
         df.loc[named.index, column] = names[column]
 
 
+# Show each hold group under its latest filing's name.
+def name_hold_groups(df: pd.DataFrame) -> None:
+    held = df[df["identity_status"].eq("held")].sort_values(["contribution_receipt_date", "sub_id"])
+    latest = held.drop_duplicates("donor_key", keep="last").set_index("donor_key")
+    for column in ("contributor_last_name", "contributor_first_name", "contributor_name"):
+        df.loc[held.index, column] = held["donor_key"].map(latest[column])
+
+
 # Return the name a donor_name row gives each donor.
 def _find_reviewed_names(sub_ids: pd.Series, donor: pd.Series, reviewed_names: dict[str, str]) -> dict[str, str]:
     donor_of = dict(zip(sub_ids, donor, strict=True))

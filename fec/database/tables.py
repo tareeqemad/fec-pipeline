@@ -74,11 +74,11 @@ def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:
     return pd.array(found["id"], dtype="Int64")
 
 
-# Load donors (a hold group: latest name); set donor_id.
+# Load every donor once; set donor_id.
 def load_donors(cursor: Any, df: pd.DataFrame) -> None:
-    latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
-    donors = number_rows(latest[["donor_key", "entity_type", *names]].rename(columns=names), ["donor_key"], "donor_id")
+    filed = df[["donor_key", "entity_type", *names]].rename(columns=names)
+    donors = number_rows(filed.drop_duplicates(), ["donor_key"], "donor_id")
     insert_rows(cursor, "donors", donors)
     df["donor_id"] = find_ids(df[["donor_key"]], donors[["donor_key", "donor_id"]])
 

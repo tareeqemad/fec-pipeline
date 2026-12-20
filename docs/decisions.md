@@ -95,7 +95,7 @@ What holds:
   STEVEN for a donor filing STEPHEN 93 times. A middle or maiden name joins only when filed three times or more in
   one form with no initial against it: a fuller form filed once named a second person (CARLOS DAVID renamed 19
   filings of MICHAN, CARLOS). Forms the code does not join no longer stay two: a donor has one name, the form
-  filed most (2026-12-16, branch 35, below), and the loader stops on a confirmed donor with two. A donor filing
+  filed most (2026-12-16, branch 35, below), and a quality gate stops on a donor with two. A donor filing
   two first names no row links is listed in `name_forms.csv`.
   [One form for a name](decisions_archive.md#one-form-for-a-name-2026-12-14),
   [What the cleaned file contradicts itself on](decisions_archive.md#what-the-cleaned-file-contradicts-itself-on-2026-12-14),
@@ -1355,8 +1355,10 @@ every report and every database table but the load time is the same as before, o
   `clean.py` before it cleans, not after. Kept: the checks of hand-written rows, of the network and of a cut file.
 - Speed, measured on one machine: `clean.py` 105 to 46 seconds, `geocode.py --cache-only` 59 to 10. The ZIP table is
   indexed once, a text is read once (`@cache`), and whole addresses are joined by column, not by row.
-- Open for the owner: the loader shows a hold group under its latest filing's name (4 groups file two names), the one
-  choice besides the display capitals still made in the database stage.
+- A hold group's name is written by `clean.py` (`name_hold_groups`; the owner, 2026-12-20): the name of its latest
+  filing, the choice the loader made until then. 19 filings of 4 groups changed their name cells (MEYERS, MORRIS,
+  HELLER, HABER); every database table is the same. "Every donor is shown under one name" is now a quality gate, so the
+  loader reads no rule file. The display capitals are the one thing left to the database stage.
 - Parameters (2026-12-20): of 655 none was unused; those a function can work out itself went (the address key is a column
   of the frame in `geocode.py`, a lookup takes the key and not its four parts, the pass by donor needs no mark of the
   filings at home, whose ZIP says it). The reports of `clean.py` are now written by a test on the sample.

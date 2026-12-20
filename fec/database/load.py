@@ -8,9 +8,8 @@ import pandas as pd
 import psycopg2
 from psycopg2.extensions import quote_ident
 
-from fec import common, gates, paths, rules
+from fec import common, gates, paths
 from fec.database import tables
-from fec.match import keys
 
 logger = common.get_logger(__name__)
 
@@ -86,21 +85,11 @@ def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     issues = gates.run_quality_gates(df)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    check_donor_names(df, keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES)))
     offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
     common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
     people = common.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
     return df, offices, people
-
-
-# Stop on a donor shown under two names.
-def check_donor_names(df: pd.DataFrame, held_keys: set[str]) -> None:
-    shown = df[["donor_key", "contributor_first_name", "contributor_last_name"]].drop_duplicates()
-    confirmed = ~keys.find_held_filings(shown, held_keys)
-    two = sorted(set(shown.loc[shown["donor_key"].duplicated() & confirmed, "donor_key"]))
-    if two:
-        raise ValueError(f"{len(two)} donors are shown under two names, the first {', '.join(two[:5])}")
 
 
 # Stop on a leadership.csv row that breaks a check.

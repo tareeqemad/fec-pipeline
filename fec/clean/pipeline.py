@@ -111,6 +111,7 @@ def _align_donors(df: pd.DataFrame, reviewed_rules: Rules) -> None:
     held = df["identity_status"].ne("confirmed")
     donors = df["donor_key"].where(~held, df["donor_key"] + "|" + df["sub_id"])
     donor_names.name_donors(df, donors, reviewed_rules.identity.donor_names)
+    donor_names.name_hold_groups(df)
     addresses.align_donor_addresses(df, donors)
 
 
