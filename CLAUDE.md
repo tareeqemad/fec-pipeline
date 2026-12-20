@@ -224,12 +224,13 @@ goes with the stronger proof (WEINBERG, BARBARA ANNE). A `separate` row keeps wh
 names the name at each ZIP5, without them every ZIP of each city. A donor's own company row (`anchor_sub_id`) is
 applied after matching and is no proof for it: 11 split donors show one employer on both sides of the cleaned file
 (LAKONISHOK, GUY: LSV, LSV ASSET MANAGEMENT) and wait for a `merge_keys` row. The compound-surname phase reads a
-hyphen as a space (ER-KOHEN-HURWITZ holds ER-KOHEN): 16 donors joined, each pair at one street.
+hyphen as a space (ER-KOHEN-HURWITZ holds ER-KOHEN) and compares surnames only, for one first name, at one street
+(2026-12-20); a name filed in another order (BARRY, HOLLANDER) joins only by a reviewed `merge_keys` row.
 `docs/decisions_archive.md`, "Redesign, branch 7".
 
 Since 2026-12-16 a candidate pair joins on proof and the guards alone, with no score (`fec/match/phases.py`):
 a shared street, ZIP5 or employer joins it unless two different middle names (two different initials too, but not
-an initial of the other's name, not a one-letter slip), a JR beside a SR, or a `separate` row stops it. The Census name tables, the name rarity and the occupation
+an initial of the other's name; since 2026-12-20 a one-letter slip is two names too), a JR beside a SR, or a `separate` row stops it. The Census name tables, the name rarity and the occupation
 category went out of matching; the score had only kept proven pairs apart. 22 groups joined (45 earlier keys, 329
 filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A first name is read alone: a short
 form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN) or a
@@ -309,8 +310,8 @@ official pages.
   `occupations.csv` is a job, a status or nothing, unless a row of `employer_rules.csv` names it (in the employer
   box any joining row, a donor's own too; in the occupation box a `rename` row); a text with no row is a company
   in the employer box and a job, as filed, in the occupation box; one or two characters, no letter or an email
-  name nothing; the filer's own name says self-employed; a status filed with a slip (RETIERD) is read by
-  `read_status_word`. The status is the first the boxes state of retired, not employed, self-employed (a row's status,
+  name nothing; the filer's own name says self-employed; a status is read by
+  `read_status_word` only as its own letters (SELF EMPLOYED, SELF-EMPLOYED); a slip (RETIERD) is a row (2026-12-20). The status is the first the boxes state of retired, not employed, self-employed (a row's status,
   or a wording or category that is one); else none. The occupation is the
   occupation box's job, else the employer box's. A text with no row has no category and is listed in
   `new_occupations.csv`. A new spelling that should read otherwise (RETIRED FROM ACME, SELF - ACME LLC, a company

@@ -140,7 +140,7 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
         {
             "streets": proof_streets,
             "zip5s": zip5s,
-            "employers": employers.map(work.get_compared_employer_key),
+            "employers": employers.map(work.get_employer_key),
             "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
             "states": common.fill_text(filings["contributor_state"]),
             "first_names": names.map(lambda name: read_name_parts(name).first),

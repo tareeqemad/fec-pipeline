@@ -1250,5 +1250,25 @@ of Lucy McBath). 2 stay apart under a `separate` row: MCFERRAN and MCFERREN, MIC
 of Amatus, filing in the same weeks of 2024) and ZLETA and ZLETAH, SAL (work that changes within weeks at one house,
 and a SALIM there too). One filing, HELLLER, GAYLE of 2024-03-02 ($1,000), is held: Friends of Maria reports it under
 the joint name HELLER, GAYLE DAVID, like the household's other held filings (86 held filings now). The compound-surname
-phase (a married name beside the maiden one, at one street) and the reversed-name phase stay: they compare the same
-words, not letters.
+phase and the reversed-name phase were read the same day: see the next section.
+
+## The last guesses in matching, and the status slips (2026-12-20)
+
+A read of the whole code for what is still a guess (three readers, 2026-12-20) found four in matching and one in
+the work boxes; each went:
+
+- The name-format phase joined two profiles whose names hold the same words (BARRY, HOLLANDER beside HOLLANDER,
+  BARRY; EVAN ROSEN, ER). It went. The compound-surname phase compared the surname and the first name as one bag of
+  words (KOFFMAN, MARTIN beside MARTIN KOFFMAN, MK); it now compares surnames only, for one first name, at one street
+  (a hyphen still reads as a space: HILL-SKURA is HILL SKURA). Measured: 27 donors ($763K) rested on the two; each was
+  read against its FEC filings. 26 join again by a `merge_keys` row (most at one house with one work; a conduit's batch
+  of 2024-02-01 at Rosen for Nevada swapped first and last names for seven of them; KOFFMAN by a receiving committee's
+  record). MARCO, CORNELIA stays apart from the one CORNELIA, MARCO filing (a property manager, where she files as a
+  therapist, and another Marco lives there).
+- Two middle names one letter apart (GLASSEE, GLASSER) no longer pass the middle-name guard: they are two names until
+  a row says otherwise. WESLEY, EILEEN is one person by her row.
+- Employer proof compared companies without their legal form and THE (COMPASS INC as COMPASS); it now compares the
+  employer as filed and tidied, so a legal-form pair is proof only after a `spelling` row. No donor changed.
+- `read_status_word` read a status through a letter distance or a prefix of SELFEMPLOYED (REWIRED, SEPT EMPLOYED). It
+  now reads a status only as its own letters (SELF EMPLOYED, (RETIRED)); the 31 slipped texts the data holds are rows
+  of `occupations.csv` that give today's reading, so no filing changed. A new slip lands in `new_occupations.csv`.
