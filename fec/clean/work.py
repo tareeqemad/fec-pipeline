@@ -3,41 +3,31 @@
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from functools import cache
-from itertools import combinations
 
 import numpy as np
 import pandas as pd
-from rapidfuzz.distance import OSA
 
 from fec import common
-from fec.clean import addresses
 
 logger = common.get_logger(__name__)
 
 _LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
 _PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(common.get_ordered_words("web_endings")) + r")\b)")
-_SEPARATORS = common.get_words("company_name_separators")
-_SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
-_ADDRESS_TRUST = common.get_word_map("address_trust")
 _EMPLOYER_STATUS_OF = {word: value for word, value in common.get_word_map("status_words").items() if value}
 # Replaced in file order, before any other entity is dropped.
 _HTML_ENTITIES = common.get_word_map("html_entities")
 # A web form's unchosen menu left before the text.
 _FORM_MENU_PREFIXES = common.get_ordered_words("form_menu_prefixes")
-_STATUS_LETTERS = {status: common.keep_letters(status) for status in common.get_ordered_words("status_words")}
-# Company name lengths that allow one slip, then two.
-_SHORTEST_NAME_WITH_A_SLIP = 7
-_SHORTEST_NAME_WITH_TWO_SLIPS = 12
+_STATUS_OF_LETTERS = {common.keep_letters(status): status for status in common.STATUS_WORDS}
 # A box text this short or shorter names nothing.
-_LONGEST_TEXT_NAMING_NOTHING = 2
+_LONGEST_EMPTY_TEXT = 2
+_FILED_BOXES = ["contributor_employer", "contributor_occupation"]
 _NON_JOB_VALUES = common.STATUS_WORDS | {""}
 
 
+# The rows of occupations.csv, by text.
 @dataclass(frozen=True)
 class Occupations:
-    """The rows of occupations.csv, by text."""
-
     readings: dict[str, str]
     # The work status a text states (MYSELF is SELF-EMPLOYED).
     statuses: dict[str, str]
@@ -45,10 +35,9 @@ class Occupations:
     categories: dict[str, str]
 
 
+# The reviewed company names of employer_rules.csv, as build_company_names reads them.
 @dataclass(frozen=True)
 class CompanyNames:
-    """The reviewed company names of employer_rules.csv, as build_company_names reads them."""
-
     # A spelling (get_employer_key) -> its reviewed name, for every donor.
     aliases: dict[str, str]
     donor_rows: tuple[tuple[str, str, str], ...]
@@ -58,32 +47,30 @@ class CompanyNames:
     known_keys: frozenset[str]
 
 
+# What the reviewed rules say about a work text.
 @dataclass(frozen=True)
 class WorkRules:
-    """What the reviewed rules say about a work text."""
-
     company_names: CompanyNames
     occupations: Occupations
 
 
+# What one box text names.
 @dataclass(frozen=True)
 class BoxReading:
-    """What one box text names."""
-
     company: str = ""
     job: str = ""
     status: str = ""
     category: str = ""
 
 
+# Read employer_rules.csv; stop on contradicting rows.
 def build_company_names(rows: list[dict]) -> CompanyNames:
-    """Read employer_rules.csv; stop on contradicting rows."""
-    synonyms, renames, donor_rows = _read_company_rename_rows(rows)
-    _resolve_chains(synonyms)
+    synonyms, donor_rows = _read_spelling_rows(rows)
     aliases = _build_aliases(synonyms)
-    apart_for_everyone, apart_for_one_donor = _read_names_kept_apart(rows)
-    _check_names_kept_apart(aliases, apart_for_everyone)
-    rename_keys = {get_employer_key(name) for name in (*renames, *renames.values())}
+    apart_for_everyone, apart_for_one_donor = _read_apart_rows(rows)
+    _check_apart_rows(aliases, apart_for_everyone)
+    renames = [row for row in common.select_action_rows(rows, "rename") if not row["anchor_sub_id"]]
+    rename_keys = {get_employer_key(row[cell]) for row in renames for cell in ("variant", "canonical")}
     known_keys = set(aliases) | {key for _anchor, key, _name in donor_rows}
     known_keys |= {get_employer_key(name) for _anchor, _key, name in donor_rows}
     return CompanyNames(
@@ -96,50 +83,30 @@ def build_company_names(rows: list[dict]) -> CompanyNames:
     )
 
 
-def _read_company_rename_rows(rows: list[dict]) -> tuple[dict[str, str], dict[str, str], list[tuple[str, str, str]]]:
-    """Read the rename and spelling rows of employer_rules.csv."""
-    synonyms, renames, donor_rows = {}, {}, []
+# Read the rename and spelling rows of employer_rules.csv.
+def _read_spelling_rows(rows: list[dict]) -> tuple[dict[str, str], list[tuple[str, str, str]]]:
+    synonyms, donor_rows = {}, []
     for row in rows:
-        variant, canonical, anchor, action = _read_company_rule(row)
-        if action == "apart":
+        if row["action"] == "apart":
             continue
-        if anchor:
-            donor_rows.append((anchor, get_employer_key(variant), canonical))
+        variant, canonical = row["variant"].upper(), row["canonical"].upper()
+        if row["anchor_sub_id"]:
+            donor_rows.append((row["anchor_sub_id"], get_employer_key(variant), canonical))
             continue
         if variant in synonyms and synonyms[variant] != canonical:
             raise ValueError(f"{row['where']} gives {variant} another name than an earlier row")
         synonyms[variant] = canonical
-        if action == "rename":
-            renames[variant] = canonical
-    return synonyms, renames, donor_rows
+    return synonyms, donor_rows
 
 
-def _read_company_rule(row: dict[str, str]) -> tuple[str, str, str, str]:
-    """Return the cells of one employer rule row."""
-    return row["variant"].upper(), row["canonical"].upper(), row["anchor_sub_id"], row["action"]
-
-
+# Normalize formatting only: keep words, order, legal forms.
 def get_employer_key(name: str) -> str:
-    """Normalize formatting only: keep words, order, legal forms."""
     name = name.upper().replace("&", " AND ")
     return " ".join(name.replace(",", " ").replace(".", "").split())
 
 
-def _resolve_chains(synonyms: dict[str, str]) -> None:
-    """Follow each spelling to its final reviewed name."""
-    for variant, first_target in synonyms.items():
-        seen = {variant}
-        target = first_target
-        while target in synonyms and synonyms[target] != target:
-            if target in seen:
-                raise ValueError(f"Cycle in employer rules: {variant}")
-            seen.add(target)
-            target = synonyms[target]
-        synonyms[variant] = target
-
-
+# Map each spelling key to its reviewed name.
 def _build_aliases(synonyms: dict[str, str]) -> dict[str, str]:
-    """Map each spelling key to its reviewed name."""
     aliases = {}
     for variant, canonical in synonyms.items():
         tidy = _tidy_employer_name(canonical, keep_glued_ampersand=True)
@@ -151,38 +118,37 @@ def _build_aliases(synonyms: dict[str, str]) -> dict[str, str]:
     return aliases
 
 
+# Tidy an employer name's punctuation only.
 def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
-    """Tidy an employer name's punctuation only."""
     text = name.upper()
     text = _LOOSE_AMPERSAND_RE.sub(" AND ", text) if keep_glued_ampersand else text.replace("&", " AND ")
     text = _PLAIN_DOT_RE.sub("", text.replace(",", " "))
     return " ".join(text.split())
 
 
-def _read_names_kept_apart(rows: list[dict]) -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
-    """Read the apart rows of employer_rules.csv."""
+# Read the apart rows of employer_rules.csv.
+def _read_apart_rows(rows: list[dict]) -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
     for_everyone, for_one_donor = set(), []
     for row in common.select_action_rows(rows, "apart"):
-        variant, canonical, anchor, _action = _read_company_rule(row)
-        pair = frozenset(map(get_employer_key, (variant, canonical)))
+        pair = frozenset((get_employer_key(row["variant"]), get_employer_key(row["canonical"])))
         if len(pair) != 2:
             raise ValueError(f"{row['where']}: an apart row needs two different names")
-        if anchor:
-            for_one_donor.append((anchor, pair))
+        if row["anchor_sub_id"]:
+            for_one_donor.append((row["anchor_sub_id"], pair))
         else:
             for_everyone.add(pair)
     return for_everyone, for_one_donor
 
 
-def _check_names_kept_apart(aliases: dict[str, str], kept_apart: set[frozenset[str]]) -> None:
-    """Stop when rows join two names kept apart."""
+# Stop when rows join two names kept apart.
+def _check_apart_rows(aliases: dict[str, str], kept_apart: set[frozenset[str]]) -> None:
     for pair in kept_apart:
         if len({aliases.get(name, name) for name in pair}) == 1:
             raise ValueError(f"Employer rules both join and keep apart: {sorted(pair)}")
 
 
+# Read occupations.csv; stop on a contradiction.
 def build_occupations(rows: list[dict]) -> Occupations:
-    """Read occupations.csv; stop on a contradiction."""
     for row in rows:
         if row["text"] != tidy_box_text(row["text"]):
             raise ValueError(f"{row['where']} names {row['text']!r}, which no filed box keeps once tidied")
@@ -209,24 +175,39 @@ def build_occupations(rows: list[dict]) -> Occupations:
     )
 
 
+# Return the reviewed spelling of an employer name.
 def get_employer_spelling(name: str, company_names: CompanyNames) -> str:
-    """Return the reviewed spelling of an employer name."""
-    return _employer_spelling(name, get_employer_key(name), company_names)
+    return find_reviewed_name(name, company_names) or _tidy_employer_name(name)
 
 
-def _employer_spelling(name: str, key: str, company_names: CompanyNames) -> str:
-    """Prefer a reviewed alias to punctuation cleanup."""
-    alias = company_names.aliases.get(key)
-    return alias if alias is not None else _tidy_employer_name(name)
-
-
-def find_reviewed_employer_name(name: str, company_names: CompanyNames) -> str | None:
-    """Return the reviewed name of a company spelling."""
+# Return the reviewed name of a company spelling.
+def find_reviewed_name(name: str, company_names: CompanyNames) -> str | None:
     return company_names.aliases.get(get_employer_key(name))
 
 
+# Read the rows of filing_corrections.csv by sub_id.
+def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
+    columns = ["sub_id", *_FILED_BOXES, "occupation_category"]
+    return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
+
+
+# Write the reviewed work boxes of each named filing.
+def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
+    sub_ids = df["sub_id"]
+    for column in _FILED_BOXES:
+        cells = corrections.loc[corrections[column].ne(""), column]
+        cells = cells.where(cells.str.upper().ne(common.CLEAR), pd.NA)
+        found = sub_ids[sub_ids.isin(cells.index)]
+        df.loc[found.index, column] = found.map(cells)
+
+
+# Return the category a row gives its filing, by sub_id.
+def get_reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
+    return corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]
+
+
+# Set every person's company, occupation, category and status.
 def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.Series) -> None:
-    """Set every person's company, occupation, category and status."""
     rows = df.index[df["entity_type"].eq("INDIVIDUAL")]
     employers = df.loc[rows, "contributor_employer"].map(tidy_box_text)
     occupations = df.loc[rows, "contributor_occupation"].map(tidy_box_text)
@@ -245,8 +226,8 @@ def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.S
     df.loc[rows, readings.columns] = readings
 
 
+# Return a box text tidied, or empty for no answer.
 def tidy_box_text(text: object) -> str:
-    """Return a box text tidied, or empty for no answer."""
     if not isinstance(text, str):
         return ""
     tidy = text.strip().upper()
@@ -260,8 +241,8 @@ def tidy_box_text(text: object) -> str:
     return "" if tidy in common.MISSING_VALUES or tidy.replace(".", "") in common.MISSING_VALUES else tidy
 
 
+# Return one filing's company, occupation, category and status.
 def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], work_rules: WorkRules) -> tuple:
-    """Return one filing's company, occupation, category and status."""
     in_employer = read_box(employer, True, work_rules, filer)
     in_occupation = read_box(occupation, False, work_rules, filer)
     status = _choose_status({in_employer.status, in_occupation.status})
@@ -274,15 +255,15 @@ def read_filing_work(employer: str, occupation: str, filer: tuple[str, str], wor
     return company, "", work_rules.occupations.categories.get(status, "NO OCCUPATION"), status
 
 
+# Read one tidied box text by lookup.
 def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str, str] = ("", "")) -> BoxReading:
-    """Read one tidied box text by lookup."""
     if not text:
         return BoxReading()
     key = get_employer_key(text)
-    names_nothing = len(text) <= _LONGEST_TEXT_NAMING_NOTHING or not re.search(r"[A-Z]", text) or "@" in text
+    names_nothing = len(text) <= _LONGEST_EMPTY_TEXT or not re.search(r"[A-Z]", text) or "@" in text
     names = work_rules.company_names
     known = key in names.rename_keys or (employer and not names_nothing and key in names.known_keys)
-    company = _employer_spelling(text, key, names) if known else ""
+    company = get_employer_spelling(text, names) if known else ""
     occupation = _read_occupation(text, company, work_rules.occupations)
     if occupation is not None:
         return occupation
@@ -291,12 +272,12 @@ def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str,
     if _names_the_filer(text, *filer):
         return BoxReading(status="SELF-EMPLOYED")
     if employer:
-        return BoxReading(_employer_spelling(text, key, names))
+        return BoxReading(get_employer_spelling(text, names))
     return BoxReading(job=text)
 
 
+# Read occupation rules before considering misspelled statuses.
 def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxReading | None:
-    """Read occupation rules before considering misspelled statuses."""
     if text in occupations.readings or text in occupations.statuses or text in occupations.categories:
         job = occupations.readings.get(text, "" if company else text)
         category = occupations.categories.get(text, "")
@@ -304,31 +285,22 @@ def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxRe
             (each for each in (job, category) if each in common.STATUS_WORDS), ""
         )
         return BoxReading(company, job, status, category)
-    slip = read_status_word(text)
-    if slip:
-        slip = occupations.statuses.get(slip, slip)
-        return BoxReading(company, slip, slip, occupations.categories.get(slip, ""))
-    return None
+    status = _STATUS_OF_LETTERS.get(common.keep_letters(text))
+    if status is None:
+        return None
+    status = occupations.statuses.get(status, status)
+    return BoxReading(company, status, status, occupations.categories.get(status, ""))
 
 
-@cache
-def read_status_word(text: str) -> str | None:
-    """Return the status a text spells, punctuation aside."""
-    letters = common.keep_letters(text.upper())
-    return next((status for status, target in _STATUS_LETTERS.items() if letters == target), None)
-
-
+# Say whether a text is the filer's own name.
 def _names_the_filer(text: str, first: str, last: str) -> bool:
-    """Say whether a text is the filer's own name."""
-    given = common.get_name_words_without_initials(first)
-    own = given | common.get_name_words_without_initials(last)
-    return (
-        bool(given) and common.get_name_words_without_initials(text) == own and not common.LEGAL_SUFFIX_RE.search(text)
-    )
+    given = common.get_full_words(first)
+    own = given | common.get_full_words(last)
+    return bool(given) and common.get_full_words(text) == own and not common.LEGAL_SUFFIX_RE.search(text)
 
 
+# Return the first status of a list, by rank.
 def _choose_status(statuses: set[str]) -> str:
-    """Return the first status of a list, by rank."""
     if "RETIRED" in statuses:
         return "RETIRED"
     if statuses - {"", "SELF-EMPLOYED"}:
@@ -336,32 +308,26 @@ def _choose_status(statuses: set[str]) -> str:
     return "SELF-EMPLOYED" if "SELF-EMPLOYED" in statuses else ""
 
 
-def get_employer_key_without_legal_form(name: str) -> str:
-    """Return the name without THE and legal form."""
-    parts = get_employer_key(name).split()
-    if len(parts) > 1 and parts[0] == "THE":
-        parts = parts[1:]
-    while len(parts) > 1 and parts[-1] in common.LEGAL_FORMS:
-        parts.pop()
-    return " ".join(parts)
-
-
-@cache
-def get_compared_employer_key(name: str) -> str:
-    """Return the employer as proof and spellings compare it."""
-    return get_employer_key_without_legal_form(name.replace("'", ""))
-
-
-def are_names_kept_apart(
+# Say whether an apart row keeps two names apart.
+def are_kept_apart(
     name: str, other: str, company_names: CompanyNames, apart_for_donors: set = frozenset(), donor: str = ""
 ) -> bool:
-    """Say whether an apart row keeps two names apart."""
     pair = frozenset(map(get_employer_key, (name, other)))
     return pair in company_names.apart_for_everyone or (donor, pair) in apart_for_donors
 
 
+# Write each filing's employer, status and previous employer.
+def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> None:
+    company = _apply_donor_rows(df, work_rules.company_names)
+    status = df["_work_status"].map(_EMPLOYER_STATUS_OF)
+    df["previous_employer"] = find_previous_employers(df, company, status, reviewed_rows, work_rules)
+    df["employer_status"] = status
+    working = ~status.isin(["retired", "not_employed"]) & company.ne("")
+    df["contributor_employer"] = company.where(working, np.nan)
+
+
+# Return each filing's company, the donor's own rows applied.
 def _apply_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
-    """Return each filing's company, the donor's own rows applied."""
     donor_rows = _find_donor_rows(df, company_names)
     named = df["donor_key"].isin({donor for donor, _ in donor_rows})
     rows = df.index[named & common.find_confirmed_people(df)]
@@ -374,9 +340,9 @@ def _apply_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Serie
     return pd.Series(found, index=rows, dtype=object).reindex(df.index).fillna(df["_company"])
 
 
+# Return each donor's own rows, by donor and spelling.
 def _find_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> dict:
-    """Return each donor's own rows, by donor and spelling."""
-    anchors = _map_anchors_to_donors(df)
+    anchors = map_anchors_to_donors(df)
     by_donor, missing = {}, []
     for anchor, variant, canonical in company_names.donor_rows:
         donor = anchors.get(anchor)
@@ -388,35 +354,34 @@ def _find_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> dict:
         if key in by_donor and by_donor[key] != name:
             raise ValueError(f"Conflicting employer rules for evidence filing {anchor}")
         by_donor[key] = name
-    _check_donor_rows(by_donor, _find_names_kept_apart_for_donors(anchors, company_names), company_names)
+    _check_donor_rows(by_donor, find_donor_apart_rows(anchors, company_names), company_names)
     if missing:
         logger.warning("%s employer rules found no confirmed filing: %s", len(missing), ", ".join(missing[:5]))
     return by_donor
 
 
-def _map_anchors_to_donors(df: pd.DataFrame) -> dict[str, str]:
-    """Map each anchor sub_id to its donor key."""
-    confirmed = common.find_confirmed_people(df)
-    return common.map_donor_keys(df.loc[confirmed, ["sub_id", "donor_key"]])
+# Map each confirmed person's filing to its donor key.
+def map_anchors_to_donors(df: pd.DataFrame) -> dict[str, str]:
+    return common.map_donor_keys(df[common.find_confirmed_people(df)])
 
 
+# Stop on donor rows that contradict other rows.
 def _check_donor_rows(by_donor: dict[tuple[str, str], str], apart_for_donors: set, company_names: CompanyNames) -> None:
-    """Stop on donor rows that contradict other rows."""
     for (donor, variant), name in by_donor.items():
         canonical = get_employer_key(name)
-        if are_names_kept_apart(variant, name, company_names, apart_for_donors, donor):
+        if are_kept_apart(variant, name, company_names, apart_for_donors, donor):
             raise ValueError(f"The employer rule of donor {donor} joins names kept apart: {variant}")
         if by_donor.get((donor, canonical), name) != name:
             raise ValueError(f"The employer rule of donor {donor} leads to another row: write it to the last name")
 
 
-def _find_names_kept_apart_for_donors(anchors: dict[str, str], company_names: CompanyNames) -> set:
-    """Return the apart rows that hold for one donor."""
+# Return the apart rows that hold for one donor.
+def find_donor_apart_rows(anchors: dict[str, str], company_names: CompanyNames) -> set:
     return {(anchors[anchor], pair) for anchor, pair in company_names.apart_for_one_donor if anchor in anchors}
 
 
+# Return a donor's own reviewed name for a spelling.
 def _find_donor_row_name(key: str, donor_key: str, donor_rows: dict[tuple[str, str], str], aliases: dict) -> str | None:
-    """Return a donor's own reviewed name for a spelling."""
     for spelling in (key, get_employer_key(aliases.get(key, key))):
         target = donor_rows.get((donor_key, spelling))
         if target:
@@ -424,25 +389,15 @@ def _find_donor_row_name(key: str, donor_key: str, donor_rows: dict[tuple[str, s
     return None
 
 
-def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> None:
-    """Write each filing's employer, status and previous employer."""
-    company = _apply_donor_rows(df, work_rules.company_names)
-    status = df["_work_status"].map(_EMPLOYER_STATUS_OF)
-    df["previous_employer"] = find_previous_employers(df, company, status, reviewed_rows, work_rules)
-    df["employer_status"] = status
-    working = ~status.isin(["retired", "not_employed"]) & company.ne("")
-    df["contributor_employer"] = company.where(working, np.nan)
-
-
+# Return the previous employer of each retired filing.
 def find_previous_employers(
     df: pd.DataFrame, company: pd.Series, status: pd.Series, reviewed_rows: tuple[dict, ...], work_rules: WorkRules
 ) -> pd.Series:
-    """Return the previous employer of each retired filing."""
     people = df["entity_type"].eq("INDIVIDUAL")
     own = company.where(people & status.ne("not_employed"), "")
-    earlier = _find_company_named_earlier(df[people], own[people]).reindex(df.index, fill_value="")
-    donor_of_filing = common.map_donor_keys(df)
-    reviewed = df["donor_key"].map(_get_reviewed_previous_employers(reviewed_rows, donor_of_filing, work_rules))
+    earlier = _find_earlier_company(df[people], own[people]).reindex(df.index, fill_value="")
+    donor_of = common.map_donor_keys(df)
+    reviewed = df["donor_key"].map(_map_reviewed_employers(reviewed_rows, donor_of, work_rules))
     choices = [
         (~people | status.ne("retired"), ""),
         (df["identity_status"].ne("confirmed"), own),
@@ -453,8 +408,8 @@ def find_previous_employers(
     return pd.Series(chosen, index=df.index, dtype=object)
 
 
-def _find_company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series:
-    """Return the company the donor's last earlier filing names."""
+# Return the company the donor's last earlier filing names.
+def _find_earlier_company(df: pd.DataFrame, named: pd.Series) -> pd.Series:
     filings = df[["donor_key", "contribution_receipt_date", "sub_id"]].assign(company=named.replace("", pd.NA))
     ordered = filings.sort_values(["contribution_receipt_date", "sub_id"])
     named_so_far = ordered.groupby("donor_key")["company"].ffill()
@@ -462,8 +417,8 @@ def _find_company_named_earlier(df: pd.DataFrame, named: pd.Series) -> pd.Series
     return named_before.reindex(df.index).fillna("")
 
 
-def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: dict, work_rules: WorkRules) -> dict:
-    """Return the reviewed previous employer of each donor."""
+# Return the reviewed previous employer of each donor.
+def _map_reviewed_employers(reviewed_rows: tuple[dict, ...], donors: dict, work_rules: WorkRules) -> dict:
     found, missing = {}, []
     for row in reviewed_rows:
         value = row["previous_employer"]
@@ -477,109 +432,3 @@ def _get_reviewed_previous_employers(reviewed_rows: tuple[dict, ...], donors: di
     if missing:
         logger.warning("%s previous employer rules found no filing: %s", len(missing), ", ".join(missing[:5]))
     return found
-
-
-def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames, employers: list[str]) -> pd.DataFrame:
-    """Return each named company's publishable primary office, standardized."""
-    offices = _put_offices_under_reviewed_names(locations, company_names)
-    offices = offices[offices["employer_name"].isin(employers)]
-    _check_employer_offices(offices)
-    publish = offices["address_trust"].map(_ADDRESS_TRUST).eq("publish")
-    published = offices[offices["is_primary"].eq("True") & _has_office_place(offices) & publish]
-    places = [
-        addresses.standardize_office_address(
-            row.employer_address, row.employer_city, row.employer_state, row.employer_zip
-        )
-        for row in published.itertuples()
-    ]
-    address = pd.DataFrame(places, columns=list(common.ADDRESS_TABLE_COLUMNS), index=published.index)
-    coordinates = published[["employer_latitude", "employer_longitude"]].set_axis(list(common.POINT_COLUMNS), axis=1)
-    return pd.concat([published[["employer_name"]], address, coordinates], axis=1)
-
-
-def _put_offices_under_reviewed_names(locations: pd.DataFrame, company_names: CompanyNames) -> pd.DataFrame:
-    """Put each office under its company's reviewed name."""
-    reviewed = locations["employer_name"].map(lambda name: get_employer_spelling(name, company_names))
-    offices = locations.assign(employer_name=reviewed, joined=reviewed.ne(locations["employer_name"]))
-    offices = offices.sort_values("joined", kind="stable")
-    address = ["employer_name", "employer_address", "employer_city", "employer_state", "employer_zip"]
-    offices = offices[~(offices["joined"] & (~_has_office_place(offices) | offices.duplicated(address)))]
-    primary = offices["is_primary"].eq("True")
-    first_primary = offices[primary].drop_duplicates("employer_name").index
-    offices.loc[primary & offices["joined"] & ~offices.index.isin(first_primary), "is_primary"] = "False"
-    return offices.drop(columns="joined")
-
-
-def _has_office_place(offices: pd.DataFrame) -> pd.Series:
-    """Mark the offices with a street or a city."""
-    street, city = common.strip_text(offices["employer_address"]), common.strip_text(offices["employer_city"])
-    return street.ne("") | city.ne("")
-
-
-def _check_employer_offices(offices: pd.DataFrame) -> None:
-    """Stop on a company without exactly one primary office."""
-    if not offices["is_primary"].isin(["True", "False"]).all():
-        raise ValueError("employer_locations.csv has an is_primary that is not True or False")
-    if not offices["is_primary"].eq("True").groupby(offices["employer_name"]).sum().eq(1).all():
-        raise ValueError("employer_locations.csv: each employer the filings name needs exactly one primary office")
-    has_address = offices["employer_address"].str.strip().ne("")
-    if (has_address & ~offices["address_trust"].str.strip().isin(_ADDRESS_TRUST)).any():
-        raise ValueError("employer_locations.csv has an address_trust that is not a word of address_trust")
-
-
-def find_donor_spelling_pairs(df: pd.DataFrame, company_names: CompanyNames) -> list[tuple[str, str, str, str]]:
-    """Find one donor's employer names that may be one."""
-    named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
-    filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
-    apart_for_donors = _find_names_kept_apart_for_donors(_map_anchors_to_donors(df), company_names)
-    pairs = []
-    for donor, names in filed.groupby("donor_key")["contributor_employer"]:
-        for name, other in combinations(sorted(names), 2):
-            if are_names_kept_apart(name, other, company_names, apart_for_donors, donor):
-                continue
-            apart = _describe_what_parts(get_compared_employer_key(name), get_compared_employer_key(other))
-            if apart:
-                pairs.append((donor, name, other, apart))
-    return pairs
-
-
-def _describe_what_parts(key: str, other: str) -> str:
-    """Return what parts two company names of one donor."""
-    if key == other:
-        return ""
-    if _is_slip(key, other):
-        return "slip"
-    if _differ_by_short_words(key, other):
-        return "short word"
-    shorter, longer = sorted((key, other), key=len)
-    if longer.startswith(shorter + " "):
-        rest = longer[len(shorter) :].split()
-        return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
-    if (
-        " " not in shorter
-        and len(shorter) >= common.SHORTEST_INITIALS
-        and len(longer.split()) >= 2
-        and common.get_initials(longer) == shorter
-    ):
-        return "initials"
-    return ""
-
-
-def _is_slip(one: str, two: str) -> bool:
-    """Say whether two company names are a slip apart."""
-    if re.sub(r"\D", "", one) != re.sub(r"\D", "", two):
-        return False
-    if one.replace(" ", "") == two.replace(" ", ""):
-        return True
-    shorter = min(len(one), len(two))
-    allowed = 2 if shorter >= _SHORTEST_NAME_WITH_TWO_SLIPS else 1
-    return shorter >= _SHORTEST_NAME_WITH_A_SLIP and OSA.distance(one, two) <= allowed
-
-
-def _differ_by_short_words(key: str, other: str) -> bool:
-    """Say whether two names differ only by short words."""
-    words_a, words_b = key.split(), other.split()
-    if len(words_a) != len(words_b):
-        return False
-    differing = [(a, b) for a, b in zip(words_a, words_b, strict=True) if a != b]
-    return bool(differing) and all((a, b) in _SHORT_WORDS or (b, a) in _SHORT_WORDS for a, b in differing)

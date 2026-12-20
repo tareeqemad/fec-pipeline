@@ -8,14 +8,14 @@ from tests import source_files
 OWN_PACKAGES = ("fec", "tests")
 
 
+# Say whether a dotted name is a file or package.
 def _is_module(dotted: str) -> bool:
-    """Say whether a dotted name is a file or package."""
     path = source_files.ROOT.joinpath(*dotted.split("."))
     return path.with_suffix(".py").exists() or (path / "__init__.py").exists()
 
 
+# List own imports that bring a name, not a module.
 def _import_problems(path: Path) -> list[str]:
-    """List own imports that bring a name, not a module."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     top_level = set(map(id, tree.body))
     problems = []

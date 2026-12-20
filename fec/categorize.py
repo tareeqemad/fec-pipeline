@@ -31,8 +31,8 @@ Categories (a note follows some):
 {categories}"""
 
 
+# Categorize new occupations, or show answers for --try.
 def main() -> None:
-    """Categorize new occupations, or show answers for --try."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
@@ -44,7 +44,7 @@ def main() -> None:
         logger.info("No new occupations: nothing to ask.")
         return
     logger.info("Asking Claude about %s occupations", len(texts))
-    categories = read_person_categories()
+    categories = read_job_categories()
     request = build_request(categories, read_reviewed_examples(table, categories))
     client = anthropic.Anthropic(api_key=common.get_env("ANTHROPIC_API_KEY", required=True))
     source = f"{SOURCE_MARK} {date.today().isoformat()}: {SONNET}; not read by the owner"
@@ -67,8 +67,8 @@ def main() -> None:
     logger.info("Next: python clean.py")
 
 
+# Return listed occupations the table still lacks.
 def read_new_occupations(table: list[dict]) -> list[str]:
-    """Return listed occupations the table still lacks."""
     if not paths.NEW_OCCUPATIONS_REPORT.exists():
         logger.error("%s is missing: run python clean.py first.", paths.NEW_OCCUPATIONS_REPORT)
         raise SystemExit(1)
@@ -81,14 +81,14 @@ def read_new_occupations(table: list[dict]) -> list[str]:
     return sorted(new - read_otherwise)
 
 
-def read_person_categories() -> list[tuple[str, str]]:
-    """Return the job categories the model may give."""
+# Return the job categories the model may give.
+def read_job_categories() -> list[tuple[str, str]]:
     left_out = common.get_words("categories_not_for_a_job") | common.STATUS_WORDS
     return [(row["word"], row["note"]) for row in common.get_word_rows("category_names") if row["word"] not in left_out]
 
 
+# Return the system prompt and the answer format.
 def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, str]]) -> dict:
-    """Return the system prompt and the answer format."""
     listed = "\n".join(f"- {name}" + (f": {note}" if note else "") for name, note in categories)
     shown = "\n".join(f"{text} => {category}" for text, category in examples)
     answer = {
@@ -113,8 +113,8 @@ def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, s
     return {"system": system, "format": {"type": "json_schema", "schema": schema}}
 
 
+# Return reviewed rows shown to the model as examples.
 def read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Return reviewed rows shown to the model as examples."""
     offered = {name for name, _ in categories}
     return sorted(
         (row["text"], row["category"])
@@ -123,8 +123,8 @@ def read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]])
     )
 
 
+# Yield the categories the model gave each batch.
 def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> Iterator[dict[str, str]]:
-    """Yield the categories the model gave each batch."""
     for start in range(0, len(texts), TEXTS_PER_REQUEST):
         batch = texts[start : start + TEXTS_PER_REQUEST]
         listed = "\n".join(f"{number}. {text}" for number, text in enumerate(batch))
@@ -144,8 +144,8 @@ def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> 
             logger.warning("  %s gave an answer that is not the asked format: %s", SONNET, error)
 
 
+# Return the categories one answer gives its batch.
 def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> dict[str, str]:
-    """Return the categories one answer gives its batch."""
     text = next((block.text for block in message.content if block.type == "text"), "")
     return {
         batch[answer["id"]]: answer["category"]
@@ -154,11 +154,8 @@ def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> d
     }
 
 
+# Append one row per answered text to occupations.csv.
 def append_table_rows(answers: dict[str, str], source: str) -> None:
-    """Append one row per answered text to occupations.csv."""
     columns = list(rules.RULE_FILES[paths.OCCUPATIONS.name][0])
-    added = [
-        dict.fromkeys(columns, "") | {"text": text, "category": category, "source": source}
-        for text, category in answers.items()
-    ]
+    added = [{"text": text, "category": category, "source": source} for text, category in answers.items()]
     common.write_rows_atomic(paths.OCCUPATIONS, columns, common.read_rows(paths.OCCUPATIONS) + added)

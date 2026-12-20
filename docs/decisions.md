@@ -1337,3 +1337,23 @@ two sides gave the same verdict on 166 of the 189. Every joined pair was then op
   was found wrong.
 - Open: the `separate` row of KRAFT, DANIEL (Foxboro and Newton) says nothing links the two, but the joint filing
   4042520241915814403 from Newton names IFP, CEO, the firm the Foxboro filer leads. Read it before KRAFT, WENDY.
+
+## Simpler steps (2026-12-20)
+
+The owner asked for plainer code in the order it runs, shorter names, no needless protection, and the description of
+each function above it. Four readers (reuse, simplification, speed, place) read the whole package; every output file,
+every report and every database table but the load time is the same as before, on all 228,100 filings.
+
+- Each thing sits in the file of its stage: `clean/reports.py` (the reports, out of `pipeline.py` and `proof.py`),
+  `clean/offices.py` (out of `work.py`), the filing corrections in `work.py` (out of `rules.py`), the cache key and the
+  distances in `map_points.py` (out of `common.py`). Functions stand in the order the run calls them.
+- Descriptions are one comment of at most ten words above each function, the owner's choice in place of PEP 257.
+- Protections removed, each serving no case in the data or repeating another: the chain of company names (no row leads
+  to another; a chain stops as two names for one spelling), the reviewed company name of a committee, a surname read
+  from a name with an empty box, the second reading of the rule files in the loader, its check of table owners
+  (PostgreSQL refuses to drop another's table). A rule naming a filing that is not in the raw file now stops
+  `clean.py` before it cleans, not after. Kept: the checks of hand-written rows, of the network and of a cut file.
+- Speed, measured on one machine: `clean.py` 105 to 46 seconds, `geocode.py --cache-only` 59 to 10. The ZIP table is
+  indexed once, a text is read once (`@cache`), and whole addresses are joined by column, not by row.
+- Open for the owner: the loader shows a hold group under its latest filing's name (4 groups file two names), the one
+  choice besides the display capitals still made in the database stage.

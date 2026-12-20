@@ -13,10 +13,9 @@ HOLD_ACTIONS = ("hold", "hold_address")
 _PLACE_COLUMNS = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
 
 
+# The reviewed donor identity rules.
 @dataclass(frozen=True)
 class IdentityRules:
-    """The reviewed donor identity rules."""
-
     separations: frozenset[frozenset[tuple]]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
@@ -25,8 +24,8 @@ class IdentityRules:
     held_addresses: dict[tuple[str, str, str], str]
 
 
+# Read the donor identity rows of identity_rules.csv.
 def build_identity_rules(rows: list[dict]) -> IdentityRules:
-    """Read the donor identity rows of identity_rules.csv."""
     merges = common.select_action_rows(rows, "merge_keys")
     named = [row["where"] for row in merges if row["canonical_name"]]
     if named:
@@ -47,8 +46,8 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
     )
 
 
+# Return the names and places separate rows keep apart.
 def _collect_separations(rows: list[dict]) -> frozenset:
-    """Return the names and places separate rows keep apart."""
     separations = set()
     for row in rows:
         fields = ["name"]
@@ -61,8 +60,8 @@ def _collect_separations(rows: list[dict]) -> frozenset:
     return frozenset(separations)
 
 
+# Return the reviewed name of each donor_name row's filing.
 def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
-    """Return the reviewed name of each donor_name row's filing."""
     donor_names = {}
     for row in rows:
         name = common.uppercase_text(row["canonical_name"])
@@ -74,38 +73,38 @@ def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
     return donor_names
 
 
+# Return each filing's hold group, or empty.
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
-    """Return each filing's hold group, or empty."""
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
     addresses = build_name_places(df, street=True)
     by_address = addresses.map(lambda address: identity_rules.held_addresses.get(address, ""))
     return groups.where(groups != "", by_address)
 
 
+# Normalize name and place for separation or address holds.
 def build_name_places(filings: pd.DataFrame, *, street: bool = False) -> pd.Series:
-    """Normalize name and place for separation or address holds."""
     columns = ["contributor_name", "contributor_street_1", "contributor_zip"] if street else _PLACE_COLUMNS
     places = filings[columns].map(common.uppercase_text)
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
 
+# Return the key of a group named by text.
 def build_group_key(text: str) -> str:
-    """Return the key of a group named by text."""
     return hashlib.sha256(text.encode()).hexdigest()[:KEY_LENGTH]
 
 
+# Return the donor key of a hold group.
 def build_hold_key(group: str) -> str:
-    """Return the donor key of a hold group."""
     return build_group_key(f"HOLD|{group}")
 
 
+# Return each organization's key, built from its name.
 def build_organization_keys(names: pd.Series) -> pd.Series:
-    """Return each organization's key, built from its name."""
     return names.str.upper().str.replace(".", "").str.replace(" ", "").map(build_group_key)
 
 
+# Return each group's earlier key, and the unused keys.
 def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) -> tuple[pd.Series, list[str]]:
-    """Return each group's earlier key, and the unused keys."""
     old_keys = sub_ids.map(earlier)
     pairs = pd.DataFrame({"new": new_keys, "old": old_keys}).dropna()
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
@@ -120,18 +119,18 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
     return new_keys.map(lambda key: rename.get(key, key)), sorted(set(pairs["old"]) - taken)
 
 
+# Return the donor keys the hold rows give.
 def find_held_keys(rows: list[dict]) -> set[str]:
-    """Return the donor keys the hold rows give."""
     return {build_hold_key(row["group"]) for row in rows if row["action"] in HOLD_ACTIONS}
 
 
+# Mark the filings under a held donor key.
 def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
-    """Mark the filings under a held donor key."""
     return df["donor_key"].isin(held_keys)
 
 
+# Stop on a donor with JR and SR, or separated.
 def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
-    """Stop on a donor with JR and SR, or separated."""
     columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]
     people = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
     suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
@@ -145,8 +144,8 @@ def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
                 raise ValueError(f"Donor identity rules joined a separation pair under {donor_key}: {pair}")
 
 
+# Compare names, names with city/state, then full ZIP5 places.
 def are_places_kept_apart(places_a: set, places_b: set, identity_rules: IdentityRules) -> bool:
-    """Compare names, names with city/state, then full ZIP5 places."""
     return any(
         frozenset((a[:size], b[:size])) in identity_rules.separations
         for a, b in product(places_a, places_b)
@@ -154,6 +153,6 @@ def are_places_kept_apart(places_a: set, places_b: set, identity_rules: Identity
     )
 
 
+# Say whether a separate row keeps two sides apart.
 def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
-    """Say whether a separate row keeps two sides apart."""
     return are_places_kept_apart(set(build_name_places(filings_a)), set(build_name_places(filings_b)), identity_rules)

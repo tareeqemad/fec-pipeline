@@ -22,9 +22,9 @@ The owner writes in Arabic. Read this file before changing anything.
   time out (2 of 23 links tried on 2026-12-06 did).
 - No word list and no table of patterns inside the code. They belong in `data/config/` or `data/rules/`.
 - Simple code: no clever tricks, no added layers, no dense one-liners. Clear function and variable names.
-- Short comments (2026-12-16): every Python file starts with a docstring of at most ten words saying what it does,
-  every function and class has a one-line docstring of at most ten words, and no function holds a comment. Reasons
-  go to `docs/decisions.md`. `tests/test_short_comments.py` checks it.
+- Short comments (the owner, 2026-12-20): every Python file starts with a docstring of at most ten words saying what it
+  does, every function and class has one comment of at most ten words on the line above it, and no function holds a
+  comment or a docstring. Reasons go to `docs/decisions.md`. `tests/test_short_comments.py` checks it.
 - No AI model inside `clean.py`, `geocode.py` or `loader.py`: they read files only, so a run gives the same output
   every time. A model may only propose rows of `data/rules/`, outside those commands, each row with its source
   (`categorize.py`, decided by the owner on 2026-12-13). A model never merges or separates donors, never reads a
@@ -33,7 +33,7 @@ The owner writes in Arabic. Read this file before changing anything.
 ## How the project runs
 
 Each command at the root only calls `main` in its stage's module. One module per stage (2026-12-16, branch 18):
-`fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`), `fec/match/` (`proof.py`,
+`fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`, `offices.py`, `reports.py`), `fec/match/` (`proof.py`,
 `phases.py`, `keys.py`, `donor_names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`
 (`load.py`, `tables.py`, `display_case.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
 files, text, words, columns, places), `fec/rules.py` (the five rule files), `fec/gates.py` (the quality gates) and
@@ -60,7 +60,7 @@ keys, inserts, checks the totals and commits. A value the database needs in anot
 `clean.py`; a loader step that changes a value means the cleaning is not finished. The one exception left is the
 display capitals (`display_case.get_display_case`, at insert), with its reason in `docs/decisions.md`, "Loader".
 
-`fec/clean/pipeline.py` writes the reports of step 2, through one writer (`write_reports`). `CLEANED_COLUMNS`
+`fec/clean/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
 (`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
 `contributor_name` are working columns inside `clean.py` only (branch 34); a report or `changes.py` that shows a name writes it from the two name boxes
@@ -148,14 +148,14 @@ has its reason beside it.
 | Rule | Source |
 | --- | --- |
 | Layout, names, imports, line breaks (`E`, `W`, `I`, `N`) | PEP 8: https://peps.python.org/pep-0008/ (an exception that is an error ends in `Error`: section "Exception Names") |
-| Docstrings (`D`, convention `pep257`) | PEP 257: https://peps.python.org/pep-0257/ |
+| What a file, function or class does | The owner (2026-12-20): one comment above it, ten words at most; not PEP 257, so ruff's `D` is off |
 | Every `zip()` says `strict=` (`B905`) | PEP 618: https://peps.python.org/pep-0618/ . `strict=True` where both sides come from one frame; `strict=False` with its reason in the two places that pair unequal sides on purpose |
 | Likely bugs, hidden built-ins, loop variables (`B`, `A`, `PLW2901`, `RUF`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ |
 | The plain form of a call: simpler `if`, comprehension, return, modern syntax, loop and pandas call (`SIM`, `C4`, `PIE`, `RET`, `UP` for Python 3.12, `FURB`, `PERF`, `PD`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ (2026-12-16, branch 28) |
 | One thing is written once | The owner's rule in this file ("no word list inside the code") and the rule of 2026-11-29: one CSV for one purpose |
 
-Left out on purpose: `PD008` (pandas documents `.at` for one cell), `FBT` (boolean arguments) and `PLW0603` (three
-module-level states: the log set up once, the time of the last map request, the time of the last FEC request).
+Left out on purpose: `PD008` (pandas documents `.at` for one cell), `FBT` (boolean arguments) and `PLW0603` (two
+module-level states: the time of the last map request, the time of the last FEC request).
 
 ## Where the reasons are
 
@@ -312,7 +312,7 @@ official pages.
   box any joining row, a donor's own too; in the occupation box a `rename` row); a text with no row is a company
   in the employer box and a job, as filed, in the occupation box; one or two characters, no letter or an email
   name nothing; the filer's own name says self-employed; a status is read by
-  `read_status_word` only as its own letters (SELF EMPLOYED, SELF-EMPLOYED); a slip (RETIERD) is a row (2026-12-20). The status is the first the boxes state of retired, not employed, self-employed (a row's status,
+  `_read_occupation` only as its own letters (SELF EMPLOYED, SELF-EMPLOYED); a slip (RETIERD) is a row (2026-12-20). The status is the first the boxes state of retired, not employed, self-employed (a row's status,
   or a wording or category that is one); else none. The occupation is the
   occupation box's job, else the employer box's. A text with no row has no category and is listed in
   `new_occupations.csv`. A new spelling that should read otherwise (RETIRED FROM ACME, SELF - ACME LLC, a company
@@ -467,7 +467,7 @@ official pages.
   CENTER, COMPASS, BAIN, FORBES, HEALTH FIRST and 50 more). R-PAC and ADVOCATE BROKERAGE have no global row for
   their legal forms: the donor identity review of 2026-10-24 read them as filed. Add a `spelling` row only after
   reading who files each spelling.
-- Offices follow the reviewed names in code (`clean_employer_offices` in `fec/clean/work.py`, run by `clean.py`
+- Offices follow the reviewed names in code (`clean_employer_offices` in `fec/clean/offices.py`, run by `clean.py`
   since 2026-12-16): when spellings join, their office rows join, one row per address, and the reviewed name's own
   primary office stays primary. `data/output/employer_offices_cleaned.csv` holds, for each company the filings
   name, its primary office when its `address_trust` means `publish` (list `address_trust` of `words.csv`), in the

@@ -8,14 +8,14 @@ import pandas as pd
 import pytest
 
 from fec import changes, common, gates, geocode, paths, pull
-from fec.clean import addresses, work
+from fec.clean import addresses, reports, work
 from fec.database import load, tables
 from fec.match import donor_names, keys, phases, proof
 from tests import rule_rows
 
 
+# Return one filing of a person, named LAST, FIRST.
 def _row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
-    """Return one filing of a person, named LAST, FIRST."""
     last, first = name.split(", ")
     return {
         "sub_id": sub_id,
@@ -41,22 +41,22 @@ def _row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
     }
 
 
+# Return each filing's donor key and identity status.
 def _keys(rows, *identity_rows):
-    """Return each filing's donor key and identity status."""
     df = phases.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(*identity_rows), {})[0]
     return common.map_donor_keys(df), dict(zip(df["sub_id"], df["identity_status"], strict=True))
 
 
+# Return the kinds of the identity proposals of these rows.
 def _proposal_kinds(rows, *identity_rows):
-    """Return the kinds of the identity proposals of these rows."""
     identity = rule_rows.identity_rules(*identity_rows)
     df, left_apart = phases.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
-    return proof.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
+    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)["kind"].tolist()
 
 
+# Return one name filed in two cities of one state.
 def _two_cities(street_b="2 OAK ST", zip_b="91436", employer=None):
-    """Return one name filed in two cities of one state."""
     return [
         _row("601", "QUILLBERG, ROCHELLE", "ENCINO", "CA", "91316", "1 ELM ST", employer),
         _row("602", "QUILLBERG, ROCHELLE", "WOODLAND HILLS", "CA", zip_b, street_b, employer),
@@ -290,8 +290,8 @@ def test_insert_preserves_source_values_and_sends_sql_nulls(monkeypatch):
     assert frame.at[0, "first_name"] == "JANE"
 
 
+# Return cleaned filings (sub_id, key, name, city, zip, street).
 def _cleaned(*filings):
-    """Return cleaned filings (sub_id, key, name, city, zip, street)."""
     rows = []
     for sub_id, key, name, city, zip5, street in filings:
         last, first = name.split(", ")
@@ -351,13 +351,13 @@ def test_the_load_stops_when_the_totals_differ_or_a_donor_has_two_names():
     cursor.fetchall.return_value = totals[:1]
     with pytest.raises(RuntimeError, match="differ from the cleaned file"):
         load.check_loaded_totals(cursor, df)
-    load.check_one_name_per_donor(df, {"b"})
+    load.check_donor_names(df, {"b"})
     with pytest.raises(ValueError, match="1 donors are shown under two names, the first b"):
-        load.check_one_name_per_donor(df, set())
+        load.check_donor_names(df, set())
 
 
+# Return one FEC API result for this sub_id.
 def _filing(sub_id, **fields):
-    """Return one FEC API result for this sub_id."""
     return {
         "sub_id": sub_id,
         "transaction_id": f"T{sub_id}",
@@ -414,20 +414,21 @@ def test_pull_stops_on_a_row_an_interrupted_run_left_unfinished(tmp_path, monkey
         pull.read_saved_dates("C00000001", 2026)
 
 
+# Return one filing of this day of August.
+def _filed_on(sub_id, day):
+    return _filing(sub_id, contribution_receipt_date=f"2026-08-{day}T00:00:00")
+
+
 @pytest.mark.parametrize(("listed", "warned"), [(4, False), (5, True)])
 def test_a_quick_pull_stops_past_the_last_saved_date_and_compares_the_counts(
     tmp_path, monkeypatch, caplog, listed, warned
 ):
-    def filed(sub_id, day):
-        """Return one filing of this day."""
-        return _filing(sub_id, contribution_receipt_date=f"2026-08-{day}T00:00:00")
-
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setenv("FEC_API_KEY", "test")
-    saved = [pull.build_raw_row(sub_id, filed(sub_id, day)) for sub_id, day in (("1", 10), ("2", 20))]
+    saved = [pull.build_raw_row(sub_id, _filed_on(sub_id, day)) for sub_id, day in (("1", 10), ("2", 20))]
     common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, saved)
     days = [[("4", 30), ("3", 20)], [("2", 20), ("1", 10)], [("never read", "01")]]
-    pages = [{"results": [filed(*each) for each in page], "pagination": {"count": listed}} for page in days]
+    pages = [{"results": [_filed_on(*each) for each in page], "pagination": {"count": listed}} for page in days]
     monkeypatch.setattr(pull, "iter_pages", lambda query: iter(pages))
 
     pull.pull_committee("C00000001", 2026, full=False)
@@ -440,7 +441,7 @@ def test_a_filing_with_no_name_stops_at_a_gate():
     nameless = _row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": None}
     df = pd.DataFrame([_row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
     df["previous_employer"] = None
-    assert gates.run_quality_gates(df, ()) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
+    assert gates.run_quality_gates(df) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
 
 
 def test_a_filing_the_fec_re_issued_is_not_a_new_place():
@@ -469,8 +470,8 @@ def test_residential_building_is_a_house_but_a_residential_area_is_not():
     assert geocode._read_nominatim_answer([building], "13 MAIN ST", "NY", "10001") is None
 
 
+# FRANCIS and FRANCES at one street are two donors.
 def test_a_man_and_a_woman_one_letter_apart_at_one_house_stay_two_people():
-    """FRANCIS and FRANCES at one street are two donors."""
     rows = [
         _row("1", "SMITH, FRANCIS", "BOSTON", "MA", "02110", "1 MAIN ST"),
         _row("2", "SMITH, FRANCES", "BOSTON", "MA", "02110", "1 MAIN ST"),
@@ -479,8 +480,8 @@ def test_a_man_and_a_woman_one_letter_apart_at_one_house_stay_two_people():
     assert df["donor_key"].nunique() == 2
 
 
+# A donor_name row does not hide a second first name.
 def test_a_reviewed_name_still_shows_another_first_name():
-    """A donor_name row does not hide a second first name."""
     df = pd.DataFrame(
         {
             "sub_id": ["1", "2", "3"],
@@ -495,14 +496,14 @@ def test_a_reviewed_name_still_shows_another_first_name():
     assert "MARGARET" in df.loc[0, "_first_name_forms"]
 
 
+# A row written V.P. is never matched: refused.
 def test_an_occupation_row_no_tidied_box_reaches_stops_the_run():
-    """A row written V.P. is never matched: refused."""
     row = {"text": "V.P.", "occupation": "VICE PRESIDENT", "status": "", "category": "", "source": "test"}
     rows = rule_rows.rule_rows("occupations.csv", row)
     with pytest.raises(ValueError, match="no filed box keeps"):
         work.build_occupations(rows)
 
 
+# A Canadian postal code gives no US ZIP.
 def test_a_zip_with_letters_is_no_zip_and_no_proof():
-    """A Canadian postal code gives no US ZIP."""
     assert addresses.get_five_digit_zip("M5V 3L9") == ""

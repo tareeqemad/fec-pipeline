@@ -36,8 +36,8 @@ REFERENCE_TABLES = {
 }
 
 
+# Load categories and committees; set their IDs; return committees.
 def load_categories_and_committees(cursor: Any, df: pd.DataFrame) -> pd.DataFrame:
-    """Load categories and committees; set their IDs; return committees."""
     names = pd.DataFrame({"name": df["occupation_category"].dropna().unique()})
     categories = number_rows(names, ["name"], "occupation_category_id")
     insert_rows(cursor, "occupation_categories", categories)
@@ -49,15 +49,15 @@ def load_categories_and_committees(cursor: Any, df: pd.DataFrame) -> pd.DataFram
     return committees
 
 
+# Sort rows by their natural key; number them from one.
 def number_rows(frame: pd.DataFrame, key: list[str], id_column: str) -> pd.DataFrame:
-    """Sort rows by their natural key; number them from one."""
     rows = frame.sort_values(key, kind="stable").reset_index(drop=True)
     rows.insert(0, id_column, rows.index + 1)
     return rows
 
 
+# Insert a frame into a table, names in normal capitals.
 def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
-    """Insert a frame into a table, names in normal capitals."""
     rows = frame.copy(deep=False)
     for column in display_case.CASED_COLUMNS.get(table, ()):
         rows[column] = rows[column].map(display_case.get_display_case)
@@ -66,16 +66,16 @@ def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
     execute_values(cursor, sql, values, page_size=ROWS_PER_STATEMENT)
 
 
+# Match keys to the table's rows; return its last column.
 def find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.array:
-    """Match keys to the table's rows; return its last column."""
     columns = list(range(key_columns.shape[1]))
     table_keys = table.set_axis([*columns, "id"], axis=1).astype(dict.fromkeys(columns, object))
     found = key_columns.set_axis(columns, axis=1).astype(object).merge(table_keys, how="left")
     return pd.array(found["id"], dtype="Int64")
 
 
+# Load donors (a hold group: latest name); set donor_id.
 def load_donors(cursor: Any, df: pd.DataFrame) -> None:
-    """Load donors (a hold group: latest name); set donor_id."""
     latest = df.sort_values(["contribution_receipt_date", "sub_id"], ascending=False).drop_duplicates("donor_key")
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
     donors = number_rows(latest[["donor_key", "entity_type", *names]].rename(columns=names), ["donor_key"], "donor_id")
@@ -83,12 +83,12 @@ def load_donors(cursor: Any, df: pd.DataFrame) -> None:
     df["donor_id"] = find_ids(df[["donor_key"]], donors[["donor_key", "donor_id"]])
 
 
+# Load every address once; set address_id; return the rows.
 def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
-    """Load every address once; set address_id; return the rows."""
     address = list(common.ADDRESS_TABLE_COLUMNS)
     columns = [*address, *common.POINT_COLUMNS]
     filed = df[[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]].set_axis(columns, axis=1)
-    every = pd.concat([filed, offices[columns]]) if len(offices) else filed
+    every = pd.concat([filed, offices[columns]])
     every[list(common.POINT_COLUMNS)] = every[list(common.POINT_COLUMNS)].astype(float)
     distinct = every.drop_duplicates()
     two_points = distinct.duplicated(address, keep=False)
@@ -100,8 +100,8 @@ def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.D
     return addresses
 
 
+# Load companies with their primary office; set employer IDs.
 def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address_rows: pd.DataFrame) -> None:
-    """Load companies with their primary office; set employer IDs."""
     address = list(common.ADDRESS_TABLE_COLUMNS)
     offices = offices.assign(address_id=find_ids(offices[address], address_rows[[*address, "address_id"]]))
     employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
@@ -112,8 +112,8 @@ def load_employers(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, address
     df["previous_employer_id"] = find_ids(df[["previous_employer"]], employer_ids)
 
 
+# Load donor addresses and employments; set their IDs.
 def load_donor_links(cursor: Any, df: pd.DataFrame) -> None:
-    """Load donor addresses and employments; set their IDs."""
     link = ["donor_id", "address_id"]
     links = number_rows(df[link].drop_duplicates(), link, "donor_address_id")
     insert_rows(cursor, "donor_addresses", links)
@@ -126,8 +126,8 @@ def load_donor_links(cursor: Any, df: pd.DataFrame) -> None:
     df["donor_employment_id"] = find_ids(df[employment], employments[[*employment, "donor_employment_id"]])
 
 
+# Load every filing with its linked IDs.
 def load_contributions(cursor: Any, df: pd.DataFrame) -> None:
-    """Load every filing with its linked IDs."""
     contributions = df[CONTRIBUTION_COLUMNS].assign(
         amount=df["contribution_receipt_amount"],
         receipt_date=pd.to_datetime(df["contribution_receipt_date"]).dt.date,
@@ -136,8 +136,8 @@ def load_contributions(cursor: Any, df: pd.DataFrame) -> None:
     insert_rows(cursor, "contributions", contributions)
 
 
+# Load the state and ZIP reference tables.
 def load_reference_tables(cursor: Any) -> None:
-    """Load the state and ZIP reference tables."""
     for table, columns in REFERENCE_TABLES.items():
         frame = common.read_text_csv(paths.REFERENCE_DIR / f"{table}.csv").replace("", None)
         insert_rows(cursor, table, frame[columns])
@@ -146,8 +146,8 @@ def load_reference_tables(cursor: Any) -> None:
     )
 
 
+# Load leadership.csv, one row per person and committee.
 def load_leadership(cursor: Any, people: pd.DataFrame, committees: pd.DataFrame) -> None:
-    """Load leadership.csv, one row per person and committee."""
     committee_ids = committees.set_index("committee_short")["committee_id"]
     rows = people.replace("", None).assign(
         committee_id=people["committee"].map(committee_ids).astype("Int64"),
@@ -159,8 +159,8 @@ def load_leadership(cursor: Any, people: pd.DataFrame, committees: pd.DataFrame)
     insert_rows(cursor, "leadership", rows[[*columns, "sign", "subtitle", "body_text", "image_path", "display_order"]])
 
 
+# Move each ID sequence past the IDs the loader wrote.
 def set_id_sequences(cursor: Any) -> None:
-    """Move each ID sequence past the IDs the loader wrote."""
     cursor.execute(
         "SELECT table_name, column_name FROM information_schema.columns "
         "WHERE table_schema = 'public' AND column_default LIKE 'nextval%'"

@@ -24,8 +24,8 @@ RANDOM_SEED = 7
 MAX_FILINGS_PER_DONOR = 60
 
 
+# Return donors whose filed work pair reads two ways.
 def _donors_with_ambiguous_work_pairs(cleaned: pd.DataFrame, raw: pd.DataFrame) -> set:
-    """Return donors whose filed work pair reads two ways."""
     people = cleaned[cleaned["entity_type"].eq("INDIVIDUAL")]
     filed = raw.set_index("sub_id").reindex(people["sub_id"])
     pair = filed["contributor_employer"].fillna("").str.upper() + "|" + filed["contributor_occupation"].fillna("")
@@ -36,8 +36,8 @@ def _donors_with_ambiguous_work_pairs(cleaned: pd.DataFrame, raw: pd.DataFrame) 
     return set(frame.loc[frame["pair"].isin(ambiguous), "donor"])
 
 
+# Copy the rows of these filings from one CSV.
 def _copy_rows(source: Path, target: Path, sub_ids: set) -> int:
-    """Copy the rows of these filings from one CSV."""
     with open(source, encoding="utf-8", newline="") as reading, open(target, "w", encoding="utf-8", newline="") as out:
         rows = csv.reader(reading)
         writer = csv.writer(out, lineterminator="\n")
@@ -52,8 +52,8 @@ def _copy_rows(source: Path, target: Path, sub_ids: set) -> int:
     return copied
 
 
+# Stop when a sampled donor lacks some of its filings.
 def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) -> None:
-    """Stop when a sampled donor lacks some of its filings."""
     for name, keyed in (("cleaned file", cleaned), ("key cache", keys)):
         sampled_keys = set(keyed.loc[keyed["sub_id"].isin(sub_ids), "donor_key"])
         missing = keyed[keyed["donor_key"].isin(sampled_keys) & ~keyed["sub_id"].isin(sub_ids)]
@@ -64,8 +64,8 @@ def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) 
             )
 
 
+# Write the raw rows and cached keys of chosen donors.
 def pick_sample() -> None:
-    """Write the raw rows and cached keys of chosen donors."""
     raw = common.read_pipeline_csv(paths.RAW_FILINGS)
     cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
     key_cache = common.read_text_csv(paths.DONOR_KEYS_CACHE)
@@ -90,37 +90,37 @@ def pick_sample() -> None:
     print(f"Sample: {filings:,} filings of {len(donors):,} donors")
 
 
+# Return the sampled raw filings and their earlier keys.
 def read_sample() -> tuple[pd.DataFrame, dict]:
-    """Return the sampled raw filings and their earlier keys."""
     return common.read_pipeline_csv(SAMPLE_RAW), common.map_donor_keys(common.read_text_csv(SAMPLE_KEYS))
 
 
+# Run clean on these filings; return the written columns.
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
-    """Run clean on these filings; return the written columns."""
     resolved, _ = pipeline.clean(raw, pipeline.read_rules(), earlier_keys)
     return resolved[list(common.CLEANED_COLUMNS)].sort_values("sub_id").reset_index(drop=True)
 
 
+# Run clean on the sample with its earlier donor keys.
 def run_sample() -> pd.DataFrame:
-    """Run clean on the sample with its earlier donor keys."""
     return clean_sample(*read_sample())
 
 
+# Return the frame as its CSV file shows it.
 def as_text(df: pd.DataFrame) -> pd.DataFrame:
-    """Return the frame as its CSV file shows it."""
     buffer = io.StringIO()
     df.to_csv(buffer, index=False)
     buffer.seek(0)
     return common.read_text_csv(buffer)
 
 
+# Return the accepted output of the sample, as text.
 def read_expected() -> pd.DataFrame:
-    """Return the accepted output of the sample, as text."""
     return common.read_text_csv(EXPECTED)
 
 
+# Pick the sample (unless --expected), then write the expected output.
 def main() -> None:
-    """Pick the sample (unless --expected), then write the expected output."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--expected", action="store_true", help="rewrite only the expected output")
     if not parser.parse_args().expected:

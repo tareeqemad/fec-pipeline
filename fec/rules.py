@@ -5,12 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import pandas as pd
-
 from fec import common, paths
-
-_FILED_BOXES = ["contributor_employer", "contributor_occupation"]
-
 
 # Every category an occupation can take.
 VALID_CATEGORIES = common.get_words("category_names")
@@ -72,10 +67,9 @@ _CORRECTION_COLUMNS = (
 )
 
 
+# The cells one action fills and those naming its case.
 @dataclass(frozen=True)
 class Action:
-    """The cells one action fills and those naming its case."""
-
     fills: tuple[str, ...]
     case: tuple[str, ...]
 
@@ -125,13 +119,13 @@ _KNOWN_VALUES = {
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
+# Read every rule file, by file name.
 def read_rule_files() -> dict[str, list[dict]]:
-    """Read every rule file, by file name."""
     return {path.name: read_rule_rows(path) for path in paths.RULE_FILE_PATHS}
 
 
+# Read one rule file; stop on an invalid row.
 def read_rule_rows(path: Path) -> list[dict]:
-    """Read one rule file; stop on an invalid row."""
     name = path.name
     columns, actions = RULE_FILES[name]
     rows, decided = [], {}
@@ -153,8 +147,8 @@ def read_rule_rows(path: Path) -> list[dict]:
     return rows
 
 
+# Stop on a rule row that is not valid.
 def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
-    """Stop on a rule row that is not valid."""
     where = row["where"]
     action = actions.get(row.get("action", ""))
     if action is None:
@@ -174,14 +168,8 @@ def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
     return action
 
 
-def build_filing_corrections(rows: list[dict]) -> pd.DataFrame:
-    """Read the rows of filing_corrections.csv by sub_id."""
-    columns = ["sub_id", *_FILED_BOXES, "occupation_category"]
-    return pd.DataFrame(rows, columns=columns, dtype=object).set_index("sub_id")
-
-
+# Return where each row names a sub_id, and that sub_id.
 def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ...]:
-    """Return where each row names a sub_id, and that sub_id."""
     return tuple(
         (f"{row['where']}: {column} {row[column]}", row[column])
         for file_rows in rows.values()
@@ -189,18 +177,3 @@ def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ..
         for column in common.RULE_SUB_ID_COLUMNS
         if row.get(column)
     )
-
-
-def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> None:
-    """Write the reviewed work boxes of each named filing."""
-    sub_ids = df["sub_id"]
-    for column in _FILED_BOXES:
-        cells = corrections.loc[corrections[column].ne(""), column]
-        cells = cells.where(cells.str.upper().ne(common.CLEAR), pd.NA)
-        found = sub_ids[sub_ids.isin(cells.index)]
-        df.loc[found.index, column] = found.map(cells)
-
-
-def get_reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
-    """Return the category a row gives its filing, by sub_id."""
-    return corrections.loc[corrections["occupation_category"].ne(""), "occupation_category"]

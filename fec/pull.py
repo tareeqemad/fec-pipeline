@@ -55,12 +55,13 @@ RAW_COLUMNS = FILING_FIELDS + list(SOURCE_FIELDS)  # the columns of contribution
 REPLACED_COLUMNS = ["old_sub_id", "new_sub_id", "committee_id", "period", "transaction_id", "replaced_on"]
 
 
+# A pull cannot continue safely.
 class PullError(RuntimeError):
-    """A pull cannot continue safely."""
+    pass
 
 
+# Check the committee and period, then pull new records.
 def main() -> None:
-    """Check the committee and period, then pull new records."""
     parser = argparse.ArgumentParser(description="Save a committee's new FEC filings.")
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
@@ -86,8 +87,8 @@ def main() -> None:
     logger.info("Done. Run clean.py next to process the new data.")
 
 
+# Append new filings; a full scan drops replaced ones too.
 def pull_committee(committee_id: str, period: int, full: bool) -> None:
-    """Append new filings; a full scan drops replaced ones too."""
     query = _build_query(committee_id, period)
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
     saved_dates = read_saved_dates(committee_id, period)
@@ -112,8 +113,8 @@ def pull_committee(committee_id: str, period: int, full: bool) -> None:
     )
 
 
+# Yield pages until one ends before the last saved date.
 def _stop_before(pages: Iterator[dict], last_saved: str) -> Iterator[dict]:
-    """Yield pages until one ends before the last saved date."""
     for page in pages:
         yield page
         results = page.get("results") or [{}]
@@ -122,8 +123,8 @@ def _stop_before(pages: Iterator[dict], last_saved: str) -> Iterator[dict]:
             return
 
 
+# Warn when the FEC lists another number than is saved.
 def _compare_counts(saved: int, filings_in_period: int) -> None:
-    """Warn when the FEC lists another number than is saved."""
     if saved == filings_in_period:
         logger.info("[COUNT] the FEC lists %s filings and all are saved", f"{saved:,}")
         return
@@ -132,8 +133,8 @@ def _compare_counts(saved: int, filings_in_period: int) -> None:
     )
 
 
+# Return the query of one committee's period, newest first.
 def _build_query(committee_id: str, period: int) -> dict:
-    """Return the query of one committee's period, newest first."""
     api_key = common.get_env("FEC_API_KEY")
     if not api_key:
         raise PullError("missing env FEC_API_KEY - check .env file")
@@ -147,8 +148,8 @@ def _build_query(committee_id: str, period: int) -> dict:
     }
 
 
+# Return the saved filings of this committee and period, dated.
 def read_saved_dates(committee_id: str, period: int) -> dict[str, str]:
-    """Return the saved filings of this committee and period, dated."""
     if not paths.RAW_FILINGS.exists() or paths.RAW_FILINGS.stat().st_size == 0:
         return {}
     with open(paths.RAW_FILINGS, newline="", encoding="utf-8-sig") as handle:
@@ -160,8 +161,8 @@ def read_saved_dates(committee_id: str, period: int) -> dict[str, str]:
     return {row["sub_id"]: row["contribution_receipt_date"] for row in _select_period_rows(rows, committee_id, period)}
 
 
+# Stop on a row an interrupted pull left unfinished.
 def _check_rows_are_whole(rows: list[dict]) -> None:
-    """Stop on a row an interrupted pull left unfinished."""
     with open(paths.RAW_FILINGS, "rb") as handle:
         handle.seek(-1, 2)
         ends_whole = handle.read() == b"\n"
@@ -171,22 +172,22 @@ def _check_rows_are_whole(rows: list[dict]) -> None:
         raise PullError(f"{paths.RAW_FILINGS} was cut by an interrupted run: delete {where} and pull again")
 
 
+# Yield the saved rows of one committee and period.
 def _select_period_rows(rows: Iterable[dict], committee_id: str, period: int) -> Iterator[dict]:
-    """Yield the saved rows of one committee and period."""
     period_text = str(period)
     for row in rows:
         if row["committee_id"] == committee_id and row["two_year_transaction_period"] == period_text:
             yield row
 
 
+# Yield every page of one query, following the cursor.
 def iter_pages(params: dict) -> Iterator[dict]:
-    """Yield every page of one query, following the cursor."""
     params = dict(params)
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
-    seconds_between_requests = 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
+    pause = 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
     while True:
-        page = fetch_page(session, params, seconds_between_requests)
+        page = fetch_page(session, params, pause)
         yield page
         cursor = (page.get("pagination") or {}).get("last_indexes")
         if not page.get("results") or not cursor:
@@ -195,12 +196,12 @@ def iter_pages(params: dict) -> Iterator[dict]:
         params["last_index"] = cursor.get("last_index")
 
 
-def fetch_page(session: requests.Session, params: dict, seconds_between_requests: float) -> dict:
-    """Fetch one page, waiting and asking again on failure."""
+# Fetch one page, waiting and asking again on failure.
+def fetch_page(session: requests.Session, params: dict, pause: float) -> dict:
     global _last_request
     attempt, waited = 0, 0.0
     while True:
-        wait = _last_request + seconds_between_requests - monotonic()
+        wait = _last_request + pause - monotonic()
         if wait > 0:
             sleep(wait)
         _last_request = monotonic()
@@ -223,8 +224,8 @@ def fetch_page(session: requests.Session, params: dict, seconds_between_requests
         sleep(delay)
 
 
+# Return the JSON of an answer; stop on a refusal.
 def _read_answer(response: requests.Response, api_key: str) -> dict:
-    """Return the JSON of an answer; stop on a refusal."""
     if response.status_code == 403:
         raise PullError("FEC API key is invalid or expired")
     if response.status_code == 404:
@@ -238,8 +239,8 @@ def _read_answer(response: requests.Response, api_key: str) -> dict:
         raise PullError(str(error).replace(api_key, "***")) from error
 
 
+# Return how long to wait before asking again.
 def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
-    """Return how long to wait before asking again."""
     backoff = min(LONGEST_RETRY_DELAY, 2 ** (attempt - 1))
     if response is None:
         return backoff
@@ -249,8 +250,8 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
         return backoff
 
 
+# Append new filings; return counts, listed IDs, the FEC's count.
 def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
-    """Append new filings; return counts, listed IDs, the FEC's count."""
     counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
     current_ids, filings_in_period = set(), None
     with open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle, tqdm(desc=label, unit="pg") as progress:
@@ -268,10 +269,10 @@ def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> t
     return counts, current_ids, filings_in_period
 
 
+# Write one page's new filings; count the others.
 def _write_page(
     results: list[dict], writer: csv.DictWriter, known: set[str], counts: dict, current_ids: set[str]
 ) -> None:
-    """Write one page's new filings; count the others."""
     for result in results:
         sub_id = str(result.get("sub_id") or "").strip()
         if not sub_id:
@@ -286,8 +287,8 @@ def _write_page(
             counts["new"] += 1
 
 
+# Build the raw row of one filing.
 def build_raw_row(sub_id: str, result: dict) -> dict:
-    """Build the raw row of one filing."""
     filed_date = str(result.get("contribution_receipt_date") or "")
     return (
         {field: result.get(field) for field in FILING_FIELDS}
@@ -300,8 +301,8 @@ def build_raw_row(sub_id: str, result: dict) -> dict:
     )
 
 
+# Return a filed amount; stop on a non-number.
 def read_amount(sub_id: str, amount: object) -> Decimal:
-    """Return a filed amount; stop on a non-number."""
     try:
         value = Decimal(str(amount).strip())
     except InvalidOperation as error:
@@ -311,8 +312,8 @@ def read_amount(sub_id: str, amount: object) -> Decimal:
     return value
 
 
+# Drop saved filings the FEC no longer lists.
 def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:
-    """Drop saved filings the FEC no longer lists."""
     saved = common.read_rows(paths.RAW_FILINGS)
     in_period = list(_select_period_rows(saved, committee_id, period))
     successor = {row["transaction_id"]: row["sub_id"] for row in in_period if row["sub_id"] in current_ids}
@@ -326,22 +327,13 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
     _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
     common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
-    is_new = not paths.REPLACED_FILINGS.exists() or paths.REPLACED_FILINGS.stat().st_size == 0
-    with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        if is_new:
-            writer.writerow(REPLACED_COLUMNS)
-        for row in gone:
-            old = row["sub_id"]
-            writer.writerow(
-                [old, new_id_of[old], committee_id, period, row["transaction_id"], date.today().isoformat()]
-            )
+    _record_replaced(gone, new_id_of, committee_id, period)
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
 
+# Point rule rows and key cache at replacing filings.
 def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
-    """Point rule rows and key cache at replacing filings."""
     for path in [*paths.RULE_FILE_PATHS, paths.DONOR_KEYS_CACHE]:
         if not path.exists():
             continue
@@ -356,3 +348,16 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
                 logger.warning("%s: the FEC changed the text of filing %s; read its row again", path.name, row[column])
         if moved:
             common.write_rows_atomic(path, list(rows[0]), rows)
+
+
+# Add the dropped filings to replaced_filings.csv.
+def _record_replaced(gone: list[dict], new_id_of: dict[str, str], committee_id: str, period: int) -> None:
+    today = date.today().isoformat()
+    with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        if handle.tell() == 0:
+            writer.writerow(REPLACED_COLUMNS)
+        for row in gone:
+            writer.writerow(
+                [row["sub_id"], new_id_of[row["sub_id"]], committee_id, period, row["transaction_id"], today]
+            )

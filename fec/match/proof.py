@@ -1,55 +1,24 @@
-"""Donor profiles, what proves one person, and identity proposals."""
+"""Donor profiles, and what proves two of them one person."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
-from itertools import product
 from typing import NamedTuple
 
 import pandas as pd
 
-from fec import common, map_points
+from fec import common
 from fec.clean import addresses, work
 from fec.match import keys
 
 GENERATION_SUFFIXES = common.get_words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | common.get_words("credential_suffixes")
-_SPELLING_PAIRS = [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
-SHORT_FORMS: dict[str, set] = {}
-for _row in common.get_word_rows("nicknames"):
-    SHORT_FORMS.setdefault(_row["word"], set()).add(_row["means"])
-for _full_names in SHORT_FORMS.values():
-    for _spelling, _other_spelling in _SPELLING_PAIRS:
-        if _spelling in _full_names or _other_spelling in _full_names:
-            _full_names |= {_spelling, _other_spelling}
-FULL_NAMES: dict[str, set] = {word: set(full_names) for word, full_names in SHORT_FORMS.items()}
-for _spelling, _other_spelling in _SPELLING_PAIRS:
-    FULL_NAMES.setdefault(_spelling, set()).add(_other_spelling)
 STREET, ZIP5, EMPLOYER = range(3)
-# Proposal kinds, the one listed first.
-_KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
-
-_LISTED = {
-    "name": "contributor_name",
-    "cities": "contributor_city",
-    "zips": "contributor_zip",
-    "streets": "contributor_street_1",
-    "employers": "_company",
-}
-_SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
-PROPOSAL_COLUMNS = [
-    "kind",
-    "money",
-    "distance_km",
-    *(f"{column}_{side}" for column in _SIDE_COLUMNS for side in "ab"),
-    "evidence",
-    "source",
-]
 
 
+# The facts that may prove two donors one person.
 @dataclass(frozen=True)
 class Proof:
-    """The facts that may prove two donors one person."""
-
     streets: frozenset
     zip5s: frozenset
     employers: frozenset
@@ -59,9 +28,8 @@ class Proof:
     zip5s_with_street: frozenset
 
 
+# A filed name read once, as matching compares it.
 class FiledName(NamedTuple):
-    """A filed name read once, as matching compares it."""
-
     key: str
     last: str
     first: str
@@ -70,9 +38,9 @@ class FiledName(NamedTuple):
     words: frozenset
 
 
+# Read a name's key, parts, generation suffix and words.
 @cache
 def read_name_parts(name: str) -> FiledName:
-    """Read a name's key, parts, generation suffix and words."""
     name = name.strip().upper()
     last, comma, given = name.partition(",")
     parts = (common.WORD_TOKEN_RE.findall(last), common.WORD_TOKEN_RE.findall(given))
@@ -89,18 +57,17 @@ def read_name_parts(name: str) -> FiledName:
     return FiledName(f"{last}|{first}", last, first, middle, suffix, words)
 
 
+# One name in one ZIP5 and its proof.
 @dataclass(frozen=True)
 class Profile:
-    """One name in one ZIP5 and its proof."""
-
     first_sub_id: str
     filed: FiledName
     places: frozenset
     proof: Proof
 
 
+# Build profiles by name, ZIP5 and generation suffix.
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
-    """Build profiles by name, ZIP5 and generation suffix."""
     proof = _build_proof_columns(individuals, individuals["_company"])
     name = common.fill_text(individuals["contributor_name"])
     suffix = individuals["_generational_suffix"]
@@ -111,7 +78,8 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
     facts = {
-        column: values[values.ne("")].groupby(profile_ids).agg(frozenset).to_dict() for column, values in proof.items()
+        column: values[values.ne("")].astype(object).groupby(profile_ids).agg(frozenset).to_dict()
+        for column, values in proof.items()
     }
     places = keys.build_name_places(individuals).groupby(profile_ids).agg(frozenset).to_dict()
     first = ~profile_ids.duplicated()
@@ -127,12 +95,11 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     return profiles, profile_ids
 
 
+# Return each filing's facts as proof compares them.
 def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
-    """Return each filing's facts as proof compares them."""
     streets = common.fill_text(filings["contributor_street_1"])
-    distinct = streets.unique()
-    proof_streets = streets.map({street: addresses.get_street_reading(street) for street in distinct})
-    bare = streets.map({street: addresses.get_street_reading(street, with_type=False) for street in distinct})
+    proof_streets = streets.map(addresses.get_street_reading)
+    bare = streets.map(addresses.get_street_reading, with_type=False)
     zip5s = common.fill_text(filings["contributor_zip"])
     employers = common.fill_text(employers)
     names = common.fill_text(filings["contributor_name"])
@@ -150,13 +117,41 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
     )
 
 
+# Say whether two first names share a full name.
 def share_a_full_name(first_a: str, first_b: str) -> bool:
-    """Say whether two first names share a full name."""
-    return bool(({first_a} | FULL_NAMES.get(first_a, set())) & ({first_b} | FULL_NAMES.get(first_b, set())))
+    full_names = read_full_names()
+    return bool(({first_a} | full_names.get(first_a, set())) & ({first_b} | full_names.get(first_b, set())))
 
 
+# Return the full names and other spellings of each name.
+@cache
+def read_full_names() -> dict[str, set]:
+    full_names = {word: set(names) for word, names in read_short_forms().items()}
+    for spelling, other in _read_spelling_pairs():
+        full_names.setdefault(spelling, set()).add(other)
+    return full_names
+
+
+# Return the full names each short form stands for.
+@cache
+def read_short_forms() -> dict[str, set]:
+    short_forms = defaultdict(set)
+    for row in common.get_word_rows("nicknames"):
+        short_forms[row["word"]].add(row["means"])
+    for full_names in short_forms.values():
+        for pair in _read_spelling_pairs():
+            if full_names & set(pair):
+                full_names.update(pair)
+    return dict(short_forms)
+
+
+# Return the first names that are two spellings of one.
+def _read_spelling_pairs() -> list[tuple[str, str]]:
+    return [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
+
+
+# Rank shared proof: 0 street, 1 ZIP5, 2 employer, None.
 def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
-    """Rank shared proof: 0 street, 1 ZIP5, 2 employer, None."""
     if share_street(proof_a, proof_b):
         return STREET
     if share_zip5(proof_a, proof_b):
@@ -165,14 +160,14 @@ def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
     return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None
 
 
+# Say whether two sides share a street.
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
-    """Say whether two sides share a street."""
     with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
     return bool(proof_a.streets & proof_b.streets or with_type_left_out)
 
 
+# Tell whether a shared ZIP5 proves one person.
 def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
-    """Tell whether a shared ZIP5 proves one person."""
     shared = proof_a.zip5s & proof_b.zip5s
     if proof_a.first_names & proof_b.first_names:
         return bool(shared)
@@ -180,76 +175,20 @@ def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
     return bool(shared - both_have_streets)
 
 
+# Name the shared fact that is not proof.
 def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
-    """Name the shared fact that is not proof."""
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
 
 
+# Say whether two sides share a street, ZIP5 or employer.
 def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
-    """Say whether two sides share a street, ZIP5 or employer."""
     return rank_proof(collect_proof(left), collect_proof(right)) is not None
 
 
+# Return the proof of cleaned filings, previous employers included.
 def collect_proof(cleaned: pd.DataFrame) -> Proof:
-    """Return the proof of cleaned filings, previous employers included."""
     employers = common.fill_text(cleaned["contributor_employer"])
     columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
     return Proof(**{name: frozenset(columns[name]) - {""} for name in columns})
-
-
-def list_identity_proposals(
-    cleaned: pd.DataFrame,
-    left_apart: list[tuple[str, str, str, str]],
-    geocode_cache: dict,
-    proposed_merges: tuple[dict, ...],
-) -> pd.DataFrame:
-    """Return the rows of identity_proposals.csv."""
-    people = cleaned[common.find_confirmed_people(cleaned)]
-    people["_address_key"] = common.make_address_keys(people)
-    points = {
-        key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
-    }
-    by_key = people.groupby("donor_key")
-    key_of = common.map_donor_keys(people)
-    rows, listed = [], set()
-    for proposal in proposed_merges:
-        key_a, key_b = key_of.get(proposal["sub_id_a"]), key_of.get(proposal["sub_id_b"])
-        if key_a and key_b and key_a != key_b:
-            listed.add(tuple(sorted((key_a, key_b))))
-            sides = (by_key.get_group(key_a), by_key.get_group(key_b))
-            rows.append(_build_proposal_row("proposed_merge", *sides, points, proposal["evidence"], proposal["source"]))
-    unjoined = {}
-    for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
-        key_a, key_b = key_of.get(sub_id_a), key_of.get(sub_id_b)
-        if key_a and key_b and key_a != key_b:
-            unjoined.setdefault(tuple(sorted((key_a, key_b))), (kind, evidence))
-    for (key_a, key_b), (kind, evidence) in sorted(unjoined.items()):
-        if (key_a, key_b) not in listed:
-            rows.append(_build_proposal_row(kind, by_key.get_group(key_a), by_key.get_group(key_b), points, evidence))
-    report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
-    return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
-
-
-def _build_proposal_row(
-    kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict, evidence: str = "", source: str = ""
-) -> dict:
-    """Return one row of the identity proposals."""
-    row = {"kind": kind, "evidence": evidence, "source": source}
-    homes = []
-    for side, filings in (("a", side_a), ("b", side_b)):
-        homes.append([points[key] for key in set(filings["_address_key"]) if points.get(key)])
-        row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
-        for column, filed in _LISTED.items():
-            texts = filings[filed].dropna().str.strip()
-            row[f"{column}_{side}"] = " | ".join(sorted(set(texts[texts.ne("")])))
-        days = filings["contribution_receipt_date"].dropna()
-        row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}" if len(days) else ""
-        row[f"filings_{side}"] = len(filings)
-        row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)
-        row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
-    row["money"] = round(row["money_a"] + row["money_b"], 2)
-    if all(homes):
-        row["distance_km"] = round(min(common.measure_distance_km(a, b) for a, b in product(*homes)), 1)
-    return row
