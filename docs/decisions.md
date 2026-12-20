@@ -1335,8 +1335,7 @@ two sides gave the same verdict on 166 of the 189. Every joined pair was then op
   little else; they stay apart.
 - MILLER (DAVID) and COHEN (DAVID) are two people each, as their `separate` rows already said. No shown name of the 20
   was found wrong.
-- Open: the `separate` row of KRAFT, DANIEL (Foxboro and Newton) says nothing links the two, but the joint filing
-  4042520241915814403 from Newton names IFP, CEO, the firm the Foxboro filer leads. Read it before KRAFT, WENDY.
+- KRAFT, DANIEL: see "KRAFT and AFARI" below.
 
 ## Simpler steps (2026-12-20)
 
@@ -1436,3 +1435,14 @@ what is weak to stay apart: one person left as two is far better than two people
 - KOUM, JAN stays joined by the owner's own knowledge.
 - A split moves the reviewed rows that name a filing of the donor to one side: the previous employer of ADLER, ILENE was
   on the wrong one and names a filing of the right address now. Look for such rows after every split.
+
+## KRAFT and AFARI (2026-12-20)
+
+- KRAFT, DANIEL of Newton and of Foxboro is one man. The `separate` row of 2026-09-24 had read the one Newton filing in
+  our own file (not employed); the FEC's record of all committees has Newton as THE KRAFT GROUP, PRESIDENT -
+  INTERNATIONAL and as IFP, CEO, the employer and the rank of 1 Patriot Pl. The row became a `merge_keys` row.
+- KRAFT, WENDY (Newton, Boston, Foxboro) is one woman: a joint filing with Daniel from Newton, and the same gift as his
+  on the same day, he from Newton and she from Foxboro (2016-06-08).
+- AFARI, AZADEH rests on proof, not on a rare name: one $250 gift of 2024-05-19 stands at her office and at Lindbrook Dr.
+  Her rows say so now. The second reader had asked about it twice; the gift was in the file under AZIE.
+- `_settle_zip_by_city` reads the state from the ZIP it chose, in place of cutting both out of one text.
