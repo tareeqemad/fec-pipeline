@@ -41,6 +41,7 @@ _NOT_A_DIGIT_RE = re.compile(r"\D")
 _last_nominatim_request = float("-inf")
 
 SAVE_CACHE_EVERY = 50
+_OFFICE_AS_FILED = ["employer_name", *common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]
 CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
 REVIEW_PLACE = ["reason", "street", "city", "state", "zip", "lookup_status", "census_check", "census_address"]
 REVIEW_FILINGS = ["filings", "donor_keys", "sub_id", "other_street", "other_zip", "other_filings", "other_sub_id"]
@@ -75,11 +76,14 @@ def main() -> None:
     address_keys = common.make_address_keys(df)
     geocode_addresses(address_keys[~common.is_abroad(df)], cache, arguments.cache_only)
     apply_coordinates(df, address_keys, cache)
+    offices = common.read_text_csv(paths.CLEANED_OFFICES)
+    apply_office_points(offices, df, cache)
     write_address_review(df, address_keys, cache, left_as_filed, held_keys)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Saving")
     common.write_csv_atomic(df[list(common.LOADED_COLUMNS)], paths.CLEANED_FILINGS)
+    common.write_csv_atomic(offices[list(common.OFFICE_COLUMNS)], paths.CLEANED_OFFICES)
 
     logger.info("Saved: %s", csv_name)
     logger.info("Completed in %s.", common.get_elapsed_text(start))
@@ -310,6 +314,42 @@ def apply_coordinates(df: pd.DataFrame, address_keys: pd.Series, cache: dict) ->
             latitudes[key], longitudes[key] = point
     df["latitude"] = address_keys.map(latitudes).astype(float)
     df["longitude"] = address_keys.map(longitudes).astype(float)
+
+
+def apply_office_points(offices: pd.DataFrame, df: pd.DataFrame, cache: dict) -> None:
+    """Give each address one point in offices and filings."""
+    points = list(common.POINT_COLUMNS)
+    as_filed = offices.set_axis(_OFFICE_AS_FILED, axis=1)
+    office_places = _get_full_addresses(as_filed)
+    cache_keys = common.make_address_keys(as_filed)
+    filing_places = _get_full_addresses(df)
+    filed_points = df[df["latitude"].notna()].groupby(filing_places)[points].first()
+    agreed = offices.groupby(office_places)[points].nunique().le(1).all(axis=1)
+    disputed = 0
+    for place in office_places.unique():
+        rows = office_places.eq(place)
+        key = cache_keys[rows].iloc[0]
+        cached = map_points.get_accepted_coordinates(key, cache.get(key))
+        if place in filed_points.index:
+            offices.loc[rows, points] = [repr(value) for value in filed_points.loc[place]]
+        elif agreed[place]:
+            continue
+        elif cached is not None:
+            offices.loc[rows, points] = [repr(value) for value in cached]
+        else:
+            offices.loc[rows, points] = ""
+            disputed += 1
+    if disputed:
+        logger.warning("%s office addresses give two map points and have none in the cache: left without one", disputed)
+    office_points = offices[offices["latitude"].ne("")].groupby(office_places)[points].first()
+    missing = df["latitude"].isna() & filing_places.isin(office_points.index)
+    for column in points:
+        df.loc[missing, column] = filing_places[missing].map(office_points[column]).astype(float)
+
+
+def _get_full_addresses(df: pd.DataFrame) -> pd.Series:
+    """Return each row's whole address, unit included, as one key."""
+    return df[list(common.ADDRESS_COLUMNS)].fillna("").astype(str).agg("|".join, axis=1)
 
 
 def write_address_review(

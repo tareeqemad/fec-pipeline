@@ -89,8 +89,12 @@ def load_addresses(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame) -> pd.D
     columns = [*address, *common.POINT_COLUMNS]
     filed = df[[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]].set_axis(columns, axis=1)
     every = pd.concat([filed, offices[columns]]) if len(offices) else filed
-    with_coordinates_first = every.sort_values("latitude", key=lambda latitude: latitude.isna(), kind="stable")
-    addresses = number_rows(with_coordinates_first.drop_duplicates(address), address, "address_id")
+    every[list(common.POINT_COLUMNS)] = every[list(common.POINT_COLUMNS)].astype(float)
+    distinct = every.drop_duplicates()
+    two_points = distinct.duplicated(address, keep=False)
+    if two_points.any():
+        raise ValueError(f"{two_points.sum() // 2} addresses carry two map points: run python geocode.py")
+    addresses = number_rows(distinct, address, "address_id")
     insert_rows(cursor, "addresses", addresses)
     df["address_id"] = find_ids(df[list(common.ADDRESS_COLUMNS)], addresses[[*address, "address_id"]])
     return addresses

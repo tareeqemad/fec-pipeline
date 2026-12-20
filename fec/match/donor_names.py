@@ -159,7 +159,7 @@ def _find_fuller_form_filed_often(key: tuple, candidates: list, groups: dict, fi
 
 
 def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dict[str, str]) -> str | None:
-    """Return the most filed first name, fullest middle names."""
+    """Return the fullest words, then the spelling filed most."""
     if not spellings:
         return None
     first = _choose_first_word([first_words[name] for name in spellings])
@@ -169,10 +169,10 @@ def _choose_fullest_spelling(spellings: list[str], asides: set, first_words: dic
     for spelling in filed:
         plain = _drop_repeated_asides(spelling, asides)
         rank[spelling] = (
-            len("".join(_split_tokens(plain))),
+            len("".join(token for token in _split_tokens(plain) if len(token) > 1)),
+            filed[spelling],
             plain == spelling,
             len(spelling) if plain == spelling else 0,
-            filed[spelling],
         )
     best = max(rank, key=rank.get)
     plain_best = _drop_repeated_asides(best, asides)
