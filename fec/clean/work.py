@@ -1,6 +1,5 @@
 """Read each filing's work boxes, then employer status by donor."""
 
-import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -27,8 +26,6 @@ _HTML_ENTITIES = common.get_word_map("html_entities")
 # A web form's unchosen menu left before the text.
 _FORM_MENU_PREFIXES = common.get_ordered_words("form_menu_prefixes")
 _STATUS_LETTERS = {status: common.keep_letters(status) for status in common.get_ordered_words("status_words")}
-_MIN_PREFIX = 7  # SELFEMP: a truncated SELF-EMPLOYED
-_SHORTEST_STATUS_TEXT = 6  # letters a status filed with a slip needs
 # Company name lengths that allow one slip, then two.
 _SHORTEST_NAME_WITH_A_SLIP = 7
 _SHORTEST_NAME_WITH_TWO_SLIPS = 12
@@ -316,23 +313,9 @@ def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxRe
 
 @cache
 def read_status_word(text: str) -> str | None:
-    """Return the status a text means, slips included."""
+    """Return the status a text spells, punctuation aside."""
     letters = common.keep_letters(text.upper())
-    if len(letters) < _SHORTEST_STATUS_TEXT:
-        return None
-    best, best_distance = None, math.inf
-    for status, target in _STATUS_LETTERS.items():
-        if letters == target:
-            return status
-        allowed = common.count_allowed_slips(len(target))
-        distance = OSA.distance(letters, target, score_cutoff=allowed)
-        if distance <= allowed and distance < best_distance:
-            best, best_distance = status, distance
-    if best is not None:
-        return best
-    if len(letters) >= _MIN_PREFIX and _STATUS_LETTERS["SELF-EMPLOYED"].startswith(letters):
-        return "SELF-EMPLOYED"
-    return None
+    return next((status for status, target in _STATUS_LETTERS.items() if letters == target), None)
 
 
 def _names_the_filer(text: str, first: str, last: str) -> bool:

@@ -1,21 +1,14 @@
 """Give every person one donor key, joining on proof."""
 
-import re
 from collections import defaultdict
 from itertools import combinations, product
 
 import pandas as pd
-from rapidfuzz.distance import Levenshtein
 
 from fec import common
 from fec.match import keys, proof
 
 logger = common.get_logger(__name__)
-_TOKEN_SPLIT_RE = re.compile(r"[\s,]+")
-# A shorter name word is an initial, not a word.
-SHORTEST_NAME_WORD = 2
-# Most words a compound surname adds to the shorter one.
-MOST_EXTRA_SURNAME_WORDS = 2
 
 
 def identify_donors(
@@ -70,53 +63,23 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
             if proof.share_a_full_name(first_a, first_b):
                 pairs.update(product(left, right))
     pairs.update(_find_compound_surname_pairs(ids_of_name, profiles))
-    pairs.update(_find_name_format_pairs(profiles))
     return {tuple(sorted(pair)) for pair in pairs}
 
 
 def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple[str, str]]:
     """Pair a compound surname with the shorter one it holds."""
-    tokens_of, names_with_token = {}, defaultdict(set)
+    surnames_of_first = defaultdict(list)
     for name in ids_of_name:
-        last, separator, first = name.partition("|")
-        tokens = _get_long_tokens(f"{last.replace('-', ' ')} {first}")
-        if separator and len(tokens) >= 2:
-            tokens_of[name] = tokens
-            for token in tokens:
-                names_with_token[token].add(name)
+        last, _, first = name.partition("|")
+        surname_words = frozenset(last.replace("-", " ").split())
+        if first and surname_words:
+            surnames_of_first[first].append((surname_words, name))
     pairs = set()
-    for short_name, short_tokens in tokens_of.items():
-        if not _get_long_tokens(short_name.partition("|")[2]):
-            continue
-        containing_all_words = set.intersection(*(names_with_token[token] for token in short_tokens))
-        for long_name in containing_all_words:
-            extra = tokens_of[long_name] - short_tokens
-            if len(extra) > MOST_EXTRA_SURNAME_WORDS or extra <= proof.GENERATION_SUFFIXES:
-                continue
-            variants = product(ids_of_name[short_name], ids_of_name[long_name])
-            pairs.update((a, b) for a, b in variants if proof.share_street(profiles[a].proof, profiles[b].proof))
-    return pairs
-
-
-def _get_long_tokens(text: str) -> frozenset:
-    """Return the words of two letters or more."""
-    return frozenset(token for token in _TOKEN_SPLIT_RE.split(text) if len(token) >= SHORTEST_NAME_WORD)
-
-
-def _find_name_format_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, str]]:
-    """Pair other formats of one name sharing a place."""
-    buckets = defaultdict(set)
-    for profile_id, profile in profiles.items():
-        filed = profile.filed
-        for words in (filed.words, _get_long_tokens(f"{filed.last} {filed.first}")):
-            if len(words) >= 2:
-                buckets[words].add(profile_id)
-    pairs = set()
-    for ids in buckets.values():
-        for a, b in combinations(ids, 2):
-            left, right = profiles[a].proof, profiles[b].proof
-            if proof.share_street(left, right) or left.zip5s & right.zip5s:
-                pairs.add((a, b))
+    for surnames in surnames_of_first.values():
+        for (words_a, name_a), (words_b, name_b) in combinations(surnames, 2):
+            if words_a <= words_b or words_b <= words_a:
+                variants = product(ids_of_name[name_a], ids_of_name[name_b])
+                pairs.update((a, b) for a, b in variants if proof.share_street(profiles[a].proof, profiles[b].proof))
     return pairs
 
 
@@ -129,7 +92,7 @@ def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile)
         return middle_a != middle_b
     if middle_a[0] == middle_b[0] and min(len(middle_a), len(middle_b)) == 1:
         return False
-    return Levenshtein.distance(middle_a, middle_b) > 1
+    return middle_a != middle_b
 
 
 class _Matcher:
