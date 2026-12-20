@@ -92,6 +92,16 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     assert _proposal_kinds(rows, proposed) == ["proposed_merge"]
 
 
+def test_two_proposed_rows_for_one_pair_are_listed_once():
+    rows = [
+        _row("711", "ROSEN, DAVID", "CARMEL", "IN", "46032", "1 ELM ST"),
+        _row("712", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
+        _row("713", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
+    ]
+    proposed = {"action": "merge_keys", "sub_id_a": "711", "review_status": "proposed", "evidence": "a page"}
+    assert _proposal_kinds(rows, proposed | {"sub_id_b": "712"}, proposed | {"sub_id_b": "713"}) == ["proposed_merge"]
+
+
 @pytest.mark.parametrize(
     ("surname", "street", "zip5", "employer", "candidate"),
     [
