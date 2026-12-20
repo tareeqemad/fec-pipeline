@@ -1425,7 +1425,7 @@ what is weak to stay apart: one person left as two is far better than two people
   filings themselves (179 file one specific employer in two states). For the other 497 the FEC's whole record of the name
   was read: 236 show one gift, or one specific employer, at both addresses; seven readers read the rest, and two
   sceptics tried to split the 120 kept without a proof.
-- 20 are apart again (226 filings of $303,565; the smaller sides come to about $69,000): CARROLL, DEUTSCH, JAKOBOVITS,
+- 20 are apart again (226 filings of $303,565; the smaller sides come to about $68,000): CARROLL, DEUTSCH, JAKOBOVITS,
   FREED (SHARON; JEFFREY H), SCHNEIDER (RHODA), ABRAHAMS, KAYNE, GERSHON, HOFFMAN (STEVEN), ADLER, GROSSMAN
   (RICHARD), GOLDBERG (NANCY), TURK, GORDON, KIRSCH, MINAS, HAINES, WEISS (ANDREW), REICH. Nothing proves any of them
   two people; each row is `proposed` with its reason, so `identity_proposals.csv` shows it until a proof comes.
