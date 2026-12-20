@@ -326,8 +326,8 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     filed = {row["sub_id"]: [row[column] for column in DONOR_BOXES] for row in in_period}
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
     _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
-    common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     _record_replaced(gone, new_id_of)
+    common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 

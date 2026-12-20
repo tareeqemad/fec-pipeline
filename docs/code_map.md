@@ -43,6 +43,17 @@ new filing carries the FEC's entity type, contributor ID and image number (`SOUR
 | save | `common.write_csv_atomic` | `paths.CLEANED_FILINGS` (columns `common.CLEANED_COLUMNS` only: `identity_status`, `contributor_name` and the other working columns stay in memory), `paths.CLEANED_OFFICES` (`offices.clean_employer_offices`), `paths.DONOR_KEYS_CACHE` |
 | reports | `reports.write_reports` (`fec/clean/reports.py`) | `list_new_occupations`, `list_employer_spellings`, `list_identity_proposals`, `list_name_forms`. The identity proposals give the distance between two homes from the map points of the geocode cache: `write_reports` reads the cache (`map_points.read_geocode_cache`) and `list_identity_proposals` keeps only the points a map may give (`map_points.get_accepted_coordinates`); `clean.py` does not import `geocode.py` |
 
+Working columns: they live in memory inside `clean.py` and are never saved.
+
+| Column | Written by | Read by |
+| --- | --- | --- |
+| `contributor_name` | `names.read_names`, then the by-donor pass | matching, the reports |
+| `_generational_suffix` | `pipeline._read_filings` | `proof.build_profiles`, `keys.check_donors` |
+| `_company` | `work.read_work`: the company a filing names, whatever its status | matching (proof), `work.resolve_employers`, the identity proposals |
+| `_work_status`, `_employer_text`, `_occupation_text` | `work.read_work` | `work.resolve_employers`, `reports.list_new_occupations` |
+| `identity_status` | `phases.identify_donors`: `held` or `confirmed` | the by-donor pass, `work.resolve_employers`, the reports |
+| `_first_name_forms`, `_name_reviewed` | `donor_names.name_donors` | `reports.list_name_forms` |
+
 Matching files: `fec/match/proof.py` (the name reader `read_name_parts`, profiles, `share_street`, `share_zip5`,
 `rank_proof`, which holds the rule that an employer proves only with a shared state, `share_proof` (`rank_proof` on
 two sides of cleaned filings, for `changes.py`),

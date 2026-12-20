@@ -92,6 +92,16 @@ def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_
     assert _proposal_kinds(rows, proposed) == ["proposed_merge"]
 
 
+def test_two_proposed_rows_for_one_pair_are_listed_once():
+    rows = [
+        _row("711", "ROSEN, DAVID", "CARMEL", "IN", "46032", "1 ELM ST"),
+        _row("712", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
+        _row("713", "ROSEN, DAVID", "GLENCOE", "IL", "60022", "2 OAK ST"),
+    ]
+    proposed = {"action": "merge_keys", "sub_id_a": "711", "review_status": "proposed", "evidence": "a page"}
+    assert _proposal_kinds(rows, proposed | {"sub_id_b": "712"}, proposed | {"sub_id_b": "713"}) == ["proposed_merge"]
+
+
 @pytest.mark.parametrize(
     ("surname", "street", "zip5", "employer", "candidate"),
     [
@@ -455,6 +465,20 @@ def test_a_filing_with_no_name_stops_at_a_gate():
     df = pd.DataFrame([_row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
     df["previous_employer"], df["donor_key"] = None, ["a", "b"]
     assert gates.run_quality_gates(df) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
+
+
+def test_a_pull_cut_before_the_raw_file_is_rewritten_keeps_the_record_of_replaced_filings(tmp_path, monkeypatch):
+    for name in ("RAW_FILINGS", "REPLACED_FILINGS", "DONOR_KEYS_CACHE"):
+        monkeypatch.setattr(paths, name, tmp_path / f"{name}.csv")
+    monkeypatch.setattr(paths, "RULE_FILE_PATHS", ())
+    rows = [pull.build_raw_row(sub_id, _filing(sub_id, transaction_id="T1")) for sub_id in "19"]
+    common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, rows)
+    with monkeypatch.context() as cut, pytest.raises(OSError, match="cut"):
+        cut.setattr(common, "write_rows_atomic", Mock(side_effect=OSError("cut")))
+        pull.drop_replaced("C00000001", 2026, {"9"})
+    assert common.read_rows(paths.REPLACED_FILINGS)[0]["old_sub_id"] == "1"
+    pull.drop_replaced("C00000001", 2026, {"9"})
+    assert [row["sub_id"] for row in common.read_rows(paths.RAW_FILINGS)] == ["9"]
 
 
 def test_a_filing_the_fec_re_issued_is_not_a_new_place():

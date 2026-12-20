@@ -242,8 +242,9 @@ def list_identity_proposals(
     rows, listed = [], set()
     for row in proposed_merges:
         key_a, key_b = key_of.get(row["sub_id_a"]), key_of.get(row["sub_id_b"])
-        if key_a and key_b and key_a != key_b:
-            listed.add(frozenset((key_a, key_b)))
+        pair = frozenset((key_a, key_b))
+        if key_a and key_b and key_a != key_b and pair not in listed:
+            listed.add(pair)
             sides = by_key.get_group(key_a), by_key.get_group(key_b)
             rows.append(_build_proposal_row("proposed_merge", *sides, points, row["evidence"], row["source"]))
     for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):

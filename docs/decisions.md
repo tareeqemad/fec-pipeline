@@ -283,7 +283,7 @@ What the error rate is: not measured. The reviews read the hardest slices (2026-
 were one person, 1 of 214 groups two people): the matcher leans to keeping people apart. A random sample read by
 hand would give the figure.
 
-Open: the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv` (58, 92 and 3
+Open: the `proposed_merge`, `no_shared_proof` and `proof_refused` pairs of `identity_proposals.csv` (56, 92 and 3
 on 2026-12-20). SUNPAC, SUNPAC is the committee by a reviewed `name_fix` row (2026-12-16).
 
 Also in the archive: [The split pairs, read twice](decisions_archive.md#the-split-pairs-read-twice-2026-12-14), [The other 175 split pairs](decisions_archive.md#the-other-175-split-pairs-read-twice-2026-12-14), [The 44 pairs the score caps hid](decisions_archive.md#the-44-pairs-the-score-caps-hid-read-twice-2026-12-15), [Branch 11: the matcher, compact](decisions_archive.md#branch-11-the-matcher-compact-2026-12-16), [Review of the Fable rows, branch 27](decisions_archive.md#review-of-the-fable-rows-branch-27-2026-12-16).
@@ -1362,3 +1362,28 @@ every report and every database table but the load time is the same as before, o
 - Parameters (2026-12-20): of 655 none was unused; those a function can work out itself went (the address key is a column
   of the frame in `geocode.py`, a lookup takes the key and not its four parts, the pass by donor needs no mark of the
   filings at home, whose ZIP says it). The reports of `clean.py` are now written by a test on the sample.
+
+## The second reader's review of the joins (2026-12-20)
+
+- The row of DAHAN, OMRI named the wrong committee: the $1,500 gift went to C00446815, not C00557652. Corrected; the
+  other filings cited in the 15 rows of the day were read again against the records and match.
+- Two proposed rows can name one pair of donors (KRAFT, WENDY; NUNLEY, DANYA). `identity_proposals.csv` lists a pair once.
+- A street is proof with no state in common: three candidate pairs rest on it. EPSTEIN, NANCY (NJ, FL; also one employer)
+  and FISCH, SHERI (NY, VT) are one person with a slip in the state or ZIP, SASSOON, LILY (NY, CA) is kept apart.
+  Asking for a state in common would split the first two, so the rule stays.
+- A reviewed `merge_keys` row may join two middle names; code alone may not. Four donors have such a pair (FELGOISE,
+  DENNIS, NEWMAN, WESLEY), each a slip or a reordered name a person read. Left so on purpose.
+- Open for the owner: of 1,093 reviewed joins whose filings both enter matching, 685 join sides that share no street,
+  ZIP5 or employer in one state. By their wording, about 124 cite one gift under both addresses and 177 a page outside
+  the FEC; the other 384 cite an employer, a move or a rare name, and some (SCHNEIDER, RHODA; AFARI, AZADEH) do not meet
+  the standard of today's review. Not one of them is shown to be wrong.
+
+## An outside reading of the code (2026-12-20)
+
+- An interrupted `pull.py --full` was cut at each of its five writes and run again: the rule files, the key cache and
+  the raw file end the same every time, because the new filings are saved before any row is moved to them. Only the
+  record `replaced_filings.csv` could be lost; it is now written before the raw file (a repeat can write its lines twice).
+- Matching costs 8 seconds of `clean.py`: 22,292 profiles, 4,465 candidate pairs, at most 11 profiles under one name
+  (COHEN, DAVID). Pairs are made within one name, so more filings of the same donors add none. Nothing to change.
+- The quick pull misses an old filing the FEC replaces without changing the count. Known; `--full` finds it.
+- `docs/code_map.md` lists the working columns, who writes and who reads each.
