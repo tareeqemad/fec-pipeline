@@ -1415,3 +1415,24 @@ columns, the donor keys, the groups without the key cache, the map points, the o
   the module no longer sets up the log or the console; each command's `main` does. The word lists and the states are
   still read at import: nearly every module builds its own lists from them at once.
 - Not done: a `files.py`, or a split of `work.py` (no reader asked the code a question they would answer).
+
+## The 685 reviewed joins read again (2026-12-20)
+
+The owner asked for every older join that the code cannot see a fact for to be read by the standard of today, and for
+what is weak to stay apart: one person left as two is far better than two people joined. He also said most are right.
+
+- 685 `merge_keys` rows joined two sides sharing no street, ZIP5 or employer in one state. 188 are settled by the
+  filings themselves (179 file one specific employer in two states). For the other 497 the FEC's whole record of the name
+  was read: 236 show one gift, or one specific employer, at both addresses; seven readers read the rest, and two
+  sceptics tried to split the 120 kept without a proof.
+- 20 are apart again (226 filings of $303,565; the smaller sides come to about $69,000): CARROLL, DEUTSCH, JAKOBOVITS,
+  FREED (SHARON; JEFFREY H), SCHNEIDER (RHODA), ABRAHAMS, KAYNE, GERSHON, HOFFMAN (STEVEN), ADLER, GROSSMAN
+  (RICHARD), GOLDBERG (NANCY), TURK, GORDON, KIRSCH, MINAS, HAINES, WEISS (ANDREW), REICH. Nothing proves any of them
+  two people; each row is `proposed` with its reason, so `identity_proposals.csv` shows it until a proof comes.
+- The kept rows carry what the filings show in place of the older text, which was wrong in some thirty rows (dates,
+  "never in the same month", a committee). A join that rests on a rare name and one story says that no filing or page
+  names both addresses. Two links to people-search sites, one to a property site and one to a document showing a
+  person's number are gone.
+- KOUM, JAN stays joined by the owner's own knowledge.
+- A split moves the reviewed rows that name a filing of the donor to one side: the previous employer of ADLER, ILENE was
+  on the wrong one and names a filing of the right address now. Look for such rows after every split.
