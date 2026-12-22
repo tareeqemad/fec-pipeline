@@ -52,25 +52,23 @@ def build_name_rules(rows: list[dict]) -> NameRules:
 
 # Write each filing's name, name boxes and entity type.
 def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: companies.CompanyNames) -> None:
-    filed_type = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
-    boxes = zip(*(common.uppercase_series(df[column]) for column in _NAME_COLUMNS), filed_type, strict=True)
-    read = pd.DataFrame([_read_name_boxes(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
-    by_name = read["contributor_name"].map(name_rules.by_name)
-    reviewed = df["sub_id"].map(name_rules.by_sub_id).combine_first(by_name).dropna()
-    reviewed_name = reviewed.map(lambda rule: rule.name)
-    reviewed_type = reviewed.map(lambda rule: rule.entity_type)
-    df["entity_type"] = reviewed_type[reviewed_type.ne("")].reindex(df.index).fillna(filed_type)
-    person = df["entity_type"].eq("INDIVIDUAL")
-    name = reviewed_name.reindex(df.index).fillna(read["contributor_name"])
-    businesses = zip(name[~person], df.loc[~person, "entity_type"], strict=True)
-    name[~person] = [_name_business(filed, kind, company_names) for filed, kind in businesses]
-    with_comma = person[reviewed_name.index] & reviewed_name.str.contains(",", regex=False)
-    split = reviewed_name[with_comma].str.split(",", n=1)
-    read.loc[split.index, "contributor_last_name"] = split.str[0].str.strip()
-    read.loc[split.index, "contributor_first_name"] = split.str[1].str.strip()
-    df["contributor_name"] = name
-    df["contributor_last_name"] = read["contributor_last_name"].where(person, name).replace("", np.nan)
-    df["contributor_first_name"] = read["contributor_first_name"].where(person, "").replace("", np.nan)
+    filed_types = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
+    boxes = (common.uppercase_series(df[column]) for column in _NAME_COLUMNS)
+    read = []
+    for sub_id, filed_type, *filed in zip(df["sub_id"], filed_types, *boxes, strict=True):
+        name, first, last = _read_name_boxes(*filed, filed_type)
+        entity_type = filed_type
+        rule = name_rules.by_sub_id.get(sub_id) or name_rules.by_name.get(name)
+        if rule:
+            name, entity_type = rule.name, rule.entity_type or filed_type
+        if entity_type != "INDIVIDUAL":
+            name = _name_business(name, entity_type, company_names)
+            first, last = "", name
+        elif rule and "," in name:
+            last, first = (part.strip() for part in name.split(",", 1))
+        read.append((name, first or np.nan, last or np.nan, entity_type))
+    columns = [*_NAME_COLUMNS, "entity_type"]
+    df[columns] = pd.DataFrame(read, index=df.index, columns=columns)
 
 
 # Read a filed name and boxes by the FEC type.
