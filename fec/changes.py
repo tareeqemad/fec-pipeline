@@ -223,15 +223,15 @@ def list_splits(
     rows = []
     for before_key, now in now_per_key[now_per_key.map(len).gt(1)].items():
         cells = {"donor_key": before_key, "column": "donor_key", "before": before_key, "after": " + ".join(now)}
-        evidence, review = describe_keys(after_by_key, now), is_split_reviewed(after_by_key, now, identity_rules)
+        evidence, review = describe_keys(after_by_key, now), get_split_review(after_by_key, now, identity_rules)
         rows.append(
             build_report_row(SPLIT, before_by_key.get_group(before_key), **cells, evidence=evidence, reviewed=review)
         )
     return rows
 
 
-# Say whether a split is reviewed.
-def is_split_reviewed(after_by_key: DataFrameGroupBy, keys_now: list[str], identity_rules: keys.IdentityRules) -> str:
+# Return a split's review: reviewed, not reviewed or no proof.
+def get_split_review(after_by_key: DataFrameGroupBy, keys_now: list[str], identity_rules: keys.IdentityRules) -> str:
     sides = [after_by_key.get_group(key) for key in keys_now]
     result = REVIEWED
     for left, right in combinations(sides, 2):
