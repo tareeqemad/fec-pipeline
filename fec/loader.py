@@ -9,8 +9,8 @@ import pandas as pd
 import psycopg2
 from psycopg2.extensions import quote_ident
 
-from fec import common, gates, paths
 from fec.database import tables
+from fec.shared import common, gates, paths
 
 logger = logging.getLogger(__name__)
 

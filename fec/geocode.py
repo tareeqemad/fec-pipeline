@@ -12,9 +12,9 @@ from itertools import combinations
 import pandas as pd
 import requests
 
-from fec import common, map_points, paths, rules
-from fec.clean import addresses
-from fec.match import keys
+from fec.cleaning import addresses
+from fec.matching import keys
+from fec.shared import common, map_points, paths, rules
 
 logger = logging.getLogger(__name__)
 

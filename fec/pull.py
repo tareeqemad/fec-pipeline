@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec import common, paths
+from fec.shared import common, paths
 
 logger = logging.getLogger(__name__)
 

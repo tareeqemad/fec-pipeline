@@ -18,7 +18,7 @@ from typing import Any, TextIO
 
 import pandas as pd
 
-from fec import paths
+from fec.shared import paths
 
 logger = logging.getLogger(__name__)
 

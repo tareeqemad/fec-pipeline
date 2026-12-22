@@ -9,8 +9,8 @@ from functools import cache
 import numpy as np
 import pandas as pd
 
-from fec import common
-from fec.clean import work
+from fec.cleaning import work
+from fec.shared import common
 
 # FEC entity codes; a candidate (CAN) giving is a person.
 _FEC_ENTITY_TYPES = common.get_word_map("fec_entity_types")

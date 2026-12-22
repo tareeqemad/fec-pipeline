@@ -6,8 +6,8 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from fec import common
-from fec.match import proof
+from fec.matching import proof
+from fec.shared import common
 
 _ASIDE_RE = re.compile(r"\([^()]*\)?")
 _SHOWN_COLUMNS = [

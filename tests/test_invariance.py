@@ -5,9 +5,10 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
-from fec import common, paths, rules
-from fec.clean import pipeline, work
-from fec.match import keys
+from fec import clean
+from fec.cleaning import work
+from fec.matching import keys
+from fec.shared import common, paths, rules
 from tests.fixtures import build_golden
 
 STRANGERS = 300
@@ -89,12 +90,12 @@ def _frame_read_work_receives(monkeypatch, raw: pd.DataFrame, reviewed_rules) ->
     read = Mock(side_effect=StoppedBeforeReadWorkError)
     with monkeypatch.context() as patch, pytest.raises(StoppedBeforeReadWorkError):
         patch.setattr(work, "read_work", read)
-        pipeline.clean(raw, reviewed_rules, {})
+        clean.clean_filings(raw, reviewed_rules, {})
     return read.call_args.args[0].copy()
 
 
 def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
-    reviewed_rules = pipeline.read_rules()
+    reviewed_rules = clean.read_rules()
     categories = work.get_reviewed_categories(reviewed_rules.filing_corrections)
     raw, _ = build_golden.read_sample()
     expected = build_golden.read_expected()

@@ -2,8 +2,8 @@
 
 import pandas as pd
 
-from fec import common
-from fec.clean import addresses, work
+from fec.cleaning import addresses, work
+from fec.shared import common
 
 _ADDRESS_TRUST = common.get_word_map("address_trust")
 

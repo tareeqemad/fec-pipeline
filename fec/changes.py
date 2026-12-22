@@ -10,8 +10,8 @@ from pathlib import Path
 import pandas as pd
 from pandas.api.typing import DataFrameGroupBy
 
-from fec import common, paths, rules
-from fec.match import keys, proof
+from fec.matching import keys, proof
+from fec.shared import common, paths, rules
 
 logger = logging.getLogger(__name__)
 

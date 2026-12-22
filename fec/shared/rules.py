@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from fec import common, paths
+from fec.shared import common, paths
 
 # Every category an occupation can take.
 VALID_CATEGORIES = common.get_words("category_names")

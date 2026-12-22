@@ -10,7 +10,7 @@ from datetime import date
 
 import anthropic
 
-from fec import common, paths, rules
+from fec.shared import common, paths, rules
 
 logger = logging.getLogger(__name__)
 

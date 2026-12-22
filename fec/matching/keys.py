@@ -6,7 +6,7 @@ from itertools import combinations, product
 
 import pandas as pd
 
-from fec import common
+from fec.shared import common
 
 KEY_LENGTH = 12  # hex characters of a donor key
 HOLD_ACTIONS = ("hold", "hold_address")

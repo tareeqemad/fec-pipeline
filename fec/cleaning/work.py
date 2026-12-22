@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from fec import common
+from fec.shared import common
 
 logger = logging.getLogger(__name__)
 

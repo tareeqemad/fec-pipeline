@@ -11,8 +11,8 @@ from itertools import combinations, product
 import pandas as pd
 from rapidfuzz.distance import OSA
 
-from fec import common, map_points, paths
-from fec.clean import work
+from fec.cleaning import work
+from fec.shared import common, map_points, paths
 
 logger = logging.getLogger(__name__)
 

@@ -19,7 +19,7 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec import common
+from fec.shared import common
 
 logger = logging.getLogger(__name__)
 

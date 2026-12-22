@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from fec import common
+from fec.shared import common
 
 # A filing dated further ahead than this stops the run.
 MOST_DAYS_DATED_AHEAD = 60

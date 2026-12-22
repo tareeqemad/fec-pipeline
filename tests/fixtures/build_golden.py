@@ -10,9 +10,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from fec import common, paths, rules
-from fec.clean import pipeline
-from fec.match import keys
+from fec import clean
+from fec.matching import keys
+from fec.shared import common, paths, rules
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -97,7 +97,7 @@ def read_sample() -> tuple[pd.DataFrame, dict]:
 
 # Run clean on these filings; return the written columns.
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
-    resolved, _ = pipeline.clean(raw, pipeline.read_rules(), earlier_keys)
+    resolved, _ = clean.clean_filings(raw, clean.read_rules(), earlier_keys)
     return resolved[list(common.CLEANED_COLUMNS)].sort_values("sub_id").reset_index(drop=True)
 
 

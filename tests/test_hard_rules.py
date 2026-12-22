@@ -7,10 +7,11 @@ from unittest.mock import ANY, Mock
 import pandas as pd
 import pytest
 
-from fec import changes, common, gates, geocode, paths, pull
-from fec.clean import addresses, reports, work
-from fec.database import load, tables
-from fec.match import donor_names, keys, phases, proof
+from fec import changes, geocode, loader, pull
+from fec.cleaning import addresses, reports, work
+from fec.database import tables
+from fec.matching import donor_names, joins, keys, proof
+from fec.shared import common, gates, paths
 from tests import rule_rows
 
 
@@ -43,7 +44,7 @@ def _row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
 
 # Return each filing's donor key and identity status.
 def _keys(rows, *identity_rows):
-    df = phases.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(*identity_rows), {})[0]
+    df = joins.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(*identity_rows), {})[0]
     return common.map_donor_keys(df), dict(zip(df["sub_id"], df["identity_status"], strict=True))
 
 
@@ -55,7 +56,7 @@ def _proposal_kinds(rows, *identity_rows):
 # Return the identity proposals of these rows.
 def _proposals(rows, *identity_rows):
     identity = rule_rows.identity_rules(*identity_rows)
-    df, left_apart = phases.identify_donors(pd.DataFrame(rows), identity, {})
+    df, left_apart = joins.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
     return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)
 
@@ -126,7 +127,7 @@ def test_a_surname_letters_apart_is_no_candidate(surname, street, zip5, employer
         _row("2", f"{surname}, LEE", "CITY", "CA", zip5, street, employer),
     ]
     profiles, ids = proof.build_profiles(pd.DataFrame(rows))
-    assert phases.find_candidate_pairs(profiles) == ({tuple(sorted(ids))} if candidate else set())
+    assert joins.find_candidate_pairs(profiles) == ({tuple(sorted(ids))} if candidate else set())
 
 
 def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
@@ -157,7 +158,7 @@ def test_missing_middle_cannot_connect_conflicting_names(left, right):
     one = {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"}
     two = one | {"sub_id_a": "3"}
     for order in (rows, rows[::-1]):
-        df, pending = phases.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(), {})
+        df, pending = joins.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(), {})
         assert df["donor_key"].nunique() == 3 and df["identity_status"].eq("confirmed").all()
         assert [pair[2:] for pair in pending] == [("proof_not_joined", "indirect middle-name conflict")] * 2
         partial, _ = _keys(order, one)
@@ -199,7 +200,7 @@ def test_equal_street_links_cannot_bridge_a_conflict(guard):
         rules.append(rule)
         reason = "reviewed separation"
     for order in (rows, rows[::-1]):
-        df, pending = phases.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(*rules), {})
+        df, pending = joins.identify_donors(pd.DataFrame(order), rule_rows.identity_rules(*rules), {})
         assert df["donor_key"].nunique() == 3
         assert [pair[2:] for pair in pending] == [("proof_not_joined", reason)] * 2
 
@@ -259,11 +260,11 @@ def test_reviewed_split_preserves_both_donors_and_their_keys(first, other, state
         for field in ("name", "city", "state", "zip"):
             separate[f"{field}_{side}"] = row[f"contributor_{field}"]
     identity = rule_rows.identity_rules(separate)
-    split, _ = phases.identify_donors(pd.DataFrame(rows), identity, dict.fromkeys("123", "original"))
+    split, _ = joins.identify_donors(pd.DataFrame(rows), identity, dict.fromkeys("123", "original"))
     assert split["identity_status"].eq("confirmed").all()
     assigned = common.map_donor_keys(split)
     assert assigned["1"] == assigned["2"] == "original" != assigned["3"]
-    repeated, _ = phases.identify_donors(pd.DataFrame(rows[::-1]), identity, assigned)
+    repeated, _ = joins.identify_donors(pd.DataFrame(rows[::-1]), identity, assigned)
     assert common.map_donor_keys(repeated) == assigned
 
 
@@ -361,10 +362,10 @@ def test_the_load_stops_when_the_totals_differ():
     cursor = Mock(spec_set=["execute", "fetchall"])
     totals = [(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]
     cursor.fetchall.return_value = totals
-    load.check_loaded_totals(cursor, df)
+    loader.check_loaded_totals(cursor, df)
     cursor.fetchall.return_value = totals[:1]
     with pytest.raises(RuntimeError, match="differ from the cleaned file"):
-        load.check_loaded_totals(cursor, df)
+        loader.check_loaded_totals(cursor, df)
 
 
 def test_a_hold_group_takes_its_latest_filings_name_and_two_names_break_a_gate():
@@ -520,7 +521,7 @@ def test_a_man_and_a_woman_one_letter_apart_at_one_house_stay_two_people():
         _row("1", "SMITH, FRANCIS", "BOSTON", "MA", "02110", "1 MAIN ST"),
         _row("2", "SMITH, FRANCES", "BOSTON", "MA", "02110", "1 MAIN ST"),
     ]
-    df = phases.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(), {})[0]
+    df = joins.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(), {})[0]
     assert df["donor_key"].nunique() == 2
 
 

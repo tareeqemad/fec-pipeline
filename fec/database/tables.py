@@ -5,8 +5,8 @@ from typing import Any
 import pandas as pd
 from psycopg2.extras import execute_values
 
-from fec import common, paths
 from fec.database import display_case
+from fec.shared import common, paths
 
 ROWS_PER_STATEMENT = 5000
 

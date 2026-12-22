@@ -9,9 +9,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from fec import common, gates, paths, rules
-from fec.clean import addresses, names, offices, reports, work
-from fec.match import donor_names, keys, phases, proof
+from fec.cleaning import addresses, names, offices, reports, work
+from fec.matching import donor_names, joins, keys, proof
+from fec.shared import common, gates, paths, rules
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ def main() -> None:
     with common.stop_on_value_error():
         reviewed_rules = read_rules()
         _stop_on_issues(gates.find_unmatched_rules(raw, reviewed_rules.named_filings))
-        output, left_apart = clean(raw, reviewed_rules, _read_earlier_keys())
+        output, left_apart = clean_filings(raw, reviewed_rules, _read_earlier_keys())
     company_names, proposed_merges = reviewed_rules.work_rules.company_names, reviewed_rules.identity.proposed_merges
     logger.info("[6/6] Checking data and saving")
     _stop_on_issues(gates.run_quality_gates(output))
@@ -82,7 +82,7 @@ def read_rules() -> Rules:
 
 
 # Return the cleaned filings and the left_apart pairs.
-def clean(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
+def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
     df = _read_filings(raw.copy(deep=False))
     logger.info("[1/6] Applying the reviewed filing corrections")
     work.apply_filing_corrections(df, reviewed_rules.filing_corrections)
@@ -93,7 +93,7 @@ def clean(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, work.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
-    df, left_apart = phases.identify_donors(df, reviewed_rules.identity, earlier_keys)
+    df, left_apart = joins.identify_donors(df, reviewed_rules.identity, earlier_keys)
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
     return df, left_apart

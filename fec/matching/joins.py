@@ -6,8 +6,8 @@ from itertools import combinations, product
 
 import pandas as pd
 
-from fec import common
-from fec.match import keys, proof
+from fec.matching import keys, proof
+from fec.shared import common
 
 logger = logging.getLogger(__name__)
 

@@ -7,9 +7,9 @@ from typing import NamedTuple
 
 import pandas as pd
 
-from fec import common
-from fec.clean import addresses, work
-from fec.match import keys
+from fec.cleaning import addresses, work
+from fec.matching import keys
+from fec.shared import common
 
 GENERATION_SUFFIXES = common.get_words("generation_suffixes")
 NAME_SUFFIXES = GENERATION_SUFFIXES | common.get_words("credential_suffixes")
