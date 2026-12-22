@@ -76,7 +76,7 @@ def build_tables(df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) 
         "donor_employments": employments.rename(columns=EMPLOYMENT_COLUMNS),
         "contributions": _build_contributions(filings),
         **_read_reference_tables(),
-        "leadership": _build_leadership(people, committee_ids),
+        "leadership": _build_leadership(people, committees),
     }
 
 
@@ -145,11 +145,10 @@ def _read_reference_tables() -> dict[str, pd.DataFrame]:
 
 
 # List leadership.csv, one row per person and committee.
-def _build_leadership(people: pd.DataFrame, committee_ids: pd.DataFrame) -> pd.DataFrame:
+def _build_leadership(people: pd.DataFrame, committees: pd.DataFrame) -> pd.DataFrame:
+    committee_ids = committees.set_index("committee_short")["committee_id"]
     rows = people.replace("", None).assign(
-        committee_id=people["committee"]
-        .map(committee_ids.set_index("committee_short")["committee_id"])
-        .astype("Int64"),
+        committee_id=people["committee"].map(committee_ids).astype("Int64"),
         is_leader=people["is_leader"].eq("true"),
         is_key_accomplice=people["is_key_accomplice"].eq("true"),
         display_order=pd.to_numeric(people["display_order"]).astype("Int64"),

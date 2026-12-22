@@ -82,9 +82,9 @@ class Line(NamedTuple):
 
 # Read the fix rows of address_rules.csv.
 def build_address_fixes(rows: list[dict]) -> list[dict]:
-    for row in rows:
-        if row["unit"] == common.CLEAR and not row["match_unit"]:
-            raise ValueError(f"{row['where']} clears a unit it does not name")
+    invalid = [row["where"] for row in rows if row["unit"] == common.CLEAR and not row["match_unit"]]
+    if invalid:
+        raise ValueError(f"{', '.join(invalid)} clears a unit it does not name")
     return [row | {column: row[column].upper() for column in MATCH_TEXT} for row in rows]
 
 
@@ -432,6 +432,7 @@ def _read_second_line(street_2: str) -> Line:
 
 # Apply each address rule to the filings it names.
 def apply_address_rules(df: pd.DataFrame, address_fixes: list[dict]) -> None:
+    df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
     before = df[["sub_id", *common.ADDRESS_COLUMNS]].fillna("")
     by_address = before.groupby([FIXED["street"], FIXED["state"], FIXED["zip"]]).groups
     row_of = dict(zip(before["sub_id"], before.index, strict=True))

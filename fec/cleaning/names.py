@@ -68,7 +68,7 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: companies
             last, first = (part.strip() for part in name.split(",", 1))
         read.append((name, first or np.nan, last or np.nan, entity_type))
     columns = [*_NAME_COLUMNS, "entity_type"]
-    df[columns] = pd.DataFrame(read, index=df.index, columns=columns)
+    df[columns] = pd.DataFrame(read, index=df.index, columns=columns, dtype="str")
 
 
 # Read a filed name and boxes by the FEC type.
