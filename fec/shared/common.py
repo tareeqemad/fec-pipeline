@@ -217,11 +217,6 @@ def keep_letters(text: str) -> str:
     return NOT_A_LETTER_RE.sub("", text)
 
 
-# Return the first letter of each word starting with one.
-def get_initials(text: str) -> str:
-    return "".join(word[0] for word in text.split() if word[0].isalpha())
-
-
 # Fill blanks with '' and read every value as text.
 def fill_text(values: pd.Series) -> pd.Series:
     return values.fillna("").astype(str)
@@ -381,35 +376,3 @@ def is_abroad(df: pd.DataFrame) -> pd.Series:
 # Return the companies the filings name.
 def get_employer_names(df: pd.DataFrame) -> list[str]:
     return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
-
-
-# Track connected items and the items of each group.
-class UnionFind:
-    # Start with no items.
-    def __init__(self) -> None:
-        self.parent = {}
-        self.rank = {}
-        self.members = {}
-
-    # Return the root of an item's group.
-    def find(self, item: str) -> str:
-        if item not in self.parent:
-            self.parent[item] = item
-            self.rank[item] = 0
-            self.members[item] = {item}
-        while self.parent[item] != item:
-            self.parent[item] = self.parent[self.parent[item]]
-            item = self.parent[item]
-        return item
-
-    # Join two items' groups.
-    def join(self, item_a: str, item_b: str) -> None:
-        root_a, root_b = self.find(item_a), self.find(item_b)
-        if root_a == root_b:
-            return
-        if self.rank[root_a] < self.rank[root_b]:
-            root_a, root_b = root_b, root_a
-        self.parent[root_b] = root_a
-        self.members[root_a] |= self.members.pop(root_b)
-        if self.rank[root_a] == self.rank[root_b]:
-            self.rank[root_a] += 1

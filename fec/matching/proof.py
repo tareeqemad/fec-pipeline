@@ -1,18 +1,13 @@
 """Donor profiles, and what proves two of them one person."""
 
-from collections import defaultdict
 from dataclasses import dataclass
-from functools import cache
-from typing import NamedTuple
 
 import pandas as pd
 
-from fec.cleaning import addresses, work
-from fec.matching import keys
+from fec.cleaning import addresses, companies
+from fec.matching import filed_names, keys
 from fec.shared import common
 
-GENERATION_SUFFIXES = common.get_words("generation_suffixes")
-NAME_SUFFIXES = GENERATION_SUFFIXES | common.get_words("credential_suffixes")
 STREET, ZIP5, EMPLOYER = range(3)
 
 
@@ -28,39 +23,11 @@ class Proof:
     zip5s_with_street: frozenset
 
 
-# A filed name read once, as matching compares it.
-class FiledName(NamedTuple):
-    key: str
-    first: str
-    middle: str
-    suffix: str
-    words: frozenset
-
-
-# Read a name's key, parts, generation suffix and words.
-@cache
-def read_name_parts(name: str) -> FiledName:
-    name = name.strip().upper()
-    last, comma, given = name.partition(",")
-    parts = (common.WORD_TOKEN_RE.findall(last), common.WORD_TOKEN_RE.findall(given))
-    words = frozenset(parts[0] + parts[1]) - NAME_SUFFIXES
-    suffixes = {tokens[-1] for tokens in parts if tokens} & GENERATION_SUFFIXES
-    suffix = suffixes.pop() if len(suffixes) == 1 else ""
-    if not comma:
-        return FiledName(name, "", "", suffix, words)
-    last = " ".join(word for word in last.split() if word not in NAME_SUFFIXES).replace("'", "").strip()
-    given_words = [word for word in given.split() if word not in NAME_SUFFIXES]
-    first = given_words[0] if given_words else ""
-    middle_words = [word for word in given_words if not word.startswith("(")]
-    middle = middle_words[1] if len(middle_words) > 1 else ""
-    return FiledName(f"{last}|{first}", first, middle, suffix, words)
-
-
 # One name in one ZIP5 and its proof.
 @dataclass(frozen=True)
 class Profile:
     first_sub_id: str
-    filed: FiledName
+    filed: filed_names.FiledName
     places: frozenset
     proof: Proof
 
@@ -87,7 +54,7 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     for profile_id, sub_id, filed_name, filed_suffix in rows:
         profiles[profile_id] = Profile(
             first_sub_id=sub_id,
-            filed=read_name_parts(filed_name)._replace(suffix=filed_suffix),
+            filed=filed_names.read_name_parts(filed_name)._replace(suffix=filed_suffix),
             places=places[profile_id],
             proof=Proof(**{column: values.get(profile_id, frozenset()) for column, values in facts.items()}),
         )
@@ -106,47 +73,14 @@ def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.Data
         {
             "streets": proof_streets,
             "zip5s": zip5s,
-            "employers": employers.map(work.get_employer_key),
+            "employers": employers.map(companies.get_employer_key),
             "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
             "states": common.fill_text(filings["contributor_state"]),
-            "first_names": names.map(lambda name: read_name_parts(name).first),
+            "first_names": names.map(lambda name: filed_names.read_name_parts(name).first),
             "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
         index=filings.index,
     )
-
-
-# Say whether two first names share a full name.
-def share_a_full_name(first_a: str, first_b: str) -> bool:
-    full_names = read_full_names()
-    return bool(({first_a} | full_names.get(first_a, set())) & ({first_b} | full_names.get(first_b, set())))
-
-
-# Return the full names and other spellings of each name.
-@cache
-def read_full_names() -> dict[str, set]:
-    full_names = {word: set(names) for word, names in read_short_forms().items()}
-    for spelling, other in _read_spelling_pairs():
-        full_names.setdefault(spelling, set()).add(other)
-    return full_names
-
-
-# Return the full names each short form stands for.
-@cache
-def read_short_forms() -> dict[str, set]:
-    short_forms = defaultdict(set)
-    for row in common.get_word_rows("nicknames"):
-        short_forms[row["word"]].add(row["means"])
-    for full_names in short_forms.values():
-        for pair in _read_spelling_pairs():
-            if full_names & set(pair):
-                full_names.update(pair)
-    return dict(short_forms)
-
-
-# Return the first names that are two spellings of one.
-def _read_spelling_pairs() -> list[tuple[str, str]]:
-    return [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
 
 
 # Rank shared proof: 0 street, 1 ZIP5, 2 employer, None.

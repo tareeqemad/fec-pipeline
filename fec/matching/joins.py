@@ -6,8 +6,7 @@ from itertools import combinations, product
 
 import pandas as pd
 
-from fec.matching import keys, proof
-from fec.shared import common
+from fec.matching import filed_names, keys, proof
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +60,7 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
 
     for names in by_last.values():
         for (first_a, left), (first_b, right) in combinations(names, 2):
-            if proof.share_a_full_name(first_a, first_b):
+            if filed_names.share_a_full_name(first_a, first_b):
                 pairs.update(product(left, right))
     pairs.update(_find_compound_surname_pairs(ids_of_name, profiles))
     return {tuple(sorted(pair)) for pair in pairs}
@@ -100,7 +99,7 @@ class _Matcher:
     def __init__(self, profiles: dict[str, proof.Profile], identity_rules: keys.IdentityRules) -> None:
         self.profiles = profiles
         self.rules = identity_rules
-        self.groups = common.UnionFind()
+        self.groups = UnionFind()
 
     # Join pairs on proof, strongest first; return those left apart.
     def join_on_proof(self, candidates: list) -> list[tuple[str, str, str, str]]:
@@ -147,7 +146,7 @@ class _Matcher:
 
     # Explain conflicts before committing any joins of equal strength.
     def _find_batch_conflicts(self, pairs: list) -> dict[tuple[str, str], str]:
-        trial = common.UnionFind()
+        trial = UnionFind()
         find = self.groups.find
         for a, b in pairs:
             trial.join(find(a), find(b))
@@ -191,3 +190,35 @@ class _Matcher:
         unmatched = len(self.rules.merges) - len(matched)
         if unmatched:
             logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
+
+
+# Track connected items and the items of each group.
+class UnionFind:
+    # Start with no items.
+    def __init__(self) -> None:
+        self.parent = {}
+        self.rank = {}
+        self.members = {}
+
+    # Return the root of an item's group.
+    def find(self, item: str) -> str:
+        if item not in self.parent:
+            self.parent[item] = item
+            self.rank[item] = 0
+            self.members[item] = {item}
+        while self.parent[item] != item:
+            self.parent[item] = self.parent[self.parent[item]]
+            item = self.parent[item]
+        return item
+
+    # Join two items' groups.
+    def join(self, item_a: str, item_b: str) -> None:
+        root_a, root_b = self.find(item_a), self.find(item_b)
+        if root_a == root_b:
+            return
+        if self.rank[root_a] < self.rank[root_b]:
+            root_a, root_b = root_b, root_a
+        self.parent[root_b] = root_a
+        self.members[root_a] |= self.members.pop(root_b)
+        if self.rank[root_a] == self.rank[root_b]:
+            self.rank[root_a] += 1

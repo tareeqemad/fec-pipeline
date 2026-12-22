@@ -18,14 +18,6 @@ def run_quality_gates(df: pd.DataFrame) -> list[str]:
     return issues
 
 
-# Return the rule rows naming a sub_id not filed.
-def find_unmatched_rules(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
-    filed = set(df["sub_id"])
-    return [
-        f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
-    ]
-
-
 # Find sub_ids that are not unique numbers.
 def _find_bad_sub_ids(df: pd.DataFrame) -> pd.Series:
     return ~common.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()

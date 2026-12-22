@@ -11,7 +11,7 @@ from itertools import combinations, product
 import pandas as pd
 from rapidfuzz.distance import OSA
 
-from fec.cleaning import work
+from fec.cleaning import companies
 from fec.shared import common, map_points, paths
 
 logger = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ def write_reports(
     output: pd.DataFrame,
     left_apart: list,
     raw: pd.DataFrame,
-    company_names: work.CompanyNames,
+    company_names: companies.CompanyNames,
     proposed_merges: tuple[dict, ...],
 ) -> None:
     reports = (
@@ -106,7 +106,9 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # List employer name pairs that may be one company.
-def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_names: work.CompanyNames) -> pd.DataFrame:
+def list_employer_spellings(
+    output: pd.DataFrame, raw: pd.DataFrame, company_names: companies.CompanyNames
+) -> pd.DataFrame:
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
     everyone = _count_employer_filings(people)
     cut = _find_cut_employers(people, raw)
@@ -114,7 +116,7 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
     by_form = everyone.index.to_series().groupby(everyone.index.map(_get_bare_key))
     for _, spellings in by_form:
         for name, other in combinations(sorted(spellings), 2):
-            if not work.are_kept_apart(name, other, company_names.apart_for_everyone):
+            if not companies.are_kept_apart(name, other, company_names.apart_for_everyone):
                 pair = _build_pair_row(name, other, everyone, everyone, cut, company_names)
                 rows.append({"kind": "legal form or THE", **pair})
     confirmed = people[people["identity_status"].eq("confirmed")]
@@ -130,7 +132,7 @@ def list_employer_spellings(output: pd.DataFrame, raw: pd.DataFrame, company_nam
 
 # Return the name without THE and legal form.
 def _get_bare_key(name: str) -> str:
-    parts = work.get_employer_key(name).split()
+    parts = companies.get_employer_key(name).split()
     if len(parts) > 1 and parts[0] == "THE":
         parts = parts[1:]
     while len(parts) > 1 and parts[-1] in common.LEGAL_FORMS:
@@ -145,15 +147,15 @@ def _get_compared_key(name: str) -> str:
 
 
 # Find one donor's employer names that may be one.
-def _find_spelling_pairs(df: pd.DataFrame, company_names: work.CompanyNames) -> list[tuple[str, str, str, str]]:
+def _find_spelling_pairs(df: pd.DataFrame, company_names: companies.CompanyNames) -> list[tuple[str, str, str, str]]:
     named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
     filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
-    apart_of = work.find_donor_apart_rows(work.map_anchors_to_donors(df), company_names)
+    apart_of = companies.find_donor_apart_rows(companies.map_anchors_to_donors(df), company_names)
     pairs = []
     for donor, names in filed.groupby("donor_key")["contributor_employer"]:
         apart = apart_of.get(donor, company_names.apart_for_everyone)
         for name, other in combinations(sorted(names), 2):
-            if work.are_kept_apart(name, other, apart):
+            if companies.are_kept_apart(name, other, apart):
                 continue
             difference = _explain_difference(_get_compared_key(name), _get_compared_key(other))
             if difference:
@@ -173,9 +175,14 @@ def _explain_difference(key: str, other: str) -> str:
     if longer.startswith(shorter + " "):
         rest = longer[len(shorter) :].split()
         return "second name after a separator" if rest[0] in _SEPARATORS else "shorter name"
-    if len(shorter) >= _SHORTEST_INITIALS and common.get_initials(longer) == shorter:
+    if len(shorter) >= _SHORTEST_INITIALS and _get_initials(longer) == shorter:
         return "initials"
     return ""
+
+
+# Return the first letter of each word starting with one.
+def _get_initials(text: str) -> str:
+    return "".join(word[0] for word in text.split() if word[0].isalpha())
 
 
 # Say whether two company names are a slip apart.
@@ -216,7 +223,7 @@ def _find_cut_employers(output: pd.DataFrame, raw: pd.DataFrame) -> set:
 
 # Return one row of the employer spellings report.
 def _build_pair_row(
-    name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set, company_names: work.CompanyNames
+    name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set, company_names: companies.CompanyNames
 ) -> dict:
     row = {"name_a": name, "name_b": other}
     for side, text in (("a", name), ("b", other)):
@@ -224,7 +231,7 @@ def _build_pair_row(
         row[f"first_{side}"] = own.at[text, "first"]
         row[f"last_{side}"] = own.at[text, "last"]
         row[f"donors_{side}"] = everyone.at[text, "donors"]
-        row[f"reviewed_{side}"] = work.find_reviewed_name(text, company_names) or ""
+        row[f"reviewed_{side}"] = companies.find_reviewed_name(text, company_names) or ""
     row["cut_at_38"] = " ".join(side for side, text in (("a", name), ("b", other)) if text in cut)
     return row
 

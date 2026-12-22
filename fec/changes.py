@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 from pandas.api.typing import DataFrameGroupBy
 
-from fec.matching import keys, proof
+from fec.matching import joins, keys, proof
 from fec.shared import common, paths, rules
 
 logger = logging.getLogger(__name__)
@@ -153,8 +153,8 @@ def _map_keys_of_confirmed(before: pd.DataFrame, after: pd.DataFrame) -> tuple[p
 
 
 # Group the earlier keys a reviewed merge_keys row joins.
-def _group_reviewed_joins(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> common.UnionFind:
-    reviewed = common.UnionFind()
+def _group_reviewed_joins(before: pd.DataFrame, merges: tuple[tuple[str, str], ...]) -> joins.UnionFind:
+    reviewed = joins.UnionFind()
     for sub_id_a, sub_id_b in merges:
         if sub_id_a in before.index and sub_id_b in before.index:
             reviewed.join(before.at[sub_id_a, "donor_key"], before.at[sub_id_b, "donor_key"])
@@ -166,7 +166,7 @@ def list_joins(
     before_by_key: DataFrameGroupBy,
     after_by_key: DataFrameGroupBy,
     earlier_per_key: pd.Series,
-    reviewed: common.UnionFind,
+    reviewed: joins.UnionFind,
 ) -> list[dict]:
     rows = []
     for after_key, earlier in earlier_per_key[earlier_per_key.map(len).gt(1)].items():
@@ -209,7 +209,7 @@ def read_money(df: pd.DataFrame) -> pd.Series:
 
 
 # Say whether a reviewed row joins these keys.
-def is_reviewed_join(reviewed: common.UnionFind, donor_keys: list[str]) -> bool:
+def is_reviewed_join(reviewed: joins.UnionFind, donor_keys: list[str]) -> bool:
     return len({reviewed.find(key) for key in donor_keys}) == 1
 
 
@@ -257,7 +257,7 @@ def list_renames(after_by_key: DataFrameGroupBy, earlier_per_key: pd.Series, now
 
 # List the filings whose identity status changed.
 def list_status_changes(
-    before: pd.DataFrame, after: pd.DataFrame, earlier_donors: set[str], reviewed: common.UnionFind
+    before: pd.DataFrame, after: pd.DataFrame, earlier_donors: set[str], reviewed: joins.UnionFind
 ) -> list[dict]:
     old = before.index.intersection(after.index)
     changed = old[before.loc[old, "identity_status"].ne(after.loc[old, "identity_status"])]

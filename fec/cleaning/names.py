@@ -9,7 +9,7 @@ from functools import cache
 import numpy as np
 import pandas as pd
 
-from fec.cleaning import work
+from fec.cleaning import companies
 from fec.shared import common
 
 # FEC entity codes; a candidate (CAN) giving is a person.
@@ -51,7 +51,7 @@ def build_name_rules(rows: list[dict]) -> NameRules:
 
 
 # Write each filing's name, name boxes and entity type.
-def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: work.CompanyNames) -> None:
+def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: companies.CompanyNames) -> None:
     filed_type = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
     boxes = zip(*(common.uppercase_series(df[column]) for column in _NAME_COLUMNS), filed_type, strict=True)
     read = pd.DataFrame([_read_name_boxes(*filed) for filed in boxes], index=df.index, columns=list(_NAME_COLUMNS))
@@ -161,7 +161,7 @@ def _shorten_committee_name(name: str) -> str:
 
 
 # Return the shown name of an organization or committee.
-def _name_business(name: str, kind: str, company_names: work.CompanyNames) -> str:
+def _name_business(name: str, kind: str, company_names: companies.CompanyNames) -> str:
     if kind == "ORGANIZATION":
-        return work.get_employer_spelling(name, company_names)
+        return companies.get_employer_spelling(name, company_names)
     return name if _FOR_STATE_RE.search(name) else common.LEGAL_SUFFIX_RE.sub("", name).strip()

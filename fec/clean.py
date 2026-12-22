@@ -9,8 +9,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from fec.cleaning import addresses, names, offices, reports, work
-from fec.matching import donor_names, joins, keys, proof
+from fec.cleaning import addresses, companies, names, reports, work
+from fec.matching import donor_names, filed_names, joins, keys
 from fec.shared import common, gates, paths, rules
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ def main() -> None:
     raw = _read_raw_filings()
     with common.stop_on_value_error():
         reviewed_rules = read_rules()
-        _stop_on_issues(gates.find_unmatched_rules(raw, reviewed_rules.named_filings))
+        _stop_on_issues(rules.find_unmatched_rules(raw, reviewed_rules.named_filings))
         output, left_apart = clean_filings(raw, reviewed_rules, _read_earlier_keys())
     company_names, proposed_merges = reviewed_rules.work_rules.company_names, reviewed_rules.identity.proposed_merges
     logger.info("[6/6] Checking data and saving")
@@ -67,7 +67,7 @@ def read_rules() -> Rules:
     identity_rows = rows[paths.IDENTITY_RULES.name]
     address_rows = rows[paths.ADDRESS_RULES.name]
     correction_rows = rows[paths.FILING_CORRECTIONS.name]
-    company_names = work.build_company_names(rows[paths.EMPLOYER_RULES.name])
+    company_names = companies.build_company_names(rows[paths.EMPLOYER_RULES.name])
     work_rules = work.WorkRules(company_names, work.build_occupations(rows[paths.OCCUPATIONS.name]))
     return Rules(
         identity=keys.build_identity_rules(identity_rows),
@@ -101,8 +101,8 @@ def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) 
 
 # Read the suffix, date and committee name.
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    filed_names = common.fill_text(df["contributor_name"])
-    df["_generational_suffix"] = [proof.read_name_parts(name).suffix for name in filed_names]
+    contributor_names = common.fill_text(df["contributor_name"])
+    df["_generational_suffix"] = [filed_names.read_generation_suffix(name) for name in contributor_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
     return df
@@ -135,12 +135,12 @@ def _stop_on_issues(issues: list[str]) -> None:
 
 
 # Save the filings, the company offices and the key cache.
-def _save_cleaned_files(output: pd.DataFrame, company_names: work.CompanyNames) -> None:
+def _save_cleaned_files(output: pd.DataFrame, company_names: companies.CompanyNames) -> None:
     locations = common.read_text_csv(paths.EMPLOYER_LOCATIONS)
     named_companies = common.get_employer_names(output)
     confirmed = common.find_confirmed_people(output)
     common.write_csv_atomic(output[list(common.CLEANED_COLUMNS)], paths.CLEANED_FILINGS)
     common.write_csv_atomic(
-        offices.clean_employer_offices(locations, company_names, named_companies), paths.CLEANED_OFFICES
+        companies.clean_employer_offices(locations, company_names, named_companies), paths.CLEANED_OFFICES
     )
     common.write_csv_atomic(output.loc[confirmed, ["sub_id", "donor_key"]], paths.DONOR_KEYS_CACHE)

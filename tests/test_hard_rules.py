@@ -7,9 +7,10 @@ from unittest.mock import ANY, Mock
 import pandas as pd
 import pytest
 
-from fec import changes, geocode, loader, pull
-from fec.cleaning import addresses, reports, work
+from fec import changes, loader, pull
+from fec.cleaning import addresses, companies, reports, work
 from fec.database import tables
+from fec.geocoding import services
 from fec.matching import donor_names, joins, keys, proof
 from fec.shared import common, gates, paths
 from tests import rule_rows
@@ -508,11 +509,11 @@ def test_residential_building_is_a_house_but_a_residential_area_is_not():
     address = {"house_number": "12", "state_code": "US-NY", "postcode": "10001"}
     result = {"type": "residential", "address": address, "lat": "40.7", "lon": "-74.0"}
     key = "12 MAIN ST|NEW YORK|NY|10001"
-    assert geocode._read_nominatim_answer([result], key) is None
+    assert services._read_nominatim_answer([result], key) is None
     building = {**result, "category": "building"}
-    point = geocode._read_nominatim_answer([building], key)
+    point = services._read_nominatim_answer([building], key)
     assert (point["lat"], point["lng"]) == (40.7, -74.0)
-    assert geocode._read_nominatim_answer([building], "13 MAIN ST|NEW YORK|NY|10001") is None
+    assert services._read_nominatim_answer([building], "13 MAIN ST|NEW YORK|NY|10001") is None
 
 
 # FRANCIS and FRANCES at one street are two donors.
@@ -563,7 +564,7 @@ def test_two_rules_of_one_donor_that_differ_stop_the_run_and_never_overwrite():
 
 
 def test_a_retired_filing_takes_the_reviewed_company_then_its_own_then_the_last_earlier():
-    company_names = work.build_company_names([])
+    company_names = companies.build_company_names([])
     rules = work.WorkRules(company_names, work.build_occupations(rule_rows.rule_rows("occupations.csv")))
     df = pd.DataFrame(
         {
