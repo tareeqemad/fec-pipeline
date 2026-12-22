@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 def main() -> None:
     common.set_up_logging()
     start = time.perf_counter()
-    common.read_env_file()
     raw = _read_raw_filings()
     with common.stop_on_value_error():
         reviewed_rules = read_rules()
@@ -53,7 +52,7 @@ def _read_raw_filings() -> pd.DataFrame:
 class Rules:
     identity: keys.IdentityRules  # identity_rules.csv: who a filer is
     name_fixes: names.NameRules  # identity_rules.csv: name_fix rows
-    address_fixes: pd.DataFrame  # address_rules.csv: fix rows
+    address_fixes: list[dict]  # address_rules.csv: fix rows
     abroad_filings: frozenset[str]  # address_rules.csv: foreign rows
     work_rules: work.WorkRules  # employer_rules.csv and occupations.csv
     filing_corrections: pd.DataFrame  # filing_corrections.csv
@@ -89,7 +88,7 @@ def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) 
     logger.info("[2/6] Reading names")
     names.read_names(df, reviewed_rules.name_fixes, reviewed_rules.work_rules.company_names)
     logger.info("[3/6] Cleaning addresses")
-    df = addresses.clean_addresses(df, reviewed_rules.address_fixes, reviewed_rules.abroad_filings)
+    addresses.clean_addresses(df, reviewed_rules.address_fixes, reviewed_rules.abroad_filings)
     logger.info("[4/6] Reading the work fields")
     work.read_work(df, reviewed_rules.work_rules, work.get_reviewed_categories(reviewed_rules.filing_corrections))
     logger.info("[5/6] Matching and aligning donors")
