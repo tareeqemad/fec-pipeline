@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 def main() -> None:
     common.set_up_logging()
     start = time.perf_counter()
-    common.read_env_file()
     raw = _read_raw_filings()
     with common.stop_on_value_error():
         reviewed_rules = read_rules()
