@@ -52,3 +52,7 @@ ban-relative-imports = "all"  # https://docs.astral.sh/ruff/rules/relative-impor
 
 [tool.ruff.lint.isort]
 known-first-party = ["fec"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

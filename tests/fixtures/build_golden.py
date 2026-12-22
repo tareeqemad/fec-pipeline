@@ -119,11 +119,13 @@ def read_expected() -> pd.DataFrame:
     return common.read_text_csv(EXPECTED)
 
 
-# Pick the sample (unless --expected), then write the expected output.
+# Pick the sample when asked, then write the expected output.
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--expected", action="store_true", help="rewrite only the expected output")
-    if not parser.parse_args().expected:
+    task = parser.add_mutually_exclusive_group(required=True)
+    task.add_argument("--expected", action="store_true", help="rewrite only the expected output")
+    task.add_argument("--pick", action="store_true", help="pick the sample again, then rewrite the expected output")
+    if parser.parse_args().pick:
         pick_sample()
     run_sample().to_csv(EXPECTED, index=False)
     print(f"Expected output: {EXPECTED}")
