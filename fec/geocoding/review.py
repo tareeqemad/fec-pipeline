@@ -38,10 +38,9 @@ def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: list[dict
 
 # List the addresses no map service placed.
 def _find_unmapped_addresses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
-    home = df[~common.is_abroad(df)]
-    filings = home["_address_key"].value_counts()
+    filings = df["_address_key"].value_counts()
     read = {"|".join((row["street"], row["city"], row["state"], row["zip"])) for row in left_as_filed}
-    by_key = home.groupby("_address_key")
+    by_key = df.groupby("_address_key")
     first_sub_id, donors_at = by_key["sub_id"].first(), by_key["donor_key"]
     rows = []
     for key in filings.index:
