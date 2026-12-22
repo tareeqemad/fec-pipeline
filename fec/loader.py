@@ -35,6 +35,7 @@ def main() -> None:
     _require_reset_flag()
     with common.stop_on_value_error():
         df, offices, people = read_load_input()
+        built = tables.build_tables(df, offices, people)
 
     common.read_env_file()
     try:
@@ -46,7 +47,7 @@ def main() -> None:
     logger.info("Database: %s", connection.info.dbname)
     try:
         with connection:
-            _reload_tables(connection.cursor(), df, offices, people)
+            _reload_tables(connection.cursor(), df, built)
     except (RuntimeError, ValueError, psycopg2.Error) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -113,32 +114,35 @@ def check_leadership(people: pd.DataFrame) -> None:
 
 
 # Rebuild the schema and load every table.
-def _reload_tables(cursor: Any, df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) -> None:
+def _reload_tables(cursor: Any, df: pd.DataFrame, built: dict[str, pd.DataFrame]) -> None:
     logger.info("[1/5] Checking database")
+    check_owner_role(cursor)
     check_reader_role(cursor)
     check_extensions(cursor)
 
-    logger.info("[2/5] Resetting schema and loading categories and committees")
+    logger.info("[2/5] Resetting schema")
     reset_schema(cursor)
     create_schema(cursor)
-    committees = tables.load_categories_and_committees(cursor, df)
 
-    logger.info("[3/5] Loading donors, addresses, employers, donor addresses and employments, contributions")
-    tables.load_donors(cursor, df)
-    addresses = tables.load_addresses(cursor, df, offices)
-    tables.load_employers(cursor, df, offices, addresses)
-    tables.load_donor_links(cursor, df)
-    tables.load_contributions(cursor, df)
-
-    logger.info("[4/5] Loading reference data and leadership")
-    tables.load_reference_tables(cursor)
-    tables.load_leadership(cursor, people, committees)
-
-    logger.info("[5/5] Checking totals, updating views and read access")
-    check_loaded_totals(cursor, df)
+    logger.info("[3/5] Loading %s tables", len(built))
+    for table, frame in built.items():
+        tables.insert_rows(cursor, table, frame)
     tables.set_id_sequences(cursor)
+
+    logger.info("[4/5] Checking totals")
+    check_loaded_totals(cursor, df.assign(committee_id=built["contributions"]["committee_id"]))
+
+    logger.info("[5/5] Updating views and read access")
     refresh_donor_profiles(cursor)
     grant_read_access(cursor)
+
+
+# Require the login that owns the tables.
+def check_owner_role(cursor: Any) -> None:
+    cursor.execute("SELECT current_user")
+    current_user = cursor.fetchone()[0]
+    if current_user != DATABASE_OWNER:
+        raise RuntimeError(f"Loader must run as {DATABASE_OWNER}, not {current_user}. Set PG_USER={DATABASE_OWNER}.")
 
 
 # Require a reader login without admin rights or inherited roles.
@@ -178,11 +182,6 @@ def check_extensions(cursor: Any) -> None:
 
 # Drop every public table and view.
 def reset_schema(cursor: Any) -> None:
-    cursor.execute("SELECT current_user")
-    current_user = cursor.fetchone()[0]
-    if current_user != DATABASE_OWNER:
-        raise RuntimeError(f"Loader must run as {DATABASE_OWNER}, not {current_user}. Set PG_USER={DATABASE_OWNER}.")
-
     cursor.execute(OBJECTS_SQL)
     for name, kind in cursor.fetchall():
         cursor.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cursor)} CASCADE")
