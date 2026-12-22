@@ -41,7 +41,7 @@ def main() -> None:
         held_keys = keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES))
     left_as_filed = common.select_action_rows(address_rules, "left_as_filed")
     df["_address_key"] = map_points.make_address_keys(df)
-    geocode_addresses(df.loc[~common.is_abroad(df), "_address_key"], cache, arguments.cache_only)
+    geocode_addresses(df["_address_key"], cache, arguments.cache_only)
     set_coordinates(df, cache)
     offices = common.read_text_csv(paths.CLEANED_OFFICES)
     set_office_points(offices, df, cache)
@@ -59,8 +59,8 @@ def main() -> None:
 
 
 # Look up new addresses: Census first, then OpenStreetMap.
-def geocode_addresses(home_keys: pd.Series, cache: dict, cache_only: bool) -> None:
-    address_keys = [key for key in home_keys.unique() if map_points.can_have_point(key)]
+def geocode_addresses(filed_keys: pd.Series, cache: dict, cache_only: bool) -> None:
+    address_keys = [key for key in filed_keys.unique() if map_points.can_have_point(key)]
     if not cache_only:
         ask_census(address_keys, cache)
     todo = [key for key in address_keys if _needs_lookup(key, cache.get(key))]
