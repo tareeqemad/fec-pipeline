@@ -255,5 +255,5 @@ ruff format --check .
 python -m pytest
 ```
 
-Read [`docs/code_map.md`](docs/code_map.md) first: it shows the code in the order it runs. The rules are in
+Read [`docs/code_map.md`](docs/code_map.md) first: it shows what each file holds. The rules are in
 [`docs/project_rules.md`](docs/project_rules.md), and the reasons are in [`docs/decisions.md`](docs/decisions.md).

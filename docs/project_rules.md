@@ -30,27 +30,24 @@ Read this file before changing anything.
 
 ## How the project runs
 
-Each command at the root only calls `main` in its stage's module. One module per stage (2026-12-16, branch 18):
-`fec/pull.py`, `fec/clean/` (`pipeline.py`, `names.py`, `addresses.py`, `work.py`, `offices.py`, `reports.py`), `fec/match/` (`proof.py`,
-`phases.py`, `keys.py`, `donor_names.py`), `fec/categorize.py`, `fec/geocode.py`, `fec/changes.py`, `fec/database/`
-(`load.py`, `tables.py`, `display_case.py`); `fec/paths.py` (every file and folder), `fec/common.py` (settings, log,
-files, text, words, columns, places), `fec/rules.py` (the five rule files), `fec/gates.py` (the quality gates) and
-`fec/map_points.py` (the geocode cache as `clean.py` reads it) are shared. Imports run one way (2026-12-19): the
-loader loads no cleaning code (2026-12-20: `Rules` and `read_rules` are in `fec/clean/pipeline.py`, `rules.py` reads the
-files only), `pull.py` imports only `common` and `paths`, and `clean.py` does not
-import `geocode.py`. Each stage's main function
-calls its steps in order: start reading there. `docs/code_map.md` lists every file and public function in the order
-of the run, and where a usual change goes (2026-12-16, branch 29). The step lists the docstrings
-held until 2026-12-16 are in `docs/decisions_archive.md`, "Short comments (2026-12-16)".
+Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its steps in order: start reading there.
+The steps are in the stage folders `fec/cleaning/`, `fec/matching/`, `fec/geocoding/` and `fec/database/`;
+`fec/shared/` holds what several stages use: `paths.py` (every file and folder), `common.py` (settings, log, files,
+text, words, columns, places), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
+(the geocode cache as `clean.py` reads it). Imports go down only: a stage folder imports `shared` and the stages before
+it, `database` imports `shared` alone, and nothing imports a command (`tests/test_imports.py` checks it). So the loader
+loads no cleaning code, and `clean.py` does not import `geocode.py`. `docs/code_map.md` lists every file, and where a
+usual change goes. The step lists the docstrings held until 2026-12-16 are in `docs/decisions_archive.md`, "Short
+comments (2026-12-16)".
 
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds the filings after the last saved date and compares the count with the FEC's; `--full` reads the whole period and drops the filings the FEC replaced, 2026-12-19) |
-| 2 | `python clean.py` | `fec/clean`, `fec/match` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
+| 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
 | 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` today and on `main` (each side's held filings by its own `hold` rows) | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
-| 4 | `python loader.py --reset` | `fec/database` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
+| 4 | `python loader.py --reset` | `fec/loader.py` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 **The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
 loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
@@ -58,25 +55,25 @@ keys, inserts, checks the totals and commits. A value the database needs in anot
 `clean.py`; a loader step that changes a value means the cleaning is not finished. The one exception left is the
 display capitals (`display_case.get_display_case`, at insert), with its reason in `docs/decisions.md`, "Loader".
 
-`fec/clean/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
-(`fec/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
+`fec/cleaning/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
+(`fec/shared/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
 `contributor_name` are working columns inside `clean.py` only (branch 34); a report or `changes.py` that shows a name writes it from the two name boxes
 (`common.show_names`), and `geocode.py` and `changes.py` know a held filing by its key (`keys.find_held_keys`, from
 the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
-The steps of `clean.py` are listed once, in `fec/clean/pipeline.py` (2026-12-16): read, corrections, names,
+The steps of `clean.py` are listed once, in `fec/clean.py` (2026-12-16): read, corrections, names,
 addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
-(`read_names`, `fec/clean/names.py`): a reviewed row wins, else the FEC's code of that filing; no name classifier
+(`read_names`, `fec/cleaning/names.py`): a reviewed row wins, else the FEC's code of that filing; no name classifier
 (2026-12-16, branch 30: every filing carries the FEC's code; the one-time fill of the older ones went with branch 34),
 and a filing with neither stops `clean.py` at a gate that names it. SUNPAC, SUNPAC (4062420241962022358, $5,000), coded IND by the
 FEC, is the committee SUN POLITICAL ACTION COMMITTEE by a reviewed `name_fix` row (2026-12-16). The quality gates (`run_quality_gates` in
-`fec/gates.py`, the same list in `clean.py` and in the loader's input check) hold
+`fec/shared/gates.py`, the same list in `clean.py` and in the loader's input check) hold
 only what a new filing, a reviewed row or a reference table can break; a value a step sets by construction is not
 checked again.
 
-`clean.py` sets the employer status and the previous employers itself (`resolve_employers` in `fec/clean/work.py`);
+`clean.py` sets the employer status and the previous employers itself (`resolve_employers` in `fec/cleaning/work.py`);
 `resolve.py` went on 2026-12-12.
 
 Names: every function name starts with a verb that says what it does (2026-12-16, branch 29): `read_` reads a
@@ -91,16 +88,16 @@ One style (2026-12-16, branch 22): a step that changes the frame in place return
 frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
 None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error of the
 model, a failed database connection; an answer of the model in another format only skips its batch, with a
-warning), and `fec/common.py` stops itself on a missing column,
+warning), and `fec/shared/common.py` stops itself on a missing column,
 word list or required setting, a word filed twice in one list, and a file another program holds open; `clean.py`
 also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
-is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/common.py`) picks the rows of one action.
+is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/shared/common.py`) picks the rows of one action.
 
-Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/paths.py`, named for what the
+Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/shared/paths.py`, named for what the
 file holds (`paths.RAW_FILINGS`, `paths.CLEANED_FILINGS`, `paths.NAME_FORMS_REPORT`). The project's own code is
-imported as modules, absolute and at the top (`from fec.clean import work`, then `work.read_work(...)`), never a
+imported as modules, absolute and at the top (`from fec.cleaning import work`, then `work.read_work(...)`), never a
 name from a module (`tests/test_imports.py` checks it; ruff `TID252` bans relative imports). In a file: constants
 first, then `main` and the functions in the order the run calls them, each private helper below its first caller.
 
