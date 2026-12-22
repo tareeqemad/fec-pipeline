@@ -135,7 +135,7 @@ class _Matcher:
 
     # Return the generation suffixes of a group.
     def _get_suffixes(self, root: str) -> set[str]:
-        return {self.profiles[pid].filed.suffix for pid in self.groups.members[root]} - {""}
+        return {self.profiles[pid].suffix for pid in self.groups.members[root]} - {""}
 
     # Check reviewed separations across both groups.
     def _is_kept_apart(self, root_a: str, root_b: str) -> bool:
@@ -158,7 +158,7 @@ class _Matcher:
     # Check every profile connected by this batch of joins.
     def _find_conflict(self, roots: set[str]) -> str:
         profiles = [self.profiles[pid] for root in roots for pid in self.groups.members[root]]
-        if len({p.filed.suffix for p in profiles if p.filed.suffix}) > 1:
+        if len({p.suffix for p in profiles if p.suffix}) > 1:
             return "conflicting generation suffixes"
         if any(self._is_kept_apart(a, b) for a, b in combinations(roots, 2)):
             return "reviewed separation"
