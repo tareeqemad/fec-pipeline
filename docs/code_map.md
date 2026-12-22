@@ -89,7 +89,7 @@ They live in memory and are never saved.
 | Add a word to a word list | A row of `data/config/words.csv` |
 | Add a committee to pull | A row of `data/reference/committees.csv`, then `python pull.py <id> --period <year>` |
 | Add a two-year period | Nothing in code: `--period` takes it |
-| Add a column to the cleaned file and the database | `common.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`EMPLOYMENT_COLUMNS`, `CONTRIBUTION_COLUMNS` or its `load_` function), then `python tests/fixtures/build_golden.py --expected` |
+| Add a column to the cleaned file and the database | `common.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`EMPLOYMENT_COLUMNS`, `CONTRIBUTION_COLUMNS` or its `_build_` function), then `python tests/fixtures/build_golden.py --expected` |
 | Add a kind of reviewed row | Its action in `rules.RULE_FILES`, and the step that applies it |
 | Add a report | Its path in `paths.py`, and one entry in `reports.write_reports` |
 | Add a quality gate | One entry of `gates.CHECKS` |

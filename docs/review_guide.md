@@ -97,7 +97,7 @@ donor's other filings never give a filing a job or a category: the job a donor f
 ## The cleaning, step by step
 
 `clean.py` reads `data/raw/contributions.csv` and writes `data/output/contributions_cleaned.csv`. In the order of
-`fec/clean/pipeline.py` (the log numbers six steps):
+`fec/clean.py` (the log numbers six steps):
 
 1. **Reviewed corrections**: writes the work boxes of `data/rules/filing_corrections.csv` on the filed boxes, first,
    so every later step reads them as filed text.
