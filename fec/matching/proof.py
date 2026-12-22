@@ -28,6 +28,7 @@ class Proof:
 class Profile:
     first_sub_id: str
     filed: filed_names.FiledName
+    suffix: str
     places: frozenset
     proof: Proof
 
@@ -54,7 +55,8 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
     for profile_id, sub_id, filed_name, filed_suffix in rows:
         profiles[profile_id] = Profile(
             first_sub_id=sub_id,
-            filed=filed_names.read_name_parts(filed_name)._replace(suffix=filed_suffix),
+            filed=filed_names.read_name_parts(filed_name),
+            suffix=filed_suffix,
             places=places[profile_id],
             proof=Proof(**{column: values.get(profile_id, frozenset()) for column, values in facts.items()}),
         )

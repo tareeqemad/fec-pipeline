@@ -10,7 +10,8 @@ from fec.shared import common
 
 KEY_LENGTH = 12  # hex characters of a donor key
 HOLD_ACTIONS = ("hold", "hold_address")
-_PLACE_COLUMNS = ["contributor_name", "contributor_city", "contributor_state", "contributor_zip"]
+_PLACE_COLUMNS = ("contributor_name", "contributor_city", "contributor_state", "contributor_zip")
+_HELD_ADDRESS_COLUMNS = ("contributor_name", "contributor_street_1", "contributor_zip")
 
 
 # The reviewed donor identity rules.
@@ -76,15 +77,14 @@ def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
 # Return each filing's hold group, or empty.
 def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Series:
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
-    addresses = build_name_places(df, street=True)
+    addresses = build_name_places(df, _HELD_ADDRESS_COLUMNS)
     by_address = addresses.map(lambda address: identity_rules.held_addresses.get(address, ""))
     return groups.where(groups != "", by_address)
 
 
 # Normalize name and place for separation or address holds.
-def build_name_places(filings: pd.DataFrame, *, street: bool = False) -> pd.Series:
-    columns = ["contributor_name", "contributor_street_1", "contributor_zip"] if street else _PLACE_COLUMNS
-    places = filings[columns].map(common.uppercase_text)
+def build_name_places(filings: pd.DataFrame, columns: tuple[str, ...] = _PLACE_COLUMNS) -> pd.Series:
+    places = filings[list(columns)].map(common.uppercase_text)
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
 

@@ -15,32 +15,30 @@ class FiledName(NamedTuple):
     key: str
     first: str
     middle: str
-    suffix: str
     words: frozenset
 
 
-# Read a name's key, parts, generation suffix and words.
+# Read a name's key, parts and words.
 @cache
 def read_name_parts(name: str) -> FiledName:
     name = name.strip().upper()
     last, comma, given = name.partition(",")
-    parts = (common.WORD_TOKEN_RE.findall(last), common.WORD_TOKEN_RE.findall(given))
-    words = frozenset(parts[0] + parts[1]) - NAME_SUFFIXES
-    suffixes = {tokens[-1] for tokens in parts if tokens} & GENERATION_SUFFIXES
-    suffix = suffixes.pop() if len(suffixes) == 1 else ""
+    words = frozenset(common.WORD_TOKEN_RE.findall(name)) - NAME_SUFFIXES
     if not comma:
-        return FiledName(name, "", "", suffix, words)
+        return FiledName(name, "", "", words)
     last = " ".join(word for word in last.split() if word not in NAME_SUFFIXES).replace("'", "").strip()
     given_words = [word for word in given.split() if word not in NAME_SUFFIXES]
     first = given_words[0] if given_words else ""
     middle_words = [word for word in given_words if not word.startswith("(")]
     middle = middle_words[1] if len(middle_words) > 1 else ""
-    return FiledName(f"{last}|{first}", first, middle, suffix, words)
+    return FiledName(f"{last}|{first}", first, middle, words)
 
 
 # Return the generation suffix a name states, or empty.
 def read_generation_suffix(name: str) -> str:
-    return read_name_parts(name).suffix
+    sides = [common.WORD_TOKEN_RE.findall(side) for side in name.upper().split(",", 1)]
+    suffixes = {words[-1] for words in sides if words} & GENERATION_SUFFIXES
+    return suffixes.pop() if len(suffixes) == 1 else ""
 
 
 # Say whether two first names share a full name.
