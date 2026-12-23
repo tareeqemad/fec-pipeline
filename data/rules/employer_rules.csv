@@ -2628,3 +2628,58 @@ LOUISIANA,LOUISIANA STATE UNIVERSITY,"reviewed: cut short; David Spivak, profess
 MASS,MASSACHUSETTS GENERAL HOSPITAL,"reviewed: cut short; Mathew Avram of Boston, in health, directs its Dermatology Laser and Cosmetic Center. https://www.massgeneral.org/doctors/17408/mathew-avram",rename,4070720261523713233
 OPEN,OPEN IMPACT REAL ESTATE,"reviewed: the short name of the New York firm Lindsay Ornstein, in real estate, founded in 2021. https://nyrej.com/2025-wicre-lindsay-ornstein-open-impact-real-estate",rename,4032520241885656098
 HERCULES,HERCULES REAL ESTATE SERVICES INC,"reviewed: cut short; the filer, in real estate in Virginia Beach, also files RST DEVELOPMENT LLC, a company of Hercules Real Estate Services there. https://village.do/company/hercules-real-estate-services",rename,4032320221464036515
+TENCER AND ASSSOCIATES,TENCER AND ASSOCIATES,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+CHANEN CONSTRUCTION COMPAMY INC,CHANEN CONSTRUCTION COMPANY INC,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+RELATED CALIFIRNIA,RELATED CALIFORNIA,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+DOWNTOWN PHARMAXY,DOWNTOWN PHARMACY,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+GRUNBERG MANAGAEMENT,GRUNBERG REALTY,reviewed 2026-12-23: GRUNBERG MANAGEMENT misspelled in the filing; the reviewed name of that firm. data/raw/contributions.csv,spelling,
+LAW IFFICE OF LESLIE R JANIS,LAW OFFICE OF LESLIE R JANIS,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+CIRRUS FINANCIAL EQUTIES LLC,CIRRUS FINANCIAL EQUITIES LLC,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+LINCOLN FINANCAIL,LINCOLN FINANCIAL,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+SAXON MNAGEMENT,SAXON MANAGEMENT,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+BURTON- OMNI EYE SERVIES,BURTON- OMNI EYE SERVICES,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+VISION FINANCIAT,VISION FINANCIAL,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+YONKERS POLICE DELARTMENT,YONKERS POLICE DEPARTMENT,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+SMASH PARTY ENTERTAIMENT INC,SMASH PARTY ENTERTAINMENT INC,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+COOMUNITY DEVELOPMENT VENTURE CAPITAL,COMMUNITY DEVELOPMENT VENTURE CAPITAL,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+SMW PROPERTY HOLDIMGS,SMW PROPERTY HOLDINGS,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+DS ADVACNED ENTERPRISES LTD,DS ADVANCED ENTERPRISES LTD,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+MENORA FINANCILA GROUP,MENORA FINANCIAL GROUP,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+ROLLINS COLEGE,ROLLINS COLLEGE,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+GEMSPRING CAPITAL MANGEMENT,GEMSPRING CAPITAL MANAGEMENT,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+FANGIRL SPORTS NETWORKJ,FANGIRL SPORTS NETWORK,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+PARAGON CAPIRAL,PARAGON CAPITAL,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+APOTHEO CAPITA,APOTHEO CAPITAL,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+APPOLLO,APOLLO,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+PENTACO MANAGMENT,PENTACO MANAGEMENT,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+PRECISOIN TASK GROUP,PRECISION TASK GROUP,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+ZALE PROPERTEIS,ZALE PROPERTIES,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+TTHE RON KAUFMAN COMPANIES,THE RON KAUFMAN COMPANIES,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+AMRIAN HEALTHCAR REIT,AMERICAN HEALTHCARE REIT,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+ENDEVOUR HEALTH,ENDEAVOR HEALTH,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+PINKHASOV AND ASSOCIATIONS PLLC,PINKHASOV AND ASSOCIATES PLLC,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+ENCOMPASSHEALTHCARECARE,ENCOMPASS HEALTHCARE,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+GARDEN HI=OMES,GARDEN HOMES,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+SEDER $ CHANDLER LLP,SEDER AND CHANDLER LLP,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+BAY CHILDRENS MEDICAL GRY,BAY CHILDRENS MEDICAL GROUP,reviewed 2026-12-23: misspelled in the filing. data/raw/contributions.csv,spelling,
+LION REAL ESTATE GRP,LION REAL ESTATE GROUP,reviewed 2026-12-23: shortened; TAL and MORY BARAK of Encino file the one firm. data/raw/contributions.csv,spelling,
+DOUG LEGUM DEVELOPMENT,DOUGLAS LEGUM DEVELOPMENT,reviewed 2026-12-23: the short first name; DANIEL and DOUGLAS LEGUM of Bethesda file the one firm. data/raw/contributions.csv,spelling,
+WASHINGTON UNIVERSITY ST LOUIS,WASHINGTON UNIVERSITY IN ST LOUIS,reviewed 2026-12-23: IN left out. data/raw/contributions.csv,spelling,
+LASZLO STRATEGIES LLC,LASZLO STRATEGIES,"reviewed 2026-12-23: one firm of one donor, apart only by its legal form. data/raw/contributions.csv",spelling,
+PRO HEALTH PROF SERVICES,PRO HEALTH PROFESSIONAL SERVICES,reviewed 2026-12-23: shortened; the same donor files both. data/raw/contributions.csv,spelling,
+EIGHTFOLD RE CAPITAL LP,EIGHTFOLD REAL ESTATE CAPITAL LP,reviewed 2026-12-23: RE is short for real estate; the same donor files both. data/raw/contributions.csv,spelling,
+BAY CHILDRENS PHYSICIANS MEDICAL GR,BAY CHILDRENS PHYSICIANS MEDICAL GROUP,reviewed 2026-12-23: cut short; the same donor files both. data/raw/contributions.csv,spelling,
+KINTEGRAL ASSET M,KINTEGRAL ASSET MANAGEMENT LLC,reviewed 2026-12-23: cut short; the same donor files both. data/raw/contributions.csv,spelling,
+KINTEGRAL ASSETS MGMT,KINTEGRAL ASSET MANAGEMENT LLC,reviewed 2026-12-23: shortened; the same donor files both. data/raw/contributions.csv,spelling,
+CARDIOVASCULAR CONSULTANT OF LONG ISLA,CARDIOVASCULAR CONSULTANTS OF LONG ISLAND PC,reviewed 2026-12-23: cut at 38 characters; the same donor files both. data/raw/contributions.csv,spelling,
+MICHIGAN INSTITUTE OF NEUROLOGICAL DIS,MICHIGAN INSTITUTE FOR NEUROLOGICAL DI,"reviewed 2026-12-23: one institute, cut at 38 characters; the same donor files both. data/raw/contributions.csv",spelling,
+MICHIGAN SINUS AND SKULL BASE INSTITUT,MICHIGAN SINUS AND SKULL BASE INSTITUTE,reviewed 2026-12-23: cut at 38 characters inside its last word. data/raw/contributions.csv,spelling,
+CEO PRESERVING YOUR BLOOM INC,PRESERVING YOUR BLOOM INC,reviewed 2026-12-23: the title CEO stands before the company's name. data/raw/contributions.csv,spelling,
+LALLIANCE NEW YORK,L'ALLIANCE NY,reviewed 2026-12-23: the same donor files L'ALLIANCE NY. data/raw/contributions.csv,spelling,4092220251291772380
+COREGRO,CORGRO,reviewed 2026-12-23: the same general counsel files CORGRO 15 times. data/raw/contributions.csv,spelling,4042820231745858715
+ATLANTA P,ATLANTA PROPERTY GROUP,reviewed 2026-12-23: cut short; the same donor files the full name 11 times. data/raw/contributions.csv,spelling,4030120241877881386
+GS WARRIORS,GOLDEN STATE WARRIORS,reviewed 2026-12-23: the same donor files GOLDEN STATE WARRIORS 16 times. data/raw/contributions.csv,spelling,4110720231809900739
+WARRIORS,GOLDEN STATE WARRIORS,reviewed 2026-12-23: the same donor files GOLDEN STATE WARRIORS 16 times. data/raw/contributions.csv,spelling,4020920241823943382
+MARSH AGENCY,MARSH MCLENNAN AGENCY,reviewed 2026-12-23: the same donor files MARSH MCLENNAN AGENCY 26 times. data/raw/contributions.csv,spelling,4092220261599306184
+EYE PHYSICIANS OF OC,EYE PHYSICIANS OF ORANGE COUNTY,reviewed 2026-12-23: OC is short for Orange County; the same donor files the full name 17 times. data/raw/contributions.csv,spelling,4110120231808000553
+PR FASTENERS,P AND R FASTENERS,reviewed 2026-12-23: the same donor files P AND R FASTENERS 5 times. data/raw/contributions.csv,spelling,4072420241978926850

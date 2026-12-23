@@ -81,7 +81,7 @@ AI,,,TECHNOLOGY,owner's decision of 2026-11-11: kept as filed
 AIPAC FELLOWS DIRECTOR,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 AIR FORCE FLIGHT SURGEON,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
 AIRLINE PILOT,,,TRANSPORTATION,"read and kept in the manual review of 2026-11-11"
-AIRLIONE PILOT,,,TRANSPORTATION,"read and kept in the manual review of 2026-11-11"
+AIRLIONE PILOT,AIRLINE PILOT,,TRANSPORTATION,reviewed 2026-12-23: typo
 AKC DOG JUDGE,,,OTHER,"read and kept in the manual review of 2026-11-11"
 AL ESTATE,REAL ESTATE,,REAL ESTATE,occupation_corrections.csv: spelling
 ALDERMAN,,,GOVERNMENT / MILITARY,"read and kept in the manual review of 2026-11-11"
@@ -582,7 +582,7 @@ CHIEF EXECUTIVE OFFICER,CEO,,EXECUTIVE / C-SUITE,"occupation_corrections.csv: sa
 CHIEF EXECUTIVE OFFICER AND MANAGING P,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 CHIEF FINANCIAL OFFICER,CFO,,EXECUTIVE / C-SUITE,occupation_corrections.csv: standard title
 CHIEF GROWTH OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
-CHIEF GROWTH OFFIER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
+CHIEF GROWTH OFFIER,CHIEF GROWTH OFFICER,,EXECUTIVE / C-SUITE,reviewed 2026-12-23: typo
 CHIEF HR OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 CHIEF IMPACT OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 CHIEF INNOVATION OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
@@ -610,7 +610,7 @@ CHIEF SCIENTIFIC OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual revi
 CHIEF STRATEGIC OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 CHIEF STRATEGY DIRECTOR FOR NATIONAL A,CHIEF STRATEGY DIRECTOR FOR NATIONAL AFFAIRS,,EXECUTIVE / C-SUITE,occupation_corrections.csv: FEC cuts occupations at 38 characters; completions verified.
 CHIEF STRATEGY DIRECTOR FOR NATIONAL AFFAIRS,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
-CHIEF STRATEGY IFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
+CHIEF STRATEGY IFFICER,CHIEF STRATEGY OFFICER,,EXECUTIVE / C-SUITE,reviewed 2026-12-23: typo
 CHIEF STRATEGY OFFICER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 CHIEF STRATEGY OFFICER & COUNSEL,,,LEGAL,"read and kept in the manual review of 2026-11-11"
 CHIEF TAX OFFICER,,,ACCOUNTING / TAX,"read and kept in the manual review of 2026-11-11"
@@ -828,7 +828,7 @@ CONTENT MANAGER,,,SALES / MARKETING,"read and kept in the manual review of 2026-
 CONTINUING EDUCATION ADMINISTRATOR,,,EDUCATION,"read and kept in the manual review of 2026-11-11"
 CONTRACT MANAGER,,,MANAGEMENT,"read and kept in the manual review of 2026-11-11"
 CONTRACTOR,,,CONSTRUCTION / TRADES,"read and kept in the manual review of 2026-11-11"
-CONTRACTORP,,,CONSTRUCTION / TRADES,"read and kept in the manual review of 2026-11-11"
+CONTRACTORP,CONTRACTOR,,CONSTRUCTION / TRADES,reviewed 2026-12-23: typo
 CONTROLLER,,,ACCOUNTING / TAX,"read and kept in the manual review of 2026-11-11"
 CONULTING,CONSULTING,,CONSULTING,occupation_corrections.csv: typo
 COO,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
@@ -987,7 +987,7 @@ DEVELOPMENT OFFICER,,,NONPROFIT / PHILANTHROPY,"read and kept in the manual revi
 DIAMOND BROKER/JEWELER,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 DIAMOND WHOLESALER,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 DIAMONDS & JEWELRY,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
-DIERCTOR/PRODUCER,,,ARTS / ENTERTAINMENT,"read and kept in the manual review of 2026-11-11"
+DIERCTOR/PRODUCER,DIRECTOR/PRODUCER,,ARTS / ENTERTAINMENT,reviewed 2026-12-23: typo
 DIETITIAN,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
 DIGITAL,,,TECHNOLOGY,"read and kept in the manual review of 2026-11-11"
 DIGITAL ADVERTISING,,,SALES / MARKETING,"read and kept in the manual review of 2026-11-11"
@@ -1407,7 +1407,7 @@ FORMER NURSE AND OFFICE MANAGER,,,MEDICAL / HEALTHCARE,"read and kept in the man
 FORMER TEACHER,,,EDUCATION,"read and kept in the manual review of 2026-11-11"
 FOUNDATION,,,NONPROFIT / PHILANTHROPY,"a charitable foundation, as FOUNDATION ADMINISTRATOR; was OTHER (manual review, 2026-11-11)"
 FOUNDATION ADMINISTRATOR,,,NONPROFIT / PHILANTHROPY,"read and kept in the manual review of 2026-11-11"
-FOUNDATION ADMINSTRATOR,,,NONPROFIT / PHILANTHROPY,"read and kept in the manual review of 2026-11-11"
+FOUNDATION ADMINSTRATOR,FOUNDATION ADMINISTRATOR,,NONPROFIT / PHILANTHROPY,reviewed 2026-12-23: typo
 FOUNDATION MANAGER,,,NONPROFIT / PHILANTHROPY,"read and kept in the manual review of 2026-11-11"
 FOUNDATION PRESIDENT,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 FOUNDER,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
@@ -1680,7 +1680,7 @@ HOUSING DEVELOPMENT,,,REAL ESTATE,"read and kept in the manual review of 2026-11
 HR,HUMAN RESOURCES,,MANAGEMENT,occupation_corrections.csv: filed abbreviation or placeholder
 HR & RECRUITMENT MANAGER,,,MANAGEMENT,as HUMAN RESOURCES; read in the review of 2026-11-14 (September pull)
 HR / BENEFITS COSULTING FIRM,HR/BENEFITS CONSULTING FIRM,,CONSULTING,occupation_corrections.csv: spelling
-HR AND RECRUITMENT MANAGER,,,SALES / MARKETING,"read and kept in the manual review of 2026-11-11"
+HR AND RECRUITMENT MANAGER,HR & RECRUITMENT MANAGER,,MANAGEMENT,reviewed 2026-12-23: the same donor and job as HR & RECRUITMENT MANAGER
 HR CONSULTANT,,,CONSULTING,"read and kept in the manual review of 2026-11-11"
 HR MANAGER,,,MANAGEMENT,"read and kept in the manual review of 2026-11-11"
 HR/BENEFITS CONSULTING FIRM,,,CONSULTING,"read and kept in the manual review of 2026-11-11"
@@ -1845,7 +1845,7 @@ JCRC EXECUTIVE DIRECTOR,,,EXECUTIVE / C-SUITE,"read and kept in the manual revie
 JEFFS GOURMET,,,OTHER,"read and kept in the manual review of 2026-11-11"
 JEWELER,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 JEWELERS,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
-JEWELERY,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
+JEWELERY,JEWELRY,,BUSINESS / ENTREPRENEUR,reviewed 2026-12-23: typo
 JEWELRY,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 JEWELRY ARTIST,,,ARTS / ENTERTAINMENT,"an artist who makes jewelry, as FINE JEWELRY DESIGNER; was BUSINESS / ENTREPRENEUR (manual review, 2026-11-11)"
 JEWELRY BUSINESS,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
@@ -1858,7 +1858,7 @@ JEWISH PROFESSIONAL,,,NONPROFIT / PHILANTHROPY,"works at a Jewish federation, as
 JEWLER,JEWELER,,BUSINESS / ENTREPRENEUR,occupation_corrections.csv: typo
 JEWLERS,JEWELERS,,BUSINESS / ENTREPRENEUR,occupation_corrections.csv: typo
 JEWLERY,JEWELRY,,BUSINESS / ENTREPRENEUR,occupation_corrections.csv: spelling
-JEWLERY STORE OWNER,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
+JEWLERY STORE OWNER,JEWELRY STORE OWNER,,BUSINESS / ENTREPRENEUR,reviewed 2026-12-23: typo
 JOBLESS,NOT EMPLOYED,NOT EMPLOYED,NOT EMPLOYED,status_spellings.csv: no note
 JOURNALIST,,,ARTS / ENTERTAINMENT,"read and kept in the manual review of 2026-11-11"
 JP #5,,,GOVERNMENT / MILITARY,"read and kept in the manual review of 2026-11-11"
@@ -1896,7 +1896,7 @@ LAWYER AND ENTERTAINMENT ATTORNEY,,,LEGAL,"read and kept in the manual review of
 LAWYER AND TECHNOLOGIST,,,LEGAL,"read and kept in the manual review of 2026-11-11"
 LAWYER BUSINESS FOUNDER,,,LEGAL,"read and kept in the manual review of 2026-11-11"
 LAWYER ENTREPRENEUR,,,LEGAL,"read and kept in the manual review of 2026-11-11"
-LAWYER PULBISHER,,,LEGAL,"read and kept in the manual review of 2026-11-11"
+LAWYER PULBISHER,LAWYER PUBLISHER,,LEGAL,reviewed 2026-12-23: typo
 "LAWYER, AI AND BUSINESS ADVISOR",,,LEGAL,"read and kept in the manual review of 2026-11-11"
 "LAWYER, CONSULTANT",,,LEGAL,"read and kept in the manual review of 2026-11-11"
 LAWYER/BUSINESS,,,LEGAL,"read and kept in the manual review of 2026-11-11"
@@ -2509,12 +2509,12 @@ PHYSICIAN/BUSINESS OWNER,,,MEDICAL / HEALTHCARE,"read and kept in the manual rev
 PHYSICIAN/BUSINESSMAN,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
 PHYSICIAN/INVESTOR,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
 PHYSICIAN/SURGEON,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
-PHYSICIAN?BUSINESSMAN,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
+PHYSICIAN?BUSINESSMAN,PHYSICIAN/BUSINESSMAN,,MEDICAL / HEALTHCARE,reviewed 2026-12-23: typo
 PHYSICIQN,PHYSICIAN,,MEDICAL / HEALTHCARE,occupation_corrections.csv: typo
 PHYSICISN,PHYSICIAN,,MEDICAL / HEALTHCARE,occupation_corrections.csv: spelling
 PHYSICIST,,,SCIENCE / RESEARCH,"read and kept in the manual review of 2026-11-11"
 PHYSICIST/WRITER/ARTIST,,,SCIENCE / RESEARCH,"read and kept in the manual review of 2026-11-11"
-PHYSICIST/WRITER/ARTSIST,,,SCIENCE / RESEARCH,"read and kept in the manual review of 2026-11-11"
+PHYSICIST/WRITER/ARTSIST,PHYSICIST/WRITER/ARTIST,,SCIENCE / RESEARCH,reviewed 2026-12-23: typo
 PHYSICS,,,SCIENCE / RESEARCH,"read and kept in the manual review of 2026-11-11"
 PHYSIO,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
 PHYSISIAN,PHYSICIAN,,MEDICAL / HEALTHCARE,occupation_corrections.csv: typo
@@ -2553,7 +2553,7 @@ POLICY RESEARCH ASSOCIATES,,,OTHER,"read and kept in the manual review of 2026-1
 POLICY/REGULATORY,,,GOVERNMENT / MILITARY,"read and kept in the manual review of 2026-11-11"
 POLITICAL ACTION COMMITTEE,,,OTHER,"names the kind of organisation, not a job; POLITICAL ACTION COMMITTEE is a category of committees; was POLITICAL ACTION COMMITTEE (manual review, 2026-11-11)"
 POLITICAL ADVISOR,,,CONSULTING,"read and kept in the manual review of 2026-11-11"
-POLITICAL ANALYDT,,,GOVERNMENT / MILITARY,"read and kept in the manual review of 2026-11-11"
+POLITICAL ANALYDT,POLITICAL ANALYST,,GOVERNMENT / MILITARY,reviewed 2026-12-23: typo
 POLITICAL CONSULTANT,,,CONSULTING,"read and kept in the manual review of 2026-11-11"
 POLITICAL COORDINATOR,,,GOVERNMENT / MILITARY,"read and kept in the manual review of 2026-11-11"
 POLITICAL DIRECTOR,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
@@ -2914,7 +2914,7 @@ REAL ESTATE INVESTMENT ADVISOR,,,REAL ESTATE,"read and kept in the manual review
 REAL ESTATE INVESTMENT AND DEVELOPMENT,,,REAL ESTATE,"read and kept in the manual review of 2026-11-11"
 REAL ESTATE INVESTMENT AND HEALTHCARE,,,REAL ESTATE,"read and kept in the manual review of 2026-11-11"
 REAL ESTATE INVESTMENT AND MANAGEMENT,,,REAL ESTATE,"read and kept in the manual review of 2026-11-11"
-REAL ESTATE INVESTMENT AND MANGEMENT,,,REAL ESTATE,"read and kept in the manual review of 2026-11-11"
+REAL ESTATE INVESTMENT AND MANGEMENT,REAL ESTATE INVESTMENT AND MANAGEMENT,,REAL ESTATE,reviewed 2026-12-23: typo
 REAL ESTATE INVESTMENT/DEVELOPMENT,,,REAL ESTATE,"read and kept in the manual review of 2026-11-11"
 REAL ESTATE INVESTMENTS,REAL ESTATE INVESTOR,,REAL ESTATE,"occupation_corrections.csv: same job, one wording"
 REAL ESTATE INVESTOR,,,REAL ESTATE,"read and kept in the manual review of 2026-11-11"
@@ -3121,7 +3121,7 @@ SALES/PARTNERSHIPS,,,SALES / MARKETING,"read and kept in the manual review of 20
 SALESFORCE MANAGER,,,SALES / MARKETING,"read and kept in the manual review of 2026-11-11"
 SALESMAN,,,SALES / MARKETING,"read and kept in the manual review of 2026-11-11"
 SALESPERSON,,,SALES / MARKETING,"read and kept in the manual review of 2026-11-11"
-SALESTRADER,,,FINANCE / INVESTMENT,"read and kept in the manual review of 2026-11-11"
+SALESTRADER,SALES TRADER,,FINANCE / INVESTMENT,reviewed 2026-12-23: typo
 SAME,,,OTHER,names no job; read in the review of 2026-11-14 (September pull)
 SAME MANAGER,,,MANAGEMENT,"read and kept in the manual review of 2026-11-11"
 SAN DIEGO COUNTY SUPERVISOR,,,GOVERNMENT / MILITARY,"read and kept in the manual review of 2026-11-11"
@@ -3391,7 +3391,7 @@ SVP,SENIOR VICE PRESIDENT,,EXECUTIVE / C-SUITE,occupation_corrections.csv: spell
 SVP CORP DEV,SVP CORPORATE DEVELOPMENT,,EXECUTIVE / C-SUITE,occupation_corrections.csv: spelling
 SVP CORPORATE DEVELOPMENT,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 SVP GENERAL COUNSEL,SVP/GENERAL COUNSEL,,LEGAL,occupation_corrections.csv: typo
-SVP HEAD OF SPORTS PRODUCTIOM,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
+SVP HEAD OF SPORTS PRODUCTIOM,SVP HEAD OF SPORTS PRODUCTION,,EXECUTIVE / C-SUITE,reviewed 2026-12-23: typo
 SVP LEGAL,,,LEGAL,"read and kept in the manual review of 2026-11-11"
 SVP OF OF STRATEGIC PARTNERSHIPS,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
 SVP OPERATIONS,,,EXECUTIVE / C-SUITE,"read and kept in the manual review of 2026-11-11"
@@ -3681,11 +3681,11 @@ WHOLESALE FOODS,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of
 WHOLESALE JEWELRY,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 WHOLESALE LUMBER,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 WHOLESALER,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
-WHOLESALES CONSUMER PRODUCTS,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
+WHOLESALES CONSUMER PRODUCTS,WHOLESALE CONSUMER PRODUCTS,,BUSINESS / ENTREPRENEUR,reviewed 2026-12-23: typo
 WHOLISTIC PSYCHOLOGIST,,,MEDICAL / HEALTHCARE,"read and kept in the manual review of 2026-11-11"
 WINE CELLAR DESIGN AND CONSTRUCTION,,,CONSTRUCTION / TRADES,"read and kept in the manual review of 2026-11-11"
 WINE DISTRIBUTOR,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
-WINE MANUFACTURE AND DISTRIBUTORC,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
+WINE MANUFACTURE AND DISTRIBUTORC,WINE MANUFACTURE AND DISTRIBUTOR,,BUSINESS / ENTREPRENEUR,reviewed 2026-12-23: typo
 WINE MANUFACTURER AND DISTRIBUTOR,,,BUSINESS / ENTREPRENEUR,"read and kept in the manual review of 2026-11-11"
 WINEMAKER/RESEARCH SCIENTIST,,,SCIENCE / RESEARCH,"read and kept in the manual review of 2026-11-11"
 WIRELESS INFRASTRUCTURE,,,TECHNOLOGY,"read and kept in the manual review of 2026-11-11"

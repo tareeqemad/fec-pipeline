@@ -1524,3 +1524,23 @@ memo entries and other income of the section "Only contributions are cleaned" in
 Measured: against 80728df every earlier column of the cleaned file, the key cache, the offices and the reports are the
 same bytes; the campaign is the only addition. 20,451 donors, 19,758 of them people; 110,183 receipts name a campaign.
 The amounts are not the committees' gift totals: they hold $12,177,211.19 net of other receipts.
+
+## The cleaned file read for errors (2026-12-23)
+
+Names, addresses, companies and jobs were read against the raw file: rare words against common ones, each donor's
+near-alike addresses and companies, the map's rejects, and the FEC's and the Census's own answers. Only proven slips
+got a row; each says why.
+
+- Addresses, 70 rules: a house number is corrected only when the donor files the other number too and the Census
+  finds that one and not this one (31115 LAFAYETTE ST, 121 filings); a ZIP or town only when the Census places the
+  street elsewhere. Both numbers found stays as filed, as before: it may be a move.
+- Eight donors were joined only by a wrong ZIP (their home's ZIP on another address). Correcting it would have split
+  them, so each has a `merge_keys` row. ROBERT, NEWMAN joins NEWMAN, ROBERT.
+- Companies, 55 rows; jobs, 18 rows; names, 4; one work status (SAME beside RETIRED).
+
+Measured: 418 receipts change a name, address, company or job; 1 changes its donor (20,450 donors, 19,757 of them
+people); no amount or date changes; 30 receipts gain map points and none loses one.
+
+Open, not proven: GAZ^N, GENNADY (the letter behind ^ is lost); KOOLAU or KOOLANU LIVING; CSSS or CSMS LLC; ANDMARK
+MANAGEMENT; 1094 or 10940 WILSHIRE BLVD STE 1960; 12016 N 147TH ST, SCOTTSDALE 86259 (no such ZIP); 118555 TURTLE
+BEAVER CRK; LEVY, STEVEN, whose town reads NY (an address rule needs a street).
