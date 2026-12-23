@@ -4,8 +4,8 @@ import csv
 import tempfile
 from pathlib import Path
 
-from fec import rules
-from fec.match import keys
+from fec.matching import keys
+from fec.shared import rules
 
 REVIEWED = {"review_status": "verified_fec", "reviewed_at": "2026-01-01"}
 

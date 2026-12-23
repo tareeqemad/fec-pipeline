@@ -2,7 +2,7 @@
 
 import re
 
-from fec import common
+from fec.shared import common
 
 DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
 ORDINAL_RE = re.compile(r"^(\d+)(" + common.ORDINAL_ENDING + r")$")
@@ -18,6 +18,7 @@ CASED_COLUMNS = {
     "employers": ("name",),
     "donor_employments": ("occupation",),
     "occupation_categories": ("name",),
+    "earmarked_committees": ("committee_name", "candidate_name"),
 }
 
 

@@ -1,7 +1,8 @@
 """Clean the golden sample and compare every cell."""
 
-from fec import common, paths
-from fec.clean import pipeline, reports
+from fec import clean
+from fec.cleaning import reports
+from fec.shared import common, paths
 from tests.fixtures import build_golden
 
 
@@ -24,8 +25,8 @@ def test_the_four_reports_are_written_from_the_sample(tmp_path, monkeypatch):
     for report in written:
         monkeypatch.setattr(paths, report, tmp_path / f"{report}.csv")
     raw, earlier_keys = build_golden.read_sample()
-    reviewed = pipeline.read_rules()
-    output, left_apart = pipeline.clean(raw, reviewed, earlier_keys)
+    reviewed = clean.read_rules()
+    output, left_apart = clean.clean_filings(raw, reviewed, earlier_keys)
     reports.write_reports(output, left_apart, raw, reviewed.work_rules.company_names, reviewed.identity.proposed_merges)
     assert {path.stem for path in tmp_path.iterdir()} == written
     assert len(common.read_rows(paths.IDENTITY_PROPOSALS_REPORT)) > 0

@@ -5,7 +5,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from fec import common, paths
+import pandas as pd
+
+from fec.shared import common, paths
 
 # Every category an occupation can take.
 VALID_CATEGORIES = common.get_words("category_names")
@@ -177,3 +179,11 @@ def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ..
         for column in common.RULE_SUB_ID_COLUMNS
         if row.get(column)
     )
+
+
+# Return the rule rows naming a sub_id not filed.
+def find_unmatched_rules(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
+    filed = set(df["sub_id"])
+    return [
+        f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
+    ]

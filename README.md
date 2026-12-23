@@ -195,9 +195,9 @@ OpenStreetMap takes one address every 15 seconds. You can stop `geocode.py` and 
 
 | File | Made by | What it is |
 | --- | --- | --- |
-| `data/raw/contributions.csv` | `pull.py` | The donations as the FEC gives them |
+| `data/raw/contributions.csv` | `pull.py` | Every receipt as the FEC gives it: donations, fees, refunds and the rest |
 | `data/raw/replaced_filings.csv` | `pull.py --full` | Old donations that the FEC replaced |
-| `data/output/contributions_cleaned.csv` | `clean.py`, then `geocode.py` adds the map points | The clean donations. This goes to the database |
+| `data/output/contributions_cleaned.csv` | `clean.py`, then `geocode.py` adds the map points | The clean donations only, and the campaign each is meant for. This goes to the database |
 | `data/output/employer_offices_cleaned.csv` | `clean.py`, then `geocode.py` | One office for each company. This goes to the database |
 | `data/cache/donor_keys.csv` | `clean.py` | Keeps the same key for each donor. Never delete it |
 | `data/cache/geocode_cache.json` | `geocode.py` | Addresses already found. Never delete it |
@@ -240,6 +240,7 @@ The columns of each file, with examples: [`docs/review_guide.md`](docs/review_gu
 | File | What it is |
 | --- | --- |
 | `data/reference/committees.csv` | The committees. Add a new one here |
+| `data/reference/earmarked_committees.csv` | The campaigns donors send money to through AIPAC, with the candidate, party and state. `pull.py` adds new ones |
 | `data/reference/leadership.csv` | The leaders the website shows |
 | `data/reference/employer_locations.csv` | Company addresses |
 | `data/reference/us_states.csv`, `zip_centroids.csv`, `zcta_county_rel.csv` | States, ZIP codes and counties |
@@ -255,5 +256,5 @@ ruff format --check .
 python -m pytest
 ```
 
-Read [`docs/code_map.md`](docs/code_map.md) first: it shows the code in the order it runs. The rules are in
+Read [`docs/code_map.md`](docs/code_map.md) first: it shows what each file holds. The rules are in
 [`docs/project_rules.md`](docs/project_rules.md), and the reasons are in [`docs/decisions.md`](docs/decisions.md).

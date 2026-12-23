@@ -11,12 +11,15 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec import common, paths
+from fec.shared import common, paths, receipts
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://api.open.fec.gov/v1/schedules/schedule_a/"
+API_URL = "https://api.open.fec.gov/v1/"
+BASE_URL = f"{API_URL}schedules/schedule_a/"
 PER_PAGE = 100
+IDS_PER_LOOKUP = 50
+PARTY_COMMITTEE_TYPES = {"X", "Y", "Z"}  # https://www.fec.gov/campaign-finance-data/committee-type-code-descriptions/
 TEMPORARY_STATUSES = {429, 500, 502, 503, 504}
 LONGEST_RETRY_DELAY = 120.0  # seconds, when the server gives no Retry-After
 MAX_TOTAL_WAIT = 65 * 60
@@ -49,10 +52,15 @@ SOURCE_FIELDS = {
     "fec_entity_type": "entity_type",
     "fec_contributor_id": "contributor_id",
     "fec_image_number": "image_number",
+    "fec_line_number": "line_number",
+    "fec_memo_code": "memo_code",
+    "fec_receipt_text": "receipt_type_full",
+    "fec_memo_text": "memo_text",
 }
 API_FIELDS = FILING_FIELDS + list(SOURCE_FIELDS.values())  # what the API is asked for
 RAW_COLUMNS = FILING_FIELDS + list(SOURCE_FIELDS)  # the columns of contributions.csv
 REPLACED_COLUMNS = ["old_sub_id", "new_sub_id", "committee_id", "period", "transaction_id", "replaced_on"]
+EARMARKED_COLUMNS = ["committee_id", "committee_name", "candidate_name", "party", "office", "state", "district"]
 
 
 # A pull cannot continue safely.
@@ -82,6 +90,7 @@ def main() -> None:
         scan = "full scan" if args.full else "newest filings only"
         logger.info("FEC pull - %s, period %s, %s", committee_id, period, scan)
         pull_committee(committee_id, period, args.full)
+        add_earmarked_committees()
     except PullError as error:
         logger.error("  %s", error)
         raise SystemExit(1) from error
@@ -186,11 +195,9 @@ def _select_period_rows(rows: Iterable[dict], committee_id: str, period: int) ->
 # Yield every page of one query, following the cursor.
 def iter_pages(params: dict) -> Iterator[dict]:
     params = dict(params)
-    session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
-    pause = 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
+    session, pause = _open_session()
     while True:
-        page = fetch_page(session, params, pause)
+        page = fetch_page(session, BASE_URL, params, pause)
         yield page
         cursor = (page.get("pagination") or {}).get("last_indexes")
         if not page.get("results") or not cursor:
@@ -199,8 +206,15 @@ def iter_pages(params: dict) -> Iterator[dict]:
         params["last_index"] = cursor.get("last_index")
 
 
+# Return a session, and the seconds between two requests.
+def _open_session() -> tuple[requests.Session, float]:
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
+    return session, 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
+
+
 # Fetch one page, waiting and asking again on failure.
-def fetch_page(session: requests.Session, params: dict, pause: float) -> dict:
+def fetch_page(session: requests.Session, url: str, params: dict, pause: float) -> dict:
     global _last_request
     attempt, waited = 0, 0.0
     while True:
@@ -210,7 +224,7 @@ def fetch_page(session: requests.Session, params: dict, pause: float) -> dict:
         _last_request = monotonic()
         response = None
         try:
-            response = session.get(BASE_URL, params=params, timeout=REQUEST_TIMEOUT)
+            response = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
             failure = f"HTTP {response.status_code}"
             if "OVER_RATE_LIMIT" in response.text:
                 failure = "FEC rate limit"
@@ -379,3 +393,63 @@ def _record_replaced(gone: list[dict], new_id_of: dict[str, str]) -> None:
                     today,
                 ]
             )
+
+
+# Look up the campaigns of earmarked gifts not yet listed.
+def add_earmarked_committees() -> None:
+    path = paths.EARMARKED_COMMITTEES
+    listed = common.read_rows(path) if path.exists() else []
+    dated = {(row["contribution_receipt_date"], row["fec_receipt_text"]) for row in common.read_rows(paths.RAW_FILINGS)}
+    earmarks = [receipts.read_earmark(text) for _, text in sorted(dated)]
+    filed_names = {committee_id: name for committee_id, name in earmarks if name}
+    known = {committee_id for committee_id, _ in earmarks} - {""}
+    missing = sorted(known - {row["committee_id"] for row in listed})
+    if not missing:
+        return
+    committees = _look_up("committees", "committee_id", missing)
+    candidate_of = {key: _choose_candidate_id(committee) for key, committee in committees.items()}
+    candidates = _look_up("candidates", "candidate_id", sorted(set(candidate_of.values()) - {""}))
+    added = [
+        _build_earmarked_row(
+            key, filed_names.get(key, ""), committees.get(key, {}), candidates.get(candidate_of.get(key), {})
+        )
+        for key in missing
+    ]
+    rows = sorted([*listed, *added], key=lambda row: row["committee_id"])
+    common.write_rows_atomic(path, EARMARKED_COLUMNS, rows)
+    logger.info("[EARMARKS] %s campaigns added to %s", len(added), path.name)
+
+
+# Return the FEC's records of these IDs, by ID.
+def _look_up(kind: str, id_field: str, ids: list[str]) -> dict[str, dict]:
+    session, pause = _open_session()
+    found = {}
+    for start in range(0, len(ids), IDS_PER_LOOKUP):
+        params = {
+            "api_key": common.get_env("FEC_API_KEY"),
+            id_field: ids[start : start + IDS_PER_LOOKUP],
+            "per_page": PER_PAGE,
+        }
+        page = fetch_page(session, f"{API_URL}{kind}/", params, pause)
+        found |= {record[id_field]: record for record in page.get("results", [])}
+    return found
+
+
+# Return a campaign's candidate ID; '' for a party.
+def _choose_candidate_id(committee: dict) -> str:
+    ids = [] if committee.get("committee_type") in PARTY_COMMITTEE_TYPES else committee.get("candidate_ids") or []
+    of_office = [each for each in ids if each[0] == committee.get("committee_type")]
+    return (of_office or ids or [""])[-1]
+
+
+# Build the row of one earmarked committee.
+def _build_earmarked_row(committee_id: str, filed_name: str, committee: dict, candidate: dict) -> dict:
+    return {
+        "committee_id": committee_id,
+        "committee_name": filed_name or common.uppercase_text(committee.get("name")),
+        "candidate_name": common.uppercase_text(candidate.get("name")),
+        "party": candidate.get("party") or committee.get("party") or "",
+        "office": candidate.get("office") or "",
+        "state": candidate.get("state") or "",
+        "district": candidate.get("district") or "",
+    }

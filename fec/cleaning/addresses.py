@@ -19,7 +19,7 @@ from scourgify.address_constants import (
     STREET_TYPE_ABBREVIATIONS,
 )
 
-from fec import common
+from fec.shared import common
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,6 @@ SHORTEST_STREET_NAME = 3
 _NOT_A_LETTER_OR_DIGIT_RE = re.compile(r"[^A-Z0-9]")
 # The text columns a fix row matches, read in capitals.
 MATCH_TEXT = ("match_street", "match_state", "match_zip", "match_unit")
-MATCH = (*MATCH_TEXT, "match_sub_id")
 FIXED = dict(zip(("street", "unit", "city", "state", "zip"), common.ADDRESS_COLUMNS, strict=True))
 _TYPE_TOKENS = common.get_words("type_tokens")
 # NORTH and N are one direction, written N.
@@ -82,24 +81,22 @@ class Line(NamedTuple):
 
 
 # Read the fix rows of address_rules.csv.
-def build_address_fixes(rows: list[dict]) -> pd.DataFrame:
-    fixes = pd.DataFrame(rows, columns=[*MATCH, *FIXED, "source", "where"], dtype=object)
-    for column in MATCH_TEXT:
-        fixes[column] = fixes[column].str.upper()
-    invalid = fixes["unit"].eq(common.CLEAR) & fixes["match_unit"].eq("")
-    if invalid.any():
-        raise ValueError(f"{', '.join(fixes.loc[invalid, 'where'])} clears a unit it does not name")
-    return fixes
+def build_address_fixes(rows: list[dict]) -> list[dict]:
+    invalid = [row["where"] for row in rows if row["unit"] == common.CLEAR and not row["match_unit"]]
+    if invalid:
+        raise ValueError(f"{', '.join(invalid)} clears a unit it does not name")
+    return [row | {column: row[column].upper() for column in MATCH_TEXT} for row in rows]
 
 
 # Mark filings abroad, then clean every US address.
-def clean_addresses(df: pd.DataFrame, address_rules: pd.DataFrame, abroad_filings: frozenset[str]) -> pd.DataFrame:
+def clean_addresses(df: pd.DataFrame, address_fixes: list[dict], abroad_filings: frozenset[str]) -> None:
     abroad = mark_abroad(df, abroad_filings)
     home = df.loc[~abroad]
     clear_non_street(home)
     standardize_addresses(home)
-    apply_address_rules(home, address_rules)
-    return pd.concat([home, df.loc[abroad]]).loc[df.index]
+    apply_address_rules(home, address_fixes)
+    columns = list(common.ADDRESS_COLUMNS)
+    df.loc[home.index, columns] = home[columns]
 
 
 # Give filings abroad the state ZZ and no ZIP.
@@ -131,8 +128,7 @@ def standardize_addresses(df: pd.DataFrame) -> None:
     distinct = filed.drop_duplicates()
     standard = {address: standardize_address(*address) for address in distinct.itertuples(index=False, name=None)}
     after = pd.DataFrame([standard[address] for address in filed.itertuples(index=False, name=None)], index=filed.index)
-    for position, column in enumerate(common.ADDRESS_COLUMNS):
-        df.loc[:, column] = after[position].replace("", np.nan)
+    df[list(common.ADDRESS_COLUMNS)] = after.set_axis(common.ADDRESS_COLUMNS, axis=1).replace("", np.nan)
 
 
 # Return the standard street, city, state and ZIP5.
@@ -435,66 +431,50 @@ def _read_second_line(street_2: str) -> Line:
 
 
 # Apply each address rule to the filings it names.
-def apply_address_rules(df: pd.DataFrame, address_rules: pd.DataFrame) -> None:
+def apply_address_rules(df: pd.DataFrame, address_fixes: list[dict]) -> None:
     df[FIXED["unit"]] = df[FIXED["unit"]].astype(object)
-    named = df["sub_id"].isin(address_rules["match_sub_id"])
-    street = df[FIXED["street"]].fillna("").isin(address_rules["match_street"])
-    before = df.loc[named | street, ["sub_id", *FIXED.values()]].fillna("")
-    written = pd.DataFrame(False, index=before.index, columns=list(FIXED.values()))
+    before = df[["sub_id", *common.ADDRESS_COLUMNS]].fillna("")
+    by_address = before.groupby([FIXED["street"], FIXED["state"], FIXED["zip"]]).groups
+    row_of = dict(zip(before["sub_id"], before.index, strict=True))
+    written = {column: {} for column in common.ADDRESS_COLUMNS}
     unused, moved, idle = [], [], []
-    for rule in address_rules.itertuples(index=False):
-        rows = _find_rule_filings(before, rule)
-        if rows.empty:
-            unused.append(_describe(rule))
+    for rule in address_fixes:
+        if rule["match_sub_id"]:
+            rows = [row_of[rule["match_sub_id"]]] if rule["match_sub_id"] in row_of else []
+        else:
+            rows = by_address.get((rule["match_street"], rule["match_state"], rule["match_zip"]), [])
+            rows = [row for row in rows if rule["match_unit"] in ("", before.at[row, FIXED["unit"]])]
+        if not rows:
+            unused.append(rule["where"])
             continue
-        if rule.match_sub_id and not before.loc[rows, FIXED["street"]].eq(rule.match_street).all():
-            moved.append(_describe(rule))
-        if not _apply_address_fix(df, before, written, rows, rule):
-            idle.append(_describe(rule))
-    for message, rows in (
+        if before.loc[rows, FIXED["street"]].ne(rule["match_street"]).any():
+            moved.append(rule["where"])
+        if not _note_fixed_cells(before, written, rows, rule):
+            idle.append(rule["where"])
+    for column, cells in written.items():
+        df.loc[list(cells), column] = list(cells.values())
+    for message, places in (
         ("%s address rules matched no filing: %s", unused),
         ("%s address rules name a filing whose street now reads otherwise: %s", moved),
         ("%s address rules change no cell: %s", idle),
     ):
-        if rows:
-            logger.warning(message, len(rows), "; ".join(rows[:5]))
+        if places:
+            logger.warning(message, len(places), "; ".join(places[:5]))
 
 
-# Return the filings one address rule names.
-def _find_rule_filings(before: pd.DataFrame, rule: tuple) -> pd.Index:
-    if rule.match_sub_id:
-        return before.index[before["sub_id"].eq(rule.match_sub_id)]
-    mask = (
-        before[FIXED["street"]].eq(rule.match_street)
-        & before[FIXED["state"]].eq(rule.match_state)
-        & before[FIXED["zip"]].eq(rule.match_zip)
-    )
-    if rule.match_unit:
-        mask &= before[FIXED["unit"]].eq(rule.match_unit)
-    return before.index[mask]
-
-
-# Write one fix and report whether any cell changed.
-def _apply_address_fix(
-    df: pd.DataFrame, before: pd.DataFrame, written: pd.DataFrame, rows: pd.Index, rule: tuple
-) -> bool:
+# Note the cells one rule writes; say whether any changes.
+def _note_fixed_cells(before: pd.DataFrame, written: dict[str, dict], rows: list, rule: dict) -> bool:
     changed = False
     for field, column in FIXED.items():
-        value = getattr(rule, field)
-        if not value:
+        if not rule[field]:
             continue
-        if written.loc[rows, column].any():
-            raise ValueError(f"{rule.where} writes {column} of a filing another rule writes")
-        written.loc[rows, column] = True
-        new = "" if value == common.CLEAR else value
-        changed = changed or before.loc[rows, column].ne(new).any()
-        df.loc[rows, column] = pd.NA if value == common.CLEAR else value
+        value = "" if rule[field] == common.CLEAR else rule[field]
+        for row in rows:
+            if row in written[column]:
+                raise ValueError(f"{rule['where']} writes {column} of a filing another rule writes")
+            written[column][row] = value or np.nan
+            changed = changed or before.at[row, column] != value
     return changed
-
-
-# Describe a rule by what it matches, for the log.
-def _describe(rule: tuple) -> str:
-    return f"{rule.match_street} | {rule.match_state} | {rule.match_zip} | {rule.match_sub_id}"
 
 
 # Say, per filing, whether its city is in its ZIP.
@@ -546,37 +526,44 @@ def get_house_number(street: str) -> str:
 
 # Give each donor's filings of one house one spelling.
 def align_donor_addresses(df: pd.DataFrame, donors: pd.Series) -> None:
-    _settle_zip_by_city(df, donors)
-    _align_streets(df, donors)
-    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
-    unit = common.fill_text(df["contributor_street_2"])
-    core = unit.map(get_unit_core)
-    has_unit = street.ne("") & zips.ne("") & core.ne("")
-    _take_most_filed(df, "contributor_street_2", donors + "|" + zips + "|" + street + "|" + core, has_unit)
-    house = _make_house_key(donors, zips, street)
-    in_city = are_cities_in_zips(common.fill_text(df["contributor_city"]), zips)
-    _take_most_filed(df, "contributor_city", house, house.ne(""), preferred=in_city)
+    columns = list(common.ADDRESS_COLUMNS)
+    homes = df[columns].apply(common.fill_text).set_axis(list(FIXED), axis=1).assign(donor=donors)
+    _settle_zip_by_city(homes)
+    _take_most_filed(homes, "street", _make_house_key(homes, "zip"))
+    _fill_street_type(homes)
+    _fill_lone_number(homes)
+    core = homes["unit"].map(get_unit_core)
+    has_unit = homes["street"].ne("") & homes["zip"].ne("") & core.ne("")
+    _take_most_filed(homes, "unit", (_join_key(homes, "zip", "street") + "|" + core).where(has_unit, ""))
+    in_city = are_cities_in_zips(homes["city"], homes["zip"])
+    _take_most_filed(homes, "city", _make_house_key(homes, "zip"), preferred=in_city)
+    df[columns] = homes[list(FIXED)].set_axis(columns, axis=1).replace("", np.nan)
 
 
 # Give a ZIP outside the city the donor's ZIP there.
-def _settle_zip_by_city(df: pd.DataFrame, donor: pd.Series) -> None:
-    city, zips = common.fill_text(df["contributor_city"]), common.fill_text(df["contributor_zip"])
-    house = _make_house_key(donor, city, common.fill_text(df["contributor_street_1"]))
-    filed = house.ne("") & ~common.is_abroad(df)
-    in_city = are_cities_in_zips(city, zips)
+def _settle_zip_by_city(homes: pd.DataFrame) -> None:
+    zips = homes["zip"]
+    house = _make_house_key(homes, "city")
+    filed = house.ne("") & homes["state"].ne(common.ABROAD_STATE_CODE)
+    in_city = are_cities_in_zips(homes["city"], zips)
     right_zip = _find_single_value(house, zips, filed & in_city).fillna("")
     times_filed = (house + "|" + zips)[filed].value_counts()
     filed_right = (house + "|" + right_zip).map(times_filed).fillna(0)
     filed_here = (house + "|" + zips).map(times_filed).fillna(0)
     settle = filed & ~in_city & right_zip.ne("") & (zips.eq("") | (filed_right >= filed_here))
-    df.loc[settle, "contributor_zip"] = right_zip[settle]
-    df.loc[settle, "contributor_state"] = right_zip[settle].map(lambda code: look_up_zip(code)[0])
+    homes.loc[settle, "zip"] = right_zip[settle]
+    homes.loc[settle, "state"] = right_zip[settle].map(lambda code: look_up_zip(code)[0])
 
 
-# Return each filing's donor, place and street as one key.
-def _make_house_key(donor: pd.Series, place: pd.Series, street: pd.Series) -> pd.Series:
-    reading = street.map(get_street_reading)
-    return (donor + "|" + place + "|" + reading).where(place.ne("") & reading.ne(""), "")
+# Return each filing's donor, place and house, or empty.
+def _make_house_key(homes: pd.DataFrame, place: str) -> pd.Series:
+    reading = homes["street"].map(get_street_reading)
+    return (_join_key(homes, place) + "|" + reading).where(homes[place].ne("") & reading.ne(""), "")
+
+
+# Join each filing's donor and columns as one key.
+def _join_key(homes: pd.DataFrame, *columns: str) -> pd.Series:
+    return homes["donor"].str.cat([homes[column] for column in columns], sep="|")
 
 
 # Return the one value each key has, else NaN.
@@ -585,33 +572,24 @@ def _find_single_value(key: pd.Series, values: pd.Series, among: pd.Series) -> p
     return key.map(choices.drop_duplicates("key", keep=False).set_index("key")["value"])
 
 
-# Give one donor's house one street spelling and type.
-def _align_streets(df: pd.DataFrame, donor: pd.Series) -> None:
-    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
-    house = _make_house_key(donor, zips, street)
-    _take_most_filed(df, "contributor_street_1", house, house.ne(""))
-    _fill_street_type(df, donor)
-    _fill_lone_number(df, donor)
-
-
 # Give a street without its type the donor's typed one.
-def _fill_street_type(df: pd.DataFrame, donor: pd.Series) -> None:
-    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
-    named = zips.ne("") & _has_house_and_street(street)
+def _fill_street_type(homes: pd.DataFrame) -> None:
+    street = homes["street"]
+    named = homes["zip"].ne("") & _has_house_and_street(street)
     bare = street.map(get_street_reading, with_type=False)
     typed = named & street.map(get_street_reading).ne(bare)
-    typed_street = _find_single_value(donor + "|" + zips + "|" + bare, street, typed)
+    typed_street = _find_single_value(_join_key(homes, "zip") + "|" + bare, street, typed)
     fill = named & ~typed & typed_street.notna()
-    df.loc[fill, "contributor_street_1"] = typed_street[fill]
+    homes.loc[fill, "street"] = typed_street[fill]
 
 
 # Give a house number filed alone the donor's street there.
-def _fill_lone_number(df: pd.DataFrame, donor: pd.Series) -> None:
-    street, zips = common.fill_text(df["contributor_street_1"]), common.fill_text(df["contributor_zip"])
-    at_number = donor + "|" + zips + "|" + street.map(get_house_number)
-    one_street = _find_single_value(at_number, street, zips.ne("") & _has_house_and_street(street))
-    alone = zips.ne("") & street.str.isdigit() & one_street.notna()
-    df.loc[alone, "contributor_street_1"] = one_street[alone]
+def _fill_lone_number(homes: pd.DataFrame) -> None:
+    street, has_zip = homes["street"], homes["zip"].ne("")
+    at_number = _join_key(homes, "zip") + "|" + street.map(get_house_number)
+    one_street = _find_single_value(at_number, street, has_zip & _has_house_and_street(street))
+    alone = has_zip & street.str.isdigit() & one_street.notna()
+    homes.loc[alone, "street"] = one_street[alone]
 
 
 # Mark the streets filed with a house number and name.
@@ -620,21 +598,16 @@ def _has_house_and_street(street: pd.Series) -> pd.Series:
 
 
 # Preferred, no glued letter, filed most, then the longest wins.
-def _take_most_filed(
-    df: pd.DataFrame, column: str, key: pd.Series, eligible: pd.Series, preferred: pd.Series | bool = False
-) -> None:
-    values = common.fill_text(df[column])
-    filed = eligible & values.ne("")
-    counts = pd.DataFrame({"key": key, "value": values, "preferred": preferred})[filed]
-    counts = counts.value_counts().rename("n").reset_index()
+def _take_most_filed(homes: pd.DataFrame, column: str, key: pd.Series, preferred: pd.Series | bool = False) -> None:
+    values = homes[column]
+    filed = pd.DataFrame({"key": key, "value": values, "preferred": preferred})[key.ne("") & values.ne("")]
+    counts = filed.value_counts().rename("n").reset_index()
     counts["length"] = counts["value"].str.len()
     counts["glued_letter"] = counts["value"].str.contains(_GLUED_LETTER_RE)
     order = ["key", "preferred", "glued_letter", "n", "length", "value"]
     counts = counts.sort_values(order, ascending=[True, False, True, False, False, True])
     best = counts.drop_duplicates("key").set_index("key")["value"]
-    winner = key.map(best)
-    change = eligible & winner.notna() & values.ne(winner)
-    df.loc[change, column] = winner[change]
+    homes[column] = key.map(best).fillna(values)
 
 
 # Return the bare id of a unit.

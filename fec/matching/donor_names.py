@@ -6,8 +6,8 @@ from collections.abc import Iterable
 
 import pandas as pd
 
-from fec import common
-from fec.match import proof
+from fec.matching import filed_names
+from fec.shared import common
 
 _ASIDE_RE = re.compile(r"\([^()]*\)?")
 _SHOWN_COLUMNS = [
@@ -109,7 +109,7 @@ def _group_given_names(given: list[str], excluded: set) -> dict:
         if not tokens:
             continue
         others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in excluded)
-        initial = min(proof.read_full_names().get(tokens[0], {tokens[0]}))[0]
+        initial = min(filed_names.read_full_names().get(tokens[0], {tokens[0]}))[0]
         groups[(initial, others)].append(position)
     return groups
 
@@ -144,7 +144,7 @@ def _choose_first_word(first_words: list[str]) -> str:
     named = Counter({word: count for word, count in filed.items() if len(word) > 1}) or filed
     counted = Counter(named)
     for word, count in named.items():
-        formals = [formal for formal in proof.read_short_forms().get(word, ()) if formal in named]
+        formals = [formal for formal in filed_names.read_short_forms().get(word, ()) if formal in named]
         if formals:
             counted[_choose_most_filed(formals, named)] += count
     return _choose_most_filed(counted, counted)
@@ -186,6 +186,6 @@ def _drop_repeated_asides(spelling: str, asides: set) -> str:
 # Return first names with counts when two are unlinked.
 def list_unlinked_first_names(first_words: list[str]) -> str:
     named = Counter(word for word in first_words if len(word) > 1)
-    if all(proof.share_a_full_name(form, other) for form in named for other in named):
+    if all(filed_names.share_a_full_name(form, other) for form in named for other in named):
         return ""
     return "; ".join(f"{form} {named[form]}" for form in sorted(named, key=lambda form: (-named[form], form)))

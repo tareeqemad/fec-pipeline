@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from fec import common
+from fec.shared import common, paths
 
 # A filing dated further ahead than this stops the run.
 MOST_DAYS_DATED_AHEAD = 60
@@ -16,14 +16,6 @@ def run_quality_gates(df: pd.DataFrame) -> list[str]:
         if len(broken):
             issues.append(f"{must_hold}: {len(broken):,} filing(s) do not, the first {', '.join(broken.head(5))}")
     return issues
-
-
-# Return the rule rows naming a sub_id not filed.
-def find_unmatched_rules(df: pd.DataFrame, named_filings: tuple[tuple[str, str], ...]) -> list[str]:
-    filed = set(df["sub_id"])
-    return [
-        f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
-    ]
 
 
 # Find sub_ids that are not unique numbers.
@@ -76,6 +68,12 @@ def _find_bad_employers(df: pd.DataFrame) -> pd.Series:
     return df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
 
 
+# Find earmarks for a campaign nobody looked up.
+def _find_unlisted_campaigns(df: pd.DataFrame) -> pd.Series:
+    listed = {row["committee_id"] for row in common.read_rows(paths.EARMARKED_COMMITTEES)}
+    return ~common.fill_text(df["earmarked_committee_id"]).isin(listed | {""})
+
+
 # What must hold, and the filings that break it.
 CHECKS = (
     ("sub_id is a unique number", _find_bad_sub_ids),
@@ -94,4 +92,8 @@ CHECKS = (
     ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
     ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
     ("an employer or previous employer is not a work status or no answer", _find_bad_employers),
+    (
+        "an earmarked campaign is in data/reference/earmarked_committees.csv (run python pull.py)",
+        _find_unlisted_campaigns,
+    ),
 )

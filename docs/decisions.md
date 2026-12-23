@@ -1466,3 +1466,41 @@ what is weak to stay apart: one person left as two is far better than two people
   7% (55 of 796 pages) on a pull that was complete, and the owner read it as a pull that had failed.
 - The bar counts filings now: those saved out of those the FEC lists (a full scan: those read), so a complete pull ends
   at 100% and the time left is the real one. The `[DONE]` line says its counts in words. What is saved did not change.
+
+## Only contributions are cleaned, and each names its campaign (2026-12-23)
+
+The raw file holds every receipt of Schedule A, and until today each one was cleaned, matched and loaded as a gift.
+The pull did not keep the fields that say what a receipt is. It now keeps four more: the line of Form 3X, the memo
+code, the purpose text (`receipt_type_full`) and the memo text. The 228,100 saved rows were filled from the FEC API on
+2026-12-22; every sub_id, transaction_id and amount agreed, and no earlier cell changed.
+
+What a receipt is (`fec/shared/receipts.py`), and what is left out of the cleaned file and the database. The raw file
+keeps all of it:
+
+| Kind | How it is known | AIPAC | DMFI | UDP |
+| --- | --- | --- | --- | --- |
+| Offset or fee | line 15 | 104,638 ($5,626,142.38) | 4 ($51,960.96) | 6 ($139,664.37) |
+| Memo entry | memo code X: the FEC does not add it to a total | 3 ($3,600.00) | 1,333 ($1,749,464.18) | |
+| Refund | line 16 | 34 (-$97,100.00) | 3 (-$6,000.00) | 2 (-$570,835.47) |
+| Other income | line 17, except the gifts below | 3 ($5,658.30) | 15 ($379,485.90) | 35 ($4,895,170.57) |
+
+- Nearly all of line 15 is OFFSET TO PROCESSING FEE: a campaign pays AIPAC back for the fee of the gifts passed on to it.
+  It made Bell for Missouri the donor with the most donations; it is the campaign that received the most.
+- DMFI reports gifts to its second account on line 17 with the memo NON-CONTRIBUTION ACCOUNT. They stay ($27.4
+  million), unless the memo says refund or investment gain.
+- Of DMFI's memo entries 1,320 are ActBlue's side of a gift the donor's own row reports. Of the 16 memo entries of
+  people, 14 name the person behind a company's or a trust's gift, which its own row reports; two are gifts of shares not yet sold (HOLDSTEIN $5,008.00, KESTON $10,263.68).
+- A line the table does not know stops `clean.py`: a person reads what it is.
+
+**The campaign.** "EARMARKED FOR BELL FOR MISSOURI (C00842336)" is read into `earmarked_committee_id`: 114.7 of AIPAC's
+125.3 million dollars. The FEC's own `contributor_id` box is not used: where both are filled, 965 rows disagree and
+the box holds the slip (C00459245 for C00459255). `earmarked_committees.csv` gives the campaign's name as its newest
+gift writes it, not today's name: LIZ CHENEY FOR WYOMING is now THE GREAT TASK. Its candidate comes from the FEC.
+Seven gifts write no ID (five name nobody, two MULLIN FOR AMERICA) and stay without a campaign.
+
+Measured: 228,100 filings to 122,024; 19,923 donors, 19,753 of them people (5 fewer: they had memo entries only); no
+donor joined or split. RATNER, ALBERT loses the previous employer RMS INVESTMENT GROUP on 7 filings: only his memo
+entry named it. Nine rule rows that served only receipts left out are gone.
+
+Left to the owner: eight gifts ($523.22) say JASON MINNICOZZI FOR CONGRESS with the ID of ANDREA SALINAS FOR OREGON
+(C00793703); the pipeline follows the ID, and his committee is C00783480.

@@ -18,7 +18,7 @@ from typing import Any, TextIO
 
 import pandas as pd
 
-from fec import paths
+from fec.shared import paths
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,11 @@ ID_DTYPES = {
     "contributor_zip": "string",
     "fec_contributor_id": "string",
     "fec_image_number": "string",
+    "fec_line_number": "string",
+    "fec_memo_code": "string",
+    "fec_receipt_text": "string",
+    "fec_memo_text": "string",
+    "earmarked_committee_id": "string",
 }
 # Allow short Windows file locks to clear.
 REPLACE_ATTEMPTS = 10
@@ -72,6 +77,8 @@ CLEANED_COLUMNS = (
     "contribution_receipt_amount",
     "previous_employer",
     "employer_status",
+    # the campaign an earmarked gift is for
+    "earmarked_committee_id",
 )
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.
@@ -215,11 +222,6 @@ def uppercase_text(value: Any) -> str:
 # Return only the capital letters of a text.
 def keep_letters(text: str) -> str:
     return NOT_A_LETTER_RE.sub("", text)
-
-
-# Return the first letter of each word starting with one.
-def get_initials(text: str) -> str:
-    return "".join(word[0] for word in text.split() if word[0].isalpha())
 
 
 # Fill blanks with '' and read every value as text.
@@ -381,35 +383,3 @@ def is_abroad(df: pd.DataFrame) -> pd.Series:
 # Return the companies the filings name.
 def get_employer_names(df: pd.DataFrame) -> list[str]:
     return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
-
-
-# Track connected items and the items of each group.
-class UnionFind:
-    # Start with no items.
-    def __init__(self) -> None:
-        self.parent = {}
-        self.rank = {}
-        self.members = {}
-
-    # Return the root of an item's group.
-    def find(self, item: str) -> str:
-        if item not in self.parent:
-            self.parent[item] = item
-            self.rank[item] = 0
-            self.members[item] = {item}
-        while self.parent[item] != item:
-            self.parent[item] = self.parent[self.parent[item]]
-            item = self.parent[item]
-        return item
-
-    # Join two items' groups.
-    def join(self, item_a: str, item_b: str) -> None:
-        root_a, root_b = self.find(item_a), self.find(item_b)
-        if root_a == root_b:
-            return
-        if self.rank[root_a] < self.rank[root_b]:
-            root_a, root_b = root_b, root_a
-        self.parent[root_b] = root_a
-        self.members[root_a] |= self.members.pop(root_b)
-        if self.rank[root_a] == self.rank[root_b]:
-            self.rank[root_a] += 1

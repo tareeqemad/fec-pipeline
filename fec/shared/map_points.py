@@ -6,7 +6,7 @@ import re
 
 import pandas as pd
 
-from fec import common, paths
+from fec.shared import common, paths
 
 STREET_LEVEL_SOURCES = common.get_words("street_level_geocode_sources")
 # A PO box or punctuation before a number: no house.

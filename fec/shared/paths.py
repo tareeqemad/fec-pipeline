@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"
@@ -30,6 +30,7 @@ OCCUPATIONS = RULES_DIR / "occupations.csv"
 RULE_FILE_PATHS = (IDENTITY_RULES, ADDRESS_RULES, EMPLOYER_RULES, FILING_CORRECTIONS, OCCUPATIONS)
 
 COMMITTEES = REFERENCE_DIR / "committees.csv"
+EARMARKED_COMMITTEES = REFERENCE_DIR / "earmarked_committees.csv"
 EMPLOYER_LOCATIONS = REFERENCE_DIR / "employer_locations.csv"
 LEADERSHIP = REFERENCE_DIR / "leadership.csv"
 STATES = REFERENCE_DIR / "us_states.csv"
