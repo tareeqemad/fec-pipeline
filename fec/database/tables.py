@@ -6,7 +6,7 @@ import pandas as pd
 from psycopg2.extras import execute_values
 
 from fec.database import display_case
-from fec.shared import common, paths
+from fec.shared import committee_list, files, filing_columns, paths
 
 ROWS_PER_STATEMENT = 5000
 
@@ -42,19 +42,19 @@ def build_tables(df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) 
     filings = df.copy(deep=False)
     names = pd.DataFrame({"name": df["occupation_category"].dropna().unique()})
     categories = number_rows(names, ["name"], "occupation_category_id")
-    committees = number_rows(pd.DataFrame(common.read_committees()), ["committee_short"], "committee_id")
+    committees = number_rows(pd.DataFrame(committee_list.read_committees()), ["committee_short"], "committee_id")
     donors = _build_donors(df)
     addresses = _build_addresses(df, offices)
     employers = _build_employers(df, offices, addresses)
 
     category_ids = categories[["name", "occupation_category_id"]]
     committee_ids = committees[["committee_short", "committee_id"]]
-    address_ids = addresses[[*common.ADDRESS_TABLE_COLUMNS, "address_id"]]
+    address_ids = addresses[[*filing_columns.ADDRESS_TABLE_COLUMNS, "address_id"]]
     employer_ids = employers[["name", "employer_id"]]
     filings["occupation_category_id"] = find_ids(df[["occupation_category"]], category_ids)
     filings["committee_id"] = find_ids(df[["recipient_committee"]], committee_ids)
     filings["donor_id"] = find_ids(df[["donor_key"]], donors[["donor_key", "donor_id"]])
-    filings["address_id"] = find_ids(df[list(common.ADDRESS_COLUMNS)], address_ids)
+    filings["address_id"] = find_ids(df[list(filing_columns.ADDRESS_COLUMNS)], address_ids)
     filings["employer_id"] = find_ids(df[["contributor_employer"]], employer_ids)
     filings["previous_employer_id"] = find_ids(df[["previous_employer"]], employer_ids)
 
@@ -75,7 +75,7 @@ def build_tables(df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) 
         "employers": employers,
         "donor_addresses": donor_addresses,
         "donor_employments": employments.rename(columns=EMPLOYMENT_COLUMNS),
-        "earmarked_committees": common.read_text_csv(paths.EARMARKED_COMMITTEES).replace("", None),
+        "earmarked_committees": files.read_text_csv(paths.EARMARKED_COMMITTEES).replace("", None),
         "contributions": _build_contributions(filings),
         **_read_reference_tables(),
         "leadership": _build_leadership(people, committees),
@@ -106,11 +106,11 @@ def _build_donors(df: pd.DataFrame) -> pd.DataFrame:
 
 # List every address of the filings and offices once.
 def _build_addresses(df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
-    address = list(common.ADDRESS_TABLE_COLUMNS)
-    columns = [*address, *common.POINT_COLUMNS]
-    filed = df[[*common.ADDRESS_COLUMNS, *common.POINT_COLUMNS]].set_axis(columns, axis=1)
+    address = list(filing_columns.ADDRESS_TABLE_COLUMNS)
+    columns = [*address, *filing_columns.POINT_COLUMNS]
+    filed = df[[*filing_columns.ADDRESS_COLUMNS, *filing_columns.POINT_COLUMNS]].set_axis(columns, axis=1)
     every = pd.concat([filed, offices[columns]])
-    every[list(common.POINT_COLUMNS)] = every[list(common.POINT_COLUMNS)].astype(float)
+    every[list(filing_columns.POINT_COLUMNS)] = every[list(filing_columns.POINT_COLUMNS)].astype(float)
     distinct = every.drop_duplicates()
     two_points = distinct.duplicated(address, keep=False)
     if two_points.any():
@@ -120,9 +120,9 @@ def _build_addresses(df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
 
 # List every company once, with its primary office.
 def _build_employers(df: pd.DataFrame, offices: pd.DataFrame, addresses: pd.DataFrame) -> pd.DataFrame:
-    address = list(common.ADDRESS_TABLE_COLUMNS)
+    address = list(filing_columns.ADDRESS_TABLE_COLUMNS)
     office_ids = find_ids(offices[address], addresses[[*address, "address_id"]])
-    employers = number_rows(pd.DataFrame({"name": common.get_employer_names(df)}), ["name"], "employer_id")
+    employers = number_rows(pd.DataFrame({"name": filing_columns.get_employer_names(df)}), ["name"], "employer_id")
     employers["address_id"] = find_ids(employers[["name"]], offices[["employer_name"]].assign(address_id=office_ids))
     return employers
 
@@ -140,7 +140,7 @@ def _build_contributions(filings: pd.DataFrame) -> pd.DataFrame:
 def _read_reference_tables() -> dict[str, pd.DataFrame]:
     built = {}
     for table, columns in REFERENCE_TABLES.items():
-        built[table] = common.read_text_csv(paths.REFERENCE_DIR / f"{table}.csv").replace("", None)[columns]
+        built[table] = files.read_text_csv(paths.REFERENCE_DIR / f"{table}.csv").replace("", None)[columns]
     counties = built["zcta_county_rel"]
     built["zcta_state_rel"] = counties[["zcta5"]].assign(state_fips=counties["county_fips"].str[:2])
     return built

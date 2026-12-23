@@ -4,10 +4,10 @@ from collections import defaultdict
 from functools import cache
 from typing import NamedTuple
 
-from fec.shared import common
+from fec.shared import text_tools, word_lists
 
-GENERATION_SUFFIXES = common.get_words("generation_suffixes")
-NAME_SUFFIXES = GENERATION_SUFFIXES | common.get_words("credential_suffixes")
+GENERATION_SUFFIXES = word_lists.get_words("generation_suffixes")
+NAME_SUFFIXES = GENERATION_SUFFIXES | word_lists.get_words("credential_suffixes")
 
 
 # A filed name read once, as matching compares it.
@@ -23,7 +23,7 @@ class FiledName(NamedTuple):
 def read_name_parts(name: str) -> FiledName:
     name = name.strip().upper()
     last, comma, given = name.partition(",")
-    words = frozenset(common.WORD_TOKEN_RE.findall(name)) - NAME_SUFFIXES
+    words = frozenset(text_tools.WORD_TOKEN_RE.findall(name)) - NAME_SUFFIXES
     if not comma:
         return FiledName(name, "", "", words)
     last = " ".join(word for word in last.split() if word not in NAME_SUFFIXES).replace("'", "").strip()
@@ -36,7 +36,7 @@ def read_name_parts(name: str) -> FiledName:
 
 # Return the generation suffix a name states, or empty.
 def read_generation_suffix(name: str) -> str:
-    sides = [common.WORD_TOKEN_RE.findall(side) for side in name.upper().split(",", 1)]
+    sides = [text_tools.WORD_TOKEN_RE.findall(side) for side in name.upper().split(",", 1)]
     suffixes = {words[-1] for words in sides if words} & GENERATION_SUFFIXES
     return suffixes.pop() if len(suffixes) == 1 else ""
 
@@ -60,7 +60,7 @@ def read_full_names() -> dict[str, set]:
 @cache
 def read_short_forms() -> dict[str, set]:
     short_forms = defaultdict(set)
-    for row in common.get_word_rows("nicknames"):
+    for row in word_lists.get_word_rows("nicknames"):
         short_forms[row["word"]].add(row["means"])
     for full_names in short_forms.values():
         for pair in _read_spelling_pairs():
@@ -71,4 +71,4 @@ def read_short_forms() -> dict[str, set]:
 
 # Return the first names that are two spellings of one.
 def _read_spelling_pairs() -> list[tuple[str, str]]:
-    return [(row["word"], row["means"]) for row in common.get_word_rows("first_name_spellings")]
+    return [(row["word"], row["means"]) for row in word_lists.get_word_rows("first_name_spellings")]

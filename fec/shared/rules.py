@@ -1,16 +1,22 @@
 """Read and check the five files of reviewed decisions."""
 
 import csv
+import logging
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 
-from fec.shared import common, paths
+from fec.shared import paths, word_lists
 
+logger = logging.getLogger(__name__)
+
+CLEAR = "[CLEAR]"
+RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
 # Every category an occupation can take.
-VALID_CATEGORIES = common.get_words("category_names")
+VALID_CATEGORIES = word_lists.get_words("category_names")
 
 
 _IDENTITY_RULE_COLUMNS = (
@@ -116,7 +122,7 @@ _KNOWN_VALUES = {
         "entity_type": {"ORGANIZATION", "COMMITTEE/PAC"},
     },
     "filing_corrections.csv": {"occupation_category": VALID_CATEGORIES},
-    "occupations.csv": {"category": VALID_CATEGORIES, "status": common.STATUS_WORDS},
+    "occupations.csv": {"category": VALID_CATEGORIES, "status": word_lists.STATUS_WORDS},
 }
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -176,7 +182,7 @@ def find_named_filings(rows: dict[str, list[dict]]) -> tuple[tuple[str, str], ..
         (f"{row['where']}: {column} {row[column]}", row[column])
         for file_rows in rows.values()
         for row in file_rows
-        for column in common.RULE_SUB_ID_COLUMNS
+        for column in RULE_SUB_ID_COLUMNS
         if row.get(column)
     )
 
@@ -187,3 +193,24 @@ def find_unmatched_rules(df: pd.DataFrame, named_filings: tuple[tuple[str, str],
     return [
         f"a rule names a sub_id that is not a filing, {place}" for place, sub_id in named_filings if sub_id not in filed
     ]
+
+
+# Return the rule rows of one action, in file order.
+def select_action_rows(rows: list[dict], action: str) -> list[dict]:
+    return [row for row in rows if row["action"] == action]
+
+
+# Give each donor their rule's value; stop when two differ.
+def map_rules_to_donors(rules: Iterable[tuple[str, str]], donor_of: dict[str, str], what: str) -> dict[str, str]:
+    found, missing = {}, []
+    for sub_id, value in rules:
+        donor = donor_of.get(sub_id)
+        if not donor:
+            missing.append(sub_id)
+        elif found.setdefault(donor, value) != value:
+            raise ValueError(
+                f"Two {what} rules of one donor differ: {found[donor]!r}, and {value!r} at filing {sub_id}"
+            )
+    if missing:
+        logger.warning("%s %s rules found no filing: %s", len(missing), what, ", ".join(missing[:5]))
+    return found

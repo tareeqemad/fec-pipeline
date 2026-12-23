@@ -2,7 +2,7 @@
 
 from fec import clean
 from fec.cleaning import reports
-from fec.shared import common, paths
+from fec.shared import files, paths
 from tests.fixtures import build_golden
 
 
@@ -29,5 +29,5 @@ def test_the_four_reports_are_written_from_the_sample(tmp_path, monkeypatch):
     output, left_apart = clean.clean_filings(raw, reviewed, earlier_keys)
     reports.write_reports(output, left_apart, raw, reviewed.work_rules.company_names, reviewed.identity.proposed_merges)
     assert {path.stem for path in tmp_path.iterdir()} == written
-    assert len(common.read_rows(paths.IDENTITY_PROPOSALS_REPORT)) > 0
-    assert len(common.read_rows(paths.NAME_FORMS_REPORT)) > 0
+    assert len(files.read_rows(paths.IDENTITY_PROPOSALS_REPORT)) > 0
+    assert len(files.read_rows(paths.NAME_FORMS_REPORT)) > 0

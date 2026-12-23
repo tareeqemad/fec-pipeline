@@ -1504,3 +1504,10 @@ Left to the owner: eight gifts ($523.22) say JASON MINNICOZZI FOR CONGRESS with 
 The owner took out the comparison with `main`: `changes.py`, its two reports, its tests and its step in GitHub's
 `full-run`. Nothing stops a run on a join or split with no reviewed row any more; `clean.py` still warns with the
 number of earlier donor keys no longer used. The sections above that name `changes.py` are history.
+
+## `common.py` split by subject (2026-12-23)
+
+`fec/shared/common.py` held six subjects in 385 lines. It is now `runs.py`, `files.py`, `text_tools.py`,
+`word_lists.py`, `filing_columns.py` and `committee_list.py`; what reads rule rows went to `rules.py`. Only tests used
+`show_names`, so it moved there. The output, key cache and reports are the same bytes. The sections above that name
+`common.py` are history.

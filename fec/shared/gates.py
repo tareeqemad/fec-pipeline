@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from fec.shared import common, paths
+from fec.shared import committee_list, files, paths, text_tools, word_lists
 
 # A filing dated further ahead than this stops the run.
 MOST_DAYS_DATED_AHEAD = 60
@@ -20,7 +20,7 @@ def run_quality_gates(df: pd.DataFrame) -> list[str]:
 
 # Find sub_ids that are not unique numbers.
 def _find_bad_sub_ids(df: pd.DataFrame) -> pd.Series:
-    return ~common.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
+    return ~text_tools.strip_text(df["sub_id"]).str.fullmatch(r"\d+") | df["sub_id"].duplicated()
 
 
 # Find amounts that are not numbers.
@@ -46,12 +46,14 @@ def _find_future_dates(df: pd.DataFrame) -> pd.Series:
 
 # Find committees not in the committee list.
 def _find_bad_committees(df: pd.DataFrame) -> pd.Series:
-    return ~common.strip_text(df["recipient_committee"]).isin(common.read_committee_short_names())
+    return ~text_tools.strip_text(df["recipient_committee"]).isin(committee_list.read_committee_short_names())
 
 
 # Find name boxes holding characters no name has.
 def _find_bad_names(df: pd.DataFrame) -> pd.Series:
-    full_names = common.strip_text(df["contributor_first_name"]) + " " + common.strip_text(df["contributor_last_name"])
+    full_names = (
+        text_tools.strip_text(df["contributor_first_name"]) + " " + text_tools.strip_text(df["contributor_last_name"])
+    )
     return full_names.str.contains(r"[`;\[\]@]")
 
 
@@ -63,15 +65,18 @@ def _find_two_names(df: pd.DataFrame) -> pd.Series:
 
 # Find employers that are a work status.
 def _find_bad_employers(df: pd.DataFrame) -> pd.Series:
-    no_company = (common.STATUS_WORDS | common.MISSING_VALUES) - {""}
-    current, previous = common.strip_text(df["contributor_employer"]), common.strip_text(df["previous_employer"])
+    no_company = (word_lists.STATUS_WORDS | word_lists.MISSING_VALUES) - {""}
+    current, previous = (
+        text_tools.strip_text(df["contributor_employer"]),
+        text_tools.strip_text(df["previous_employer"]),
+    )
     return df["entity_type"].eq("INDIVIDUAL") & (current.isin(no_company) | previous.isin(no_company))
 
 
 # Find earmarks for a campaign nobody looked up.
 def _find_unlisted_campaigns(df: pd.DataFrame) -> pd.Series:
-    listed = {row["committee_id"] for row in common.read_rows(paths.EARMARKED_COMMITTEES)}
-    return ~common.fill_text(df["earmarked_committee_id"]).isin(listed | {""})
+    listed = {row["committee_id"] for row in files.read_rows(paths.EARMARKED_COMMITTEES)}
+    return ~text_tools.fill_text(df["earmarked_committee_id"]).isin(listed | {""})
 
 
 # What must hold, and the filings that break it.
@@ -87,9 +92,12 @@ CHECKS = (
     ("every two-year period is a number", _find_bad_periods),
     ("the recipient is a committee of data/reference/committees.csv", _find_bad_committees),
     ("no name holds ` ; [ ] or @", _find_bad_names),
-    ("every filing has a last name", lambda df: common.strip_text(df["contributor_last_name"]).eq("")),
+    ("every filing has a last name", lambda df: text_tools.strip_text(df["contributor_last_name"]).eq("")),
     ("every donor is shown under one name", _find_two_names),
-    ("every ZIP is five digits or empty", lambda df: ~common.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|")),
+    (
+        "every ZIP is five digits or empty",
+        lambda df: ~text_tools.fill_text(df["contributor_zip"]).str.fullmatch(r"\d{5}|"),
+    ),
     ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].isna()),
     ("an employer or previous employer is not a work status or no answer", _find_bad_employers),
     (

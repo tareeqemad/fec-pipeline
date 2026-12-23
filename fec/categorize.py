@@ -10,7 +10,7 @@ from datetime import date
 
 import anthropic
 
-from fec.shared import common, paths, rules
+from fec.shared import files, paths, rules, runs, text_tools, word_lists
 
 logger = logging.getLogger(__name__)
 
@@ -34,21 +34,21 @@ Categories (a note follows some):
 
 # Categorize new occupations, or show answers for --try.
 def main() -> None:
-    common.set_up_logging()
+    runs.set_up_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
     trial = parser.parse_args().texts
-    common.read_env_file()
-    with common.stop_on_value_error():
+    runs.read_env_file()
+    with runs.stop_on_value_error():
         table = rules.read_rule_rows(paths.OCCUPATIONS)
-    texts = sorted({common.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
+    texts = sorted({text_tools.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
     if not texts:
         logger.info("No new occupations: nothing to ask.")
         return
     logger.info("Asking Claude about %s occupations", len(texts))
     categories = read_job_categories()
     request = build_request(categories, read_reviewed_examples(table, categories))
-    client = anthropic.Anthropic(api_key=common.get_env("ANTHROPIC_API_KEY", required=True))
+    client = anthropic.Anthropic(api_key=runs.get_env("ANTHROPIC_API_KEY", required=True))
     source = f"{SOURCE_MARK} {date.today().isoformat()}; not read by the owner"
     answers = {}
     try:
@@ -74,7 +74,7 @@ def read_new_occupations(table: list[dict]) -> list[str]:
     if not paths.NEW_OCCUPATIONS_REPORT.exists():
         logger.error("%s is missing: run python clean.py first.", paths.NEW_OCCUPATIONS_REPORT)
         raise SystemExit(1)
-    listed = common.read_rows(paths.NEW_OCCUPATIONS_REPORT)
+    listed = files.read_rows(paths.NEW_OCCUPATIONS_REPORT)
     in_table = {row["text"] for row in table}
     new = {row["contributor_occupation"] for row in listed} - in_table - {""}
     read_otherwise = {row["contributor_occupation"] for row in listed if row["read_otherwise"] == "True"}
@@ -85,8 +85,10 @@ def read_new_occupations(table: list[dict]) -> list[str]:
 
 # Return the job categories the model may give.
 def read_job_categories() -> list[tuple[str, str]]:
-    left_out = common.get_words("categories_not_for_a_job") | common.STATUS_WORDS
-    return [(row["word"], row["note"]) for row in common.get_word_rows("category_names") if row["word"] not in left_out]
+    left_out = word_lists.get_words("categories_not_for_a_job") | word_lists.STATUS_WORDS
+    return [
+        (row["word"], row["note"]) for row in word_lists.get_word_rows("category_names") if row["word"] not in left_out
+    ]
 
 
 # Return the system prompt and the answer format.
@@ -160,4 +162,4 @@ def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> d
 def append_table_rows(answers: dict[str, str], source: str) -> None:
     columns = list(rules.RULE_FILES[paths.OCCUPATIONS.name][0])
     added = [{"text": text, "category": category, "source": source} for text, category in answers.items()]
-    common.write_rows_atomic(paths.OCCUPATIONS, columns, common.read_rows(paths.OCCUPATIONS) + added)
+    files.write_rows_atomic(paths.OCCUPATIONS, columns, files.read_rows(paths.OCCUPATIONS) + added)

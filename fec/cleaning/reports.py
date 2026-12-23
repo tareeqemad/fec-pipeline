@@ -12,7 +12,7 @@ import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.cleaning import companies
-from fec.shared import common, map_points, paths
+from fec.shared import files, filing_columns, map_points, paths, text_tools, word_lists
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +40,8 @@ _SHORTEST_NAME_WITH_A_SLIP = 7
 _SHORTEST_NAME_WITH_TWO_SLIPS = 12
 # A text shorter than this is not read as initials.
 _SHORTEST_INITIALS = 2
-_SEPARATORS = common.get_words("company_name_separators")
-_SHORT_WORDS = {(row["word"], row["means"]) for row in common.get_word_rows("company_short_words")}
+_SEPARATORS = word_lists.get_words("company_name_separators")
+_SHORT_WORDS = {(row["word"], row["means"]) for row in word_lists.get_word_rows("company_short_words")}
 # Proposal kinds, the one listed first.
 _KINDS_LEFT_APART = ("proof_not_joined", "proof_refused", "no_shared_proof")
 
@@ -86,7 +86,7 @@ def write_reports(
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
     )
     for path, what, report in reports:
-        common.write_csv_atomic(report, path)
+        files.write_csv_atomic(report, path)
         if len(report):
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
 
@@ -94,10 +94,10 @@ def write_reports(
 # List occupations without a category row, most money first.
 def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    occupation = common.fill_text(people["contributor_occupation"])
+    occupation = text_tools.fill_text(people["contributor_occupation"])
     shown_otherwise = people["_occupation_text"][people["_occupation_text"].ne(occupation)]
     read_otherwise = (set(people["_employer_text"]) | set(shown_otherwise)) - {""}
-    new = people[occupation.ne("") & common.fill_text(people["occupation_category"]).eq("")]
+    new = people[occupation.ne("") & text_tools.fill_text(people["occupation_category"]).eq("")]
     report = new.groupby("contributor_occupation").agg(
         filings=("sub_id", "size"), amount=("contribution_receipt_amount", "sum")
     )
@@ -135,7 +135,7 @@ def _get_bare_key(name: str) -> str:
     parts = companies.get_employer_key(name).split()
     if len(parts) > 1 and parts[0] == "THE":
         parts = parts[1:]
-    while len(parts) > 1 and parts[-1] in common.LEGAL_FORMS:
+    while len(parts) > 1 and parts[-1] in word_lists.LEGAL_FORMS:
         parts.pop()
     return " ".join(parts)
 
@@ -148,7 +148,7 @@ def _get_compared_key(name: str) -> str:
 
 # Find one donor's employer names that may be one.
 def _find_spelling_pairs(df: pd.DataFrame, company_names: companies.CompanyNames) -> list[tuple[str, str, str, str]]:
-    named = common.find_confirmed_people(df) & df["contributor_employer"].notna()
+    named = filing_columns.find_confirmed_people(df) & df["contributor_employer"].notna()
     filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
     apart_of = companies.find_donor_apart_rows(companies.map_anchors_to_donors(df), company_names)
     pairs = []
@@ -216,7 +216,7 @@ def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
 
 # Return the employers filed at the FEC's length limit.
 def _find_cut_employers(output: pd.DataFrame, raw: pd.DataFrame) -> set:
-    filed = common.fill_text(raw.set_index("sub_id")["contributor_employer"])
+    filed = text_tools.fill_text(raw.set_index("sub_id")["contributor_employer"])
     long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
     return set(output.loc[output["sub_id"].isin(long_enough.index), "contributor_employer"].dropna())
 
@@ -243,13 +243,13 @@ def list_identity_proposals(
     geocode_cache: dict,
     proposed_merges: tuple[dict, ...],
 ) -> pd.DataFrame:
-    people = cleaned[common.find_confirmed_people(cleaned)]
+    people = cleaned[filing_columns.find_confirmed_people(cleaned)]
     people["_address_key"] = map_points.make_address_keys(people)
     points = {
         key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
     }
     by_key = people.groupby("donor_key")
-    key_of = common.map_donor_keys(people)
+    key_of = filing_columns.map_donor_keys(people)
     proposed = defaultdict(list)
     for row in proposed_merges:
         key_a, key_b = key_of.get(row["sub_id_a"]), key_of.get(row["sub_id_b"])

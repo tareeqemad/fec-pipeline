@@ -10,7 +10,7 @@ import psycopg2
 from psycopg2.extensions import quote_ident
 
 from fec.database import tables
-from fec.shared import common, gates, paths
+from fec.shared import committee_list, files, filing_columns, gates, paths, runs, word_lists
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +30,14 @@ OBJECTS_SQL = """
 
 # Reset and reload the database from the cleaned CSV.
 def main() -> None:
-    common.set_up_logging()
+    runs.set_up_logging()
     total_start = time.perf_counter()
     _require_reset_flag()
-    with common.stop_on_value_error():
+    with runs.stop_on_value_error():
         df, offices, people = read_load_input()
         built = tables.build_tables(df, offices, people)
 
-    common.read_env_file()
+    runs.read_env_file()
     try:
         connection = psycopg2.connect(**get_db_config())
     except psycopg2.OperationalError as error:
@@ -56,17 +56,17 @@ def main() -> None:
 
     logger.info("Database load committed.")
     logger.info("Input: %s rows | %s donor groups", f"{len(df):,}", f"{df['donor_key'].nunique():,}")
-    logger.info("Completed in %s.", common.get_elapsed_text(total_start))
+    logger.info("Completed in %s.", runs.get_elapsed_text(total_start))
 
 
 # Build PostgreSQL connection settings from the environment.
 def get_db_config() -> dict:
     return {
-        "host": common.get_env("PG_HOST", "localhost"),
-        "port": int(common.get_env("PG_PORT", "5432")),
-        "dbname": common.get_env("PG_DBNAME", "fec_db"),
-        "user": common.get_env("PG_USER", required=True),
-        "password": common.get_env("PG_PASSWORD", required=True),
+        "host": runs.get_env("PG_HOST", "localhost"),
+        "port": int(runs.get_env("PG_PORT", "5432")),
+        "dbname": runs.get_env("PG_DBNAME", "fec_db"),
+        "user": runs.get_env("PG_USER", required=True),
+        "password": runs.get_env("PG_PASSWORD", required=True),
     }
 
 
@@ -83,14 +83,14 @@ def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.LEADERSHIP):
         if not path.exists():
             raise ValueError(f"{path} not found; run the pipeline first")
-    df = common.read_pipeline_csv(paths.CLEANED_FILINGS)
-    common.check_input("loader.py", df.columns, common.LOADED_COLUMNS)
+    df = files.read_pipeline_csv(paths.CLEANED_FILINGS)
+    runs.check_input("loader.py", df.columns, filing_columns.LOADED_COLUMNS)
     issues = gates.run_quality_gates(df)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    offices = common.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
-    common.check_input("loader.py", offices.columns, common.OFFICE_COLUMNS)
-    people = common.read_text_csv(paths.LEADERSHIP)
+    offices = files.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
+    runs.check_input("loader.py", offices.columns, filing_columns.OFFICE_COLUMNS)
+    people = files.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
     return df, offices, people
 
@@ -100,13 +100,13 @@ def check_leadership(people: pd.DataFrame) -> None:
     names = people["first_name"] + " " + people["last_name"]
     leader = people["is_leader"]
     accomplice = people["is_key_accomplice"]
-    known = common.read_committee_short_names() | {""}
+    known = committee_list.read_committee_short_names() | {""}
     checks = (
         ("is_leader is true or false", ~leader.isin(["true", "false"])),
         ("is_key_accomplice is true or false", ~accomplice.isin(["true", "false"])),
         ("each person is a leader or a key accomplice", leader.eq("false") & accomplice.eq("false")),
         ("the committee is empty or one of data/reference/committees.csv", ~people["committee"].isin(known)),
-        ("the state is empty or a US state", ~people["state_code"].isin(common.US_STATES | {""})),
+        ("the state is empty or a US state", ~people["state_code"].isin(word_lists.US_STATES | {""})),
     )
     issues = [f"{message}: not for {names[invalid].tolist()}" for message, invalid in checks if invalid.any()]
     if issues:

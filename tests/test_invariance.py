@@ -8,17 +8,23 @@ import pytest
 from fec import clean
 from fec.cleaning import work
 from fec.matching import keys
-from fec.shared import common, paths, rules
+from fec.shared import filing_columns, paths, rules
 from tests.fixtures import build_golden
 
 STRANGERS = 300
+
+
+# Return each filing's name as LAST, FIRST, or LAST alone.
+def _show_names(df):
+    first, last = (df[f"contributor_{part}_name"].fillna("").astype(str) for part in ("first", "last"))
+    return last.where(first.eq(""), last + ", " + first)
 
 
 # Return the rows that differ between two outputs.
 def _changed_rows(expected: pd.DataFrame, actual: pd.DataFrame) -> list[str]:
     changed = expected.ne(actual)
     rows = changed.index[changed.any(axis=1)]
-    names = common.show_names(expected)
+    names = _show_names(expected)
     return [f"{names[row]} {expected.at[row, 'sub_id']}" for row in rows]
 
 
@@ -43,7 +49,7 @@ def test_without_the_key_cache_the_donors_and_their_names_are_the_same():
     expected = build_golden.read_expected()
     actual = build_golden.as_text(build_golden.clean_sample(raw, {}))
     assert _donors(actual) == _donors(expected)
-    renamed = common.show_names(expected).ne(common.show_names(actual))
+    renamed = _show_names(expected).ne(_show_names(actual))
     assert list(expected.loc[renamed, "sub_id"]) == []
 
 
@@ -100,7 +106,7 @@ def test_read_work_reads_a_donor_alone_as_among_the_others(monkeypatch):
     raw, _ = build_golden.read_sample()
     expected = build_golden.read_expected()
     before = _frame_read_work_receives(monkeypatch, raw, reviewed_rules)
-    donor = before["sub_id"].map(common.map_donor_keys(expected))
+    donor = before["sub_id"].map(filing_columns.map_donor_keys(expected))
     employer = before["contributor_employer"].fillna("").str.upper().str.strip()
     donors_per_text = donor[employer.ne("")].groupby(employer[employer.ne("")]).nunique()
     shared = list(donors_per_text[donors_per_text > 1].index)

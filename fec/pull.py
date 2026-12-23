@@ -11,7 +11,7 @@ from time import monotonic, sleep
 import requests
 from tqdm import tqdm
 
-from fec.shared import common, paths, receipts
+from fec.shared import committee_list, files, paths, receipts, rules, runs, text_tools
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ class PullError(RuntimeError):
 
 # Check the committee and period, then pull new records.
 def main() -> None:
-    common.set_up_logging()
+    runs.set_up_logging()
     parser = argparse.ArgumentParser(description="Save a committee's new FEC filings.")
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
@@ -78,10 +78,10 @@ def main() -> None:
     full_help = "Read the whole period, to find filings the FEC re-issued or added late (default: the newest only)."
     parser.add_argument("--full", action="store_true", help=full_help)
     args = parser.parse_args()
-    common.read_env_file()
+    runs.read_env_file()
 
     committee_id = args.committee_id.strip().upper()
-    if committee_id not in common.map_committee_names():
+    if committee_id not in committee_list.map_committee_names():
         logger.error("%s is not configured in data/reference/committees.csv", committee_id)
         raise SystemExit(1)
     period = args.period + args.period % 2
@@ -147,11 +147,8 @@ def _compare_counts(saved: int, filings_in_period: int) -> None:
 
 # Return the query of one committee's period, newest first.
 def _build_query(committee_id: str, period: int) -> dict:
-    api_key = common.get_env("FEC_API_KEY")
-    if not api_key:
-        raise PullError("missing env FEC_API_KEY - check .env file")
     return {
-        "api_key": api_key,
+        "api_key": runs.get_env("FEC_API_KEY", required=True),
         "committee_id": committee_id,
         "two_year_transaction_period": period,
         "sort": "-contribution_receipt_date",
@@ -210,7 +207,7 @@ def iter_pages(params: dict) -> Iterator[dict]:
 def _open_session() -> tuple[requests.Session, float]:
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
-    return session, 60.0 / max(1, int(common.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
+    return session, 60.0 / max(1, int(runs.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
 
 
 # Fetch one page, waiting and asking again on failure.
@@ -336,7 +333,7 @@ def read_amount(sub_id: str, amount: object) -> Decimal:
 
 # Drop saved filings the FEC no longer lists.
 def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None:
-    saved = common.read_rows(paths.RAW_FILINGS)
+    saved = files.read_rows(paths.RAW_FILINGS)
     in_period = list(_select_period_rows(saved, committee_id, period))
     successor = {row["transaction_id"]: row["sub_id"] for row in in_period if row["sub_id"] in current_ids}
     successor.pop("", None)
@@ -349,7 +346,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
     _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
     _record_replaced(gone, new_id_of)
-    common.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
+    files.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("[REPLACED] %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
@@ -359,9 +356,9 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
     for path in [*paths.RULE_FILE_PATHS, paths.DONOR_KEYS_CACHE]:
         if not path.exists():
             continue
-        rows = common.read_rows(path)
+        rows = files.read_rows(path)
         moved = [
-            (row, column) for row in rows for column in common.RULE_SUB_ID_COLUMNS if row.get(column, "") in new_id_of
+            (row, column) for row in rows for column in rules.RULE_SUB_ID_COLUMNS if row.get(column, "") in new_id_of
         ]
         for row, column in moved:
             old = row[column]
@@ -369,7 +366,7 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
             if old in amended and path != paths.DONOR_KEYS_CACHE:
                 logger.warning("%s: the FEC changed the text of filing %s; read its row again", path.name, row[column])
         if moved:
-            common.write_rows_atomic(path, list(rows[0]), rows)
+            files.write_rows_atomic(path, list(rows[0]), rows)
 
 
 # Add the dropped filings to replaced_filings.csv.
@@ -377,7 +374,7 @@ def _record_replaced(gone: list[dict], new_id_of: dict[str, str]) -> None:
     today = date.today().isoformat()
     recorded = set()
     if paths.REPLACED_FILINGS.exists():
-        recorded = {row["old_sub_id"] for row in common.read_rows(paths.REPLACED_FILINGS)}
+        recorded = {row["old_sub_id"] for row in files.read_rows(paths.REPLACED_FILINGS)}
     with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         if handle.tell() == 0:
@@ -398,8 +395,8 @@ def _record_replaced(gone: list[dict], new_id_of: dict[str, str]) -> None:
 # Look up the campaigns of earmarked gifts not yet listed.
 def add_earmarked_committees() -> None:
     path = paths.EARMARKED_COMMITTEES
-    listed = common.read_rows(path) if path.exists() else []
-    dated = {(row["contribution_receipt_date"], row["fec_receipt_text"]) for row in common.read_rows(paths.RAW_FILINGS)}
+    listed = files.read_rows(path) if path.exists() else []
+    dated = {(row["contribution_receipt_date"], row["fec_receipt_text"]) for row in files.read_rows(paths.RAW_FILINGS)}
     earmarks = [receipts.read_earmark(text) for _, text in sorted(dated)]
     filed_names = {committee_id: name for committee_id, name in earmarks if name}
     known = {committee_id for committee_id, _ in earmarks} - {""}
@@ -416,7 +413,7 @@ def add_earmarked_committees() -> None:
         for key in missing
     ]
     rows = sorted([*listed, *added], key=lambda row: row["committee_id"])
-    common.write_rows_atomic(path, EARMARKED_COLUMNS, rows)
+    files.write_rows_atomic(path, EARMARKED_COLUMNS, rows)
     logger.info("[EARMARKS] %s campaigns added to %s", len(added), path.name)
 
 
@@ -426,7 +423,7 @@ def _look_up(kind: str, id_field: str, ids: list[str]) -> dict[str, dict]:
     found = {}
     for start in range(0, len(ids), IDS_PER_LOOKUP):
         params = {
-            "api_key": common.get_env("FEC_API_KEY"),
+            "api_key": runs.get_env("FEC_API_KEY"),
             id_field: ids[start : start + IDS_PER_LOOKUP],
             "per_page": PER_PAGE,
         }
@@ -446,8 +443,8 @@ def _choose_candidate_id(committee: dict) -> str:
 def _build_earmarked_row(committee_id: str, filed_name: str, committee: dict, candidate: dict) -> dict:
     return {
         "committee_id": committee_id,
-        "committee_name": filed_name or common.uppercase_text(committee.get("name")),
-        "candidate_name": common.uppercase_text(candidate.get("name")),
+        "committee_name": filed_name or text_tools.uppercase_text(committee.get("name")),
+        "candidate_name": text_tools.uppercase_text(candidate.get("name")),
         "party": candidate.get("party") or committee.get("party") or "",
         "office": candidate.get("office") or "",
         "state": candidate.get("state") or "",

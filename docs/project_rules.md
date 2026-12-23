@@ -32,8 +32,9 @@ Read this file before changing anything.
 
 Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its steps in order: start reading there.
 The steps are in the stage folders `fec/cleaning/`, `fec/matching/`, `fec/geocoding/` and `fec/database/`;
-`fec/shared/` holds what several stages use: `paths.py` (every file and folder), `common.py` (settings, log, files,
-text, words, columns, places), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
+`fec/shared/` holds what several stages use: `paths.py` (every file and folder), `runs.py`
+(settings, log, input checks), `files.py` (CSV and JSON), `text_tools.py`, `word_lists.py`, `filing_columns.py`,
+`committee_list.py`, `receipts.py` (which receipts are gifts), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
 (the geocode cache as `clean.py` reads it). Imports go down only: a stage folder imports `shared` and the stages before
 it, `database` imports `shared` alone, and nothing imports a command (`tests/test_imports.py` checks it). So the loader
 loads no cleaning code, and `clean.py` does not import `geocode.py`. `docs/code_map.md` lists every file, and where a
@@ -55,10 +56,9 @@ keys, inserts, checks the totals and commits. A value the database needs in anot
 display capitals (`display_case.get_display_case`, at insert), with its reason in `docs/decisions.md`, "Loader".
 
 `fec/cleaning/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
-(`fec/shared/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
+(`fec/shared/filing_columns.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
-`contributor_name` are working columns inside `clean.py` only (branch 34); a report that shows a name writes it from the two name boxes
-(`common.show_names`), and `geocode.py` knows a held filing by its key (`keys.find_held_keys`, from
+`contributor_name` are working columns inside `clean.py` only (branch 34); `geocode.py` knows a held filing by its key (`keys.find_held_keys`, from
 the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
@@ -87,12 +87,12 @@ One style (2026-12-16, branch 22): a step that changes the frame in place return
 frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
 None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error of the
 model, a failed database connection; an answer of the model in another format only skips its batch, with a
-warning), and `fec/shared/common.py` stops itself on a missing column,
+warning), and `fec/shared/` stops itself on a missing column,
 word list or required setting, a word filed twice in one list, and a file another program holds open; `clean.py`
 also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
-is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/shared/common.py`) picks the rows of one action.
+is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/shared/rules.py`) picks the rows of one action.
 
 Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/shared/paths.py`, named for what the
 file holds (`paths.RAW_FILINGS`, `paths.CLEANED_FILINGS`, `paths.NAME_FORMS_REPORT`). The project's own code is
@@ -175,7 +175,7 @@ updated. This file keeps only what holds today.
 
 ## Word lists, in short
 
-Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `get_words()`, `get_ordered_words()`, `get_word_map()` or `get_word_rows()` of `fec/shared/common.py`. A list name
+Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `get_words()`, `get_ordered_words()`, `get_word_map()` or `get_word_rows()` of `fec/shared/word_lists.py`. A list name
 the file lacks stops the run. A word of `missing_values` is written in no other list (a test checks it; a reader
 that needs those words reads `MISSING_VALUES` beside its own list). Lists that look alike are
 kept apart for a measured reason (GARTNER once became no employer when two were merged): read the word-list

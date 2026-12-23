@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from fec import clean, pull
-from fec.shared import common, paths, receipts
+from fec.shared import files, paths, receipts
 
 
 # Return one raw filing on this line of the form.
@@ -73,7 +73,7 @@ def test_a_new_campaign_is_listed_under_the_name_of_its_newest_gift(tmp_path, mo
         ("2022-03-01", "EARMARKED FOR NRSC (C00000002)"),
     ]
     rows = [{"contribution_receipt_date": date, "fec_receipt_text": text} for date, text in dated]
-    common.write_rows_atomic(paths.RAW_FILINGS, list(rows[0]), rows)
+    files.write_rows_atomic(paths.RAW_FILINGS, list(rows[0]), rows)
     found = {
         "committees": {
             "C00000001": {"name": "THE GREAT TASK", "committee_type": "N", "candidate_ids": ["H6WY00159"]},
@@ -85,7 +85,7 @@ def test_a_new_campaign_is_listed_under_the_name_of_its_newest_gift(tmp_path, mo
 
     pull.add_earmarked_committees()
 
-    listed = common.read_rows(paths.EARMARKED_COMMITTEES)
+    listed = files.read_rows(paths.EARMARKED_COMMITTEES)
     assert [(row["committee_name"], row["candidate_name"], row["party"]) for row in listed] == [
         ("LIZ CHENEY FOR WYOMING", "CHENEY, LIZ", "REP"),
         ("NRSC", "", "REP"),

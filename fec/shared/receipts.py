@@ -4,7 +4,7 @@ import re
 
 import pandas as pd
 
-from fec.shared import common
+from fec.shared import text_tools
 
 CONTRIBUTION = "contribution"
 MEMO = "memo entry"
@@ -31,7 +31,7 @@ _EARMARK_RE = re.compile(r"^(?:EARMARK(?:ED)? FOR )+(.*?)\s*\((C\d{8})\)")
 
 # Name what each filing is; stop on an unknown line.
 def name_kinds(raw: pd.DataFrame) -> pd.Series:
-    lines, notes = common.fill_text(raw["fec_line_number"]), common.fill_text(raw["fec_memo_text"])
+    lines, notes = text_tools.fill_text(raw["fec_line_number"]), text_tools.fill_text(raw["fec_memo_text"])
     kinds = lines.map(KIND_OF_LINE)
     if kinds.isna().any():
         unknown = raw.loc[kinds.isna(), "sub_id"]
@@ -41,7 +41,7 @@ def name_kinds(raw: pd.DataFrame) -> pd.Series:
         )
     second_account = notes.str.contains(_SECOND_ACCOUNT, regex=False) & ~notes.str.contains(_NOT_A_GIFT_RE)
     kinds = kinds.mask(lines.eq("17") & second_account, CONTRIBUTION)
-    return kinds.mask(common.fill_text(raw["fec_memo_code"]).eq("X"), MEMO)
+    return kinds.mask(text_tools.fill_text(raw["fec_memo_code"]).eq("X"), MEMO)
 
 
 # Return the committee an earmarked gift goes to: ID, name.

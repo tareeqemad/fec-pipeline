@@ -7,7 +7,7 @@ from collections.abc import Iterable
 import pandas as pd
 
 from fec.matching import filed_names
-from fec.shared import common
+from fec.shared import rules, text_tools, word_lists
 
 _ASIDE_RE = re.compile(r"\([^()]*\)?")
 _SHOWN_COLUMNS = [
@@ -17,9 +17,9 @@ _SHOWN_COLUMNS = [
     "_first_name_forms",
     "_name_reviewed",
 ]
-_PREFIX_INITIALS = common.get_words("surname_prefix_initials")
-_VOWEL_PREFIX_INITIALS = common.get_words("surname_prefix_initials_before_a_vowel")
-_SURNAME_PREFIX_VOWELS = common.get_words("surname_prefix_vowels")
+_PREFIX_INITIALS = word_lists.get_words("surname_prefix_initials")
+_VOWEL_PREFIX_INITIALS = word_lists.get_words("surname_prefix_initials_before_a_vowel")
+_SURNAME_PREFIX_VOWELS = word_lists.get_words("surname_prefix_vowels")
 
 
 # Give each donor one name, shown on all their filings.
@@ -27,8 +27,11 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     donor = donors[people.index]
     donor_of = dict(zip(people["sub_id"], donor, strict=True))
-    reviewed = common.map_rules_to_donors(reviewed_names.items(), donor_of, "donor name")
-    last, first = common.fill_text(people["contributor_last_name"]), common.fill_text(people["contributor_first_name"])
+    reviewed = rules.map_rules_to_donors(reviewed_names.items(), donor_of, "donor name")
+    last, first = (
+        text_tools.fill_text(people["contributor_last_name"]),
+        text_tools.fill_text(people["contributor_first_name"]),
+    )
     filed = pd.DataFrame({"last": last, "first": first}).groupby(donor).agg(list)
     shown = {
         donor_key: _name_donor(lasts, firsts, reviewed.get(donor_key))
@@ -98,7 +101,7 @@ def _choose_surname(lasts: list[str]) -> tuple[str, str]:
 
 # Return the letter-and-digit words of a text.
 def _split_tokens(text: str) -> list:
-    return common.WORD_TOKEN_RE.findall(text.upper())
+    return text_tools.WORD_TOKEN_RE.findall(text.upper())
 
 
 # Group the given names by initial and other words.

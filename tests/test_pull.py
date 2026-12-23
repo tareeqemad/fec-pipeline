@@ -6,7 +6,7 @@ from unittest.mock import ANY, Mock
 import pytest
 
 from fec import pull
-from fec.shared import common, paths
+from fec.shared import files, paths
 
 
 # Return one FEC API result for this sub_id.
@@ -46,9 +46,9 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     pull.pull_committee("C00000001", 2026, full=True)
 
     session.get.assert_called_once_with(pull.BASE_URL, params=ANY, timeout=pull.REQUEST_TIMEOUT)
-    saved = common.read_rows(paths.RAW_FILINGS)
+    saved = files.read_rows(paths.RAW_FILINGS)
     assert [(row["sub_id"], row["contributor_name"]) for row in saved] == [("1", ""), ("9", "FIXED, NAME")]
-    replaced = common.read_rows(paths.REPLACED_FILINGS)
+    replaced = files.read_rows(paths.REPLACED_FILINGS)
     assert [(row["old_sub_id"], row["new_sub_id"]) for row in replaced] == [("2", "9"), ("3", "")]
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"
@@ -59,7 +59,7 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
 @pytest.mark.parametrize("cut", ["2,T2,2026,C0000", "2,T2,2026,C0000\n"])
 def test_pull_stops_on_a_row_an_interrupted_run_left_unfinished(tmp_path, monkeypatch, cut):
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
-    common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, [_filing("1")])
+    files.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, [_filing("1")])
     assert set(pull.read_saved_dates("C00000001", 2026)) == {"1"}
     with open(paths.RAW_FILINGS, "a", encoding="utf-8", newline="") as handle:
         handle.write(cut)
@@ -79,14 +79,14 @@ def test_a_quick_pull_stops_past_the_last_saved_date_and_compares_the_counts(
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setenv("FEC_API_KEY", "test")
     saved = [pull.build_raw_row(sub_id, _filed_on(sub_id, day)) for sub_id, day in (("1", 10), ("2", 20))]
-    common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, saved)
+    files.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, saved)
     days = [[("4", 30), ("3", 20)], [("2", 20), ("1", 10)], [("never read", "01")]]
     pages = [{"results": [_filed_on(*each) for each in page], "pagination": {"count": listed}} for page in days]
     monkeypatch.setattr(pull, "iter_pages", lambda query: iter(pages))
 
     pull.pull_committee("C00000001", 2026, full=False)
 
-    assert [row["sub_id"] for row in common.read_rows(paths.RAW_FILINGS)] == ["1", "2", "4", "3"]
+    assert [row["sub_id"] for row in files.read_rows(paths.RAW_FILINGS)] == ["1", "2", "4", "3"]
     assert ("--full" in caplog.text) == warned
 
 
@@ -95,10 +95,10 @@ def test_a_pull_cut_before_the_raw_file_is_rewritten_keeps_the_record_of_replace
         monkeypatch.setattr(paths, name, tmp_path / f"{name}.csv")
     monkeypatch.setattr(paths, "RULE_FILE_PATHS", ())
     rows = [pull.build_raw_row(sub_id, _filing(sub_id, transaction_id="T1")) for sub_id in "19"]
-    common.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, rows)
+    files.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, rows)
     with monkeypatch.context() as cut, pytest.raises(OSError, match="cut"):
-        cut.setattr(common, "write_rows_atomic", Mock(side_effect=OSError("cut")))
+        cut.setattr(files, "write_rows_atomic", Mock(side_effect=OSError("cut")))
         pull.drop_replaced("C00000001", 2026, {"9"})
     pull.drop_replaced("C00000001", 2026, {"9"})
-    assert [row["old_sub_id"] for row in common.read_rows(paths.REPLACED_FILINGS)] == ["1"]
-    assert [row["sub_id"] for row in common.read_rows(paths.RAW_FILINGS)] == ["9"]
+    assert [row["old_sub_id"] for row in files.read_rows(paths.REPLACED_FILINGS)] == ["1"]
+    assert [row["sub_id"] for row in files.read_rows(paths.RAW_FILINGS)] == ["9"]

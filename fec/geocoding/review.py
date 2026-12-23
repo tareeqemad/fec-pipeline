@@ -8,7 +8,7 @@ import pandas as pd
 
 from fec.cleaning import addresses
 from fec.matching import keys
-from fec.shared import common, map_points, paths
+from fec.shared import files, filing_columns, map_points, paths, text_tools
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: list[dict
         *_find_split_houses(df[confirmed], cache, left_as_filed),
     ]
     blank = dict.fromkeys(REVIEW_COLUMNS, "")
-    common.write_csv_atomic(
+    files.write_csv_atomic(
         pd.DataFrame([blank | row for row in rows], columns=REVIEW_COLUMNS), paths.ADDRESS_REVIEW_REPORT
     )
     if rows:
@@ -67,8 +67,8 @@ def _get_census_result(entry: dict) -> dict:
 # List one donor's house filed under two places.
 def _find_split_houses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
     read = _read_house_pairs(df, left_as_filed)
-    house = common.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
-    has_house = common.fill_text(df["contributor_zip"]).ne("") & house.ne("")
+    house = text_tools.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
+    has_house = text_tools.fill_text(df["contributor_zip"]).ne("") & house.ne("")
     filings = df[has_house]
     by_state = ["donor_key", "contributor_state"]
     places_per_donor = filings.groupby(by_state)[["contributor_street_1", "contributor_zip"]].transform("nunique")
@@ -87,7 +87,7 @@ def _find_split_houses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict])
 
 # Index reviewed house pairs regardless of filing order.
 def _read_house_pairs(df: pd.DataFrame, left_as_filed: list[dict]) -> set:
-    donor_of = common.map_donor_keys(df)
+    donor_of = filing_columns.map_donor_keys(df)
     read = set()
     for row in left_as_filed:
         if row["other_street"]:
