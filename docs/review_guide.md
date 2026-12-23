@@ -25,7 +25,7 @@ lines to act on, in the order of the run (README, section 5). `N` is a count and
 | `WARNING: N address rules matched no filing: ...` | A row of `data/rules/address_rules.csv` is mistyped, or its filing is gone (an amended report). Correct the row or delete it |
 | `WARNING: N address rules name a filing whose street now reads otherwise: ...` | A row with `match_sub_id` names a filing whose street no longer reads as the row's `match_street` (usually an amended report). Read the filing, then correct the row |
 | `WARNING: N address rules change no cell: ...` | The filing already reads as the row writes it. Delete the row |
-| `WARNING: N earlier donor keys no longer used (split or merged): ...` | A donor of the last run was split or joined to another. `changes.py` lists who; read it there |
+| `WARNING: N earlier donor keys no longer used (split or merged): ...` | A donor of the last run was split or joined to another. Compare `data/cache/donor_keys.csv` with the one on `main` to see who |
 | `WARNING: N donor merge rules name a filing that is not matched` | A `merge_keys` row of `data/rules/identity_rules.csv` names a held filing or one that is gone. Correct or delete the row |
 | `WARNING: N donor name rules found no filing: ...` | The `anchor_sub_id` of a `donor_name` row of `data/rules/identity_rules.csv` names a filing that is gone or held. Point the row at another filing of the donor |
 | `WARNING: N employer rules found no confirmed filing: ...` | The `anchor_sub_id` of a donor's own row of `data/rules/employer_rules.csv` names a filing that is gone or held. Point the row at another filing of the donor |
@@ -52,13 +52,6 @@ lines to act on, in the order of the run (README, section 5). `N` is a count and
 | --- | --- |
 | `WARNING: Census batch check unavailable (...); the rest are looked up one by one` | The Census did not answer. The run goes on with Nominatim; run `geocode.py` again later so the Census checks the rest |
 | `Addresses for review: N (address_review.csv)` | Open `data/reports/address_review.csv`. Rows of `reason` `no_map` are the addresses with no map point: no lookup found them (`lookup_status` `not_found`), or the Census did not find them exactly and no other map placed them at the house number. `census_check` says what the Census answered (`Exact`, `Non_Exact` with the address it found, `Tie`, `No_Match`). Rows of `reason` `two_streets` are one donor's house number in one state filed under two places that the address pass by donor did not join: two streets that do not read alike (2373 BROADWAY and 2373 BRODWAY, E and W MERRILL ST, a move), one street under two ZIPs, a house number split by a space (10 17 and 1017 GREENTREE DR), or a house number filed alone beside two streets; each gives both places, their filings, a filing of each (`sub_id`, `other_sub_id`) and how far apart their map points are (`km_apart`). Read the donor's other filings first (`donor_keys`, `sub_id`). A fix is a row of `data/rules/address_rules.csv` with its source; an address or a house pair read and left as it is is a `left_as_filed` row of `data/rules/address_rules.csv` (for a pair: `anchor_sub_id`, a filing of the donor, `street`, `zip`, `other_street`, and `other_zip` when the ZIPs differ), which takes it off the list |
-
-### `changes.py`
-
-| The log says | What to do |
-| --- | --- |
-| `N donors kept apart for want of proof wait for the owner (identity_proposals.csv)` | Nothing now: these donors were split for want of proof, and each pair waits in `identity_proposals.csv` |
-| `ERROR: N donor identity changes have no reviewed row in identity_rules.csv:` (it stops) | Two donors on `main` are now one (`joined`) or one is now two (`split`) and no row says so. Read the evidence it prints (names, places, ZIP codes, employers of each side) and the filings, then add the row it names to `data/rules/identity_rules.csv`: `merge_keys` when they are one person, `separate` when they are two. Each row it prints names its kind (`joined`, `split`, `held to confirmed`, or a new filing with no shared street, ZIP or employer) and the row it needs |
 
 ### `loader.py`
 

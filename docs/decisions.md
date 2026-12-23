@@ -237,7 +237,7 @@ What holds:
   [No join without proof](decisions_archive.md#no-join-without-proof-2026-12-14),
   [How rare a name is](decisions_archive.md#how-rare-a-name-is-the-census-not-this-file-2026-12-15).
 - **Proof proves one person** (`rank_proof`, 2026-12-16, branch 19, the one definition matching and the proposals
-  read, and `changes.py` through `share_proof`): a street is proof (read by `get_street_reading`; a street without its type is the street
+  read): a street is proof (read by `get_street_reading`; a street without its type is the street
   with it; a house number alone is not); a ZIP5 is proof unless the sides file two different first names and each
   files a street in that ZIP5 the other does not; an employer is proof only when the sides also share a state (a
   large bank or a short name is many people). That split 180 donors (2,833 filings, $14.05M), 173 of them joined
@@ -272,12 +272,6 @@ What holds:
 - Two people of one name are told apart by the FEC's filings to every committee: two addresses filing in the same
   years, each with its own work, are two people; one ending as the other begins is a move (2026-12-06).
   [Pull and identity check of 2026-12-06](decisions_archive.md#pull-and-identity-check-of-2026-12-06).
-- `changes.py` compares the cleaned file with `main`'s and exits 1 on a join, a split sharing proof, a rename a
-  row names, or a held filing confirmed, until a reviewed row covers it (2026-12-14, 2026-12-15): the matcher could
-  otherwise join or split earlier donors on new filings unseen.
-  [The cycle report](decisions_archive.md#the-cycle-report-2026-12-14),
-  [Branch 4: changes.py sees every identity change](decisions_archive.md#branch-4-changespy-sees-every-identity-change-categorizepy-writes-a-text-once-2026-12-15),
-  [Branch 13](decisions_archive.md#branch-13-changespy-from-one-table-of-key-moves-2026-12-16).
 
 What the error rate is: not measured. The reviews read the hardest slices (2026-12-12: 15 of 135 same-name pairs
 were one person, 1 of 214 groups two people): the matcher leans to keeping people apart. A random sample read by
@@ -1504,3 +1498,16 @@ entry named it. Nine rule rows that served only receipts left out are gone.
 
 Left to the owner: eight gifts ($523.22) say JASON MINNICOZZI FOR CONGRESS with the ID of ANDREA SALINAS FOR OREGON
 (C00793703); the pipeline follows the ID, and his committee is C00783480.
+
+## `changes.py` is gone (2026-12-23)
+
+The owner took out the comparison with `main`: `changes.py`, its two reports, its tests and its step in GitHub's
+`full-run`. Nothing stops a run on a join or split with no reviewed row any more; `clean.py` still warns with the
+number of earlier donor keys no longer used. The sections above that name `changes.py` are history.
+
+## `common.py` split by subject (2026-12-23)
+
+`fec/shared/common.py` held six subjects in 385 lines. It is now `runs.py`, `files.py`, `text_tools.py`,
+`word_lists.py`, `filing_columns.py` and `committee_list.py`; what reads rule rows went to `rules.py`. Only tests used
+`show_names`, so it moved there. The output, key cache and reports are the same bytes. The sections above that name
+`common.py` are history.

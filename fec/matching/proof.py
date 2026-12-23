@@ -6,7 +6,7 @@ import pandas as pd
 
 from fec.cleaning import addresses, companies
 from fec.matching import filed_names, keys
-from fec.shared import common
+from fec.shared import text_tools
 
 STREET, ZIP5, EMPLOYER = range(3)
 
@@ -36,11 +36,11 @@ class Profile:
 # Build profiles by name, ZIP5 and generation suffix.
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
     proof = _build_proof_columns(individuals, individuals["_company"])
-    name = common.fill_text(individuals["contributor_name"])
+    name = text_tools.fill_text(individuals["contributor_name"])
     suffix = individuals["_generational_suffix"]
     place = "@" + proof["zip5s"]
     no_zip = proof["zip5s"].eq("")
-    city = common.fill_text(individuals.loc[no_zip, "contributor_city"])
+    city = text_tools.fill_text(individuals.loc[no_zip, "contributor_city"])
     place[no_zip] = city + "|" + proof.loc[no_zip, "states"] + "|" + proof.loc[no_zip, "streets"]
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
@@ -65,19 +65,19 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 
 # Return each filing's facts as proof compares them.
 def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
-    streets = common.fill_text(filings["contributor_street_1"])
+    streets = text_tools.fill_text(filings["contributor_street_1"])
     proof_streets = streets.map(addresses.get_street_reading)
     bare = streets.map(addresses.get_street_reading, with_type=False)
-    zip5s = common.fill_text(filings["contributor_zip"])
-    employers = common.fill_text(employers)
-    names = common.fill_text(filings["contributor_name"])
+    zip5s = text_tools.fill_text(filings["contributor_zip"])
+    employers = text_tools.fill_text(employers)
+    names = text_tools.fill_text(filings["contributor_name"])
     return pd.DataFrame(
         {
             "streets": proof_streets,
             "zip5s": zip5s,
             "employers": employers.map(companies.get_employer_key),
             "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
-            "states": common.fill_text(filings["contributor_state"]),
+            "states": text_tools.fill_text(filings["contributor_state"]),
             "first_names": names.map(lambda name: filed_names.read_name_parts(name).first),
             "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
@@ -115,15 +115,3 @@ def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
-
-
-# Say whether two sides share a street, ZIP5 or employer.
-def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
-    return rank_proof(collect_proof(left), collect_proof(right)) is not None
-
-
-# Return the proof of cleaned filings, previous employers included.
-def collect_proof(cleaned: pd.DataFrame) -> Proof:
-    employers = common.fill_text(cleaned["contributor_employer"])
-    columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
-    return Proof(**{name: frozenset(columns[name]) - {""} for name in columns})

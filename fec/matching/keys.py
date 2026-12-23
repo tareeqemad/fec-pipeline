@@ -6,7 +6,7 @@ from itertools import combinations, product
 
 import pandas as pd
 
-from fec.shared import common
+from fec.shared import rules, text_tools
 
 KEY_LENGTH = 12  # hex characters of a donor key
 HOLD_ACTIONS = ("hold", "hold_address")
@@ -27,22 +27,22 @@ class IdentityRules:
 
 # Read the donor identity rows of identity_rules.csv.
 def build_identity_rules(rows: list[dict]) -> IdentityRules:
-    merges = common.select_action_rows(rows, "merge_keys")
+    merges = rules.select_action_rows(rows, "merge_keys")
     named = [row["where"] for row in merges if row["canonical_name"]]
     if named:
         raise ValueError(f"{named[0]}: a merge_keys row names no canonical_name; a committee's name is a name_fix row")
     proposed = [row for row in merges if row["review_status"] == "proposed"]
-    separations = _collect_separations(common.select_action_rows(rows, "separate"))
+    separations = _collect_separations(rules.select_action_rows(rows, "separate"))
     address_fields = ("name_a", "street_a", "zip_a")
     return IdentityRules(
         separations=separations,
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),
-        donor_names=_collect_donor_names(common.select_action_rows(rows, "donor_name")),
-        held_filings={row["sub_id"]: row["group"] for row in common.select_action_rows(rows, "hold")},
+        donor_names=_collect_donor_names(rules.select_action_rows(rows, "donor_name")),
+        held_filings={row["sub_id"]: row["group"] for row in rules.select_action_rows(rows, "hold")},
         held_addresses={
-            tuple(common.uppercase_text(row[field]) for field in address_fields): row["group"]
-            for row in common.select_action_rows(rows, "hold_address")
+            tuple(text_tools.uppercase_text(row[field]) for field in address_fields): row["group"]
+            for row in rules.select_action_rows(rows, "hold_address")
         },
     )
 
@@ -56,7 +56,7 @@ def _collect_separations(rows: list[dict]) -> frozenset:
             fields.extend(("city", "state"))
             if row["zip_a"] and row["zip_b"]:
                 fields.append("zip")
-        places = (tuple(common.uppercase_text(row[f"{field}_{side}"]) for field in fields) for side in "ab")
+        places = (tuple(text_tools.uppercase_text(row[f"{field}_{side}"]) for field in fields) for side in "ab")
         separations.add(frozenset(places))
     return frozenset(separations)
 
@@ -65,7 +65,7 @@ def _collect_separations(rows: list[dict]) -> frozenset:
 def _collect_donor_names(rows: list[dict]) -> dict[str, str]:
     donor_names = {}
     for row in rows:
-        name = common.uppercase_text(row["canonical_name"])
+        name = text_tools.uppercase_text(row["canonical_name"])
         if name.count(",") != 1 or not all(part.strip() for part in name.split(",")):
             raise ValueError(
                 f"{row['where']}: the donor_name row of filing {row['anchor_sub_id']} names no LAST, FIRST"
@@ -84,7 +84,7 @@ def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Seri
 
 # Normalize name and place for separation or address holds.
 def build_name_places(filings: pd.DataFrame, columns: tuple[str, ...] = _PLACE_COLUMNS) -> pd.Series:
-    places = filings[list(columns)].map(common.uppercase_text)
+    places = filings[list(columns)].map(text_tools.uppercase_text)
     return pd.Series(list(places.itertuples(index=False, name=None)), index=filings.index, dtype=object)
 
 
@@ -129,11 +129,6 @@ def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
     return df["donor_key"].isin(held_keys)
 
 
-# Name the identity status of each filing.
-def name_status(held: pd.Series) -> pd.Series:
-    return held.map({True: "held", False: "confirmed"})
-
-
 # Stop on a donor with JR and SR, or separated.
 def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]
@@ -156,8 +151,3 @@ def are_places_kept_apart(places_a: set, places_b: set, identity_rules: Identity
         for a, b in product(places_a, places_b)
         for size in (1, 3, 4)
     )
-
-
-# Say whether a separate row keeps two sides apart.
-def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
-    return are_places_kept_apart(set(build_name_places(filings_a)), set(build_name_places(filings_b)), identity_rules)

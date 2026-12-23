@@ -153,7 +153,6 @@ python pull.py C00710848
 python pull.py C00799031
 python clean.py
 python geocode.py
-python changes.py
 python loader.py --reset
 ```
 
@@ -166,7 +165,6 @@ python pull.py C00710848 --full
 python pull.py C00799031 --full
 python clean.py
 python geocode.py
-python changes.py
 python loader.py --reset
 ```
 
@@ -182,7 +180,6 @@ python pull.py C00797670 --full --period 2024
 | `clean.py` | Cleans them and finds who is the same donor |
 | `geocode.py` | Finds each address on the map (US Census, then OpenStreetMap) |
 | `geocode.py --cache-only` | The same, but asks no map website. Takes a few seconds |
-| `changes.py` | Shows what changed |
 | `loader.py --reset` | Loads the database again |
 
 OpenStreetMap takes one address every 15 seconds. You can stop `geocode.py` and run it again; it continues.
@@ -209,14 +206,12 @@ They are in `data/reports/`. Nothing is joined or changed until you write a row.
 | Report | Made by | What it shows | What you do |
 | --- | --- | --- | --- |
 | `new_occupations.csv` | `clean.py` | Jobs with no category | **First.** Run `python categorize.py`, then `python clean.py`. If some stay, write them in `occupations.csv` |
-| `changes.csv` | `changes.py` | Everything that changed | **Before each load.** Read it. Anything strange: fix it first |
-| `changes_summary.csv` | `changes.py` | The same, as totals | Look at it |
 | `identity_proposals.csv` | `clean.py` | Two donors who may be one person | Sure and you have proof: write a row in `identity_rules.csv`. Not sure: leave them apart |
 | `address_review.csv` | `geocode.py` | Addresses not found on the map, or one house written in two ways | Write the right address in `address_rules.csv` |
 | `employer_spellings.csv` | `clean.py` | Two company names that may be one | Write `spelling` (one company) or `apart` (two) in `employer_rules.csv` |
 | `name_forms.csv` | `clean.py` | A donor with two first names | Wrong name shown: write the right one in `identity_rules.csv` |
 
-The first two matter in every run. The others can wait; the biggest amounts are at the top.
+The first one matters in every run. The others can wait; the biggest amounts are at the top.
 
 ### Rules: what you write
 

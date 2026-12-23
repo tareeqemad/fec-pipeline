@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from fec import clean
-from fec.shared import common, paths, rules
+from fec.shared import paths, rules, word_lists
 from tests import rule_rows
 
 FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
@@ -26,7 +26,7 @@ def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row()
 
 def test_every_active_merge_has_a_source_link():
     rows = rules.read_rule_rows(paths.IDENTITY_RULES)
-    for row in common.select_action_rows(rows, "merge_keys"):
+    for row in rules.select_action_rows(rows, "merge_keys"):
         if row["review_status"] != "proposed":
             assert re.search(r"https?://[^/\s]+", row["source"]), row["where"]
 
@@ -40,7 +40,7 @@ def test_every_link_to_the_fec_individual_contributions_names_its_period():
 
 
 def test_a_shown_spelling_changes_only_the_capitals():
-    assert all(shown.upper() == written for written, shown in common.get_word_map("display_names").items())
+    assert all(shown.upper() == written for written, shown in word_lists.get_word_map("display_names").items())
 
 
 WHOLE_ROWS = {

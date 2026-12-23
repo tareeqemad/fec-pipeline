@@ -32,7 +32,7 @@ def identify_donors(
     organization_keys = keys.build_organization_keys(df.loc[organization, "contributor_name"])
     held_keys = hold_group[held].map(keys.build_hold_key)
     df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
-    df["identity_status"] = keys.name_status(held)
+    df["identity_status"] = held.map({True: "held", False: "confirmed"})
     keys.check_donors(df, identity_rules)
     return df, left_apart
 

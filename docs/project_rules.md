@@ -32,8 +32,9 @@ Read this file before changing anything.
 
 Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its steps in order: start reading there.
 The steps are in the stage folders `fec/cleaning/`, `fec/matching/`, `fec/geocoding/` and `fec/database/`;
-`fec/shared/` holds what several stages use: `paths.py` (every file and folder), `common.py` (settings, log, files,
-text, words, columns, places), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
+`fec/shared/` holds what several stages use: `paths.py` (every file and folder), `runs.py`
+(settings, log, input checks), `files.py` (CSV and JSON), `text_tools.py`, `word_lists.py`, `filing_columns.py`,
+`committee_list.py`, `receipts.py` (which receipts are gifts), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
 (the geocode cache as `clean.py` reads it). Imports go down only: a stage folder imports `shared` and the stages before
 it, `database` imports `shared` alone, and nothing imports a command (`tests/test_imports.py` checks it). So the loader
 loads no cleaning code, and `clean.py` does not import `geocode.py`. `docs/code_map.md` lists every file, and where a
@@ -46,7 +47,6 @@ comments (2026-12-16)".
 | 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
-| 3b | `python changes.py` | `fec/changes.py` | the cleaned file, the one on `main` (`git show`), `data/rules/identity_rules.csv` today and on `main` (each side's held filings by its own `hold` rows) | `data/reports/changes.csv`, `changes_summary.csv`; exit 1 while a join or split of an earlier donor key has no reviewed row. The whole stage is one module (2026-12-16) |
 | 4 | `python loader.py --reset` | `fec/loader.py` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 **The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
@@ -56,10 +56,9 @@ keys, inserts, checks the totals and commits. A value the database needs in anot
 display capitals (`display_case.get_display_case`, at insert), with its reason in `docs/decisions.md`, "Loader".
 
 `fec/cleaning/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
-(`fec/shared/common.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
+(`fec/shared/filing_columns.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
-`contributor_name` are working columns inside `clean.py` only (branch 34); a report or `changes.py` that shows a name writes it from the two name boxes
-(`common.show_names`), and `geocode.py` and `changes.py` know a held filing by its key (`keys.find_held_keys`, from
+`contributor_name` are working columns inside `clean.py` only (branch 34); `geocode.py` knows a held filing by its key (`keys.find_held_keys`, from
 the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
@@ -88,12 +87,12 @@ One style (2026-12-16, branch 22): a step that changes the frame in place return
 frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
 None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error of the
 model, a failed database connection; an answer of the model in another format only skips its batch, with a
-warning), and `fec/shared/common.py` stops itself on a missing column,
+warning), and `fec/shared/` stops itself on a missing column,
 word list or required setting, a word filed twice in one list, and a file another program holds open; `clean.py`
 also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
-is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/shared/common.py`) picks the rows of one action.
+is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/shared/rules.py`) picks the rows of one action.
 
 Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/shared/paths.py`, named for what the
 file holds (`paths.RAW_FILINGS`, `paths.CLEANED_FILINGS`, `paths.NAME_FORMS_REPORT`). The project's own code is
@@ -111,9 +110,9 @@ first, then `main` and the functions in the order the run calls them, each priva
   passes it, so the full run and the byte comparison below stay required. After a change whose differences were
   read and accepted (a rules edit included), rewrite the accepted output with
   `python tests/fixtures/build_golden.py --expected`.
-- `tests/test_matching.py`, `test_cleaning.py`, `test_pull.py`, `test_changes.py` and `test_geocode_and_load.py` hold one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
-  join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row, the stop of
-  `changes.py`, the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (889 on 2026-12-19, 78
+- `tests/test_matching.py`, `test_cleaning.py`, `test_pull.py` and `test_geocode_and_load.py` hold one short test per hard rule the sample may not hold (2026-12-16, branch 36): no
+  join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row,
+  the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (889 on 2026-12-19, 78
   tests): the quality gates, `categorize.py` and what the reports say have no test (that they are written has one); the loader's empty values, the Nominatim
   house check, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
   JR beside SR guard since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
@@ -123,7 +122,7 @@ first, then `main` and the functions in the order the run calls them, each priva
   measured donors, and the change that makes it hold takes the mark off.
 - Run steps 2 and 3 and compare `data/output/contributions_cleaned.csv` with the one on `main`. Every difference
   must be explained to the owner before a merge. Unexplained differences mean the change is not done.
-  `python changes.py` writes that comparison (`data/reports/changes.csv`), one row per donor and column. GitHub's
+  GitHub's
   job `full-run` runs steps 2 and 3 (`geocode.py --cache-only`) and fails when the committed output differs; the
   job `load` loads the committed output into an empty PostgreSQL 18.
 - For the loader, compare the database content by what each row names (donor key, address, company name), not by
@@ -176,7 +175,7 @@ updated. This file keeps only what holds today.
 
 ## Word lists, in short
 
-Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `get_words()`, `get_ordered_words()`, `get_word_map()` or `get_word_rows()` of `fec/shared/common.py`. A list name
+Every word list is a list of `data/config/words.csv` (columns list, word, means, note; 2026-12-16), read with `get_words()`, `get_ordered_words()`, `get_word_map()` or `get_word_rows()` of `fec/shared/word_lists.py`. A list name
 the file lacks stops the run. A word of `missing_values` is written in no other list (a test checks it; a reader
 that needs those words reads `MISSING_VALUES` beside its own list). Lists that look alike are
 kept apart for a measured reason (GARTNER once became no employer when two were merged): read the word-list
@@ -204,7 +203,7 @@ the JR/SR and separation checks (`check_donors`), `donor_names.py` shows one nam
 (`name_donors`, the reviewed `donor_name` rows included).
 
 Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`rank_proof` in
-`fec/matching/proof.py`, the one definition matching and the proposals read, and `changes.py` through `share_proof`); the same name in one state, however rare, never joins. That split 262 donors (666
+`fec/matching/proof.py`, the one definition matching and the proposals read); the same name in one state, however rare, never joins. That split 262 donors (666
 filings, $7.29M took a new key). The candidate pairs filed in one state without proof are in
 `data/reports/identity_proposals.csv` (`no_shared_proof`), most money first, with the distance between the homes;
 a `merge_keys` row joins a pair. The kind is the reason the matcher left the two profiles apart (2026-12-16, branch
@@ -228,7 +227,7 @@ Since 2026-12-16 a candidate pair joins on proof and the guards alone, with no s
 a shared street, ZIP5 or employer joins it unless two different middle names (two different initials too, but not
 an initial of the other's name; since 2026-12-20 a one-letter slip is two names too), a JR beside a SR, or a `separate` row stops it. The Census name tables, the name rarity and the occupation
 category went out of matching; the score had only kept proven pairs apart. 22 groups joined (45 earlier keys, 329
-filings, $1.01M), 0 split; they wait in `changes.py` for a reviewed row each. A first name is read alone: a short
+filings, $1.01M), 0 split. A first name is read alone: a short
 form joins its full name through a `nicknames` row of `words.csv` (TIM, TIMOTHY; JON names JOHN or JONATHAN) or a
 `first_name_spellings` row, and by nothing else (2026-12-19): no letter distance and no shared start, so ERIC and ERICA,
 or a slip such as JEFREY, stay two donors until a reviewed row joins them (a `merge_keys` row with its FEC link), never

@@ -2,15 +2,17 @@
 
 import re
 
-from fec.shared import common
+from fec.shared import word_lists
 
 DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
-ORDINAL_RE = re.compile(r"^(\d+)(" + common.ORDINAL_ENDING + r")$")
-CASED_PREFIX_RE = re.compile("(" + "|".join(common.get_ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
-APOSTROPHE_PREFIX_RE = re.compile(r"^(" + "|".join(common.get_ordered_words("apostrophe_name_prefixes")) + r")'([a-z])")
-SPELLINGS = common.get_word_map("display_names")
-SMALL_WORDS = common.get_words("name_small_words")
-ACRONYMS = common.get_words("name_acronyms")
+ORDINAL_RE = re.compile(r"^(\d+)(" + word_lists.ORDINAL_ENDING + r")$")
+CASED_PREFIX_RE = re.compile("(" + "|".join(word_lists.get_ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
+APOSTROPHE_PREFIX_RE = re.compile(
+    r"^(" + "|".join(word_lists.get_ordered_words("apostrophe_name_prefixes")) + r")'([a-z])"
+)
+SPELLINGS = word_lists.get_word_map("display_names")
+SMALL_WORDS = word_lists.get_words("name_small_words")
+ACRONYMS = word_lists.get_words("name_acronyms")
 # The text columns people read, by table.
 CASED_COLUMNS = {
     "donors": ("first_name", "last_name"),

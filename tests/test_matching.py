@@ -5,14 +5,14 @@ import pytest
 
 from fec.cleaning import reports
 from fec.matching import donor_names, joins, keys, proof
-from fec.shared import common, gates
+from fec.shared import filing_columns, gates
 from tests import filings, rule_rows
 
 
 # Return each filing's donor key and identity status.
 def _keys(rows, *identity_rows):
     df = joins.identify_donors(pd.DataFrame(rows), rule_rows.identity_rules(*identity_rows), {})[0]
-    return common.map_donor_keys(df), dict(zip(df["sub_id"], df["identity_status"], strict=True))
+    return filing_columns.map_donor_keys(df), dict(zip(df["sub_id"], df["identity_status"], strict=True))
 
 
 # Return the kinds of the identity proposals of these rows.
@@ -229,10 +229,10 @@ def test_reviewed_split_preserves_both_donors_and_their_keys(first, other, state
     identity = rule_rows.identity_rules(separate)
     split, _ = joins.identify_donors(pd.DataFrame(rows), identity, dict.fromkeys("123", "original"))
     assert split["identity_status"].eq("confirmed").all()
-    assigned = common.map_donor_keys(split)
+    assigned = filing_columns.map_donor_keys(split)
     assert assigned["1"] == assigned["2"] == "original" != assigned["3"]
     repeated, _ = joins.identify_donors(pd.DataFrame(rows[::-1]), identity, assigned)
-    assert common.map_donor_keys(repeated) == assigned
+    assert filing_columns.map_donor_keys(repeated) == assigned
 
 
 def test_a_held_filing_counts_toward_nobody():

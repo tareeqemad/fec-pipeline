@@ -1,1 +1,1 @@
-"""Shared by every stage: files, text, rules, gates, map points."""
+"""Shared by every stage: files, words, rules, gates, map points."""

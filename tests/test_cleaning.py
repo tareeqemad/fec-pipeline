@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from fec.cleaning import addresses, companies, work
-from fec.shared import common, gates
+from fec.shared import files, gates, rules
 from tests import filings, rule_rows
 
 
@@ -53,10 +53,10 @@ def test_a_zip_with_letters_is_no_zip_and_no_proof():
 
 def test_two_rules_of_one_donor_that_differ_stop_the_run_and_never_overwrite():
     donor_of = {"1": "a", "2": "a", "3": "b"}
-    same = common.map_rules_to_donors([("1", "ACME"), ("2", "ACME"), ("3", "ZINC")], donor_of, "test")
+    same = rules.map_rules_to_donors([("1", "ACME"), ("2", "ACME"), ("3", "ZINC")], donor_of, "test")
     assert same == {"a": "ACME", "b": "ZINC"}
     with pytest.raises(ValueError, match="'ACME', and 'ZINC' at filing 2"):
-        common.map_rules_to_donors([("1", "ACME"), ("2", "ZINC")], donor_of, "test")
+        rules.map_rules_to_donors([("1", "ACME"), ("2", "ZINC")], donor_of, "test")
 
 
 def test_a_retired_filing_takes_the_reviewed_company_then_its_own_then_the_last_earlier():
@@ -80,8 +80,8 @@ def test_a_retired_filing_takes_the_reviewed_company_then_its_own_then_the_last_
 
 def test_a_write_that_fails_leaves_the_file_as_it_was_and_no_temporary_file(tmp_path):
     path = tmp_path / "file.json"
-    common.write_json_atomic(path, {"a": 1})
+    files.write_json_atomic(path, {"a": 1})
     with pytest.raises(TypeError):
-        common.write_json_atomic(path, {"a": object()})
+        files.write_json_atomic(path, {"a": object()})
     assert path.read_text(encoding="utf-8") == '{"a": 1}'
     assert [each.name for each in tmp_path.iterdir()] == ["file.json"]

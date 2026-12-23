@@ -7,13 +7,13 @@ from dataclasses import dataclass
 import pandas as pd
 
 from fec.cleaning import addresses
-from fec.shared import common
+from fec.shared import filing_columns, rules, text_tools, word_lists
 
 logger = logging.getLogger(__name__)
 
 _LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
-_PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(common.get_ordered_words("web_endings")) + r")\b)")
-_ADDRESS_TRUST = common.get_word_map("address_trust")
+_PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(word_lists.get_ordered_words("web_endings")) + r")\b)")
+_ADDRESS_TRUST = word_lists.get_word_map("address_trust")
 
 
 # The reviewed company names of employer_rules.csv, as build_company_names reads them.
@@ -34,7 +34,7 @@ def build_company_names(rows: list[dict]) -> CompanyNames:
     aliases = _build_aliases(synonyms)
     apart_for_everyone, apart_for_one_donor = _read_apart_rows(rows)
     _check_apart_rows(aliases, apart_for_everyone)
-    renames = [row for row in common.select_action_rows(rows, "rename") if not row["anchor_sub_id"]]
+    renames = [row for row in rules.select_action_rows(rows, "rename") if not row["anchor_sub_id"]]
     rename_keys = {get_employer_key(row[cell]) for row in renames for cell in ("variant", "canonical")}
     known_keys = set(aliases) | {key for _anchor, key, _name in donor_rows}
     known_keys |= {get_employer_key(name) for _anchor, _key, name in donor_rows}
@@ -94,7 +94,7 @@ def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
 # Read the apart rows of employer_rules.csv.
 def _read_apart_rows(rows: list[dict]) -> tuple[set[frozenset[str]], list[tuple[str, frozenset[str]]]]:
     for_everyone, for_one_donor = set(), []
-    for row in common.select_action_rows(rows, "apart"):
+    for row in rules.select_action_rows(rows, "apart"):
         pair = frozenset((get_employer_key(row["variant"]), get_employer_key(row["canonical"])))
         if len(pair) != 2:
             raise ValueError(f"{row['where']}: an apart row needs two different names")
@@ -131,7 +131,7 @@ def are_kept_apart(name: str, other: str, apart: frozenset) -> bool:
 def apply_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series:
     donor_rows = _find_donor_rows(df, company_names)
     text = df["_company"].where(df["_company"].ne(""), df["_employer_text"])
-    has_row = df["donor_key"].isin({donor for donor, _ in donor_rows}) & common.find_confirmed_people(df)
+    has_row = df["donor_key"].isin({donor for donor, _ in donor_rows}) & filing_columns.find_confirmed_people(df)
     company = df["_company"].copy()
     for row in df.index[has_row & text.ne("")]:
         key = get_employer_key(text[row])
@@ -163,7 +163,7 @@ def _find_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> dict:
 
 # Map each confirmed person's filing to its donor key.
 def map_anchors_to_donors(df: pd.DataFrame) -> dict[str, str]:
-    return common.map_donor_keys(df[common.find_confirmed_people(df)])
+    return filing_columns.map_donor_keys(df[filing_columns.find_confirmed_people(df)])
 
 
 # Stop on donor rows that contradict other rows.
@@ -208,8 +208,10 @@ def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames,
         )
         for row in published.itertuples()
     ]
-    address = pd.DataFrame(places, columns=list(common.ADDRESS_TABLE_COLUMNS), index=published.index)
-    coordinates = published[["employer_latitude", "employer_longitude"]].set_axis(list(common.POINT_COLUMNS), axis=1)
+    address = pd.DataFrame(places, columns=list(filing_columns.ADDRESS_TABLE_COLUMNS), index=published.index)
+    coordinates = published[["employer_latitude", "employer_longitude"]].set_axis(
+        list(filing_columns.POINT_COLUMNS), axis=1
+    )
     return pd.concat([published[["employer_name"]], address, coordinates], axis=1)
 
 
@@ -228,7 +230,7 @@ def _rename_offices(locations: pd.DataFrame, company_names: CompanyNames) -> pd.
 
 # Mark the offices with a street or a city.
 def _has_office_place(offices: pd.DataFrame) -> pd.Series:
-    street, city = common.strip_text(offices["employer_address"]), common.strip_text(offices["employer_city"])
+    street, city = text_tools.strip_text(offices["employer_address"]), text_tools.strip_text(offices["employer_city"])
     return street.ne("") | city.ne("")
 
 

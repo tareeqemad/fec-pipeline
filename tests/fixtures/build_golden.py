@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from fec import clean
 from fec.matching import keys
-from fec.shared import common, paths, rules
+from fec.shared import files, filing_columns, paths, rules
 
 FIXTURES = Path(__file__).resolve().parent
 SAMPLE_RAW = FIXTURES / "golden_raw.csv"
@@ -66,9 +66,9 @@ def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) 
 
 # Write the raw rows and cached keys of chosen donors.
 def pick_sample() -> None:
-    raw = common.read_pipeline_csv(paths.RAW_FILINGS)
-    cleaned = common.read_pipeline_csv(paths.CLEANED_FILINGS)
-    key_cache = common.read_text_csv(paths.DONOR_KEYS_CACHE)
+    raw = files.read_pipeline_csv(paths.RAW_FILINGS)
+    cleaned = files.read_pipeline_csv(paths.CLEANED_FILINGS)
+    key_cache = files.read_text_csv(paths.DONOR_KEYS_CACHE)
     rule_rows = rules.read_rule_files()
     named = {sub_id for _, sub_id in rules.find_named_filings(rule_rows)}
     filings_per_donor = cleaned["donor_key"].value_counts()
@@ -92,13 +92,13 @@ def pick_sample() -> None:
 
 # Return the sampled raw filings and their earlier keys.
 def read_sample() -> tuple[pd.DataFrame, dict]:
-    return common.read_pipeline_csv(SAMPLE_RAW), common.map_donor_keys(common.read_text_csv(SAMPLE_KEYS))
+    return files.read_pipeline_csv(SAMPLE_RAW), filing_columns.map_donor_keys(files.read_text_csv(SAMPLE_KEYS))
 
 
 # Run clean on these filings; return the written columns.
 def clean_sample(raw: pd.DataFrame, earlier_keys: dict) -> pd.DataFrame:
     resolved, _ = clean.clean_filings(raw, clean.read_rules(), earlier_keys)
-    return resolved[list(common.CLEANED_COLUMNS)].sort_values("sub_id").reset_index(drop=True)
+    return resolved[list(filing_columns.CLEANED_COLUMNS)].sort_values("sub_id").reset_index(drop=True)
 
 
 # Run clean on the sample with its earlier donor keys.
@@ -111,12 +111,12 @@ def as_text(df: pd.DataFrame) -> pd.DataFrame:
     buffer = io.StringIO()
     df.to_csv(buffer, index=False)
     buffer.seek(0)
-    return common.read_text_csv(buffer)
+    return files.read_text_csv(buffer)
 
 
 # Return the accepted output of the sample, as text.
 def read_expected() -> pd.DataFrame:
-    return common.read_text_csv(EXPECTED)
+    return files.read_text_csv(EXPECTED)
 
 
 # Pick the sample when asked, then write the expected output.

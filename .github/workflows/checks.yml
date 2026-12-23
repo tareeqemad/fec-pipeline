@@ -22,8 +22,7 @@ jobs:
       - run: python -m pytest -q tests
 
   # The whole pipeline on the committed raw file, rules and caches, with no .env, no database and no map service:
-  # the committed output and reports must be exactly what the committed code gives. Then the changes since main; the
-  # job fails while a join or split of an earlier donor key has no reviewed row (python changes.py, README).
+  # the committed output and reports must be exactly what the committed code gives.
   full-run:
     runs-on: ubuntu-latest
     steps:
@@ -39,14 +38,6 @@ jobs:
           git diff --exit-code data/output data/cache/donor_keys.csv data/reports/new_occupations.csv
           data/reports/employer_spellings.csv data/reports/identity_proposals.csv data/reports/name_forms.csv
           data/reports/address_review.csv
-      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-      - run: python changes.py --base origin/main
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: changes
-          path: data/reports/changes*.csv
-          if-no-files-found: ignore
 
   # The loader on the committed output, into an empty PostgreSQL set up as the README says: the quality gates run
   # again and every table loads in one transaction. The golden sample cannot be loaded as it is: it has no

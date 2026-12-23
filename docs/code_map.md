@@ -22,11 +22,15 @@ fec/
   clean.py           raw file to the cleaned files, the key cache and four reports
   categorize.py      new occupations to proposed rows
   geocode.py         the lookup loop, the cache entries, the points on filings and offices
-  changes.py         what changed against main
   loader.py          input checks, connection, one transaction, totals, grants
   shared/
     paths.py         every file and folder
-    common.py        log, settings, files, text, words, columns
+    runs.py          log, settings of .env, input checks
+    files.py         reading and writing CSV and JSON
+    text_tools.py    small text helpers
+    word_lists.py    the lists of words.csv, legal forms, states
+    filing_columns.py  the columns of the cleaned files
+    committee_list.py  the committees of committees.csv
     rules.py         the five rule files: their columns, their actions, reading them
     receipts.py      which receipts are contributions, and the earmark of each
     gates.py         the quality gates of the cleaned filings
@@ -63,7 +67,6 @@ In a file: constants, then `main` if it has one, then the functions in the order
 | `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv`, the geocode cache | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv` |
 | `categorize.py` | `new_occupations.csv`, `occupations.csv`, the Claude API | rows of `occupations.csv` |
 | `geocode.py` | the two cleaned files, the geocode cache, `address_rules.csv`, `identity_rules.csv`, the map services (none with `--cache-only`) | the map points in the two cleaned files, the geocode cache, `address_review.csv` |
-| `changes.py` | the cleaned file and `identity_rules.csv`, today's and those of `main` | `changes.csv`, `changes_summary.csv` |
 | `loader.py --reset` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt in one transaction |
 
 ## Working columns
@@ -90,7 +93,7 @@ They live in memory and are never saved.
 | Add a word to a word list | A row of `data/config/words.csv` |
 | Add a committee to pull | A row of `data/reference/committees.csv`, then `python pull.py <id> --period <year>` |
 | Add a two-year period | Nothing in code: `--period` takes it |
-| Add a column to the cleaned file and the database | `common.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`EMPLOYMENT_COLUMNS`, `CONTRIBUTION_COLUMNS` or its `_build_` function), then `python tests/fixtures/build_golden.py --expected` |
+| Add a column to the cleaned file and the database | `filing_columns.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`EMPLOYMENT_COLUMNS`, `CONTRIBUTION_COLUMNS` or its `_build_` function), then `python tests/fixtures/build_golden.py --expected` |
 | Add a kind of reviewed row | Its action in `rules.RULE_FILES`, and the step that applies it |
 | Add a report | Its path in `paths.py`, and one entry in `reports.write_reports` |
 | Add a quality gate | One entry of `gates.CHECKS` |
@@ -107,5 +110,4 @@ A command stops one way: `logger.error`, then `raise SystemExit(1)`.
 | `clean.py` | a missing raw file, a bad rule row, a rule row naming a sub_id that is not filed, a broken check, a failed quality gate (the old files stay) |
 | `categorize.py` | a missing `new_occupations.csv`, a bad rule row, an API error |
 | `geocode.py` | a missing cleaned file, a bad rule row; a map service that is down only leaves addresses for the next run |
-| `changes.py` | a bad rule row, a base it cannot read, a join or split of an earlier donor key with no reviewed row |
 | `loader.py` | input that is missing or breaks a gate, a failed connection; an error inside the transaction rolls everything back |

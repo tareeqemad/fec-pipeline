@@ -8,7 +8,7 @@ from functools import cache
 import requests
 
 from fec.cleaning import addresses
-from fec.shared import common, map_points
+from fec.shared import map_points, runs, word_lists
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"
@@ -21,11 +21,11 @@ CENSUS_RETRY_SECONDS = 1.0
 TIMEOUT = 10
 RETRIES = 2
 
-_AREA_TYPES = common.get_words("nominatim_area_types")
-_AREA_CATEGORIES = common.get_words("nominatim_area_categories")
-_PLACE_CATEGORIES = common.get_words("nominatim_place_categories")
-_HOUSE_TYPES = common.get_words("nominatim_house_types")
-_HOUSE_ADDRESS_TYPES = common.get_words("nominatim_house_address_types")
+_AREA_TYPES = word_lists.get_words("nominatim_area_types")
+_AREA_CATEGORIES = word_lists.get_words("nominatim_area_categories")
+_PLACE_CATEGORIES = word_lists.get_words("nominatim_place_categories")
+_HOUSE_TYPES = word_lists.get_words("nominatim_house_types")
+_HOUSE_ADDRESS_TYPES = word_lists.get_words("nominatim_house_address_types")
 _last_nominatim_request = float("-inf")
 
 
@@ -113,7 +113,7 @@ def ask_nominatim(key: str) -> dict | None:
         "format": "jsonv2",
         "limit": 1,
         "addressdetails": 1,
-        "countrycodes": f"us,{state.lower()}" if state in common.US_TERRITORIES else "us",
+        "countrycodes": f"us,{state.lower()}" if state in word_lists.US_TERRITORIES else "us",
     }
     url, user_agent, delay = read_nominatim_settings()
     wait = delay - (time.monotonic() - _last_nominatim_request)
@@ -134,11 +134,11 @@ def ask_nominatim(key: str) -> dict | None:
 # Return the Nominatim URL, user agent and wait, read once.
 @cache
 def read_nominatim_settings() -> tuple[str, str, float]:
-    url = common.get_env("NOMINATIM_URL", NOMINATIM_URL)
+    url = runs.get_env("NOMINATIM_URL", NOMINATIM_URL)
     public = "nominatim.openstreetmap.org" in url
     least = PUBLIC_NOMINATIM_WAIT if public else OWN_NOMINATIM_WAIT
-    delay = max(least, float(common.get_env("NOMINATIM_DELAY_SECONDS", least)))
-    return url, common.get_env("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT), delay
+    delay = max(least, float(runs.get_env("NOMINATIM_DELAY_SECONDS", least)))
+    return url, runs.get_env("NOMINATIM_USER_AGENT", NOMINATIM_USER_AGENT), delay
 
 
 # Return the point of a Nominatim answer, or None.

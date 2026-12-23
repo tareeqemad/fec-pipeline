@@ -10,18 +10,18 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning import companies
-from fec.shared import common
+from fec.shared import rules, text_tools, word_lists
 
 # FEC entity codes; a candidate (CAN) giving is a person.
-_FEC_ENTITY_TYPES = common.get_word_map("fec_entity_types")
+_FEC_ENTITY_TYPES = word_lists.get_word_map("fec_entity_types")
 # Keep campaign phrases such as ROB FOR PA intact.
-_FOR_STATE_RE = re.compile(r"\bFOR (?:" + "|".join(sorted(common.US_STATES)) + r")$")
+_FOR_STATE_RE = re.compile(r"\bFOR (?:" + "|".join(sorted(word_lists.US_STATES)) + r")$")
 _COMMITTEE_TAIL_RE = re.compile(r",\s+[A-Z][A-Z.\s]{0,30}$")
-_TITLES = common.get_words("name_titles")
-_ENDINGS = common.get_words("name_endings")
-_ENDINGS_AFTER_A_COMMA = common.get_words("endings_after_a_comma")
-_TITLE_PERIOD_RE = re.compile(r"\b([A-Z]|" + "|".join(sorted(common.get_words("committee_title_periods"))) + r")\.")
-_ONLY_A_TITLE = common.get_words("pure_title")
+_TITLES = word_lists.get_words("name_titles")
+_ENDINGS = word_lists.get_words("name_endings")
+_ENDINGS_AFTER_A_COMMA = word_lists.get_words("endings_after_a_comma")
+_TITLE_PERIOD_RE = re.compile(r"\b([A-Z]|" + "|".join(sorted(word_lists.get_words("committee_title_periods"))) + r")\.")
+_ONLY_A_TITLE = word_lists.get_words("pure_title")
 _NAME_COLUMNS = ("contributor_name", "contributor_first_name", "contributor_last_name")
 
 
@@ -42,7 +42,7 @@ class NameRules:
 # Read the name_fix rows.
 def build_name_rules(rows: list[dict]) -> NameRules:
     name_rules = NameRules()
-    for row in common.select_action_rows(rows, "name_fix"):
+    for row in rules.select_action_rows(rows, "name_fix"):
         if bool(row["sub_id"]) == bool(row["name_a"]):
             raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
         found, key = (name_rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (name_rules.by_name, row["name_a"])
@@ -53,7 +53,7 @@ def build_name_rules(rows: list[dict]) -> NameRules:
 # Write each filing's name, name boxes and entity type.
 def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: companies.CompanyNames) -> None:
     filed_types = df["fec_entity_type"].map(_FEC_ENTITY_TYPES)
-    boxes = (common.uppercase_series(df[column]) for column in _NAME_COLUMNS)
+    boxes = (text_tools.uppercase_series(df[column]) for column in _NAME_COLUMNS)
     read = []
     for sub_id, filed_type, *filed in zip(df["sub_id"], filed_types, *boxes, strict=True):
         name, first, last = _read_name_boxes(*filed, filed_type)
@@ -162,4 +162,4 @@ def _shorten_committee_name(name: str) -> str:
 def _name_business(name: str, kind: str, company_names: companies.CompanyNames) -> str:
     if kind == "ORGANIZATION":
         return companies.get_employer_spelling(name, company_names)
-    return name if _FOR_STATE_RE.search(name) else common.LEGAL_SUFFIX_RE.sub("", name).strip()
+    return name if _FOR_STATE_RE.search(name) else word_lists.LEGAL_SUFFIX_RE.sub("", name).strip()

@@ -8,18 +8,18 @@ import numpy as np
 import pandas as pd
 
 from fec.cleaning import companies
-from fec.shared import common
+from fec.shared import filing_columns, rules, text_tools, word_lists
 
-_EMPLOYER_STATUS_OF = {word: value for word, value in common.get_word_map("status_words").items() if value}
+_EMPLOYER_STATUS_OF = {word: value for word, value in word_lists.get_word_map("status_words").items() if value}
 # Replaced in file order, before any other entity is dropped.
-_HTML_ENTITIES = common.get_word_map("html_entities")
+_HTML_ENTITIES = word_lists.get_word_map("html_entities")
 # A web form's unchosen menu left before the text.
-_FORM_MENU_PREFIXES = common.get_ordered_words("form_menu_prefixes")
-_STATUS_OF_LETTERS = {common.keep_letters(status): status for status in common.STATUS_WORDS}
+_FORM_MENU_PREFIXES = word_lists.get_ordered_words("form_menu_prefixes")
+_STATUS_OF_LETTERS = {text_tools.keep_letters(status): status for status in word_lists.STATUS_WORDS}
 # A box text this short or shorter names nothing.
 _LONGEST_EMPTY_TEXT = 2
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
-_NON_JOB_VALUES = common.STATUS_WORDS | {""}
+_NON_JOB_VALUES = word_lists.STATUS_WORDS | {""}
 
 
 # The rows of occupations.csv, by text.
@@ -54,7 +54,7 @@ def build_occupations(rows: list[dict]) -> Occupations:
         if row["text"] != tidy_box_text(row["text"]):
             raise ValueError(f"{row['where']} names {row['text']!r}, which no filed box keeps once tidied")
     readings = {
-        row["text"]: ("" if row["occupation"] == common.CLEAR else row["occupation"])
+        row["text"]: ("" if row["occupation"] == rules.CLEAR else row["occupation"])
         for row in rows
         if row["occupation"]
     }
@@ -87,7 +87,7 @@ def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> Non
     sub_ids = df["sub_id"]
     for column in _FILED_BOXES:
         cells = corrections.loc[corrections[column].ne(""), column]
-        cells = cells.where(cells.str.upper().ne(common.CLEAR), pd.NA)
+        cells = cells.where(cells.str.upper().ne(rules.CLEAR), pd.NA)
         found = sub_ids[sub_ids.isin(cells.index)]
         df.loc[found.index, column] = found.map(cells)
 
@@ -102,7 +102,10 @@ def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.S
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     employers = people["contributor_employer"].map(tidy_box_text)
     occupations = people["contributor_occupation"].map(tidy_box_text)
-    first, last = common.fill_text(people["contributor_first_name"]), common.fill_text(people["contributor_last_name"])
+    first, last = (
+        text_tools.fill_text(people["contributor_first_name"]),
+        text_tools.fill_text(people["contributor_last_name"]),
+    )
     filed = list(zip(employers, occupations, first, last, strict=True))
     read = {boxes: read_filing_work(*boxes, work_rules) for boxes in set(filed)}
     columns = ["_company", "contributor_occupation", "occupation_category", "_work_status"]
@@ -127,7 +130,7 @@ def tidy_box_text(text: object) -> str:
         tidy = tidy.removeprefix(prefix).strip()
     tidy = re.sub(r"[.,;:/\\]+\s*$", "", tidy)
     tidy = " ".join(tidy.split())
-    return "" if tidy in common.MISSING_VALUES or tidy.replace(".", "") in common.MISSING_VALUES else tidy
+    return "" if tidy in word_lists.MISSING_VALUES or tidy.replace(".", "") in word_lists.MISSING_VALUES else tidy
 
 
 # Return one filing's company, occupation, category and status.
@@ -172,10 +175,10 @@ def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxRe
         job = occupations.readings.get(text, "" if company else text)
         category = occupations.categories.get(text, "")
         status = occupations.statuses.get(text) or next(
-            (each for each in (job, category) if each in common.STATUS_WORDS), ""
+            (each for each in (job, category) if each in word_lists.STATUS_WORDS), ""
         )
         return BoxReading(company, job, status, category)
-    status = _STATUS_OF_LETTERS.get(common.keep_letters(text))
+    status = _STATUS_OF_LETTERS.get(text_tools.keep_letters(text))
     if status is None:
         return None
     status = occupations.statuses.get(status, status)
@@ -186,12 +189,12 @@ def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxRe
 def _names_the_filer(text: str, first: str, last: str) -> bool:
     given = _get_full_words(first)
     own = given | _get_full_words(last)
-    return bool(given) and _get_full_words(text) == own and not common.LEGAL_SUFFIX_RE.search(text)
+    return bool(given) and _get_full_words(text) == own and not word_lists.LEGAL_SUFFIX_RE.search(text)
 
 
 # Return the words of a name, without initials.
 def _get_full_words(text: str) -> frozenset[str]:
-    return frozenset(word for word in common.NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
+    return frozenset(word for word in text_tools.NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
 
 
 # Rank: retired, any other status without work, self-employed.
@@ -220,7 +223,7 @@ def find_previous_employers(
     people = df["entity_type"].eq("INDIVIDUAL")
     own = company.where(people & status.ne("not_employed"), "")
     earlier = _find_earlier_company(df[people], own[people]).reindex(df.index, fill_value="")
-    donor_of = common.map_donor_keys(df)
+    donor_of = filing_columns.map_donor_keys(df)
     reviewed = df["donor_key"].map(_map_reviewed_employers(reviewed_rows, donor_of, work_rules))
     of_donor = reviewed.fillna(own.where(own.ne(""), earlier))
     confirmed = df["identity_status"].eq("confirmed")
@@ -241,6 +244,6 @@ def _map_reviewed_employers(reviewed_rows: tuple[dict, ...], donors: dict, work_
     reviewed = []
     for row in reviewed_rows:
         text = tidy_box_text(row["previous_employer"])
-        company = "" if text == common.CLEAR else read_box(text, True, work_rules).company
+        company = "" if text == rules.CLEAR else read_box(text, True, work_rules).company
         reviewed.append((row["sub_id"], company))
-    return common.map_rules_to_donors(reviewed, donors, "previous employer")
+    return rules.map_rules_to_donors(reviewed, donors, "previous employer")

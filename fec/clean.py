@@ -11,17 +11,17 @@ import pandas as pd
 
 from fec.cleaning import addresses, companies, names, reports, work
 from fec.matching import donor_names, filed_names, joins, keys
-from fec.shared import common, gates, paths, receipts, rules
+from fec.shared import committee_list, files, filing_columns, gates, paths, receipts, rules, runs, text_tools
 
 logger = logging.getLogger(__name__)
 
 
 # Clean the raw filings, check them, save and report.
 def main() -> None:
-    common.set_up_logging()
+    runs.set_up_logging()
     start = time.perf_counter()
     raw = _read_raw_filings()
-    with common.stop_on_value_error():
+    with runs.stop_on_value_error():
         reviewed_rules = read_rules()
         _stop_on_issues(rules.find_unmatched_rules(raw, reviewed_rules.named_filings))
         output, left_apart = clean_filings(raw, reviewed_rules, _read_earlier_keys())
@@ -34,7 +34,7 @@ def main() -> None:
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(paths.CLEANED_FILINGS, paths.PROJECT_ROOT))
     logger.info("Reports: %s", os.path.relpath(paths.REPORTS_DIR, paths.PROJECT_ROOT))
-    logger.info("Completed in %s. Next: python geocode.py", common.get_elapsed_text(start))
+    logger.info("Completed in %s. Next: python geocode.py", runs.get_elapsed_text(start))
 
 
 # Read contributions.csv; stop when it is missing.
@@ -42,7 +42,7 @@ def _read_raw_filings() -> pd.DataFrame:
     if not paths.RAW_FILINGS.exists():
         logger.error("%s is missing: run python pull.py first.", paths.RAW_FILINGS)
         raise SystemExit(1)
-    raw = common.read_pipeline_csv(paths.RAW_FILINGS)
+    raw = files.read_pipeline_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     return raw
 
@@ -71,8 +71,8 @@ def read_rules() -> Rules:
     return Rules(
         identity=keys.build_identity_rules(identity_rows),
         name_fixes=names.build_name_rules(identity_rows),
-        address_fixes=addresses.build_address_fixes(common.select_action_rows(address_rows, "fix")),
-        abroad_filings=frozenset(row["match_sub_id"] for row in common.select_action_rows(address_rows, "foreign")),
+        address_fixes=addresses.build_address_fixes(rules.select_action_rows(address_rows, "fix")),
+        abroad_filings=frozenset(row["match_sub_id"] for row in rules.select_action_rows(address_rows, "foreign")),
         work_rules=work_rules,
         filing_corrections=work.build_filing_corrections(correction_rows),
         previous_employers=tuple(row for row in correction_rows if row["previous_employer"]),
@@ -114,11 +114,11 @@ def select_contributions(raw: pd.DataFrame) -> pd.DataFrame:
 
 # Read the suffix, date, committee name and earmark.
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    contributor_names = common.fill_text(df["contributor_name"])
+    contributor_names = text_tools.fill_text(df["contributor_name"])
     df["_generational_suffix"] = [filed_names.read_generation_suffix(name) for name in contributor_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
-    earmarks = [receipts.read_earmark(text)[0] for text in common.fill_text(df["fec_receipt_text"])]
+    df["recipient_committee"] = df["committee_id"].map(committee_list.map_committee_names()).fillna(df["committee_id"])
+    earmarks = [receipts.read_earmark(text)[0] for text in text_tools.fill_text(df["fec_receipt_text"])]
     df["earmarked_committee_id"] = pd.Series(earmarks, index=df.index, dtype="string").replace("", pd.NA)
     return df
 
@@ -136,7 +136,7 @@ def _align_donors(df: pd.DataFrame, reviewed_rules: Rules) -> None:
 def _read_earlier_keys() -> dict:
     if not paths.DONOR_KEYS_CACHE.exists():
         return {}
-    return common.map_donor_keys(common.read_text_csv(paths.DONOR_KEYS_CACHE))
+    return filing_columns.map_donor_keys(files.read_text_csv(paths.DONOR_KEYS_CACHE))
 
 
 # Stop before saving when a check fails.
@@ -151,11 +151,11 @@ def _stop_on_issues(issues: list[str]) -> None:
 
 # Save the filings, the company offices and the key cache.
 def _save_cleaned_files(output: pd.DataFrame, company_names: companies.CompanyNames) -> None:
-    locations = common.read_text_csv(paths.EMPLOYER_LOCATIONS)
-    named_companies = common.get_employer_names(output)
-    confirmed = common.find_confirmed_people(output)
-    common.write_csv_atomic(output[list(common.CLEANED_COLUMNS)], paths.CLEANED_FILINGS)
-    common.write_csv_atomic(
+    locations = files.read_text_csv(paths.EMPLOYER_LOCATIONS)
+    named_companies = filing_columns.get_employer_names(output)
+    confirmed = filing_columns.find_confirmed_people(output)
+    files.write_csv_atomic(output[list(filing_columns.CLEANED_COLUMNS)], paths.CLEANED_FILINGS)
+    files.write_csv_atomic(
         companies.clean_employer_offices(locations, company_names, named_companies), paths.CLEANED_OFFICES
     )
-    common.write_csv_atomic(output.loc[confirmed, ["sub_id", "donor_key"]], paths.DONOR_KEYS_CACHE)
+    files.write_csv_atomic(output.loc[confirmed, ["sub_id", "donor_key"]], paths.DONOR_KEYS_CACHE)
