@@ -115,15 +115,3 @@ def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""
-
-
-# Say whether two sides share a street, ZIP5 or employer.
-def share_proof(left: pd.DataFrame, right: pd.DataFrame) -> bool:
-    return rank_proof(collect_proof(left), collect_proof(right)) is not None
-
-
-# Return the proof of cleaned filings, previous employers included.
-def collect_proof(cleaned: pd.DataFrame) -> Proof:
-    employers = common.fill_text(cleaned["contributor_employer"])
-    columns = _build_proof_columns(cleaned, employers.where(employers.ne(""), cleaned["previous_employer"]))
-    return Proof(**{name: frozenset(columns[name]) - {""} for name in columns})

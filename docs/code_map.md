@@ -22,7 +22,6 @@ fec/
   clean.py           raw file to the cleaned files, the key cache and four reports
   categorize.py      new occupations to proposed rows
   geocode.py         the lookup loop, the cache entries, the points on filings and offices
-  changes.py         what changed against main
   loader.py          input checks, connection, one transaction, totals, grants
   shared/
     paths.py         every file and folder
@@ -63,7 +62,6 @@ In a file: constants, then `main` if it has one, then the functions in the order
 | `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv`, the geocode cache | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv` |
 | `categorize.py` | `new_occupations.csv`, `occupations.csv`, the Claude API | rows of `occupations.csv` |
 | `geocode.py` | the two cleaned files, the geocode cache, `address_rules.csv`, `identity_rules.csv`, the map services (none with `--cache-only`) | the map points in the two cleaned files, the geocode cache, `address_review.csv` |
-| `changes.py` | the cleaned file and `identity_rules.csv`, today's and those of `main` | `changes.csv`, `changes_summary.csv` |
 | `loader.py --reset` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt in one transaction |
 
 ## Working columns
@@ -107,5 +105,4 @@ A command stops one way: `logger.error`, then `raise SystemExit(1)`.
 | `clean.py` | a missing raw file, a bad rule row, a rule row naming a sub_id that is not filed, a broken check, a failed quality gate (the old files stay) |
 | `categorize.py` | a missing `new_occupations.csv`, a bad rule row, an API error |
 | `geocode.py` | a missing cleaned file, a bad rule row; a map service that is down only leaves addresses for the next run |
-| `changes.py` | a bad rule row, a base it cannot read, a join or split of an earlier donor key with no reviewed row |
 | `loader.py` | input that is missing or breaks a gate, a failed connection; an error inside the transaction rolls everything back |

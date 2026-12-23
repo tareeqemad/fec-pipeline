@@ -156,8 +156,3 @@ def are_places_kept_apart(places_a: set, places_b: set, identity_rules: Identity
         for a, b in product(places_a, places_b)
         for size in (1, 3, 4)
     )
-
-
-# Say whether a separate row keeps two sides apart.
-def are_filings_kept_apart(filings_a: pd.DataFrame, filings_b: pd.DataFrame, identity_rules: IdentityRules) -> bool:
-    return are_places_kept_apart(set(build_name_places(filings_a)), set(build_name_places(filings_b)), identity_rules)
