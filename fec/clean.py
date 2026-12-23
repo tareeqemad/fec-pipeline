@@ -25,11 +25,14 @@ def main() -> None:
         reviewed_rules = read_rules()
         _stop_on_issues(rules.find_unmatched_rules(raw, reviewed_rules.named_filings))
         output, left_apart = clean_filings(raw, reviewed_rules, _read_earlier_keys())
-    company_names, proposed_merges = reviewed_rules.work_rules.company_names, reviewed_rules.identity.proposed_merges
-    logger.info("[6/6] Checking data and saving")
+        logger.info("[6/6] Checking data and saving")
+        company_names = reviewed_rules.work_rules.company_names
+        offices = companies.clean_employer_offices(
+            files.read_text_csv(paths.EMPLOYER_LOCATIONS), company_names, filing_columns.get_employer_names(output)
+        )
     _stop_on_issues(gates.run_quality_gates(output))
-    _save_cleaned_files(output, company_names)
-    reports.write_reports(output, left_apart, raw, company_names, proposed_merges)
+    _save_cleaned_files(output, offices)
+    reports.write_reports(output, left_apart, raw, company_names, reviewed_rules.identity.proposed_merges)
     donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
     logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
     logger.info("Saved: %s", os.path.relpath(paths.CLEANED_FILINGS, paths.PROJECT_ROOT))
@@ -82,7 +85,7 @@ def read_rules() -> Rules:
 
 # Return the cleaned filings and the left_apart pairs.
 def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
-    df = _read_filings(select_contributions(raw))
+    df = _read_filings(raw.copy())
     logger.info("[1/6] Applying the reviewed filing corrections")
     work.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
@@ -96,20 +99,6 @@ def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) 
     _align_donors(df, reviewed_rules)
     work.resolve_employers(df, reviewed_rules.previous_employers, reviewed_rules.work_rules)
     return df, left_apart
-
-
-# Keep the contributions; log what the other receipts are.
-def select_contributions(raw: pd.DataFrame) -> pd.DataFrame:
-    kinds = receipts.name_kinds(raw)
-    left_out = raw[kinds.ne(receipts.CONTRIBUTION)]
-    totals = left_out.groupby(["committee_id", kinds.rename("kind")])["contribution_receipt_amount"].agg(
-        ["size", "sum"]
-    )
-    for (committee_id, kind), count, money in totals.itertuples(name=None):
-        logger.info(
-            "Not a contribution, left out: %s %s: %s filings, $%s", committee_id, kind, f"{count:,}", f"{money:,.2f}"
-        )
-    return raw[kinds.eq(receipts.CONTRIBUTION)].reset_index(drop=True)
 
 
 # Read the suffix, date, committee name and earmark.
@@ -150,12 +139,8 @@ def _stop_on_issues(issues: list[str]) -> None:
 
 
 # Save the filings, the company offices and the key cache.
-def _save_cleaned_files(output: pd.DataFrame, company_names: companies.CompanyNames) -> None:
-    locations = files.read_text_csv(paths.EMPLOYER_LOCATIONS)
-    named_companies = filing_columns.get_employer_names(output)
+def _save_cleaned_files(output: pd.DataFrame, offices: pd.DataFrame) -> None:
     confirmed = filing_columns.find_confirmed_people(output)
     files.write_csv_atomic(output[list(filing_columns.CLEANED_COLUMNS)], paths.CLEANED_FILINGS)
-    files.write_csv_atomic(
-        companies.clean_employer_offices(locations, company_names, named_companies), paths.CLEANED_OFFICES
-    )
+    files.write_csv_atomic(offices, paths.CLEANED_OFFICES)
     files.write_csv_atomic(output.loc[confirmed, ["sub_id", "donor_key"]], paths.DONOR_KEYS_CACHE)

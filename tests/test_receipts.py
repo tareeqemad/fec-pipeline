@@ -1,51 +1,9 @@
-"""Hard rules of which receipts are gifts, and to whom."""
+"""Hard rules of the campaign a gift is for."""
 
-import pandas as pd
 import pytest
 
-from fec import clean, pull
+from fec import pull
 from fec.shared import files, paths, receipts
-
-
-# Return one raw filing on this line of the form.
-def _receipt(line, memo_code="", memo_text="", text="", committee="C00797670"):
-    return {
-        "sub_id": f"{line}{memo_code}{memo_text}",
-        "committee_id": committee,
-        "contribution_receipt_amount": 10.0,
-        "fec_line_number": line,
-        "fec_memo_code": memo_code,
-        "fec_memo_text": memo_text,
-        "fec_receipt_text": text,
-    }
-
-
-@pytest.mark.parametrize(
-    ("receipt", "kind"),
-    [
-        (_receipt("11AI"), receipts.CONTRIBUTION),
-        (_receipt("11C", memo_code="X"), receipts.MEMO),
-        (_receipt("15", text="OFFSET TO PROCESSING FEE"), receipts.OFFSET),
-        (_receipt("16"), receipts.REFUND),
-        (_receipt("17", text="INTEREST"), receipts.OTHER_INCOME),
-        (_receipt("17", memo_text="NON-CONTRIBUTION ACCOUNT"), receipts.CONTRIBUTION),
-        (_receipt("17", memo_text="NON-CONTRIBUTION ACCOUNT - SEE REFUND, LINE 28A"), receipts.CONTRIBUTION),
-        (_receipt("17", memo_text="NON-CONTRIBUTION ACCOUNT: REFUND OF OVERPAYMENT"), receipts.OTHER_INCOME),
-        (_receipt("17", memo_code="X", memo_text="* NON-CONTRIBUTION ACCOUNT"), receipts.MEMO),
-    ],
-)
-def test_each_receipt_is_named_by_its_line_and_memo(receipt, kind):
-    assert receipts.name_kinds(pd.DataFrame([receipt])).tolist() == [kind]
-
-
-def test_a_line_nobody_read_stops_the_run():
-    with pytest.raises(ValueError, match=r"does not know \(12\), the first 12"):
-        receipts.name_kinds(pd.DataFrame([_receipt("11AI"), _receipt("12")]))
-
-
-def test_only_contributions_are_cleaned():
-    raw = pd.DataFrame([_receipt("15"), _receipt("11AI"), _receipt("11AI", memo_code="X")])
-    assert clean.select_contributions(raw)["sub_id"].tolist() == ["11AI"]
 
 
 @pytest.mark.parametrize(

@@ -34,8 +34,8 @@ Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its
 The steps are in the stage folders `fec/cleaning/`, `fec/matching/`, `fec/geocoding/` and `fec/database/`;
 `fec/shared/` holds what several stages use: `paths.py` (every file and folder), `runs.py`
 (settings, log, input checks), `files.py` (CSV and JSON), `text_tools.py`, `word_lists.py`, `filing_columns.py`,
-`committee_list.py`, `receipts.py` (which receipts are gifts), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
-(the geocode cache as `clean.py` reads it). Imports go down only: a stage folder imports `shared` and the stages before
+`committee_list.py`, `receipts.py` (the campaign a gift is for), `rules.py` (the five rule files) and `gates.py` (the quality gates).
+Only `geocode.py` reads the geocode cache (2026-12-23). Imports go down only: a stage folder imports `shared` and the stages before
 it, `database` imports `shared` alone, and nothing imports a command (`tests/test_imports.py` checks it). So the loader
 loads no cleaning code, and `clean.py` does not import `geocode.py`. `docs/code_map.md` lists every file, and where a
 usual change goes. The step lists the docstrings held until 2026-12-16 are in `docs/decisions_archive.md`, "Short
@@ -43,10 +43,10 @@ comments (2026-12-16)".
 
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (adds the filings after the last saved date and compares the count with the FEC's; `--full` reads the whole period and drops the filings the FEC replaced, 2026-12-19) |
-| 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, `data/reports/identity_proposals.csv`, `data/reports/name_forms.csv` |
+| 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (reads on from the last saved date, oldest first, and compares the count with the FEC's; `--full` reads the whole period and drops the filings the FEC replaced, 2026-12-19) |
+| 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, the reports `identity_proposals.csv`, `name_forms.csv`, `new_occupations.csv` and `employer_spellings.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
-| 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places) |
+| 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places), the distances of `identity_proposals.csv` |
 | 4 | `python loader.py --reset` | `fec/loader.py` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 **The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
@@ -57,7 +57,7 @@ display capitals (`display_case.get_display_case`, at insert), with its reason i
 
 `fec/cleaning/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
 (`fec/shared/filing_columns.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
-(2026-12-15). Every column of the cleaned file maps to a database column of schema v1.3; `identity_status` and
+(2026-12-15). Every column of the cleaned file maps to a database column; `identity_status` and
 `contributor_name` are working columns inside `clean.py` only (branch 34); `geocode.py` knows a held filing by its key (`keys.find_held_keys`, from
 the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
@@ -195,9 +195,9 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
 
-The matcher is four files of `fec/match` (2026-12-16): `proof.py` reads names (one reader, `read_name_parts`:
-key, last, first, middle, generation suffix and words; a name with no comma is its own key), builds the profiles,
-says what proof is and lists the identity proposals, `joins.py` finds the candidate pairs and joins them
+The matcher is the five files of `fec/matching`: `filed_names.py` reads names (one reader, `read_name_parts`:
+key, last, first, middle, generation suffix and words; a name with no comma is its own key), `proof.py` builds the
+profiles and says what proof is, `joins.py` finds the candidate pairs and joins them
 (`match_donors`, `identify_donors`), `keys.py` reads the identity rows, names the groups, holds filings and runs
 the JR/SR and separation checks (`check_donors`), `donor_names.py` shows one name per donor
 (`name_donors`, the reviewed `donor_name` rows included).
@@ -205,7 +205,7 @@ the JR/SR and separation checks (`check_donors`), `donor_names.py` shows one nam
 Since 2026-12-14 no two profiles join without proof: a shared street, ZIP5 or employer (`rank_proof` in
 `fec/matching/proof.py`, the one definition matching and the proposals read); the same name in one state, however rare, never joins. That split 262 donors (666
 filings, $7.29M took a new key). The candidate pairs filed in one state without proof are in
-`data/reports/identity_proposals.csv` (`no_shared_proof`), most money first, with the distance between the homes;
+`data/reports/identity_proposals.csv` (`no_shared_proof`), most money first, with the distance between the homes, which `geocode.py` fills;
 a `merge_keys` row joins a pair. The kind is the reason the matcher left the two profiles apart (2026-12-16, branch
 35): a side a `merge_keys` row joined later can show a shared ZIP in the columns (WEINBERG, BARBARA ANN). `docs/decisions_archive.md`, "No join without proof (2026-12-14)".
 
@@ -427,7 +427,7 @@ official pages.
   `geocode.py`; the loader stops on an address with two (2026-12-20). Before COMMIT the count and sum of
   the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
-- The database is the owner's schema v1.3 (2026-12-16) apart from one table he chose to keep, `zcta_county_rel`. No `donor_name_forms` table, no `previous_self_employed`
+- The database is the owner's schema v1.3 (2026-12-16) with two tables added, `zcta_county_rel` and `earmarked_committees` (v1.4, 2026-12-23). No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database or in the cleaned file: the held filings are
   loaded as their own donors (22 keys on 2026-12-19, none shared with a confirmed donor), so they count toward no
   one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".

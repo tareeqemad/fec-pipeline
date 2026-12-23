@@ -25,7 +25,7 @@ def _proposals(rows, *identity_rows):
     identity = rule_rows.identity_rules(*identity_rows)
     df, left_apart = joins.identify_donors(pd.DataFrame(rows), identity, {})
     df["identity_status"] = "confirmed"
-    return reports.list_identity_proposals(df, left_apart, {}, identity.proposed_merges)
+    return reports.list_identity_proposals(df, left_apart, identity.proposed_merges)
 
 
 # Return one name filed in two cities of one state.

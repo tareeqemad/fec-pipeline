@@ -6,13 +6,13 @@ import logging
 import re
 from collections import defaultdict
 from functools import cache
-from itertools import combinations, product
+from itertools import combinations
 
 import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.cleaning import companies
-from fec.shared import files, filing_columns, map_points, paths, text_tools, word_lists
+from fec.shared import files, filing_columns, paths, text_tools, word_lists
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ _LISTED = {
     "employers": "_company",
 }
 _SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
+# geocode.py fills distance_km.
 PROPOSAL_COLUMNS = [
     "kind",
     "money",
@@ -81,7 +82,7 @@ def write_reports(
         (
             paths.IDENTITY_PROPOSALS_REPORT,
             "Donors that may be one person, not joined",
-            list_identity_proposals(output, left_apart, map_points.read_geocode_cache(), proposed_merges),
+            list_identity_proposals(output, left_apart, proposed_merges),
         ),
         (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
     )
@@ -238,16 +239,9 @@ def _build_pair_row(
 
 # Return the rows of identity_proposals.csv.
 def list_identity_proposals(
-    cleaned: pd.DataFrame,
-    left_apart: list[tuple[str, str, str, str]],
-    geocode_cache: dict,
-    proposed_merges: tuple[dict, ...],
+    cleaned: pd.DataFrame, left_apart: list[tuple[str, str, str, str]], proposed_merges: tuple[dict, ...]
 ) -> pd.DataFrame:
     people = cleaned[filing_columns.find_confirmed_people(cleaned)]
-    people["_address_key"] = map_points.make_address_keys(people)
-    points = {
-        key: map_points.get_accepted_coordinates(key, geocode_cache.get(key)) for key in people["_address_key"].unique()
-    }
     by_key = people.groupby("donor_key")
     key_of = filing_columns.map_donor_keys(people)
     proposed = defaultdict(list)
@@ -259,26 +253,24 @@ def list_identity_proposals(
     for pair, reasons in proposed.items():
         sides = (by_key.get_group(key) for key in pair)
         evidence, source = (" || ".join(row[cell] for row in reasons) for cell in ("evidence", "source"))
-        rows.append(_build_proposal_row("proposed_merge", *sides, points, evidence, source))
+        rows.append(_build_proposal_row("proposed_merge", *sides, evidence, source))
     for sub_id_a, sub_id_b, kind, evidence in sorted(left_apart, key=lambda pair: _KINDS_LEFT_APART.index(pair[2])):
         pair = tuple(sorted((key_of[sub_id_a], key_of[sub_id_b])))
         if pair[0] == pair[1] or pair in listed:
             continue
         listed.add(pair)
         sides = (by_key.get_group(key) for key in pair)
-        rows.append(_build_proposal_row(kind, *sides, points, evidence))
+        rows.append(_build_proposal_row(kind, *sides, evidence))
     report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
 
 # Return one row of the identity proposals.
 def _build_proposal_row(
-    kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, points: dict, evidence: str = "", source: str = ""
+    kind: str, side_a: pd.DataFrame, side_b: pd.DataFrame, evidence: str = "", source: str = ""
 ) -> dict:
     row = {"kind": kind, "evidence": evidence, "source": source}
-    homes = []
     for side, filings in (("a", side_a), ("b", side_b)):
-        homes.append([points[key] for key in set(filings["_address_key"]) if points.get(key)])
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
         for column, filed in _LISTED.items():
             texts = filings[filed].dropna().str.strip()
@@ -289,8 +281,6 @@ def _build_proposal_row(
         row[f"money_{side}"] = round(filings["contribution_receipt_amount"].sum(), 2)
         row[f"anchor_sub_id_{side}"] = filings["sub_id"].min()
     row["money"] = round(row["money_a"] + row["money_b"], 2)
-    if all(homes):
-        row["distance_km"] = round(min(map_points.measure_distance_km(a, b) for a, b in product(*homes)), 1)
     return row
 
 

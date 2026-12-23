@@ -75,7 +75,7 @@ def main() -> None:
     parser.add_argument("committee_id", help="Committee ID from committees.csv.")
     period_help = "Two-year transaction period; an odd year means the period it ends in (default: the current one)."
     parser.add_argument("--period", type=int, default=date.today().year, help=period_help)
-    full_help = "Read the whole period, to find filings the FEC re-issued or added late (default: the newest only)."
+    full_help = "Read the whole period, to find filings the FEC re-issued or added late (default: from the last date)."
     parser.add_argument("--full", action="store_true", help=full_help)
     args = parser.parse_args()
     runs.read_env_file()
@@ -87,7 +87,7 @@ def main() -> None:
     period = args.period + args.period % 2
 
     try:
-        scan = "full scan" if args.full else "newest filings only"
+        scan = "full scan" if args.full else "new filings only"
         logger.info("FEC pull - %s, period %s, %s", committee_id, period, scan)
         pull_committee(committee_id, period, args.full)
         add_earmarked_committees()
@@ -100,23 +100,23 @@ def main() -> None:
 # Append new filings; a full scan drops replaced ones too.
 def pull_committee(committee_id: str, period: int, full: bool) -> None:
     query = _build_query(committee_id, period)
+    since = query
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
     saved_dates = read_saved_dates(committee_id, period)
     known = set(saved_dates)
     logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(known):,}")
     logger.info("[START] %s / %s -> %s", committee_id, period, paths.RAW_FILINGS)
-    pages = iter_pages(query)
+    if saved_dates and not full:
+        last_saved = max(saved_dates.values())
+        logger.info("[QUICK] reading only the filings since %s", last_saved)
+        since = query | {"min_date": last_saved}
+    counts, current_ids, listed = _append_new_filings(iter_pages(since), known, f"{committee_id}/{period}")
     if not full:
-        last_saved = max(saved_dates.values(), default="")
-        logger.info("[QUICK] reading only the filings since %s", last_saved or "the start of the period")
-        pages = _stop_before(pages, last_saved)
-    counts, current_ids, filings_in_period = _append_new_filings(pages, known, full, f"{committee_id}/{period}")
-    if not full:
-        _compare_counts(len(known), filings_in_period or 0)
-    elif filings_in_period and len(current_ids) == filings_in_period:
+        _compare_counts(len(known), count_filings(query))
+    elif listed and len(current_ids) == listed:
         drop_replaced(committee_id, period, current_ids)
     else:
-        logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), filings_in_period)
+        logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), listed)
     summary = (
         f"{counts['new']:,} new filings added, {counts['skipped']:,} read again, {counts['no_sub_id']:,} without an ID"
     )
@@ -125,33 +125,30 @@ def pull_committee(committee_id: str, period: int, full: bool) -> None:
     )
 
 
-# Yield pages until one ends before the last saved date.
-def _stop_before(pages: Iterator[dict], last_saved: str) -> Iterator[dict]:
-    for page in pages:
-        yield page
-        results = page.get("results") or [{}]
-        oldest = str(results[-1].get("contribution_receipt_date") or "")[:10]
-        if oldest < last_saved:
-            return
+# Return how many filings the FEC lists for a query.
+def count_filings(query: dict) -> int:
+    session, pause = _open_session()
+    page = fetch_page(session, BASE_URL, query | {"per_page": 1}, pause)
+    return (page.get("pagination") or {}).get("count") or 0
 
 
 # Warn when the FEC lists another number than is saved.
 def _compare_counts(saved: int, filings_in_period: int) -> None:
     if saved == filings_in_period:
-        logger.info("[COUNT] the FEC lists %s filings and all are saved", f"{saved:,}")
+        logger.info("[COUNT] the FEC lists %s filings, as many as are saved", f"{saved:,}")
         return
     logger.warning(
         "The FEC lists %s filings and %s are saved: run the same command with --full", filings_in_period, saved
     )
 
 
-# Return the query of one committee's period, newest first.
+# Return the query of one committee's period, oldest first.
 def _build_query(committee_id: str, period: int) -> dict:
     return {
         "api_key": runs.get_env("FEC_API_KEY", required=True),
         "committee_id": committee_id,
         "two_year_transaction_period": period,
-        "sort": "-contribution_receipt_date",
+        "sort": "contribution_receipt_date",
         "per_page": PER_PAGE,
         "fields": ",".join(API_FIELDS),
     }
@@ -265,27 +262,24 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
 
 
 # Append new filings; return counts, listed IDs, the FEC's count.
-def _append_new_filings(
-    pages: Iterator[dict], known: set[str], full: bool, label: str
-) -> tuple[dict, set[str], int | None]:
+def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
     counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
-    current_ids, filings_in_period = set(), None
-    shown_ids = current_ids if full else known
+    current_ids, listed = set(), None
     with (
         open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle,
-        tqdm(desc=label, unit=" filings", initial=len(shown_ids)) as progress,
+        tqdm(desc=label, unit=" filings") as progress,
     ):
         writer = csv.DictWriter(handle, fieldnames=RAW_COLUMNS, lineterminator="\n")
         if handle.tell() == 0:
             writer.writeheader()
         for page in pages:
-            filings_in_period = (page.get("pagination") or {}).get("count") or filings_in_period
+            listed = (page.get("pagination") or {}).get("count") or listed
             counts["pages"] += 1
             _write_page(page.get("results", []), writer, known, counts, current_ids)
             handle.flush()
-            progress.total = filings_in_period
-            progress.update(len(shown_ids) - progress.n)
-    return counts, current_ids, filings_in_period
+            progress.total = listed
+            progress.update(len(current_ids) - progress.n)
+    return counts, current_ids, listed
 
 
 # Write one page's new filings; count the others.

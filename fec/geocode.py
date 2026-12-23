@@ -6,16 +6,17 @@ import time
 
 import pandas as pd
 
-from fec.geocoding import review, services
+from fec.geocoding import map_points, review, services
 from fec.matching import keys
-from fec.shared import files, filing_columns, map_points, paths, rules, runs
+from fec.shared import files, filing_columns, paths, rules, runs
 
 logger = logging.getLogger(__name__)
 
 CENSUS_SOURCE = "census"
 CENSUS_BATCH_SIZE = 2_000
 SAVE_CACHE_EVERY = 50
-_OFFICE_AS_FILED = ["employer_name", *filing_columns.ADDRESS_COLUMNS, *filing_columns.POINT_COLUMNS]
+_POINT = list(filing_columns.POINT_COLUMNS)
+_OFFICE_AS_FILED = ["employer_name", *filing_columns.ADDRESS_COLUMNS, *_POINT]
 
 
 # Geocode the addresses not in the cache and save.
@@ -40,13 +41,14 @@ def main() -> None:
         address_rules = rules.read_rule_rows(paths.ADDRESS_RULES)
         held_keys = keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES))
     left_as_filed = rules.select_action_rows(address_rules, "left_as_filed")
-    df["_address_key"] = map_points.make_address_keys(df)
-    geocode_addresses(df["_address_key"], cache, arguments.cache_only)
-    set_coordinates(df, cache)
     offices = files.read_text_csv(paths.CLEANED_OFFICES)
+    df["_address_key"] = map_points.make_address_keys(df)
+    geocode_addresses(pd.concat([df["_address_key"], find_unplaced_offices(offices)]), cache, arguments.cache_only)
+    set_coordinates(df, cache)
     set_office_points(offices, df, cache)
     fill_missing_points(df, offices)
     review.write_address_review(df, cache, left_as_filed, held_keys)
+    review.fill_proposal_distances(df)
     logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
 
     logger.info("[2/2] Saving")
@@ -56,6 +58,23 @@ def main() -> None:
     logger.info("Saved: %s", csv_name)
     logger.info("Completed in %s.", runs.get_elapsed_text(start))
     logger.info("Next: python loader.py --reset")
+
+
+# Return the addresses of offices without one reference point.
+def find_unplaced_offices(offices: pd.DataFrame) -> pd.Series:
+    places = _make_office_keys(offices, filing_columns.ADDRESS_COLUMNS)
+    return _make_office_keys(offices)[~places.isin(_find_agreed_points(offices, places).index)]
+
+
+# Return the reference point of each address given only one.
+def _find_agreed_points(offices: pd.DataFrame, places: pd.Series) -> pd.DataFrame:
+    reference = offices[offices["latitude"].ne("")].groupby(places)[_POINT]
+    return reference.first()[reference.nunique().eq(1).all(axis=1)]
+
+
+# Return each office's address as one key.
+def _make_office_keys(offices: pd.DataFrame, columns: tuple[str, ...] = map_points.KEY_COLUMNS) -> pd.Series:
+    return map_points.make_address_keys(offices.set_axis(_OFFICE_AS_FILED, axis=1), columns)
 
 
 # Look up new addresses: Census first, then OpenStreetMap.
@@ -151,42 +170,29 @@ def set_coordinates(df: pd.DataFrame, cache: dict) -> None:
     df["longitude"] = address_keys.map(longitudes).astype(float)
 
 
-# Give each office address one point, the filings' first.
+# Filings' point, one reference point, the cache's, the first reference.
 def set_office_points(offices: pd.DataFrame, df: pd.DataFrame, cache: dict) -> None:
-    points = list(filing_columns.POINT_COLUMNS)
-    as_filed = offices.set_axis(_OFFICE_AS_FILED, axis=1)
-    office_places = map_points.make_address_keys(as_filed, filing_columns.ADDRESS_COLUMNS)
-    cache_keys = map_points.make_address_keys(as_filed)
-    filed_points = (
-        df[df["latitude"].notna()]
-        .groupby(map_points.make_address_keys(df, filing_columns.ADDRESS_COLUMNS))[points]
-        .first()
-    )
-    agreed = offices.groupby(office_places)[points].nunique().le(1).all(axis=1)
-    filed = office_places.isin(filed_points.index)
-    for column in points:
-        offices.loc[filed, column] = office_places[filed].map(filed_points[column]).map(repr)
-    unplaced = set()
-    for row in offices.index[~filed & ~office_places.map(agreed)]:
-        key = cache_keys[row]
-        cached = map_points.get_accepted_coordinates(key, cache.get(key))
-        offices.loc[row, points] = ["", ""] if cached is None else [repr(value) for value in cached]
-        if cached is None:
-            unplaced.add(office_places[row])
-    if unplaced:
-        logger.warning(
-            "%s office addresses give two map points and have none in the cache: left without one", len(unplaced)
-        )
+    places = _make_office_keys(offices, filing_columns.ADDRESS_COLUMNS)
+    filing_places = map_points.make_address_keys(df, filing_columns.ADDRESS_COLUMNS)
+    filed = df[df["latitude"].notna()].groupby(filing_places)[_POINT].first().map(repr)
+    found = {}
+    for place, key in zip(places, _make_office_keys(offices), strict=True):
+        point = map_points.get_accepted_coordinates(key, cache.get(key))
+        if point is not None:
+            found[place] = point
+    cached = pd.DataFrame.from_dict(found, orient="index", columns=_POINT).map(repr)
+    first_reference = offices[offices["latitude"].ne("")].groupby(places)[_POINT].first()
+    chosen = filed.combine_first(_find_agreed_points(offices, places)).combine_first(cached)
+    offices[_POINT] = chosen.combine_first(first_reference).reindex(places).fillna("").to_numpy()
+    with_point = offices["latitude"].ne("").sum()
+    logger.info("Company offices with a map point: %s / %s", f"{with_point:,}", f"{len(offices):,}")
 
 
 # Give a filing without a point its office address's.
 def fill_missing_points(df: pd.DataFrame, offices: pd.DataFrame) -> None:
-    points = list(filing_columns.POINT_COLUMNS)
-    office_places = map_points.make_address_keys(
-        offices.set_axis(_OFFICE_AS_FILED, axis=1), filing_columns.ADDRESS_COLUMNS
-    )
+    office_places = _make_office_keys(offices, filing_columns.ADDRESS_COLUMNS)
     filing_places = map_points.make_address_keys(df, filing_columns.ADDRESS_COLUMNS)
-    office_points = offices[offices["latitude"].ne("")].groupby(office_places)[points].first()
+    office_points = offices[offices["latitude"].ne("")].groupby(office_places)[_POINT].first()
     missing = df["latitude"].isna() & filing_places.isin(office_points.index)
-    for column in points:
+    for column in _POINT:
         df.loc[missing, column] = filing_places[missing].map(office_points[column]).astype(float)

@@ -42,11 +42,11 @@ Parts: [The rules every part follows](#the-rules-every-part-follows), [Pull](#pu
 
 What holds:
 
-- `pull.py` reads the newest filings back to the last date saved, appends those not saved yet and compares the count with the
-  FEC's (2026-12-19). With `--full` it reads the whole period and, after a scan that saw every filing the FEC counts, drops the
+- `pull.py` reads on from the last date saved, oldest first, appends the filings not saved yet and compares the count with the
+  FEC's (2026-12-19, 2026-12-23): a pull cut half way goes on where it stopped. With `--full` it reads the whole period and, after a scan that saw every filing the FEC counts, drops the
   saved filings the FEC no longer lists, as the FEC does when an amended report re-issues filings under new
   sub_ids. The dropped ones are recorded in `data/raw/replaced_filings.csv` first, the rule columns that name a
-  filing (`sub_id`, `anchor_sub_id`, `match_sub_id`, the five files `fec/rules.py` knows) move to the successor,
+  filing (`sub_id`, `anchor_sub_id`, `match_sub_id`, the five files `fec/shared/rules.py` knows) move to the successor,
   and the raw file is replaced last, through a temporary file, so a stop half way leaves it as it was
   (2026-12-15). A source keeps the filing that was read. Every writer writes LF line endings through the csv
   module (2026-12-15): CR LF rows once stopped the drop after the append.
@@ -86,7 +86,7 @@ What holds:
 - A committee the FEC registers under two names is one `name_fix` row per older name, read before matching
   (2026-12-15): the two names give one key without a merge, and no `merge_keys` row names a committee.
   [Branch 6: one file for one kind of decision](decisions_archive.md#branch-6-one-file-for-one-kind-of-decision-2026-12-15).
-- One donor, one shown name (2026-12-14, 2026-12-16, `fec/match/donor_names.py`): a reviewed `donor_name` row
+- One donor, one shown name (2026-12-14, 2026-12-16, `fec/matching/donor_names.py`): a reviewed `donor_name` row
   wins; else the first name the donor files most, a short form counted for the full name a `nicknames` row links
   it to (a tie: the longer, then alphabetical; an initial only when nothing longer is filed). Nothing is counted
   over other donors, so a stranger cannot change a name; the whole-file counts went on 2026-12-16 after they were
@@ -209,7 +209,8 @@ What holds:
   takes ZZ and no ZIP, no later step reads it, `geocode.py` gives it no point. The city and country lists guessed
   (Toronto, OH is a town). [Redesign, branch 6](decisions_archive.md#redesign-branch-6-a-foreign-address-is-marked-once-2026-12-16),
   [Addresses the owner found suspect](decisions_archive.md#addresses-the-owner-found-suspect-2026-12-15).
-- Geocoding (2026-12-16): the cache, then the Census batch, then Nominatim one by one; an address no map can place
+- Geocoding (2026-12-16): the cache, then the Census batch, then Nominatim one by one, for the filings and the
+  company offices without a point (2026-12-23); an address no map can place
   (a PO box, a number alone) is not sent. In the cache `source` names who placed a point and `lookup_status` how
   the last lookup ended. The cache holds paid lookups and is never deleted.
   [Branch 14: geocoding, compact](decisions_archive.md#branch-14-geocoding-compact-2026-12-16),
@@ -219,9 +220,7 @@ What holds:
   [The county of each ZIP](decisions_archive.md#the-county-of-each-zip-2026-12-15),
   [The county of a ZIP outside the ZIP areas](decisions_archive.md#the-county-of-a-zip-outside-the-zip-areas-2026-12-15).
 
-Open: 110 address `fix` rows from the reviewer's reading wait for the owner's word (111 until the 40 COVE RD row went on
-2026-12-19); FRANKEL, DOVID (620 MADISON AVE under
-two ZIPs) and three other houses stay in `address_review.csv`.
+Open: 110 address `fix` rows from the reviewer's reading wait for the owner's word.
 [Review files decided by the reviewer](decisions_archive.md#review-files-decided-by-the-reviewer-2026-12-16).
 
 Also in the archive: [Reports a reader can close](decisions_archive.md#reports-a-reader-can-close-2026-12-15), [The address lists read by reviewers](decisions_archive.md#the-address-lists-read-by-reviewers-under-a-supervisor-2026-12-15), [Root causes the supervisors named](decisions_archive.md#root-causes-the-supervisors-named-2026-12-15-not-yet-done), [A unit typed after the street](decisions_archive.md#a-unit-typed-after-the-street-2026-12-15).
@@ -1463,6 +1462,8 @@ what is weak to stay apart: one person left as two is far better than two people
 
 ## Only contributions are cleaned, and each names its campaign (2026-12-23)
 
+**The first half was undone the same day** (last section): every receipt is loaded again. The campaign stays.
+
 The raw file holds every receipt of Schedule A, and until today each one was cleaned, matched and loaded as a gift.
 The pull did not keep the fields that say what a receipt is. It now keeps four more: the line of Form 3X, the memo
 code, the purpose text (`receipt_type_full`) and the memo text. The 228,100 saved rows were filled from the FEC API on
@@ -1511,3 +1512,67 @@ number of earlier donor keys no longer used. The sections above that name `chang
 `word_lists.py`, `filing_columns.py` and `committee_list.py`; what reads rule rows went to `rules.py`. Only tests used
 `show_names`, so it moved there. The output, key cache and reports are the same bytes. The sections above that name
 `common.py` are history.
+
+## Every receipt counts as a contribution (the owner, 2026-12-23)
+
+The owner counts all that is pulled as contributions: all 228,100 receipts are cleaned and loaded, the fees, refunds,
+memo entries and other income of the section "Only contributions are cleaned" included. `select_contributions` and
+`name_kinds` are gone, and the nine rule rows are back. The raw file keeps the four FEC columns, and
+`earmarked_committee_id` and `earmarked_committees` stay.
+
+Measured: against 80728df every earlier column of the cleaned file, the key cache, the offices and the reports are the
+same bytes; the campaign is the only addition. 20,451 donors, 19,758 of them people; 110,183 receipts name a campaign.
+The amounts are not the committees' gift totals: they hold $12,177,211.19 net of other receipts.
+
+## The cleaned file read for errors (2026-12-23)
+
+Names, addresses, companies and jobs were read against the raw file: rare words against common ones, each donor's
+near-alike addresses and companies, the map's rejects, and the FEC's and the Census's own answers. Only proven slips
+got a row; each says why.
+
+- Addresses, 70 rules: a house number is corrected only when the donor files the other number too and the Census
+  finds that one and not this one (31115 LAFAYETTE ST, 121 filings); a ZIP or town only when the Census places the
+  street elsewhere. Both numbers found stays as filed, as before: it may be a move.
+- Eight donors were joined only by a wrong ZIP (their home's ZIP on another address). Correcting it would have split
+  them, so each has a `merge_keys` row. ROBERT, NEWMAN joins NEWMAN, ROBERT.
+- Companies, 55 rows; jobs, 18 rows; names, 4; one work status (SAME beside RETIRED).
+
+Measured: 418 receipts change a name, address, company or job; 1 changes its donor (20,450 donors, 19,757 of them
+people); no amount or date changes; 30 receipts gain map points and none loses one.
+
+Open, not proven: GAZ^N, GENNADY (the letter behind ^ is lost, and no other committee has the name); KOOLAU or KOOLANU
+LIVING; CSSS or CSMS LLC (the donor files both to other committees too); 12016 N 147TH ST, SCOTTSDALE 86259 (no such
+ZIP). ANDMARK MANAGEMENT is right as filed: the donor files ANDMARK nine times elsewhere.
+
+## All the code taken apart (2026-12-23)
+
+The owner asked for every file to be read for what makes no sense, and for the two warnings of `geocode.py` to be settled.
+
+- A quick pull read the newest page first and stopped at the last saved date. A pull cut after its first page left a
+  gap that the next one never filled: with 100 of 348 filings saved, the next run added none. It now asks for the
+  filings from the last saved date on, oldest first, so it goes on where it stopped; the same test gave back all 348,
+  equal to the raw file row for row. The count is one small request of its own.
+- `clean.py` wrote the cleaned file before it read the office rows, so a bad office row stopped the run after the old
+  file was gone. It checks everything first.
+- `clean.py` read the geocode cache for one report column, the distance between two proposed donors: step 2 needed the
+  result of step 3. `geocode.py` fills the column now, and nothing before it reads the cache. The 170 distances are the same.
+- An office address lost its map point when two companies in one building gave slightly different points (67
+  addresses, median 50 m apart), and no office was ever looked up. This changes "One point per address" (2026-12-20):
+  the filings' point, else the one reference point, else the map's, else the first reference point. Offices with no
+  sure point are sent to the maps like any address. 171 offices gain a point, none loses one or moves.
+- The Census writes the house numbers of Queens with a hyphen (86-90 PALERMO ST) and the donors do not (8690), so nine
+  exact answers were refused. The hyphen is no longer compared.
+
+The addresses for review, 31 on this branch, were read against the donors' filings to every other committee. A house
+number filed in two streets was left as filed when the Census finds both, since it may be a move. The other filings
+settle that: the usual address is filed before and after the odd one, or in the same days. 17 of the 31 are slips and
+are corrected (40 COVE RD again, dropped on 2026-12-19: the couple file it and 40 COVE WOODS RD in the same years to
+dozens of committees), nine are right as filed or beyond proof and say so, and five are the Queens addresses. 11855 TURTLE BEACH RD, 10940 WILSHIRE BLVD
+and BROOKLYN for LEVY, STEVEN close three cases of the section above. The list is empty.
+
+Every source written on this branch was opened and counted again before the merge: the links answer and are narrowed to
+the donor's state or town, the filings named read as said, and each count is what the linked page or the raw file shows. Two rows were wrong
+and were turned round: 20 ISLAND DR is a slip (BAUM, RACHEL gives 20 ISLAND AVE to another committee on the same day), and
+26 ASH ST stays as filed (two committees on one day, before 26 ASH PL is ever filed: it may be a move).
+
+Measured: 68 receipts change address, 7 more only gain a point; no donor, name, company, job, amount or date changes.

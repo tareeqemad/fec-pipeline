@@ -73,20 +73,23 @@ def _filed_on(sub_id, day):
 
 
 @pytest.mark.parametrize(("listed", "warned"), [(4, False), (5, True)])
-def test_a_quick_pull_stops_past_the_last_saved_date_and_compares_the_counts(
+def test_a_quick_pull_reads_on_from_the_last_saved_date_and_compares_the_counts(
     tmp_path, monkeypatch, caplog, listed, warned
 ):
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setenv("FEC_API_KEY", "test")
     saved = [pull.build_raw_row(sub_id, _filed_on(sub_id, day)) for sub_id, day in (("1", 10), ("2", 20))]
     files.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, saved)
-    days = [[("4", 30), ("3", 20)], [("2", 20), ("1", 10)], [("never read", "01")]]
-    pages = [{"results": [_filed_on(*each) for each in page], "pagination": {"count": listed}} for page in days]
-    monkeypatch.setattr(pull, "iter_pages", lambda query: iter(pages))
+    page = {"results": [_filed_on("2", 20), _filed_on("3", 20), _filed_on("4", 30)], "pagination": {"count": 3}}
+    asked = Mock(return_value=iter([page]))
+    monkeypatch.setattr(pull, "iter_pages", asked)
+    monkeypatch.setattr(pull, "count_filings", lambda query: listed if "min_date" not in query else 0)
 
     pull.pull_committee("C00000001", 2026, full=False)
 
-    assert [row["sub_id"] for row in files.read_rows(paths.RAW_FILINGS)] == ["1", "2", "4", "3"]
+    query = asked.call_args.args[0]
+    assert (query["min_date"], query["sort"]) == ("2026-08-20", "contribution_receipt_date")
+    assert [row["sub_id"] for row in files.read_rows(paths.RAW_FILINGS)] == ["1", "2", "3", "4"]
     assert ("--full" in caplog.text) == warned
 
 

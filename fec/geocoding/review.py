@@ -2,13 +2,14 @@
 
 import logging
 import re
-from itertools import combinations
+from itertools import combinations, product
 
 import pandas as pd
 
 from fec.cleaning import addresses
+from fec.geocoding import map_points
 from fec.matching import keys
-from fec.shared import files, filing_columns, map_points, paths, text_tools
+from fec.shared import files, filing_columns, paths, text_tools
 
 logger = logging.getLogger(__name__)
 
@@ -126,8 +127,30 @@ def _is_one_house_number(street_a: str, street_b: str) -> bool:
 
 # Return the distance between two places' map points.
 def _measure_distance(filed_a: pd.DataFrame, filed_b: pd.DataFrame) -> float | str:
-    point_a = filed_a[["latitude", "longitude"]].dropna()
-    point_b = filed_b[["latitude", "longitude"]].dropna()
+    points = list(filing_columns.POINT_COLUMNS)
+    point_a, point_b = filed_a[points].dropna(), filed_b[points].dropna()
     if point_a.empty or point_b.empty:
         return ""
     return round(map_points.measure_distance_km(tuple(point_a.iloc[0]), tuple(point_b.iloc[0])), 3)
+
+
+# Fill the distance between the homes of each proposed pair.
+def fill_proposal_distances(df: pd.DataFrame) -> None:
+    proposals = files.read_text_csv(paths.IDENTITY_PROPOSALS_REPORT)
+    sides = [proposals["donor_key_a"], proposals["donor_key_b"]]
+    placed = df[df["latitude"].notna() & df["donor_key"].isin(pd.concat(sides))]
+    homes = {
+        donor: set(filings[list(filing_columns.POINT_COLUMNS)].itertuples(index=False, name=None))
+        for donor, filings in placed.groupby("donor_key")
+    }
+    proposals["distance_km"] = [
+        _find_nearest_km(homes.get(donor_a, set()), homes.get(donor_b, set()))
+        for donor_a, donor_b in zip(*sides, strict=True)
+    ]
+    files.write_csv_atomic(proposals, paths.IDENTITY_PROPOSALS_REPORT)
+
+
+# Return the least distance between two donors' homes, or empty.
+def _find_nearest_km(homes_a: set, homes_b: set) -> float | str:
+    distances = [map_points.measure_distance_km(home_a, home_b) for home_a, home_b in product(homes_a, homes_b)]
+    return round(min(distances), 1) if distances else ""
