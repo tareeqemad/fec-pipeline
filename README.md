@@ -194,7 +194,7 @@ OpenStreetMap takes one address every 15 seconds. You can stop `geocode.py` and 
 | --- | --- | --- |
 | `data/raw/contributions.csv` | `pull.py` | Every receipt as the FEC gives it: donations, fees, refunds and the rest |
 | `data/raw/replaced_filings.csv` | `pull.py --full` | Old donations that the FEC replaced |
-| `data/output/contributions_cleaned.csv` | `clean.py`, then `geocode.py` adds the map points | The clean donations only, and the campaign each is meant for. This goes to the database |
+| `data/output/contributions_cleaned.csv` | `clean.py`, then `geocode.py` adds the map points | Every receipt, cleaned, and the campaign each is meant for. This goes to the database |
 | `data/output/employer_offices_cleaned.csv` | `clean.py`, then `geocode.py` | One office for each company. This goes to the database |
 | `data/cache/donor_keys.csv` | `clean.py` | Keeps the same key for each donor. Never delete it |
 | `data/cache/geocode_cache.json` | `geocode.py` | Addresses already found. Never delete it |

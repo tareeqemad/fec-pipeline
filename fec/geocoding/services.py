@@ -8,7 +8,8 @@ from functools import cache
 import requests
 
 from fec.cleaning import addresses
-from fec.shared import map_points, runs, word_lists
+from fec.geocoding import map_points
+from fec.shared import runs, word_lists
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "FEC-Geocoder/1.0 (research project)"
@@ -92,7 +93,7 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
 def _is_same_house(key: str, found: tuple[object, object, object]) -> bool:
     street, _, state, zipcode = map_points.split_address_key(key)
     number, found_state, found_zip = (str(part or "").strip().upper() for part in found)
-    expected = addresses.get_house_number(street)
+    number, expected = number.replace("-", ""), addresses.get_house_number(street).replace("-", "")
     if expected:
         same_number = expected == number
     else:

@@ -34,7 +34,6 @@ fec/
     rules.py         the five rule files: their columns, their actions, reading them
     receipts.py      the campaign an earmarked gift is for
     gates.py         the quality gates of the cleaned filings
-    map_points.py    reading the geocode cache, address key, accepted point, distance
   cleaning/
     names.py         a filing's name, name boxes and entity type
     addresses.py     standard form, reviewed fixes, one house spelling per donor
@@ -48,8 +47,9 @@ fec/
     keys.py          identity rules, donor keys, holds, separations
     donor_names.py   the one shown name of a donor
   geocoding/
+    map_points.py    the geocode cache, address key, accepted point, distance
     services.py      Census batch and Nominatim: requests, retries, reading answers
-    review.py        the addresses a person must read
+    review.py        the addresses a person must read, the distance between proposed donors
   database/
     tables.py        each table's rows, and inserting them
     display_case.py  names in normal capitals
@@ -64,9 +64,9 @@ In a file: constants, then `main` if it has one, then the functions in the order
 | Command | Reads | Writes |
 | --- | --- | --- |
 | `pull.py` | the FEC API, `committees.csv` | `data/raw/contributions.csv`, new campaigns in `earmarked_committees.csv`; with `--full` also `replaced_filings.csv`, and the new sub_id in `data/rules` and `donor_keys.csv` |
-| `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv`, the geocode cache | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv` |
+| `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv` | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv` |
 | `categorize.py` | `new_occupations.csv`, `occupations.csv`, the Claude API | rows of `occupations.csv` |
-| `geocode.py` | the two cleaned files, the geocode cache, `address_rules.csv`, `identity_rules.csv`, the map services (none with `--cache-only`) | the map points in the two cleaned files, the geocode cache, `address_review.csv` |
+| `geocode.py` | the two cleaned files, `identity_proposals.csv`, the geocode cache, `address_rules.csv`, `identity_rules.csv`, the map services (none with `--cache-only`) | the map points in the two cleaned files, the geocode cache, `address_review.csv`, the distances of `identity_proposals.csv` |
 | `loader.py --reset` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt in one transaction |
 
 ## Working columns
@@ -83,7 +83,7 @@ They live in memory and are never saved.
 | `_occupation_text` | `work.read_work` | `reports.list_new_occupations` |
 | `identity_status` | `joins.identify_donors`: `held` or `confirmed` | the steps by donor, the reports |
 | `_first_name_forms`, `_name_reviewed` | `donor_names.name_donors` | `reports.list_name_forms` |
-| `_address_key` | `geocode.main`; `reports.list_identity_proposals` | the lookups, `review.py`; the distance between two homes |
+| `_address_key` | `geocode.main` | the lookups, `review.py` |
 
 ## Where a usual change goes
 
@@ -107,7 +107,7 @@ A command stops one way: `logger.error`, then `raise SystemExit(1)`.
 | --- | --- |
 | all | a missing column, setting or word list, a word filed twice in one list, a file another program holds open |
 | `pull.py` | an unknown committee, an API error, a raw file cut by an interrupted run |
-| `clean.py` | a missing raw file, a bad rule row, a rule row naming a sub_id that is not filed, a broken check, a failed quality gate (the old files stay) |
+| `clean.py` | a missing raw file, a bad rule row or office row, a rule row naming a sub_id that is not filed, a broken check, a failed quality gate (the old files stay) |
 | `categorize.py` | a missing `new_occupations.csv`, a bad rule row, an API error |
 | `geocode.py` | a missing cleaned file, a bad rule row; a map service that is down only leaves addresses for the next run |
 | `loader.py` | input that is missing or breaks a gate, a failed connection; an error inside the transaction rolls everything back |
