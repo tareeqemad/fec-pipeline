@@ -84,7 +84,7 @@ CREATE TABLE earmarked_committees (
     district        TEXT
 );
 
--- Contributions: gifts alone, no fee, refund, memo entry or other income
+-- Contributions: every receipt the FEC lists for the committees
 CREATE TABLE contributions (
     sub_id              BIGINT          PRIMARY KEY,
     transaction_id      TEXT            NOT NULL,

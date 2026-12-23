@@ -32,7 +32,7 @@ fec/
     filing_columns.py  the columns of the cleaned files
     committee_list.py  the committees of committees.csv
     rules.py         the five rule files: their columns, their actions, reading them
-    receipts.py      which receipts are contributions, and the earmark of each
+    receipts.py      the campaign an earmarked gift is for
     gates.py         the quality gates of the cleaned filings
     map_points.py    reading the geocode cache, address key, accepted point, distance
   cleaning/

@@ -34,7 +34,7 @@ Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its
 The steps are in the stage folders `fec/cleaning/`, `fec/matching/`, `fec/geocoding/` and `fec/database/`;
 `fec/shared/` holds what several stages use: `paths.py` (every file and folder), `runs.py`
 (settings, log, input checks), `files.py` (CSV and JSON), `text_tools.py`, `word_lists.py`, `filing_columns.py`,
-`committee_list.py`, `receipts.py` (which receipts are gifts), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
+`committee_list.py`, `receipts.py` (the campaign a gift is for), `rules.py` (the five rule files), `gates.py` (the quality gates) and `map_points.py`
 (the geocode cache as `clean.py` reads it). Imports go down only: a stage folder imports `shared` and the stages before
 it, `database` imports `shared` alone, and nothing imports a command (`tests/test_imports.py` checks it). So the loader
 loads no cleaning code, and `clean.py` does not import `geocode.py`. `docs/code_map.md` lists every file, and where a

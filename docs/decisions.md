@@ -1463,6 +1463,8 @@ what is weak to stay apart: one person left as two is far better than two people
 
 ## Only contributions are cleaned, and each names its campaign (2026-12-23)
 
+**The first half was undone the same day** (last section): every receipt is loaded again. The campaign stays.
+
 The raw file holds every receipt of Schedule A, and until today each one was cleaned, matched and loaded as a gift.
 The pull did not keep the fields that say what a receipt is. It now keeps four more: the line of Form 3X, the memo
 code, the purpose text (`receipt_type_full`) and the memo text. The 228,100 saved rows were filled from the FEC API on
@@ -1511,3 +1513,14 @@ number of earlier donor keys no longer used. The sections above that name `chang
 `word_lists.py`, `filing_columns.py` and `committee_list.py`; what reads rule rows went to `rules.py`. Only tests used
 `show_names`, so it moved there. The output, key cache and reports are the same bytes. The sections above that name
 `common.py` are history.
+
+## Every receipt counts as a contribution (the owner, 2026-12-23)
+
+The owner counts all that is pulled as contributions: all 228,100 receipts are cleaned and loaded, the fees, refunds,
+memo entries and other income of the section "Only contributions are cleaned" included. `select_contributions` and
+`name_kinds` are gone, and the nine rule rows are back. The raw file keeps the four FEC columns, and
+`earmarked_committee_id` and `earmarked_committees` stay.
+
+Measured: against 80728df every earlier column of the cleaned file, the key cache, the offices and the reports are the
+same bytes; the campaign is the only addition. 20,451 donors, 19,758 of them people; 110,183 receipts name a campaign.
+The amounts are not the committees' gift totals: they hold $12,177,211.19 net of other receipts.
