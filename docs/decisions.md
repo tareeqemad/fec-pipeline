@@ -1559,7 +1559,8 @@ The owner asked for every file to be read for what makes no sense, and for the t
 - An office address lost its map point when two companies in one building gave slightly different points (67
   addresses, median 50 m apart), and no office was ever looked up. This changes "One point per address" (2026-12-20):
   the filings' point, else the one reference point, else the map's, else the first reference point. Offices with no
-  sure point are sent to the maps like any address. 171 offices gain a point, none loses one or moves.
+  sure point are sent to the maps like any address. 257 offices gain a point (7,594 of
+  8,206 have one), none loses one or moves.
 - The Census writes the house numbers of Queens with a hyphen (86-90 PALERMO ST) and the donors do not (8690), so nine
   exact answers were refused. The hyphen is no longer compared.
 
@@ -1570,7 +1571,7 @@ are corrected (40 COVE RD again, dropped on 2026-12-19: the couple file it and 4
 dozens of committees), nine are right as filed or beyond proof and say so, and five are the Queens addresses. 11855 TURTLE BEACH RD, 10940 WILSHIRE BLVD
 and BROOKLYN for LEVY, STEVEN close three cases of the section above. The list is empty.
 
-Every source written on this branch was opened and counted again before the merge: the links answer and are narrowed to
+Every source written on this branch was opened and counted again: the links answer and are narrowed to
 the donor's state or town, the filings named read as said, and each count is what the linked page or the raw file shows. Two rows were wrong
 and were turned round: 20 ISLAND DR is a slip (BAUM, RACHEL gives 20 ISLAND AVE to another committee on the same day), and
 26 ASH ST stays as filed (two committees on one day, before 26 ASH PL is ever filed: it may be a move).
