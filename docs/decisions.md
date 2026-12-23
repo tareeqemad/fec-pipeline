@@ -1570,4 +1570,9 @@ are corrected (40 COVE RD again, dropped on 2026-12-19: the couple file it and 4
 dozens of committees), nine are right as filed or beyond proof and say so, and five are the Queens addresses. 11855 TURTLE BEACH RD, 10940 WILSHIRE BLVD
 and BROOKLYN for LEVY, STEVEN close three cases of the section above. The list is empty.
 
-Measured: 67 receipts change address, 7 more only gain a point; no donor, name, company, job, amount or date changes.
+Every source written on this branch was opened and counted again before the merge: the links answer and are narrowed to
+the donor's state or town, the filings named read as said, and each count is what the linked page or the raw file shows. Two rows were wrong
+and were turned round: 20 ISLAND DR is a slip (BAUM, RACHEL gives 20 ISLAND AVE to another committee on the same day), and
+26 ASH ST stays as filed (two committees on one day, before 26 ASH PL is ever filed: it may be a move).
+
+Measured: 68 receipts change address, 7 more only gain a point; no donor, name, company, job, amount or date changes.

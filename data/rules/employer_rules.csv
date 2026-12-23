@@ -2677,9 +2677,9 @@ MICHIGAN SINUS AND SKULL BASE INSTITUT,MICHIGAN SINUS AND SKULL BASE INSTITUTE,r
 CEO PRESERVING YOUR BLOOM INC,PRESERVING YOUR BLOOM INC,reviewed: the title CEO stands before the company's name. data/raw/contributions.csv,spelling,
 LALLIANCE NEW YORK,L'ALLIANCE NY,reviewed: the same donor files L'ALLIANCE NY. data/raw/contributions.csv,spelling,4092220251291772380
 COREGRO,CORGRO,reviewed: the same general counsel files CORGRO 15 times. data/raw/contributions.csv,spelling,4042820231745858715
-ATLANTA P,ATLANTA PROPERTY GROUP,reviewed: cut short; the same donor files the full name 11 times. data/raw/contributions.csv,spelling,4030120241877881386
-GS WARRIORS,GOLDEN STATE WARRIORS,reviewed: the same donor files GOLDEN STATE WARRIORS 16 times. data/raw/contributions.csv,spelling,4110720231809900739
-WARRIORS,GOLDEN STATE WARRIORS,reviewed: the same donor files GOLDEN STATE WARRIORS 16 times. data/raw/contributions.csv,spelling,4020920241823943382
+ATLANTA P,ATLANTA PROPERTY GROUP,"reviewed: the same donor files ATLANTA PROPERTY GROUP 11 times, 7 of them with LLC and 4 of these spelled GOUP. data/raw/contributions.csv",spelling,4030120241877881386
+GS WARRIORS,GOLDEN STATE WARRIORS,reviewed: the same donor files GOLDEN STATE WARRIORS 4 times and GSWARRIORS 10 times. data/raw/contributions.csv,spelling,4110720231809900739
+WARRIORS,GOLDEN STATE WARRIORS,reviewed: the same donor files GOLDEN STATE WARRIORS 4 times and GSWARRIORS 10 times. data/raw/contributions.csv,spelling,4020920241823943382
 MARSH AGENCY,MARSH MCLENNAN AGENCY,reviewed: the same donor files MARSH MCLENNAN AGENCY 26 times. data/raw/contributions.csv,spelling,4092220261599306184
-EYE PHYSICIANS OF OC,EYE PHYSICIANS OF ORANGE COUNTY,reviewed: OC is short for Orange County; the same donor files the full name 17 times. data/raw/contributions.csv,spelling,4110120231808000553
-PR FASTENERS,P AND R FASTENERS,reviewed: the same donor files P AND R FASTENERS 5 times. data/raw/contributions.csv,spelling,4072420241978926850
+EYE PHYSICIANS OF OC,EYE PHYSICIANS OF ORANGE COUNTY,reviewed: OC is short for Orange County; the same donor files the company with ORANGE COUNTY written out 12 times. data/raw/contributions.csv,spelling,4110120231808000553
+PR FASTENERS,P AND R FASTENERS,reviewed: the same donor files P&R FASTENERS 4 times. data/raw/contributions.csv,spelling,4072420241978926850
