@@ -1,4 +1,4 @@
--- FEC database, schema v1.3 (2026-12-16) with zcta_county_rel
+-- FEC database, schema v1.4 (2026-12-23) with earmarked_committees
 -- PostgreSQL 18 or later; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -73,7 +73,18 @@ CREATE TABLE donor_employments (
                                previous_employer_id, occupation_category_id)
 );
 
--- Contributions
+-- The campaigns donors send earmarked gifts to, through a recipient committee
+CREATE TABLE earmarked_committees (
+    committee_id    TEXT    PRIMARY KEY,
+    committee_name  TEXT    NOT NULL,
+    candidate_name  TEXT,
+    party           TEXT,
+    office          TEXT    CHECK (office IN ('H', 'S', 'P')),
+    state           TEXT,
+    district        TEXT
+);
+
+-- Contributions: gifts alone, no fee, refund, memo entry or other income
 CREATE TABLE contributions (
     sub_id              BIGINT          PRIMARY KEY,
     transaction_id      TEXT            NOT NULL,
@@ -83,7 +94,9 @@ CREATE TABLE contributions (
     donor_employment_id INT             REFERENCES donor_employments(donor_employment_id),
     amount              NUMERIC(15, 2)  NOT NULL,
     receipt_date        DATE            NOT NULL,
-    election_cycle      INTEGER         NOT NULL
+    election_cycle      INTEGER         NOT NULL,
+    -- NULL when the gift is for the recipient itself.
+    earmarked_committee_id TEXT         REFERENCES earmarked_committees(committee_id)
 );
 
 -- Indexes
@@ -107,6 +120,7 @@ CREATE INDEX idx_jobs_prev_employer ON donor_employments (previous_employer_id);
 
 CREATE INDEX idx_contrib_committee ON contributions (committee_id);
 CREATE INDEX idx_contrib_date ON contributions (receipt_date);
+CREATE INDEX idx_contrib_earmark ON contributions (earmarked_committee_id);
 CREATE INDEX idx_contrib_cycle ON contributions (election_cycle);
 CREATE INDEX idx_contrib_address ON contributions (donor_address_id);
 CREATE INDEX idx_contrib_job ON contributions (donor_employment_id);
@@ -270,7 +284,13 @@ SELECT
     de.occupation,
     oc.name             AS occupation_category,
     de.employer_status,
-    pe.name             AS previous_employer
+    pe.name             AS previous_employer,
+    -- Whom an earmarked gift is for; NULL when it is for the committee itself.
+    ec.committee_name   AS earmarked_committee,
+    ec.candidate_name   AS earmarked_candidate,
+    ec.party            AS earmarked_party,
+    ec.office           AS earmarked_office,
+    ec.state            AS earmarked_state
 FROM contributions c
 JOIN donors                     d  ON d.donor_id   = c.donor_id
 JOIN committees                 cm ON cm.committee_id = c.committee_id
@@ -280,7 +300,8 @@ LEFT JOIN donor_employments     de ON de.donor_employment_id = c.donor_employmen
 LEFT JOIN employers             e  ON e.employer_id  = de.employer_id
 LEFT JOIN employers             pe ON pe.employer_id = de.previous_employer_id
 LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id
-LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = a.zip_code;
+LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = a.zip_code
+LEFT JOIN earmarked_committees  ec ON ec.committee_id = c.earmarked_committee_id;
 
 -- Reference tables
 CREATE TABLE us_states (

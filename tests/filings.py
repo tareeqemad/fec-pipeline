@@ -26,5 +26,6 @@ def row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
         "occupation_category": "LEGAL",
         "contribution_receipt_date": pd.Timestamp("2024-03-05"),
         "contribution_receipt_amount": 100.0,
+        "earmarked_committee_id": None,
         "_generational_suffix": "",
     }

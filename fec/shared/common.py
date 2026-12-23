@@ -33,6 +33,11 @@ ID_DTYPES = {
     "contributor_zip": "string",
     "fec_contributor_id": "string",
     "fec_image_number": "string",
+    "fec_line_number": "string",
+    "fec_memo_code": "string",
+    "fec_receipt_text": "string",
+    "fec_memo_text": "string",
+    "earmarked_committee_id": "string",
 }
 # Allow short Windows file locks to clear.
 REPLACE_ATTEMPTS = 10
@@ -72,6 +77,8 @@ CLEANED_COLUMNS = (
     "contribution_receipt_amount",
     "previous_employer",
     "employer_status",
+    # the campaign an earmarked gift is for
+    "earmarked_committee_id",
 )
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.

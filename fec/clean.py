@@ -11,7 +11,7 @@ import pandas as pd
 
 from fec.cleaning import addresses, companies, names, reports, work
 from fec.matching import donor_names, filed_names, joins, keys
-from fec.shared import common, gates, paths, rules
+from fec.shared import common, gates, paths, receipts, rules
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ def read_rules() -> Rules:
 
 # Return the cleaned filings and the left_apart pairs.
 def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) -> tuple[pd.DataFrame, list]:
-    df = _read_filings(raw.copy(deep=False))
+    df = _read_filings(select_contributions(raw))
     logger.info("[1/6] Applying the reviewed filing corrections")
     work.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
@@ -98,12 +98,28 @@ def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) 
     return df, left_apart
 
 
-# Read the suffix, date and committee name.
+# Keep the contributions; log what the other receipts are.
+def select_contributions(raw: pd.DataFrame) -> pd.DataFrame:
+    kinds = receipts.name_kinds(raw)
+    left_out = raw[kinds.ne(receipts.CONTRIBUTION)]
+    totals = left_out.groupby(["committee_id", kinds.rename("kind")])["contribution_receipt_amount"].agg(
+        ["size", "sum"]
+    )
+    for (committee_id, kind), count, money in totals.itertuples(name=None):
+        logger.info(
+            "Not a contribution, left out: %s %s: %s filings, $%s", committee_id, kind, f"{count:,}", f"{money:,.2f}"
+        )
+    return raw[kinds.eq(receipts.CONTRIBUTION)].reset_index(drop=True)
+
+
+# Read the suffix, date, committee name and earmark.
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     contributor_names = common.fill_text(df["contributor_name"])
     df["_generational_suffix"] = [filed_names.read_generation_suffix(name) for name in contributor_names]
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     df["recipient_committee"] = df["committee_id"].map(common.map_committee_names()).fillna(df["committee_id"])
+    earmarks = [receipts.read_earmark(text)[0] for text in common.fill_text(df["fec_receipt_text"])]
+    df["earmarked_committee_id"] = pd.Series(earmarks, index=df.index, dtype="string").replace("", pd.NA)
     return df
 
 

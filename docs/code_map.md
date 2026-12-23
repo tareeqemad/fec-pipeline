@@ -28,6 +28,7 @@ fec/
     paths.py         every file and folder
     common.py        log, settings, files, text, words, columns
     rules.py         the five rule files: their columns, their actions, reading them
+    receipts.py      which receipts are contributions, and the earmark of each
     gates.py         the quality gates of the cleaned filings
     map_points.py    reading the geocode cache, address key, accepted point, distance
   cleaning/
@@ -58,7 +59,7 @@ In a file: constants, then `main` if it has one, then the functions in the order
 
 | Command | Reads | Writes |
 | --- | --- | --- |
-| `pull.py` | the FEC API, `committees.csv` | `data/raw/contributions.csv`; with `--full` also `replaced_filings.csv`, and the new sub_id in `data/rules` and `donor_keys.csv` |
+| `pull.py` | the FEC API, `committees.csv` | `data/raw/contributions.csv`, new campaigns in `earmarked_committees.csv`; with `--full` also `replaced_filings.csv`, and the new sub_id in `data/rules` and `donor_keys.csv` |
 | `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv`, the geocode cache | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv` |
 | `categorize.py` | `new_occupations.csv`, `occupations.csv`, the Claude API | rows of `occupations.csv` |
 | `geocode.py` | the two cleaned files, the geocode cache, `address_rules.csv`, `identity_rules.csv`, the map services (none with `--cache-only`) | the map points in the two cleaned files, the geocode cache, `address_review.csv` |
