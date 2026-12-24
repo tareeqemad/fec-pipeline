@@ -16,7 +16,7 @@ STRANGERS = 300
 
 # Return each filing's name as LAST, FIRST, or LAST alone.
 def _show_names(df):
-    first, last = (df[f"contributor_{part}_name"].fillna("").astype(str) for part in ("first", "last"))
+    first, last = (df[f"contributor_{part}_name"] for part in ("first", "last"))
     return last.where(first.eq(""), last + ", " + first)
 
 
@@ -68,7 +68,7 @@ def _strangers(raw: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     strangers["contributor_first_name"] = "QUILLON"
     strangers["contributor_name"] = strangers["contributor_last_name"] + ", QUILLON"
     strangers["contributor_street_1"] = (900 + numbers).astype(str) + " NOWHERE LN"
-    strangers["contributor_street_2"] = pd.NA
+    strangers["contributor_street_2"] = ""
     strangers["contributor_zip"] = strangers["contributor_zip"].str[:5]
     strangers["contributor_employer"] = "ACME WIDGETS"
     strangers["contributor_occupation"] = "TEACHER"

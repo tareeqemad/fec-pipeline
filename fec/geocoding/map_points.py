@@ -6,9 +6,8 @@ import re
 
 import pandas as pd
 
-from fec.shared import files, paths, text_tools, word_lists
+from fec.shared import files, paths, word_lists
 
-STREET_LEVEL_SOURCES = word_lists.get_words("street_level_geocode_sources")
 # A PO box or punctuation before a number: no house.
 _NO_HOUSE_RE = re.compile(r"^(?:P ?O ?BOX\b|[^A-Z0-9\s]+\d)")
 # A cache key: the address without its unit.
@@ -30,15 +29,12 @@ def read_geocode_cache() -> dict:
 def get_accepted_coordinates(key: str, entry: dict | None) -> tuple[float, float] | None:
     if not entry or entry.get("lat") is None or entry.get("lng") is None:
         return None
-    if entry.get("source") not in STREET_LEVEL_SOURCES or not can_have_point(key):
+    if not can_have_point(key):
         return None
     state = split_address_key(key)[2]
     lat, lng = float(entry["lat"]), float(entry["lng"])
-    country = (entry.get("country") or "US").upper()
     south, north, west, east = _STATE_BOUNDS[state]
-    in_state = south - 1 <= lat <= north + 1 and west - 1 <= lng <= east + 1
-    in_us = country == "US" or (state in word_lists.US_TERRITORIES and country == state)
-    return (lat, lng) if in_us and in_state else None
+    return (lat, lng) if south - 1 <= lat <= north + 1 and west - 1 <= lng <= east + 1 else None
 
 
 # Say whether a map can place this cache key.
@@ -56,7 +52,7 @@ def split_address_key(key: str) -> tuple[str, str, str, str]:
 
 # Return each row's address as one key.
 def make_address_keys(df: pd.DataFrame, columns: tuple[str, ...] = KEY_COLUMNS) -> pd.Series:
-    first, *rest = (text_tools.fill_text(df[column]) for column in columns)
+    first, *rest = (df[column] for column in columns)
     return first.str.cat(rest, sep="|")
 
 

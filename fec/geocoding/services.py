@@ -7,7 +7,6 @@ from functools import cache
 
 import requests
 
-from fec.cleaning import addresses
 from fec.geocoding import map_points
 from fec.shared import runs, word_lists
 
@@ -22,11 +21,6 @@ CENSUS_RETRY_SECONDS = 1.0
 TIMEOUT = 10
 RETRIES = 2
 
-_AREA_TYPES = word_lists.get_words("nominatim_area_types")
-_AREA_CATEGORIES = word_lists.get_words("nominatim_area_categories")
-_PLACE_CATEGORIES = word_lists.get_words("nominatim_place_categories")
-_HOUSE_TYPES = word_lists.get_words("nominatim_house_types")
-_HOUSE_ADDRESS_TYPES = word_lists.get_words("nominatim_house_address_types")
 _last_nominatim_request = float("-inf")
 
 
@@ -93,12 +87,7 @@ def _read_census_batch_row(row: list[str], key: str) -> dict:
 def _is_same_house(key: str, found: tuple[object, object, object]) -> bool:
     street, _, state, zipcode = map_points.split_address_key(key)
     number, found_state, found_zip = (str(part or "").strip().upper() for part in found)
-    number, expected = number.replace("-", ""), addresses.get_house_number(street).replace("-", "")
-    if expected:
-        same_number = expected == number
-    else:
-        first_word = street.split(maxsplit=1)[0] if street else ""
-        same_number = not any(char.isdigit() for char in first_word) or first_word == number
+    same_number = street.split()[0].replace("-", "") == number.replace("-", "")
     same_state = not (state and found_state) or found_state.removeprefix("US-") == state
     same_zip = not (zipcode and found_zip) or found_zip[:5] == zipcode
     return same_number and same_state and same_zip
@@ -151,20 +140,7 @@ def _read_nominatim_answer(results: list, key: str) -> dict | None:
     result = results[0]
     address = result.get("address") or {}
     number = str(address.get("house_number") or "")
-    if not _is_nominatim_house(result, number):
-        return None
     found = (number, address.get("ISO3166-2-lvl4") or address.get("state_code"), address.get("postcode"))
     if not _is_same_house(key, found):
         return None
-    country = str(address.get("country_code") or "").upper() or None
-    return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": NOMINATIM_SOURCE, "country": country}
-
-
-# Reject area matches even when they carry house numbers.
-def _is_nominatim_house(result: dict, number: str) -> bool:
-    category = result.get("category", result.get("class", ""))
-    kind = result.get("type", "")
-    address_type = result.get("addresstype", "")
-    if category in _AREA_CATEGORIES or address_type in _AREA_TYPES or (kind in _AREA_TYPES and category != "building"):
-        return False
-    return bool(number) or category in _PLACE_CATEGORIES or kind in _HOUSE_TYPES or address_type in _HOUSE_ADDRESS_TYPES
+    return {"lat": float(result["lat"]), "lng": float(result["lon"]), "source": NOMINATIM_SOURCE}

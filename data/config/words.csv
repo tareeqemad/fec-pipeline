@@ -25,26 +25,6 @@ needs_no_id,PH,,
 needs_no_id,REAR,,
 needs_no_id,SIDE,,
 needs_no_id,UPPR,,
-pure_title,MR,,
-pure_title,MR.,,
-pure_title,MRS,,
-pure_title,MRS.,,
-pure_title,MS,,
-pure_title,MS.,,
-pure_title,DR,,
-pure_title,DR.,,
-pure_title,MD,,
-pure_title,M.D.,,
-pure_title,PHD,,
-pure_title,PH.D.,,
-pure_title,ESQ,,
-pure_title,ESQ.,,
-pure_title,DDS,,
-pure_title,DVM,,
-pure_title,JR,,
-pure_title,JR.,,
-pure_title,SR,,
-pure_title,SR.,,
 legal_forms,INCORPORATED,,"Model Business Corporation Act 4.01, as in 11A V.S.A. 4.01: https://legislature.vermont.gov/statutes/section/11a/004/00004.01"
 legal_forms,CORPORATION,,"Model Business Corporation Act 4.01, as in 11A V.S.A. 4.01: https://legislature.vermont.gov/statutes/section/11a/004/00004.01"
 legal_forms,LIMITED,,"Model Business Corporation Act 4.01, as in 11A V.S.A. 4.01: https://legislature.vermont.gov/statutes/section/11a/004/00004.01"
@@ -150,35 +130,6 @@ name_endings,FACS,,a generation or credential after a surname
 name_endings,FAAOS,,a generation or credential after a surname
 name_endings,DPM,,a generation or credential after a surname
 name_endings,DVM,,a generation or credential after a surname
-nominatim_area_types,administrative,,
-nominatim_area_types,boundary,,
-nominatim_area_types,country,,
-nominatim_area_types,state,,
-nominatim_area_types,province,,
-nominatim_area_types,region,,
-nominatim_area_types,county,,
-nominatim_area_types,city,,
-nominatim_area_types,town,,
-nominatim_area_types,village,,
-nominatim_area_types,hamlet,,
-nominatim_area_types,municipality,,
-nominatim_area_types,borough,,
-nominatim_area_types,district,,
-nominatim_area_types,city_district,,
-nominatim_area_types,suburb,,
-nominatim_area_types,neighbourhood,,
-nominatim_area_types,quarter,,
-nominatim_area_types,postcode,,
-nominatim_area_types,postal_code,,
-nominatim_area_types,road,,
-nominatim_area_types,street,,
-nominatim_area_types,pedestrian,,
-nominatim_area_types,residential,,
-street_level_geocode_sources,nominatim,,
-street_level_geocode_sources,census,,
-street_level_geocode_sources,google,,
-street_level_geocode_sources,manual_census,,
-street_level_geocode_sources,manual_verified,,
 name_words_read_as_types,BEACH,,Beach 137th St in Queens: the parser reads BEACH as a street type before the name
 name_words_read_as_types,MISSION,,Mission Hill Dr: the parser reads MISSION as a street type before the name
 name_words_read_as_types,LA,,La Plata: Spanish article the parser reads as LANE before the name
@@ -188,12 +139,6 @@ generation_suffixes,II,,a generation after a name: donor matching keeps JR and S
 generation_suffixes,III,,a generation after a name: donor matching keeps JR and SR apart
 generation_suffixes,IV,,a generation after a name: donor matching keeps JR and SR apart
 generation_suffixes,V,,a generation after a name: donor matching keeps JR and SR apart
-credential_suffixes,ESQ,,a credential after a name: donor matching ignores it
-credential_suffixes,MD,,a credential after a name: donor matching ignores it
-credential_suffixes,PHD,,a credential after a name: donor matching ignores it
-credential_suffixes,DDS,,a credential after a name: donor matching ignores it
-credential_suffixes,CPA,,a credential after a name: donor matching ignores it
-credential_suffixes,DO,,a credential after a name: donor matching ignores it
 unit_designators,APARTMENT,,a word that names a unit (APT 4); a floor or a building is not a unit
 unit_designators,APT,,
 unit_designators,UNIT,,
@@ -203,11 +148,6 @@ unit_designators,NUMBER,,
 unit_designators,NO,,
 unit_designators,RM,,
 unit_designators,ROOM,,
-floor_words,FL,,
-floor_words,FLR,,
-floor_words,FLOOR,,
-building_words,BLDG,,
-building_words,BUILDING,,
 not_a_street,HOME,,a placeholder written in the street box; it is no street
 not_a_street,YES,,
 not_a_street,NO ADDRESS,,
@@ -1138,7 +1078,6 @@ web_endings,AI,,
 web_endings,US,,
 web_endings,EDU,,
 web_endings,GOV,,
-form_menu_prefixes,--CHOOSE--,,"a web form's unchosen menu left before the text: --CHOOSE--AEI (moved from the code, 2026-12-15; read in fec/clean/work.py)"
 committee_title_periods,MR,,"a period after one of these in a committee name goes (moved from the code, 2026-12-15; read in fec/clean/names.py)"
 committee_title_periods,MRS,,
 committee_title_periods,MS,,
@@ -1148,19 +1087,14 @@ committee_title_periods,SR,,
 committee_title_periods,II,,
 committee_title_periods,III,,
 committee_title_periods,IV,,
-endings_after_a_comma,IV,,"a surname ending only when the surname box has a comma: SMITH, IV (moved from the code, 2026-12-15; read in fec/clean/names.py)"
-endings_after_a_comma,V,,
 surname_prefix_initials,O,,"one letter before the surname that is part of it: O NEIL, D ANGELO (moved from donor_names.py, 2026-12-15)"
 surname_prefix_initials,D,,
-surname_prefix_initials_before_a_vowel,L,,"part of the surname only before a vowel or H: L ESPERANCE (moved from donor_names.py, 2026-12-15)"
 numbered_road_types,HWY,,"a number after these is the road, not a unit: HIGHWAY 101 (moved from the code, 2026-12-15; read in fec/clean/addresses.py)"
 numbered_road_types,RTE,,
 numbered_road_types,FWY,,
 numbered_road_types,EXPY,,
 country_words,USA,,"the country written in a street box after the city (moved from the code, 2026-12-15; read in fec/clean/addresses.py)"
 country_words,US,,
-categories_not_for_a_job,NO OCCUPATION,,"categorize.py offers the model none of these: an empty box, not a job (2026-12-15; the contributor types left the categories on 2026-12-16)"
-foreign_state_code,ZZ,,"the FEC's state code for an address abroad: a filing with it is foreign, and every foreign filing ends with it (2026-12-15)"
 company_name_separators,/,,"a second organisation written after the first: SUMMIT HEALTH / VILLAGEMD is two names, not a longer spelling of one (supervisor review of employer_spellings.csv, 2026-12-15)"
 company_name_separators,;,,
 company_name_separators,DBA,,
@@ -1172,20 +1106,6 @@ po_box_patterns,P ?O,,"regular expressions: the spellings of PO before BOX and i
 po_box_patterns,P ?0(?= ?BOX),,
 po_box_patterns,POST OFFICE,,
 po_box_patterns,P ?O ?B,,
-nominatim_area_categories,boundary,,"a Nominatim answer of this class is an area or a road, not the address (moved from the code, 2026-12-15; read in fec/geocode.py)"
-nominatim_area_categories,highway,,
-nominatim_area_categories,landuse,,
-nominatim_place_categories,building,,"a Nominatim answer of this class with no house number is the place itself (moved from the code, 2026-12-15; read in fec/geocode.py)"
-nominatim_place_categories,amenity,,
-nominatim_place_categories,shop,,
-nominatim_place_categories,office,,
-nominatim_place_categories,tourism,,
-nominatim_place_categories,historic,,
-nominatim_house_types,house,,"a Nominatim answer of this type with no house number is the house itself (moved from the code, 2026-12-15; read in fec/geocode.py)"
-nominatim_house_types,building,,
-nominatim_house_types,apartments,,
-nominatim_house_address_types,house,,"a Nominatim answer of this address type with no house number is the house itself (moved from the code, 2026-12-15; read in fec/geocode.py)"
-nominatim_house_address_types,building,,
 address_number,ONE,1,a number written as a word in a house number
 address_number,TWO,2,
 address_number,THREE,3,
@@ -1336,12 +1256,13 @@ fec_entity_types,COM,COMMITTEE/PAC,
 fec_entity_types,PAC,COMMITTEE/PAC,
 fec_entity_types,PTY,COMMITTEE/PAC,
 fec_entity_types,CCM,COMMITTEE/PAC,
-html_entities,&RSQUO;,',
-html_entities,&LSQUO;,',
-html_entities,&AMP;,&,
-html_entities,&RDQUO;,"""",
-html_entities,&LDQUO;,"""",
-html_entities,'',',
+web_form_texts,&RSQUO;,',
+web_form_texts,&LSQUO;,',
+web_form_texts,&AMP;,&,
+web_form_texts,&RDQUO;,"""",
+web_form_texts,&LDQUO;,"""",
+web_form_texts,'',',
+web_form_texts,--CHOOSE--,,a web form's unchosen menu left before the text: --CHOOSE--AEI
 display_names,ACTBLUE,ActBlue,capital inside the name
 display_names,WHATSAPP,WhatsApp,capital inside the name
 display_names,JPMORGAN,JPMorgan,capital inside the name
@@ -1381,29 +1302,15 @@ company_short_words,INV,INVESTMENTS,"a filed pair of one donor (EMA INV), root-f
 company_short_words,INV,INVESTMENT,"a filed pair of one donor (SSI INV MGT), root-fix review of 2026-12-15; proposed, not yet read by the owner"
 company_short_words,GRP,GROUP,"a filed pair of one donor, root-fix review of 2026-12-15; proposed, not yet read by the owner"
 company_short_words,CTR,CENTER,"a filed pair of one donor (CEDARS SINAI MEDICAL CTR), root-fix review of 2026-12-15; proposed, not yet read by the owner"
-vowels,A,,"moved from code, 2026-12-16 (one-style): the letters read as vowels"
-vowels,E,,
-vowels,I,,
-vowels,O,,
-vowels,U,,
 city_word_vowels,A,,"moved from code, 2026-12-16: a last city word with none of these is a short form (BCH)"
 city_word_vowels,E,,
 city_word_vowels,I,,
 city_word_vowels,O,,
 city_word_vowels,U,,
 city_word_vowels,Y,,
-surname_prefix_vowels,A,,"moved from code, 2026-12-16: the letters after which a prefix initial stays (D AMATO)"
-surname_prefix_vowels,E,,
-surname_prefix_vowels,I,,
-surname_prefix_vowels,O,,
-surname_prefix_vowels,U,,
-surname_prefix_vowels,H,,
-cased_name_prefixes,MC,,"moved from code, 2026-12-16: the letter after it is a capital (McDonald)"
 apostrophe_name_prefixes,O,,"moved from code, 2026-12-16: the letter after the apostrophe is a capital"
 apostrophe_name_prefixes,D,,
 apostrophe_name_prefixes,L,,
-legal_forms_kept_in_committee_names,CO,,"moved from code, 2026-12-16: a legal form a committee name may end with (… AND CO)"
-glued_letter_patterns,\b[A-Z]+\d,,"moved from code, 2026-12-16: a regular expression, letters glued to a number (W78); the other spelling wins"
 address_trust,verified,publish,"moved from code, 2026-12-16: the address_trust of an office in employer_locations.csv; an office is published when its trust means publish"
 address_trust,grounded,publish,
 address_trust,corroborated,withhold,

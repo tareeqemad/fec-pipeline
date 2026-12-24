@@ -15,8 +15,8 @@ logger = logging.getLogger(__name__)
 CENSUS_SOURCE = "census"
 CENSUS_BATCH_SIZE = 2_000
 SAVE_CACHE_EVERY = 50
-_POINT = list(filing_columns.POINT_COLUMNS)
-_OFFICE_AS_FILED = ["employer_name", *filing_columns.ADDRESS_COLUMNS, *_POINT]
+# An office's address in the order of map_points.KEY_COLUMNS.
+_OFFICE_KEY_COLUMNS = ("street_1", "city", "state_code", "zip_code")
 
 
 # Geocode the addresses not in the cache and save.
@@ -43,13 +43,17 @@ def main() -> None:
     left_as_filed = rules.select_action_rows(address_rules, "left_as_filed")
     offices = files.read_text_csv(paths.CLEANED_OFFICES)
     df["_address_key"] = map_points.make_address_keys(df)
-    geocode_addresses(pd.concat([df["_address_key"], find_unplaced_offices(offices)]), cache, arguments.cache_only)
-    set_coordinates(df, cache)
-    set_office_points(offices, df, cache)
-    fill_missing_points(df, offices)
+    office_keys = map_points.make_address_keys(offices, _OFFICE_KEY_COLUMNS)
+    reference_points = read_reference_points(offices, office_keys)
+    unplaced_offices = set(office_keys) - reference_points.keys()
+    geocode_addresses(sorted(set(df["_address_key"]) | unplaced_offices), cache, arguments.cache_only)
+    points = choose_points(set(df["_address_key"]) | set(office_keys), cache, reference_points)
+    set_points(df, df["_address_key"], points)
+    set_points(offices, office_keys, points)
     review.write_address_review(df, cache, left_as_filed, held_keys)
     review.fill_proposal_distances(df)
-    logger.info("Rows with contributor coordinates: %s / %s", f"{df['latitude'].notna().sum():,}", f"{len(df):,}")
+    for what, frame in (("Rows with contributor coordinates", df), ("Company offices with a map point", offices)):
+        logger.info("%s: %s / %s", what, f"{frame['latitude'].notna().sum():,}", f"{len(frame):,}")
 
     logger.info("[2/2] Saving")
     files.write_csv_atomic(df[list(filing_columns.LOADED_COLUMNS)], paths.CLEANED_FILINGS)
@@ -60,26 +64,18 @@ def main() -> None:
     logger.info("Next: python loader.py --reset")
 
 
-# Return the addresses of offices without one reference point.
-def find_unplaced_offices(offices: pd.DataFrame) -> pd.Series:
-    places = _make_office_keys(offices, filing_columns.ADDRESS_COLUMNS)
-    return _make_office_keys(offices)[~places.isin(_find_agreed_points(offices, places).index)]
-
-
-# Return the reference point of each address given only one.
-def _find_agreed_points(offices: pd.DataFrame, places: pd.Series) -> pd.DataFrame:
-    reference = offices[offices["latitude"].ne("")].groupby(places)[_POINT]
-    return reference.first()[reference.nunique().eq(1).all(axis=1)]
-
-
-# Return each office's address as one key.
-def _make_office_keys(offices: pd.DataFrame, columns: tuple[str, ...] = map_points.KEY_COLUMNS) -> pd.Series:
-    return map_points.make_address_keys(offices.set_axis(_OFFICE_AS_FILED, axis=1), columns)
+# Return each address's first point in the company file.
+def read_reference_points(offices: pd.DataFrame, office_keys: pd.Series) -> dict[str, tuple[float, float]]:
+    points = {}
+    for key, latitude, longitude in zip(office_keys, offices["latitude"], offices["longitude"], strict=True):
+        if latitude:
+            points.setdefault(key, (float(latitude), float(longitude)))
+    return points
 
 
 # Look up new addresses: Census first, then OpenStreetMap.
-def geocode_addresses(filed_keys: pd.Series, cache: dict, cache_only: bool) -> None:
-    address_keys = [key for key in filed_keys.unique() if map_points.can_have_point(key)]
+def geocode_addresses(filed_keys: list[str], cache: dict, cache_only: bool) -> None:
+    address_keys = [key for key in filed_keys if map_points.can_have_point(key)]
     if not cache_only:
         ask_census(address_keys, cache)
     todo = [key for key in address_keys if _needs_lookup(key, cache.get(key))]
@@ -126,7 +122,7 @@ def ask_census(address_keys: list[str], cache: dict) -> None:
 # Record one Census answer in the cache.
 def _record_census_check(key: str, check: dict, cache: dict) -> None:
     entry = cache.setdefault(key, {})
-    point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": CENSUS_SOURCE, "country": "US"}
+    point = {"lat": check.get("lat"), "lng": check.get("lng"), "source": CENSUS_SOURCE}
     if (
         map_points.get_accepted_coordinates(key, entry) is None
         and map_points.get_accepted_coordinates(key, point) is not None
@@ -158,41 +154,17 @@ def _look_up_and_record(key: str, cache: dict) -> str:
     return outcome
 
 
-# Set latitude and longitude from accepted cache entries.
-def set_coordinates(df: pd.DataFrame, cache: dict) -> None:
-    address_keys = df["_address_key"]
-    latitudes, longitudes = {}, {}
-    for key in address_keys.unique():
-        point = map_points.get_accepted_coordinates(key, cache.get(key))
-        if point is not None:
-            latitudes[key], longitudes[key] = point
-    df["latitude"] = address_keys.map(latitudes).astype(float)
-    df["longitude"] = address_keys.map(longitudes).astype(float)
+# Return each address's point: the maps', else the company file's.
+def choose_points(address_keys: set[str], cache: dict, reference_points: dict) -> dict[str, tuple[float, float]]:
+    points = {}
+    for key in address_keys:
+        point = map_points.get_accepted_coordinates(key, cache.get(key)) or reference_points.get(key)
+        if point:
+            points[key] = point
+    return points
 
 
-# Filings' point, one reference point, the cache's, the first reference.
-def set_office_points(offices: pd.DataFrame, df: pd.DataFrame, cache: dict) -> None:
-    places = _make_office_keys(offices, filing_columns.ADDRESS_COLUMNS)
-    filing_places = map_points.make_address_keys(df, filing_columns.ADDRESS_COLUMNS)
-    filed = df[df["latitude"].notna()].groupby(filing_places)[_POINT].first().map(repr)
-    found = {}
-    for place, key in zip(places, _make_office_keys(offices), strict=True):
-        point = map_points.get_accepted_coordinates(key, cache.get(key))
-        if point is not None:
-            found[place] = point
-    cached = pd.DataFrame.from_dict(found, orient="index", columns=_POINT).map(repr)
-    first_reference = offices[offices["latitude"].ne("")].groupby(places)[_POINT].first()
-    chosen = filed.combine_first(_find_agreed_points(offices, places)).combine_first(cached)
-    offices[_POINT] = chosen.combine_first(first_reference).reindex(places).fillna("").to_numpy()
-    with_point = offices["latitude"].ne("").sum()
-    logger.info("Company offices with a map point: %s / %s", f"{with_point:,}", f"{len(offices):,}")
-
-
-# Give a filing without a point its office address's.
-def fill_missing_points(df: pd.DataFrame, offices: pd.DataFrame) -> None:
-    office_places = _make_office_keys(offices, filing_columns.ADDRESS_COLUMNS)
-    filing_places = map_points.make_address_keys(df, filing_columns.ADDRESS_COLUMNS)
-    office_points = offices[offices["latitude"].ne("")].groupby(office_places)[_POINT].first()
-    missing = df["latitude"].isna() & filing_places.isin(office_points.index)
-    for column in _POINT:
-        df.loc[missing, column] = filing_places[missing].map(office_points[column]).astype(float)
+# Write each row's latitude and longitude.
+def set_points(df: pd.DataFrame, address_keys: pd.Series, points: dict[str, tuple[float, float]]) -> None:
+    for position, column in enumerate(filing_columns.POINT_COLUMNS):
+        df[column] = address_keys.map({key: point[position] for key, point in points.items()}).astype(float)

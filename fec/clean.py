@@ -11,7 +11,7 @@ import pandas as pd
 
 from fec.cleaning import addresses, companies, names, reports, work
 from fec.matching import donor_names, filed_names, joins, keys
-from fec.shared import committee_list, files, filing_columns, gates, paths, receipts, rules, runs, text_tools
+from fec.shared import committee_list, files, filing_columns, gates, paths, receipts, rules, runs
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ def _read_raw_filings() -> pd.DataFrame:
     if not paths.RAW_FILINGS.exists():
         logger.error("%s is missing: run python pull.py first.", paths.RAW_FILINGS)
         raise SystemExit(1)
-    raw = files.read_pipeline_csv(paths.RAW_FILINGS)
+    raw = files.read_text_csv(paths.RAW_FILINGS)
     logger.info("Reading: %s (%s rows)", os.path.relpath(paths.RAW_FILINGS, paths.PROJECT_ROOT), f"{len(raw):,}")
     return raw
 
@@ -101,14 +101,13 @@ def clean_filings(raw: pd.DataFrame, reviewed_rules: Rules, earlier_keys: dict) 
     return df, left_apart
 
 
-# Read the suffix, date, committee name and earmark.
+# Read the suffix, amount, date, committee name and earmark.
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
-    contributor_names = text_tools.fill_text(df["contributor_name"])
-    df["_generational_suffix"] = [filed_names.read_generation_suffix(name) for name in contributor_names]
+    df["_generational_suffix"] = df["contributor_name"].map(filed_names.read_generation_suffix)
+    df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"], errors="coerce")
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    df["recipient_committee"] = df["committee_id"].map(committee_list.map_committee_names()).fillna(df["committee_id"])
-    earmarks = [receipts.read_earmark(text)[0] for text in text_tools.fill_text(df["fec_receipt_text"])]
-    df["earmarked_committee_id"] = pd.Series(earmarks, index=df.index, dtype="string").replace("", pd.NA)
+    df["recipient_committee"] = df["committee_id"].replace(committee_list.map_committee_names())
+    df["earmarked_committee_id"] = [receipts.read_earmark(text)[0] for text in df["fec_receipt_text"]]
     return df
 
 

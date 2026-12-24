@@ -47,7 +47,7 @@ def main() -> None:
     logger.info("Database: %s", connection.info.dbname)
     try:
         with connection:
-            _reload_tables(connection.cursor(), df, built)
+            _reload_tables(connection.cursor(), built)
     except (RuntimeError, ValueError, psycopg2.Error) as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
@@ -83,12 +83,12 @@ def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.LEADERSHIP):
         if not path.exists():
             raise ValueError(f"{path} not found; run the pipeline first")
-    df = files.read_pipeline_csv(paths.CLEANED_FILINGS)
+    df = files.read_text_csv(paths.CLEANED_FILINGS)
     runs.check_input("loader.py", df.columns, filing_columns.LOADED_COLUMNS)
     issues = gates.run_quality_gates(df)
     if issues:
         raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
-    offices = files.read_text_csv(paths.CLEANED_OFFICES).replace("", None)
+    offices = files.read_text_csv(paths.CLEANED_OFFICES)
     runs.check_input("loader.py", offices.columns, filing_columns.OFFICE_COLUMNS)
     people = files.read_text_csv(paths.LEADERSHIP)
     check_leadership(people)
@@ -114,7 +114,7 @@ def check_leadership(people: pd.DataFrame) -> None:
 
 
 # Rebuild the schema and load every table.
-def _reload_tables(cursor: Any, df: pd.DataFrame, built: dict[str, pd.DataFrame]) -> None:
+def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame]) -> None:
     logger.info("[1/5] Checking database")
     check_owner_role(cursor)
     check_reader_role(cursor)
@@ -130,7 +130,7 @@ def _reload_tables(cursor: Any, df: pd.DataFrame, built: dict[str, pd.DataFrame]
     tables.set_id_sequences(cursor)
 
     logger.info("[4/5] Checking totals")
-    check_loaded_totals(cursor, df.assign(committee_id=built["contributions"]["committee_id"]))
+    check_loaded_totals(cursor, built["contributions"])
 
     logger.info("[5/5] Updating views and read access")
     refresh_donor_profiles(cursor)
@@ -193,14 +193,12 @@ def create_schema(cursor: Any) -> None:
 
 
 # Stop unless counts and sums per committee and cycle match.
-def check_loaded_totals(cursor: Any, df: pd.DataFrame) -> None:
+def check_loaded_totals(cursor: Any, contributions: pd.DataFrame) -> None:
     cursor.execute(
         "SELECT committee_id, election_cycle, count(*), sum(amount) FROM contributions GROUP BY 1, 2 ORDER BY 1, 2"
     )
     loaded = [(committee, cycle, count, round(float(total), 2)) for committee, cycle, count, total in cursor.fetchall()]
-    totals = df.groupby(["committee_id", "two_year_transaction_period"])["contribution_receipt_amount"].agg(
-        ["count", "sum"]
-    )
+    totals = contributions.groupby(["committee_id", "election_cycle"])["amount"].agg(["count", "sum"])
     filed = [(*group, count, round(total, 2)) for group, count, total in totals.itertuples(name=None)]
     if loaded != filed:
         raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")

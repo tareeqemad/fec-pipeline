@@ -97,7 +97,7 @@ They live in memory and are never saved.
 | Add a kind of reviewed row | Its action in `rules.RULE_FILES`, and the step that applies it |
 | Add a report | Its path in `paths.py`, and one entry in `reports.write_reports` |
 | Add a quality gate | One entry of `gates.CHECKS` |
-| Change a threshold | The constant at the top of its file. Pull: `pull.PER_PAGE`, `pull.MAX_TOTAL_WAIT`. Map: `geocode.CENSUS_BATCH_SIZE`. Model: `categorize.TEXTS_PER_REQUEST`. Gates: `gates.MOST_DAYS_DATED_AHEAD`. Matching: `keys.KEY_LENGTH`. Work boxes: `work._LONGEST_EMPTY_TEXT`. Addresses: `addresses.LONGEST_SHORT_FORM`, `addresses.MIN_STREET_WORDS`, `addresses.SHORTEST_ZIP_START`, `addresses.SHORTEST_STREET_NAME`. Reports: `reports.FEC_EMPLOYER_LENGTH`, `reports._SHORTEST_INITIALS`, `reports._SHORTEST_NAME_WITH_A_SLIP`, `reports._SHORTEST_NAME_WITH_TWO_SLIPS` |
+| Change a threshold | The constant at the top of its file. Pull: `pull.PER_PAGE`, `pull.MAX_TOTAL_WAIT`. Map: `geocode.CENSUS_BATCH_SIZE`. Model: `categorize.TEXTS_PER_REQUEST`. Gates: `gates.MOST_DAYS_DATED_AHEAD`. Matching: `keys.KEY_LENGTH`. Work boxes: `work._LONGEST_EMPTY_TEXT`. Shown names: `donor_names._SHORTEST_FULL_NAME`. Addresses: `addresses.MIN_STREET_WORDS`, `addresses.SHORTEST_ZIP_START`, `addresses.SHORTEST_STREET_NAME`. Reports: `reports.FEC_EMPLOYER_LENGTH`, `reports._SHORTEST_INITIALS`, `reports._SHORTEST_NAME_WITH_A_SLIP`, `reports._SHORTEST_NAME_WITH_TWO_SLIPS` |
 
 ## What stops a run
 

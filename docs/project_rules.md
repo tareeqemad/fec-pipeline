@@ -92,7 +92,8 @@ word list or required setting, a word filed twice in one list, and a file anothe
 also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
-is text as it is read (`ID_DTYPES`). `select_action_rows` (`fec/shared/rules.py`) picks the rows of one action.
+is text as it is read. In memory a blank cell of text is always `''`, never NaN (2026-12-24): `read_text_csv`
+reads every file, and `insert_rows` writes a blank as NULL. `select_action_rows` (`fec/shared/rules.py`) picks the rows of one action.
 
 Names and imports (2026-12-16, branch 29, PEP 8): every path is a constant of `fec/shared/paths.py`, named for what the
 file holds (`paths.RAW_FILINGS`, `paths.CLEANED_FILINGS`, `paths.NAME_FORMS_REPORT`). The project's own code is
@@ -114,7 +115,7 @@ first, then `main` and the functions in the order the run calls them, each priva
   join without proof, a fact that is not proof, a `separate` row, a held filing, a proposed row,
   the loader's totals, an amended filing in `pull.py`. The tests are about 800 lines (889 on 2026-12-19, 78
   tests): the quality gates, `categorize.py` and what the reports say have no test (that they are written has one); the loader's empty values, the Nominatim
-  house check, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
+  house number, a split of three keys and the source link of a `merge_keys` row have one since 2026-12-19, and the
   JR beside SR guard since 2026-12-16 (branch 37). `docs/decisions.md`, "Branch 36: tests to about 800 lines".
 - `tests/test_invariance.py` checks on the same sample what the output must not depend on: the row order, the key
   cache, a stranger of the same surname and city, the other donors' filings in `read_work`. All four hold: the
@@ -330,7 +331,8 @@ official pages.
   asked for): a reviewed `donor_name` row wins; else the first name the donor files most, a short form counted
   for the full name it means when the donor files that too (a `nicknames` row of `words.csv`: BILL for WILLIAM,
   BRAD for BRADLEY; JON filed beside JOHN and JONATHAN goes to the one filed more); a tie shows the longer, then
-  the first in alphabetical order; an initial counts only when nothing longer is filed. A middle initial makes no spelling fuller: between BARRY and BARRY A the one filed
+  the first in alphabetical order; an initial counts only when nothing longer is filed. The middle names filed most follow it, in the spelling filed
+  most; a nickname in brackets is not shown (JAMES (JIM) shows JAMES; 2026-12-24). A middle initial makes no spelling fuller: between BARRY and BARRY A the one filed
   more shows (2026-12-20). STEPHEN and STEVEN,
   PHILLIP and PHILIP, FREDRIC and FREDERICK are two spellings (`first_name_spellings`, which matching reads like
   `nicknames`): the one filed more shows, and a short form of one is a short form of the other (STEVE beside
@@ -424,7 +426,8 @@ official pages.
   A company is inserted with its office, after the addresses. Each table's ID is its row number after sorting by
   its natural key (`number_rows`), set in pandas before the insert; foreign keys are matched in pandas (`find_ids`);
   names, places and work are written in normal capitals as they are inserted. Each address carries one map point, set by
-  `geocode.py`; the loader stops on an address with two (2026-12-20). Before COMMIT the count and sum of
+  `geocode.py` with one rule for homes and offices: the maps' point, else the first point `employer_locations.csv` gives
+  that address (2026-12-24); the loader stops on an address with two (2026-12-20). Before COMMIT the count and sum of
   the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
   rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) with two tables added, `zcta_county_rel` and `earmarked_committees` (v1.4, 2026-12-23). No `donor_name_forms` table, no `previous_self_employed`
@@ -437,7 +440,8 @@ official pages.
 ## Company names (2026-11-13)
 
 - An `&` in a company name is written `AND`, in filed names and in reviewed names alike, so one firm has one
-  spelling (KIRKLAND AND ELLIS LLP). A reviewed name with a glued `&` keeps it (S&P GLOBAL). The website and the
+  spelling (KIRKLAND AND ELLIS LLP). A reviewed name is shown exactly as its row writes it
+  (S&P GLOBAL keeps its `&`; 2026-12-24), so a row writes KIRKLAND AND ELLIS LLP, not KIRKLAND & ELLIS LLP. The website and the
   chatbot treat `&` and `AND` as the same word when they search.
 - Code never decides that two names are one company, across donors or within one (2026-12-14): it tidies
   punctuation, and after every `clean.py` it lists in `data/reports/employer_spellings.csv` the names that may be

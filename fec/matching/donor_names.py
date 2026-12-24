@@ -1,15 +1,14 @@
 """Give each donor one name shown on every filing."""
 
 import re
-from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections import Counter
 
 import pandas as pd
 
 from fec.matching import filed_names
 from fec.shared import rules, text_tools, word_lists
 
-_ASIDE_RE = re.compile(r"\([^()]*\)?")
+_NICKNAME_RE = re.compile(r"\([^()]*\)?")
 _SHOWN_COLUMNS = [
     "contributor_last_name",
     "contributor_first_name",
@@ -17,9 +16,9 @@ _SHOWN_COLUMNS = [
     "_first_name_forms",
     "_name_reviewed",
 ]
+# A first word of two letters may be two initials.
+_SHORTEST_FULL_NAME = 3
 _PREFIX_INITIALS = word_lists.get_words("surname_prefix_initials")
-_VOWEL_PREFIX_INITIALS = word_lists.get_words("surname_prefix_initials_before_a_vowel")
-_SURNAME_PREFIX_VOWELS = word_lists.get_words("surname_prefix_vowels")
 
 
 # Give each donor one name, shown on all their filings.
@@ -28,11 +27,7 @@ def name_donors(df: pd.DataFrame, donors: pd.Series, reviewed_names: dict[str, s
     donor = donors[people.index]
     donor_of = dict(zip(people["sub_id"], donor, strict=True))
     reviewed = rules.map_rules_to_donors(reviewed_names.items(), donor_of, "donor name")
-    last, first = (
-        text_tools.fill_text(people["contributor_last_name"]),
-        text_tools.fill_text(people["contributor_first_name"]),
-    )
-    filed = pd.DataFrame({"last": last, "first": first}).groupby(donor).agg(list)
+    filed = people[["contributor_last_name", "contributor_first_name"]].groupby(donor).agg(list)
     shown = {
         donor_key: _name_donor(lasts, firsts, reviewed.get(donor_key))
         for donor_key, lasts, firsts in filed.itertuples(name=None)
@@ -65,26 +60,11 @@ def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) 
 # Return the surname, given name and unlinked first names.
 def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str, str]:
     surname, initial = _choose_surname(lasts)
-    surname_words = surname.split()
-    own = {token for last in lasts for token in _split_tokens(last)}
-    asides = {token for first in firsts for inner in re.findall(r"\(([^()]*)", first) for token in _split_tokens(inner)}
-    given = [" ".join(word for word in first.split() if word not in surname_words) or first for first in firsts]
-    shown_name = _choose_given_name(given, own | asides, asides)
-    if initial and initial not in _split_tokens(shown_name):
+    given = [_tidy_given_name(first, surname) for first in firsts]
+    shown_name = _choose_given_name(given)
+    if initial and initial not in shown_name.split():
         shown_name = f"{shown_name} {initial}".strip()
     return surname, shown_name, list_unlinked_first_names([_get_first_word(name) for name in given])
-
-
-# Choose the fullest spelling from the most filed group.
-def _choose_given_name(given: list[str], excluded: set, asides: set) -> str:
-    groups = _group_given_names(given, excluded)
-    if len(groups) <= 1:
-        return _choose_fullest_spelling([name for name in given if name], asides)
-    filed = Counter()
-    for positions in groups.values():
-        spellings = [given[position] for position in positions]
-        filed[_choose_fullest_spelling(spellings, asides)] += len(positions)
-    return _choose_most_filed(filed, filed)
 
 
 # Return the surname the donor files most.
@@ -94,96 +74,65 @@ def _choose_surname(lasts: list[str]) -> tuple[str, str]:
     initial, _, rest = surname.partition(" ")
     if not rest or len(initial) != 1 or initial in _PREFIX_INITIALS:
         return surname, ""
-    if initial in _VOWEL_PREFIX_INITIALS and rest[0] in _SURNAME_PREFIX_VOWELS:
-        return surname, ""
     return rest, initial
 
 
-# Return the letter-and-digit words of a text.
-def _split_tokens(text: str) -> list:
-    return text_tools.WORD_TOKEN_RE.findall(text.upper())
+# Return the form filed most; tie: the longer, then alphabetical.
+def _choose_most_filed(filed: Counter) -> str:
+    return min(filed, key=lambda form: (-filed[form], -len(form), form))
 
 
-# Group the given names by initial and other words.
-def _group_given_names(given: list[str], excluded: set) -> dict:
-    groups = defaultdict(list)
-    for position, first in enumerate(given):
-        tokens = _split_tokens(first)
-        if not tokens:
-            continue
-        others = frozenset(token for token in tokens[1:] if len(token) > 1 and token not in excluded)
-        initial = min(filed_names.read_full_names().get(tokens[0], {tokens[0]}))[0]
-        groups[(initial, others)].append(position)
-    return groups
+# Drop bracketed nicknames and the surname from a given name.
+def _tidy_given_name(first: str, surname: str) -> str:
+    name = " ".join(_NICKNAME_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
+    surname_words = surname.split()
+    return " ".join(word for word in name.split() if word not in surname_words) or name
 
 
-# Return the fullest words, then the spelling filed most.
-def _choose_fullest_spelling(spellings: list[str], asides: set) -> str:
-    if not spellings:
+# Return the most filed middle names' most filed spelling.
+def _choose_given_name(given: list[str]) -> str:
+    first = _choose_first_word([_get_first_word(name) for name in given])
+    filed = Counter(_replace_first_word(name, first) for name in given if name)
+    if not filed:
         return ""
-    first = _choose_first_word([_get_first_word(name) for name in spellings])
-    filed = Counter(_replace_first_word(name, first) for name in spellings)
-
-    rank = {}
-    for spelling in filed:
-        plain = _drop_repeated_asides(spelling, asides)
-        rank[spelling] = (
-            len("".join(token for token in _split_tokens(plain) if len(token) > 1)),
-            filed[spelling],
-            plain == spelling,
-            len(spelling) if plain == spelling else 0,
-        )
-    best = min(rank, key=lambda spelling: ([-value for value in rank[spelling]], spelling))
-    plain_best = _drop_repeated_asides(best, asides)
-    balanced_aside = "(" in best and _strip_asides(best) == plain_best and best.count("(") == best.count(")")
-    return best if balanced_aside else plain_best
+    middles = Counter()
+    for spelling, count in filed.items():
+        middles[_get_middle_names(spelling)] += count
+    chosen = _choose_most_filed(middles)
+    return _choose_most_filed(Counter({name: n for name, n in filed.items() if _get_middle_names(name) == chosen}))
 
 
 # Return the most filed first name, short forms counted.
 def _choose_first_word(first_words: list[str]) -> str:
     filed = Counter(word for word in first_words if word)
-    if not filed:
-        return ""
     named = Counter({word: count for word, count in filed.items() if len(word) > 1}) or filed
+    if not named:
+        return ""
     counted = Counter(named)
     for word, count in named.items():
-        formals = [formal for formal in filed_names.read_short_forms().get(word, ()) if formal in named]
+        formals = Counter({name: named[name] for name in filed_names.read_short_forms().get(word, ()) if name in named})
         if formals:
-            counted[_choose_most_filed(formals, named)] += count
-    return _choose_most_filed(counted, counted)
+            counted[_choose_most_filed(formals)] += count
+    return _choose_most_filed(counted)
 
 
-# Return the form filed most; tie: the longer, then alphabetical.
-def _choose_most_filed(forms: Iterable[str], counts: Counter) -> str:
-    return min(forms, key=lambda form: (-counts[form], -len(form), form))
+# Return the first word of a given name.
+def _get_first_word(name: str) -> str:
+    return next(iter(text_tools.WORD_TOKEN_RE.findall(name)), "")
 
 
-# Return the first word of a given name, asides apart.
-def _get_first_word(spelling: str) -> str:
-    name_words = _split_tokens(_strip_asides(spelling))
-    return name_words[0] if name_words else ""
+# Replace the filed first name with the chosen one.
+def _replace_first_word(name: str, first: str) -> str:
+    filed = _get_first_word(name)
+    is_its_initial = len(first) >= _SHORTEST_FULL_NAME and first.startswith(filed)
+    if name.startswith(filed) and (len(filed) > 1 or is_its_initial):
+        return first + name[len(filed) :]
+    return name
 
 
-# Drop the bracketed asides of a given name.
-def _strip_asides(first: str) -> str:
-    return " ".join(_ASIDE_RE.sub(" ", first).replace(")", " ").split()).strip(" ,-")
-
-
-# Return the spelling with its first word replaced, initials aside.
-def _replace_first_word(spelling: str, first: str) -> str:
-    old = _get_first_word(spelling)
-    return first + spelling[len(old) :] if len(old) > 1 and spelling.startswith(old) else spelling
-
-
-# Drop words of a given name that repeat asides.
-def _drop_repeated_asides(spelling: str, asides: set) -> str:
-    first, *rest = _strip_asides(spelling).split() or [""]
-    kept = [first]
-    for word in rest:
-        tokens = _split_tokens(word)
-        if not tokens or not set(tokens) <= asides:
-            kept.append(word)
-    return " ".join(kept)
+# Return the words after the first, without initials.
+def _get_middle_names(name: str) -> tuple[str, ...]:
+    return tuple(sorted(word for word in text_tools.WORD_TOKEN_RE.findall(name)[1:] if len(word) > 1))
 
 
 # Return first names with counts when two are unlinked.

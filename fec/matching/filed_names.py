@@ -7,7 +7,6 @@ from typing import NamedTuple
 from fec.shared import text_tools, word_lists
 
 GENERATION_SUFFIXES = word_lists.get_words("generation_suffixes")
-NAME_SUFFIXES = GENERATION_SUFFIXES | word_lists.get_words("credential_suffixes")
 
 
 # A filed name read once, as matching compares it.
@@ -15,23 +14,19 @@ class FiledName(NamedTuple):
     key: str
     first: str
     middle: str
-    words: frozenset
 
 
-# Read a name's key, parts and words.
+# Read a name's key, first name and middle name.
 @cache
 def read_name_parts(name: str) -> FiledName:
     name = name.strip().upper()
     last, comma, given = name.partition(",")
-    words = frozenset(text_tools.WORD_TOKEN_RE.findall(name)) - NAME_SUFFIXES
     if not comma:
-        return FiledName(name, "", "", words)
-    last = " ".join(word for word in last.split() if word not in NAME_SUFFIXES).replace("'", "").strip()
-    given_words = [word for word in given.split() if word not in NAME_SUFFIXES]
-    first = given_words[0] if given_words else ""
-    middle_words = [word for word in given_words if not word.startswith("(")]
-    middle = middle_words[1] if len(middle_words) > 1 else ""
-    return FiledName(f"{last}|{first}", first, middle, words)
+        return FiledName(name, "", "")
+    last = " ".join(word for word in last.split() if word not in GENERATION_SUFFIXES).replace("'", "")
+    given_names = [word for word in given.split() if word not in GENERATION_SUFFIXES and not word.startswith("(")]
+    first, middle, *_ = [*given_names, "", ""]
+    return FiledName(f"{last}|{first}", first, middle)
 
 
 # Return the generation suffix a name states, or empty.

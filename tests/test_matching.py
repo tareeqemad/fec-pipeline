@@ -29,7 +29,7 @@ def _proposals(rows, *identity_rows):
 
 
 # Return one name filed in two cities of one state.
-def _two_cities(street_b="2 OAK ST", zip_b="91436", employer=None):
+def _two_cities(street_b="2 OAK ST", zip_b="91436", employer=""):
     return [
         filings.row("601", "QUILLBERG, ROCHELLE", "ENCINO", "CA", "91316", "1 ELM ST", employer),
         filings.row("602", "QUILLBERG, ROCHELLE", "WOODLAND HILLS", "CA", zip_b, street_b, employer),
@@ -80,12 +80,12 @@ def test_two_proposed_rows_for_one_pair_are_listed_once_with_both_reasons():
 @pytest.mark.parametrize(
     ("surname", "street", "zip5", "employer", "candidate"),
     [
-        ("EXAMPLER", "2 OAK ST", "94105", None, False),
+        ("EXAMPLER", "2 OAK ST", "94105", "", False),
         ("EXAMPLER", "2 OAK ST", "94106", "ACME LLP", False),
         ("EXAMPLER", "2 OAK ST", "94105", "ACME LLP", False),
-        ("EXAMPLER", "1 ELM ST", "94106", None, False),
+        ("EXAMPLER", "1 ELM ST", "94106", "", False),
         ("EXAMPLE GREEN", "2 OAK ST", "94105", "ACME LLP", False),
-        ("EXAMPLE GREEN", "1 ELM ST", "94106", None, True),
+        ("EXAMPLE GREEN", "1 ELM ST", "94106", "", True),
     ],
 )
 def test_a_surname_letters_apart_is_no_candidate(surname, street, zip5, employer, candidate):
@@ -99,7 +99,7 @@ def test_a_surname_letters_apart_is_no_candidate(surname, street, zip5, employer
 
 def test_one_zip5_with_two_first_names_at_two_streets_is_no_proof():
     rows = [
-        filings.row("751", "GREGORY, RON", "PALM DESERT", "CA", "92260", "1 PINYON ST", None),
+        filings.row("751", "GREGORY, RON", "PALM DESERT", "CA", "92260", "1 PINYON ST", ""),
         filings.row("752", "GREGORY, RONALD", "PALM DESERT", "CA", "92260", "2 ALESSANDRO DR"),
     ]
     donor_keys, _ = _keys(rows)
@@ -139,7 +139,7 @@ def test_missing_middle_cannot_connect_conflicting_names(left, right):
 
 def test_weaker_proof_cannot_override_a_middle_in_a_stronger_group():
     rows = [
-        filings.row("1", "EXAMPLE, LEE A", "CITY", "CA", "94105", "1 ELM ST", None),
+        filings.row("1", "EXAMPLE, LEE A", "CITY", "CA", "94105", "1 ELM ST", ""),
         filings.row("2", "EXAMPLE, LEE", "CITY", "CA", "94105", "1 ELM ST"),
         filings.row("3", "EXAMPLE, LEE S", "CITY", "CA", "94107", "2 OAK ST"),
         *_two_cities(street_b="1 ELM ST"),
