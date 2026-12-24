@@ -7,10 +7,12 @@ from collections.abc import Iterable, Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import cache
+from itertools import chain
 from time import monotonic, sleep
 
 import requests
 from tqdm import tqdm
+from tqdm.contrib.logging import logging_redirect_tqdm
 
 from fec.shared import committee_list, files, paths, receipts, rules, runs, text_tools
 
@@ -27,6 +29,9 @@ MAX_TOTAL_WAIT = 65 * 60
 REQUEST_TIMEOUT = (10, 180)  # seconds to connect, seconds to read
 USER_AGENT = "fec-pull/1.0"
 REQUESTS_PER_MINUTE = "15"  # unless FEC_RPM says otherwise
+PROGRESS_LINE = (
+    "{desc}: {percentage:3.0f}%|{bar}| {n_fmt} of {total_fmt} read{postfix} [{elapsed}, about {remaining} left]"
+)
 _last_request = float("-inf")  # when the last request started
 
 FILING_FIELDS = [
@@ -111,9 +116,12 @@ def pull_committee(committee_id: str, period: int, full: bool) -> None:
     saved_dates = read_saved_dates(committee_id, period)
     known = set(saved_dates)
     since = {"min_date": max(saved_dates.values())} if saved_dates and not full else {}
-    logger.info("[START] %s filings are saved; reading from %s", f"{len(known):,}", since.get("min_date", "the first"))
-    new, current_ids, listed = _append_new_filings(iter_pages(query | since), known, f"{committee_id}/{period}")
-    logger.info("[DONE] %s new filings added, %s read again", f"{new:,}", f"{len(current_ids) - new:,}")
+    span = f"from {since['min_date']} on" if since else "the whole period"
+    logger.info("[START] %s filings of the period are saved; reading %s", f"{len(known):,}", span)
+    new, current_ids, listed = _append_new_filings(iter_pages(query | since), known, f"{period}, {span}")
+    logger.info(
+        "[DONE] %s new filings saved; the other %s were saved before", f"{new:,}", f"{len(current_ids) - new:,}"
+    )
     if not full:
         _compare_counts(len(known), count_filings(query))
     elif listed and len(current_ids) == listed:
@@ -171,12 +179,14 @@ def _select_period_rows(rows: Iterable[dict], committee_id: str, period: int) ->
 
 # Yield every page of one query, following the cursor.
 def iter_pages(query: dict) -> Iterator[dict]:
-    cursor = {}
+    cursor, read = {}, 0
     while True:
         page = fetch_page(BASE_URL, query | cursor)
         yield page
+        read += len(page["results"])
         cursor = page["pagination"].get("last_indexes")
-        if not page["results"] or not cursor:
+        is_last = len(page["results"]) < PER_PAGE and read >= page["pagination"]["count"]
+        if is_last or not page["results"] or not cursor:
             return
 
 
@@ -191,7 +201,7 @@ def _open_session() -> requests.Session:
 
 # Fetch one page, waiting and asking again on failure.
 def fetch_page(url: str, query: dict) -> dict:
-    attempt, waited = 0, 0.0
+    attempt, started = 0, monotonic()
     while True:
         _wait_for_turn()
         response = None
@@ -206,10 +216,10 @@ def fetch_page(url: str, query: dict) -> dict:
             failure = type(error).__name__
         attempt += 1
         delay = _get_retry_delay(attempt, response)
+        waited = monotonic() - started
         if waited + delay > MAX_TOTAL_WAIT:
             raise PullError(f"{failure}: the FEC did not answer after {waited / 60:.0f} minutes of waiting")
-        waited += delay
-        logger.warning("%s; retrying in %.1fs (waited %.1f min)", failure, delay, waited / 60)
+        logger.warning("%s; asking again in %.0fs (waiting for %.1f min)", failure, delay, waited / 60)
         sleep(delay)
 
 
@@ -246,15 +256,18 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
 
 # Append new filings; return counts and the IDs read.
 def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[int, set[str], int]:
-    new, current_ids, listed = 0, set(), 0
+    new, current_ids = 0, set()
+    first = next(pages)
+    listed = first["pagination"]["count"]
     with (
         open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle,
-        tqdm(desc=label, unit=" filings") as progress,
+        logging_redirect_tqdm(),
+        tqdm(desc=label, total=listed, initial=len(first["results"]), bar_format=PROGRESS_LINE) as progress,
     ):
         writer = csv.DictWriter(handle, fieldnames=RAW_COLUMNS, lineterminator="\n")
         if handle.tell() == 0:
             writer.writeheader()
-        for page in pages:
+        for page in chain([first], pages):
             listed = page["pagination"]["count"]
             for result in page["results"]:
                 sub_id = str(result["sub_id"])
@@ -264,8 +277,8 @@ def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> t
                     writer.writerow(build_raw_row(sub_id, result))
                     new += 1
             handle.flush()
-            progress.total = listed
-            progress.update(len(current_ids) - progress.n)
+            progress.n, progress.total = len(current_ids), listed
+            progress.set_postfix_str(f"{new:,} new")
     return new, current_ids, listed
 
 
@@ -365,6 +378,7 @@ def add_earmarked_committees() -> None:
     missing = sorted(known - {row["committee_id"] for row in listed})
     if not missing:
         return
+    logger.info("[EARMARKS] asking the FEC about %s campaigns not listed yet", len(missing))
     committees = _look_up("committees", "committee_id", missing)
     candidate_of = {key: _choose_candidate_id(committee) for key, committee in committees.items()}
     candidates = _look_up("candidates", "candidate_id", sorted(set(candidate_of.values()) - {""}))
