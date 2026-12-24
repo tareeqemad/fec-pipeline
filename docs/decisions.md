@@ -1626,3 +1626,25 @@ The owner reported that the progress of `pull.py` misleads. Watched on the real 
 
 Measured on copies: 350 filings taken out of the raw file came back, and the count equals the FEC's. What is saved does
 not change.
+
+## The proposed pairs checked once more (2026-12-24)
+
+The owner asked for the 75 proposed pairs to be checked logically, against every FEC filing of each name to any committee.
+
+- New proof: the running total AIPAC reports for a donor (`contributor_aggregate_ytd`, filled for direct gifts only).
+  For 22 of 22 donors known to be one person at two addresses it goes on from one address to the other to the dollar;
+  for 17 of 17 names known to be different people each keeps a total of its own, so AIPAC does not add up by name.
+  MINAS, GENIS, NUNLEY and TEIFELD (a `no_shared_proof` pair) are joined on it.
+- The total of another committee was not tested that way and proves nothing alone. EPEL is joined on it and the household
+  (BETSY at both addresses), though Hickenlooper for Colorado starts a new total at the new address. JEFFER is joined on
+  the total of Pro-Israel America PAC and the largest gift to Ted Lieu, given each period from one address or the other;
+  that PAC starts a new total later in 2021.
+- SHOUHED, SCHEINMAN and LABOVITZ stay apart: one gift under two addresses can be the committee's own guess (see "The open
+  pairs read by two teams"). SHOUHED shows it: Pete Aguilar for Congress prints the old address in 2026 with the same
+  slip, REAL ESTAE, it printed in 2023. SCHEINMAN keeps two ActBlue accounts, used in turn in the same months.
+- Leads for 18 more, not joined: the owner reads them first. A relative at both addresses: KASSOFF, SOKOLOVE, NOVENSTEIN,
+  LOEWENTHAL, GOLDSEKER, PANITCH. One person of the name in the state's bar or in the NPI registry, with that job at both:
+  HAINES, DEUTSCH, RICKEL, GROSSMAN, KADISH, LACIN, REICH, DOMINIK. The same job or company: RICHTER, KIMMELMAN,
+  HOLZ LEWIS. The same $25,000 each spring: CARROLL.
+
+Measured: six donors fewer, 9 filings take another key; no name, address, company, job, amount or date changes.
