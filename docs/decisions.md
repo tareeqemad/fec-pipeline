@@ -1610,3 +1610,19 @@ often or more, which the owner agreed on 2026-12-15.
 Measured: 174 receipts change a first name; no donor key, address, company, job, amount or date changes, and every report
 of `clean.py` is the same bytes. The old and the new code were each loaded into an empty PostgreSQL 16: apart from those
 first names and the office points, all 228,100 receipts and every other table hold the same.
+
+## The progress of a pull says what is true (2026-12-24)
+
+The owner reported that the progress of `pull.py` misleads. Watched on the real FEC, a full scan of 1,361 filings:
+
+- The first time left was 8 seconds for a scan of 56: the first request does not wait its turn, the others wait 4 seconds
+  each. The time left is counted from the end of the first page now; it said 40 seconds with 48 to go.
+- The bar counted filings read under the word "filings", also when none was new. It says `400 of 1361 read, 0 new`, and
+  whether it reads the whole period or from the last saved date on.
+- It stood at 100% while one more request asked for a page after the last. That request goes when the last page is
+  short and every filing the FEC lists was read; the counts are still compared at the end.
+- A warning was written into the bar, and its waiting time left out the time the FEC took to fail. It is written above the
+  bar, and counts from the first try.
+
+Measured on copies: 350 filings taken out of the raw file came back, and the count equals the FEC's. What is saved does
+not change.

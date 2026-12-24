@@ -92,6 +92,29 @@ def test_a_quick_pull_reads_on_from_the_last_saved_date_and_compares_the_counts(
     assert ("--full" in caplog.text) == warned
 
 
+def test_the_progress_tells_new_filings_from_read_ones_and_ends_with_the_last_page(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
+    monkeypatch.setattr(pull, "PER_PAGE", 2)
+    files.write_rows_atomic(paths.RAW_FILINGS, pull.RAW_COLUMNS, [pull.build_raw_row("1", _filing("1"))])
+    pages = [
+        {
+            "results": [_filing(sub_id) for sub_id in sub_ids],
+            "pagination": {"count": 3, "last_indexes": {"last_index": 1}},
+        }
+        for sub_ids in ("12", "3")
+    ]
+    fetch = Mock(side_effect=pages)
+    monkeypatch.setattr(pull, "fetch_page", fetch)
+
+    pull.pull_committee("C00000001", 2026, full=True)
+
+    assert fetch.call_count == 2
+    shown = capsys.readouterr().err.split("\r")
+    assert any("2 of 3 read, 1 new" in line for line in shown)
+    assert "100%" in shown[-1]
+    assert "3 of 3 read, 2 new" in shown[-1]
+
+
 def test_a_pull_cut_before_the_raw_file_is_rewritten_keeps_the_record_of_replaced_filings(tmp_path, monkeypatch):
     for name in ("RAW_FILINGS", "REPLACED_FILINGS", "DONOR_KEYS_CACHE"):
         monkeypatch.setattr(paths, name, tmp_path / f"{name}.csv")
