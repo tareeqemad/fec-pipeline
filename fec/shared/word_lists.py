@@ -1,15 +1,11 @@
 """The word lists of words.csv, and the states."""
 
 import logging
-import re
 from functools import cache
 
 from fec.shared import files, paths
 
 logger = logging.getLogger(__name__)
-
-# A legal form this short may be filed dotted (L.L.C.).
-LONGEST_DOTTED_LEGAL_FORM = 4
 
 
 # Read every row of words.csv, grouped by list.
@@ -51,22 +47,11 @@ def get_word_map(name: str) -> dict:
     return found
 
 
-# Return the pattern of a legal form ending a name.
-def _build_legal_suffix_re() -> re.Pattern:
-    kept = get_words("legal_forms_kept_in_committee_names")
-    written = [
-        r"\.?".join(form) if len(form) <= LONGEST_DOTTED_LEGAL_FORM else form
-        for form in LEGAL_FORMS
-        if form not in kept
-    ]
-    return re.compile(r",?\s*(?<![A-Z0-9.])(" + "|".join(written) + r")\s*\.?\s*$", re.IGNORECASE)
-
-
 MISSING_VALUES = get_words("missing_values")
 STATUS_WORDS = get_words("status_words")
-LEGAL_FORMS = tuple(sorted(get_ordered_words("legal_forms"), key=lambda form: (-len(form), form)))
-LEGAL_SUFFIX_RE = _build_legal_suffix_re()
-ABROAD_STATE_CODE = get_ordered_words("foreign_state_code")[0]
+LEGAL_FORMS = get_words("legal_forms")
+# The FEC's state code of an address abroad.
+ABROAD_STATE_CODE = "ZZ"
 # A street number's ordinal ending, as a pattern: 78TH, 1ST.
 ORDINAL_ENDING = "(?:" + "|".join(sorted(set(get_word_map("address_ordinal_ending").values()))) + ")"
 _STATES = files.read_rows(paths.STATES)

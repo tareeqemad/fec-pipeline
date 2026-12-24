@@ -1577,3 +1577,36 @@ and were turned round: 20 ISLAND DR is a slip (BAUM, RACHEL gives 20 ISLAND AVE 
 26 ASH ST stays as filed (two committees on one day, before 26 ASH PL is ever filed: it may be a move).
 
 Measured: 68 receipts change address, 7 more only gain a point; no donor, name, company, job, amount or date changes.
+
+## Every step switched off once (2026-12-24)
+
+The owner asked again for the code to be taken apart for what makes no sense or is too complicated. Reading alone does
+not show that, so each of 111 small steps of `clean.py` was switched off alone, and all 228,100 receipts were cleaned
+again each time. A step that changes nothing went; a step that changes much stayed, however odd it looks.
+
+- Gone, no receipt needed them: six repairs of name punctuation, an ending between two commas, IV and V after a comma, L
+  before a vowel, credentials and equal words in the comparison of middle names, a street without its type as proof
+  (each filing's own street already has it), FLOOR and BUILDING in a unit's id, the reading of shortened USPS town
+  names (the `city_spellings` rows say it), and a donor's company row looked up under the reviewed name too.
+- Three branches for six receipts are four `name_fix` rows (YONATY, ORLEY, KROST, MOND, MRS).
+- A donor's shown name was chosen by groups, asides and four ranks. It is now the first name filed most, then the middle
+  names filed most, in the spelling filed most. 11 donors of 19,757 read otherwise: HILARY SMITH KAPNER is HILARY KAPNER,
+  as filed most, and a nickname in brackets is not shown.
+- A map point went through four steps and two orders for homes and offices. One rule now: the maps' point, else the first
+  point of the company file. This replaces the order of the section above. 764 of 8,206 offices change their point: 5
+  gain one, 759 move (median 46 m, most 3.4 km), none loses one. No home moves.
+- An OpenStreetMap answer is taken only with the house number asked. The five lists that judged an answer without one
+  had placed no filing.
+- A blank cell was NaN in one step and `''` in the next, with some 80 conversions. It is `''` everywhere.
+- `pull.py` passed the session, the pause and the time limit through every function; one session holds the key now. A
+  pull of 1,361 filings with the last 150 taken out gave back all 150, equal cell for cell.
+- `words.csv` lost 20 lists (93 rows): 13 that nothing reads now, and 7 that held one word or repeated another list.
+
+Kept, though they look like clutter: short forms of first names (2,981 receipts), HIGHWAY 101 is no unit (300), a care-of
+line before a street (234), a lone unit word (145), the numbers and letters that name no employer (270). The guards that
+only refuse a join (a JR beside a name with no suffix, one ZIP5 with two first names) stay too, and the ZIP filed as
+often or more, which the owner agreed on 2026-12-15.
+
+Measured: 174 receipts change a first name; no donor key, address, company, job, amount or date changes, and every report
+of `clean.py` is the same bytes. The old and the new code were each loaded into an empty PostgreSQL 16: apart from those
+first names and the office points, all 228,100 receipts and every other table hold the same.

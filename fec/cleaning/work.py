@@ -4,21 +4,20 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 
-import numpy as np
 import pandas as pd
 
 from fec.cleaning import companies
 from fec.shared import filing_columns, rules, text_tools, word_lists
 
 _EMPLOYER_STATUS_OF = {word: value for word, value in word_lists.get_word_map("status_words").items() if value}
-# Replaced in file order, before any other entity is dropped.
-_HTML_ENTITIES = word_lists.get_word_map("html_entities")
-# A web form's unchosen menu left before the text.
-_FORM_MENU_PREFIXES = word_lists.get_ordered_words("form_menu_prefixes")
+# What a web form leaves in a text; its meaning.
+_WEB_FORM_TEXTS = word_lists.get_word_map("web_form_texts")
 _STATUS_OF_LETTERS = {text_tools.keep_letters(status): status for status in word_lists.STATUS_WORDS}
 # A box text this short or shorter names nothing.
 _LONGEST_EMPTY_TEXT = 2
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
+# A company of its owner's name: JOEL NEGRIN, P.C.
+_OWN_COMPANY_RE = re.compile(r"\bP\.[AC]\.?$")
 _NON_JOB_VALUES = word_lists.STATUS_WORDS | {""}
 
 
@@ -87,7 +86,7 @@ def apply_filing_corrections(df: pd.DataFrame, corrections: pd.DataFrame) -> Non
     sub_ids = df["sub_id"]
     for column in _FILED_BOXES:
         cells = corrections.loc[corrections[column].ne(""), column]
-        cells = cells.where(cells.str.upper().ne(rules.CLEAR), pd.NA)
+        cells = cells.where(cells.str.upper().ne(rules.CLEAR), "")
         found = sub_ids[sub_ids.isin(cells.index)]
         df.loc[found.index, column] = found.map(cells)
 
@@ -102,32 +101,22 @@ def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.S
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     employers = people["contributor_employer"].map(tidy_box_text)
     occupations = people["contributor_occupation"].map(tidy_box_text)
-    first, last = (
-        text_tools.fill_text(people["contributor_first_name"]),
-        text_tools.fill_text(people["contributor_last_name"]),
-    )
+    first, last = people["contributor_first_name"], people["contributor_last_name"]
     filed = list(zip(employers, occupations, first, last, strict=True))
     read = {boxes: read_filing_work(*boxes, work_rules) for boxes in set(filed)}
     columns = ["_company", "contributor_occupation", "occupation_category", "_work_status"]
     work = pd.DataFrame([read[boxes] for boxes in filed], index=people.index, columns=columns)
-    work["contributor_occupation"] = work["contributor_occupation"].replace("", np.nan)
     work["occupation_category"] = people["sub_id"].map(reviewed_categories).fillna(work["occupation_category"])
     work["_employer_text"], work["_occupation_text"] = employers, occupations
-    df[["_company", "_work_status", "_employer_text", "_occupation_text"]] = ""
-    df[["contributor_occupation", "occupation_category"]] = None
-    df.loc[people.index, work.columns] = work
+    df[list(work.columns)] = work.reindex(df.index, fill_value="")
 
 
 # Return a box text tidied, or empty for no answer.
-def tidy_box_text(text: object) -> str:
-    if not isinstance(text, str):
-        return ""
+def tidy_box_text(text: str) -> str:
     tidy = text.strip().upper()
-    for entity, written in _HTML_ENTITIES.items():
-        tidy = tidy.replace(entity, written)
+    for filed, written in _WEB_FORM_TEXTS.items():
+        tidy = tidy.replace(filed, written)
     tidy = re.sub(r"&[A-Z]+;|[{}]", "", tidy)
-    for prefix in _FORM_MENU_PREFIXES:
-        tidy = tidy.removeprefix(prefix).strip()
     tidy = re.sub(r"[.,;:/\\]+\s*$", "", tidy)
     tidy = " ".join(tidy.split())
     return "" if tidy in word_lists.MISSING_VALUES or tidy.replace(".", "") in word_lists.MISSING_VALUES else tidy
@@ -189,12 +178,12 @@ def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxRe
 def _names_the_filer(text: str, first: str, last: str) -> bool:
     given = _get_full_words(first)
     own = given | _get_full_words(last)
-    return bool(given) and _get_full_words(text) == own and not word_lists.LEGAL_SUFFIX_RE.search(text)
+    return bool(given) and _get_full_words(text) == own and not _OWN_COMPANY_RE.search(text)
 
 
 # Return the words of a name, without initials.
 def _get_full_words(text: str) -> frozenset[str]:
-    return frozenset(word for word in text_tools.NOT_A_LETTER_RE.sub(" ", text.upper()).split() if len(word) > 1)
+    return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
 
 
 # Rank: retired, any other status without work, self-employed.
@@ -209,11 +198,11 @@ def _choose_status(statuses: set[str]) -> str:
 # Write each filing's employer, status and previous employer.
 def resolve_employers(df: pd.DataFrame, reviewed_rows: tuple[dict, ...], work_rules: WorkRules) -> None:
     company = companies.apply_donor_rows(df, work_rules.company_names)
-    status = df["_work_status"].map(_EMPLOYER_STATUS_OF)
+    status = df["_work_status"].map(_EMPLOYER_STATUS_OF).fillna("")
     df["previous_employer"] = find_previous_employers(df, company, status, reviewed_rows, work_rules)
     df["employer_status"] = status
     working = ~status.isin(["retired", "not_employed"]) & company.ne("")
-    df["contributor_employer"] = company.where(working, np.nan)
+    df["contributor_employer"] = company.where(working, "")
 
 
 # Retired: reviewed company, its own, else the last earlier.

@@ -6,7 +6,7 @@ from fec.shared import word_lists
 
 DOTTED_INITIALS_RE = re.compile(r"(?:[A-Z]\.)+[A-Z]?\.?")
 ORDINAL_RE = re.compile(r"^(\d+)(" + word_lists.ORDINAL_ENDING + r")$")
-CASED_PREFIX_RE = re.compile("(" + "|".join(word_lists.get_ordered_words("cased_name_prefixes")).lower() + ")([a-z])")
+CASED_PREFIX_RE = re.compile("(mc)([a-z])")
 APOSTROPHE_PREFIX_RE = re.compile(
     r"^(" + "|".join(word_lists.get_ordered_words("apostrophe_name_prefixes")) + r")'([a-z])"
 )

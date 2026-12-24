@@ -85,7 +85,7 @@ def read_new_occupations(table: list[dict]) -> list[str]:
 
 # Return the job categories the model may give.
 def read_job_categories() -> list[tuple[str, str]]:
-    left_out = word_lists.get_words("categories_not_for_a_job") | word_lists.STATUS_WORDS
+    left_out = word_lists.STATUS_WORDS | {"NO OCCUPATION"}
     return [
         (row["word"], row["note"]) for row in word_lists.get_word_rows("category_names") if row["word"] not in left_out
     ]

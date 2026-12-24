@@ -7,11 +7,10 @@ from dataclasses import dataclass
 import pandas as pd
 
 from fec.cleaning import addresses
-from fec.shared import filing_columns, rules, text_tools, word_lists
+from fec.shared import filing_columns, rules, word_lists
 
 logger = logging.getLogger(__name__)
 
-_LOOSE_AMPERSAND_RE = re.compile(r"(?<![A-Z0-9])&|&(?![A-Z0-9])")
 _PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(word_lists.get_ordered_words("web_endings")) + r")\b)")
 _ADDRESS_TRUST = word_lists.get_word_map("address_trust")
 
@@ -74,21 +73,18 @@ def get_employer_key(name: str) -> str:
 def _build_aliases(synonyms: dict[str, str]) -> dict[str, str]:
     aliases = {}
     for variant, canonical in synonyms.items():
-        tidy = _tidy_employer_name(canonical, keep_glued_ampersand=True)
         for name in (variant, canonical):
             key = get_employer_key(name)
-            if key in aliases and aliases[key] != tidy:
+            if key in aliases and aliases[key] != canonical:
                 raise ValueError(f"Conflicting company spellings in employer rules: {name}")
-            aliases[key] = tidy
+            aliases[key] = canonical
     return aliases
 
 
 # Tidy an employer name's punctuation only.
-def _tidy_employer_name(name: str, keep_glued_ampersand: bool = False) -> str:
-    text = name.upper()
-    text = _LOOSE_AMPERSAND_RE.sub(" AND ", text) if keep_glued_ampersand else text.replace("&", " AND ")
-    text = _PLAIN_DOT_RE.sub("", text.replace(",", " "))
-    return " ".join(text.split())
+def _tidy_employer_name(name: str) -> str:
+    text = name.upper().replace("&", " AND ").replace(",", " ")
+    return " ".join(_PLAIN_DOT_RE.sub("", text).split())
 
 
 # Read the apart rows of employer_rules.csv.
@@ -134,10 +130,8 @@ def apply_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series
     has_row = df["donor_key"].isin({donor for donor, _ in donor_rows}) & filing_columns.find_confirmed_people(df)
     company = df["_company"].copy()
     for row in df.index[has_row & text.ne("")]:
-        key = get_employer_key(text[row])
-        name = _find_donor_row_name(key, df.at[row, "donor_key"], donor_rows, company_names.aliases)
-        if name:
-            company[row] = name
+        key = df.at[row, "donor_key"], get_employer_key(text[row])
+        company[row] = donor_rows.get(key, company[row])
     return company
 
 
@@ -186,15 +180,6 @@ def find_donor_apart_rows(anchors: dict[str, str], company_names: CompanyNames) 
     return apart_of
 
 
-# Return a donor's own reviewed name for a spelling.
-def _find_donor_row_name(key: str, donor_key: str, donor_rows: dict[tuple[str, str], str], aliases: dict) -> str | None:
-    for spelling in (key, get_employer_key(aliases.get(key, key))):
-        target = donor_rows.get((donor_key, spelling))
-        if target:
-            return target
-    return None
-
-
 # Return each named company's publishable primary office, standardized.
 def clean_employer_offices(locations: pd.DataFrame, company_names: CompanyNames, employers: list[str]) -> pd.DataFrame:
     offices = _rename_offices(locations, company_names)
@@ -230,8 +215,7 @@ def _rename_offices(locations: pd.DataFrame, company_names: CompanyNames) -> pd.
 
 # Mark the offices with a street or a city.
 def _has_office_place(offices: pd.DataFrame) -> pd.Series:
-    street, city = text_tools.strip_text(offices["employer_address"]), text_tools.strip_text(offices["employer_city"])
-    return street.ne("") | city.ne("")
+    return offices["employer_address"].ne("") | offices["employer_city"].ne("")
 
 
 # Stop on a company without exactly one primary office.
@@ -240,6 +224,6 @@ def _check_employer_offices(offices: pd.DataFrame) -> None:
         raise ValueError("employer_locations.csv has an is_primary that is not True or False")
     if not offices["is_primary"].eq("True").groupby(offices["employer_name"]).sum().eq(1).all():
         raise ValueError("employer_locations.csv: each employer the filings name needs exactly one primary office")
-    has_address = offices["employer_address"].str.strip().ne("")
-    if (has_address & ~offices["address_trust"].str.strip().isin(_ADDRESS_TRUST)).any():
+    has_address = offices["employer_address"].ne("")
+    if (has_address & ~offices["address_trust"].isin(_ADDRESS_TRUST)).any():
         raise ValueError("employer_locations.csv has an address_trust that is not a word of address_trust")

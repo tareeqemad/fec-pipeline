@@ -6,6 +6,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from functools import cache
 from time import monotonic, sleep
 
 import requests
@@ -99,37 +100,31 @@ def main() -> None:
 
 # Append new filings; a full scan drops replaced ones too.
 def pull_committee(committee_id: str, period: int, full: bool) -> None:
-    query = _build_query(committee_id, period)
-    since = query
+    query = {
+        "committee_id": committee_id,
+        "two_year_transaction_period": period,
+        "sort": "contribution_receipt_date",
+        "per_page": PER_PAGE,
+        "fields": ",".join(API_FIELDS),
+    }
     paths.RAW_FILINGS.parent.mkdir(parents=True, exist_ok=True)
     saved_dates = read_saved_dates(committee_id, period)
     known = set(saved_dates)
-    logger.info("[SCAN] period %s; skipping %s saved sub_id values", period, f"{len(known):,}")
-    logger.info("[START] %s / %s -> %s", committee_id, period, paths.RAW_FILINGS)
-    if saved_dates and not full:
-        last_saved = max(saved_dates.values())
-        logger.info("[QUICK] reading only the filings since %s", last_saved)
-        since = query | {"min_date": last_saved}
-    counts, current_ids, listed = _append_new_filings(iter_pages(since), known, f"{committee_id}/{period}")
+    since = {"min_date": max(saved_dates.values())} if saved_dates and not full else {}
+    logger.info("[START] %s filings are saved; reading from %s", f"{len(known):,}", since.get("min_date", "the first"))
+    new, current_ids, listed = _append_new_filings(iter_pages(query | since), known, f"{committee_id}/{period}")
+    logger.info("[DONE] %s new filings added, %s read again", f"{new:,}", f"{len(current_ids) - new:,}")
     if not full:
         _compare_counts(len(known), count_filings(query))
     elif listed and len(current_ids) == listed:
         drop_replaced(committee_id, period, current_ids)
     else:
         logger.warning("Scan saw %s of %s filings; no saved filing was removed", len(current_ids), listed)
-    summary = (
-        f"{counts['new']:,} new filings added, {counts['skipped']:,} read again, {counts['no_sub_id']:,} without an ID"
-    )
-    logger.info(
-        "[DONE] %s / %s: %s, %s pages, in %s", committee_id, period, summary, counts["pages"], paths.RAW_FILINGS
-    )
 
 
 # Return how many filings the FEC lists for a query.
 def count_filings(query: dict) -> int:
-    session, pause = _open_session()
-    page = fetch_page(session, BASE_URL, query | {"per_page": 1}, pause)
-    return (page.get("pagination") or {}).get("count") or 0
+    return fetch_page(BASE_URL, query | {"per_page": 1})["pagination"]["count"]
 
 
 # Warn when the FEC lists another number than is saved.
@@ -140,18 +135,6 @@ def _compare_counts(saved: int, filings_in_period: int) -> None:
     logger.warning(
         "The FEC lists %s filings and %s are saved: run the same command with --full", filings_in_period, saved
     )
-
-
-# Return the query of one committee's period, oldest first.
-def _build_query(committee_id: str, period: int) -> dict:
-    return {
-        "api_key": runs.get_env("FEC_API_KEY", required=True),
-        "committee_id": committee_id,
-        "two_year_transaction_period": period,
-        "sort": "contribution_receipt_date",
-        "per_page": PER_PAGE,
-        "fields": ",".join(API_FIELDS),
-    }
 
 
 # Return the saved filings of this committee and period, dated.
@@ -187,43 +170,38 @@ def _select_period_rows(rows: Iterable[dict], committee_id: str, period: int) ->
 
 
 # Yield every page of one query, following the cursor.
-def iter_pages(params: dict) -> Iterator[dict]:
-    params = dict(params)
-    session, pause = _open_session()
+def iter_pages(query: dict) -> Iterator[dict]:
+    cursor = {}
     while True:
-        page = fetch_page(session, BASE_URL, params, pause)
+        page = fetch_page(BASE_URL, query | cursor)
         yield page
-        cursor = (page.get("pagination") or {}).get("last_indexes")
-        if not page.get("results") or not cursor:
+        cursor = page["pagination"].get("last_indexes")
+        if not page["results"] or not cursor:
             return
-        params["last_contribution_receipt_date"] = cursor.get("last_contribution_receipt_date")
-        params["last_index"] = cursor.get("last_index")
 
 
-# Return a session, and the seconds between two requests.
-def _open_session() -> tuple[requests.Session, float]:
+# Return the run's one session, holding the API key.
+@cache
+def _open_session() -> requests.Session:
     session = requests.Session()
-    session.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
-    return session, 60.0 / max(1, int(runs.get_env("FEC_RPM", REQUESTS_PER_MINUTE)))
+    session.headers.update({"User-Agent": USER_AGENT})
+    session.params = {"api_key": runs.get_env("FEC_API_KEY", required=True)}
+    return session
 
 
 # Fetch one page, waiting and asking again on failure.
-def fetch_page(session: requests.Session, url: str, params: dict, pause: float) -> dict:
-    global _last_request
+def fetch_page(url: str, query: dict) -> dict:
     attempt, waited = 0, 0.0
     while True:
-        wait = _last_request + pause - monotonic()
-        if wait > 0:
-            sleep(wait)
-        _last_request = monotonic()
+        _wait_for_turn()
         response = None
         try:
-            response = session.get(url, params=params, timeout=REQUEST_TIMEOUT)
+            response = _open_session().get(url, params=query, timeout=REQUEST_TIMEOUT)
             failure = f"HTTP {response.status_code}"
             if "OVER_RATE_LIMIT" in response.text:
                 failure = "FEC rate limit"
             elif response.status_code not in TEMPORARY_STATUSES:
-                return _read_answer(response, params["api_key"])
+                return _read_answer(response)
         except requests.exceptions.RequestException as error:
             failure = type(error).__name__
         attempt += 1
@@ -235,19 +213,24 @@ def fetch_page(session: requests.Session, url: str, params: dict, pause: float) 
         sleep(delay)
 
 
+# Keep requests as far apart as FEC_RPM asks.
+def _wait_for_turn() -> None:
+    global _last_request
+    pause = 60 / int(runs.get_env("FEC_RPM", REQUESTS_PER_MINUTE))
+    sleep(max(0.0, _last_request + pause - monotonic()))
+    _last_request = monotonic()
+
+
 # Return the JSON of an answer; stop on a refusal.
-def _read_answer(response: requests.Response, api_key: str) -> dict:
+def _read_answer(response: requests.Response) -> dict:
     if response.status_code == 403:
         raise PullError("FEC API key is invalid or expired")
-    if response.status_code == 404:
-        raise PullError("FEC endpoint or committee was not found")
+    if not response.ok:
+        raise PullError(f"The FEC refused the request: HTTP {response.status_code}")
     try:
-        response.raise_for_status()
         return response.json()
     except requests.exceptions.JSONDecodeError as error:
         raise PullError("FEC API returned invalid JSON") from error
-    except requests.exceptions.HTTPError as error:
-        raise PullError(str(error).replace(api_key, "***")) from error
 
 
 # Return how long to wait before asking again.
@@ -261,10 +244,9 @@ def _get_retry_delay(attempt: int, response: requests.Response | None) -> float:
         return backoff
 
 
-# Append new filings; return counts, listed IDs, the FEC's count.
-def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[dict, set[str], int | None]:
-    counts = {"new": 0, "skipped": 0, "no_sub_id": 0, "pages": 0}
-    current_ids, listed = set(), None
+# Append new filings; return counts and the IDs read.
+def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> tuple[int, set[str], int]:
+    new, current_ids, listed = 0, set(), 0
     with (
         open(paths.RAW_FILINGS, "a", newline="", encoding="utf-8") as handle,
         tqdm(desc=label, unit=" filings") as progress,
@@ -273,31 +255,18 @@ def _append_new_filings(pages: Iterator[dict], known: set[str], label: str) -> t
         if handle.tell() == 0:
             writer.writeheader()
         for page in pages:
-            listed = (page.get("pagination") or {}).get("count") or listed
-            counts["pages"] += 1
-            _write_page(page.get("results", []), writer, known, counts, current_ids)
+            listed = page["pagination"]["count"]
+            for result in page["results"]:
+                sub_id = str(result["sub_id"])
+                current_ids.add(sub_id)
+                if sub_id not in known:
+                    known.add(sub_id)
+                    writer.writerow(build_raw_row(sub_id, result))
+                    new += 1
             handle.flush()
             progress.total = listed
             progress.update(len(current_ids) - progress.n)
-    return counts, current_ids, listed
-
-
-# Write one page's new filings; count the others.
-def _write_page(
-    results: list[dict], writer: csv.DictWriter, known: set[str], counts: dict, current_ids: set[str]
-) -> None:
-    for result in results:
-        sub_id = str(result.get("sub_id") or "").strip()
-        if not sub_id:
-            counts["no_sub_id"] += 1
-            continue
-        current_ids.add(sub_id)
-        if sub_id in known:
-            counts["skipped"] += 1
-        else:
-            known.add(sub_id)
-            writer.writerow(build_raw_row(sub_id, result))
-            counts["new"] += 1
+    return new, current_ids, listed
 
 
 # Build the raw row of one filing.
@@ -365,25 +334,24 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
 
 # Add the dropped filings to replaced_filings.csv.
 def _record_replaced(gone: list[dict], new_id_of: dict[str, str]) -> None:
-    today = date.today().isoformat()
-    recorded = set()
-    if paths.REPLACED_FILINGS.exists():
-        recorded = {row["old_sub_id"] for row in files.read_rows(paths.REPLACED_FILINGS)}
+    exists = paths.REPLACED_FILINGS.exists()
+    recorded = {row["old_sub_id"] for row in files.read_rows(paths.REPLACED_FILINGS)} if exists else set()
     with open(paths.REPLACED_FILINGS, "a", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        if handle.tell() == 0:
-            writer.writerow(REPLACED_COLUMNS)
-        for row in (row for row in gone if row["sub_id"] not in recorded):
-            writer.writerow(
-                [
-                    row["sub_id"],
-                    new_id_of[row["sub_id"]],
-                    row["committee_id"],
-                    row["two_year_transaction_period"],
-                    row["transaction_id"],
-                    today,
-                ]
-            )
+        writer = csv.DictWriter(handle, fieldnames=REPLACED_COLUMNS, lineterminator="\n")
+        if not exists:
+            writer.writeheader()
+        for row in gone:
+            if row["sub_id"] not in recorded:
+                writer.writerow(
+                    {
+                        "old_sub_id": row["sub_id"],
+                        "new_sub_id": new_id_of[row["sub_id"]],
+                        "committee_id": row["committee_id"],
+                        "period": row["two_year_transaction_period"],
+                        "transaction_id": row["transaction_id"],
+                        "replaced_on": date.today().isoformat(),
+                    }
+                )
 
 
 # Look up the campaigns of earmarked gifts not yet listed.
@@ -413,16 +381,10 @@ def add_earmarked_committees() -> None:
 
 # Return the FEC's records of these IDs, by ID.
 def _look_up(kind: str, id_field: str, ids: list[str]) -> dict[str, dict]:
-    session, pause = _open_session()
     found = {}
     for start in range(0, len(ids), IDS_PER_LOOKUP):
-        params = {
-            "api_key": runs.get_env("FEC_API_KEY"),
-            id_field: ids[start : start + IDS_PER_LOOKUP],
-            "per_page": PER_PAGE,
-        }
-        page = fetch_page(session, f"{API_URL}{kind}/", params, pause)
-        found |= {record[id_field]: record for record in page.get("results", [])}
+        page = fetch_page(f"{API_URL}{kind}/", {id_field: ids[start : start + IDS_PER_LOOKUP], "per_page": PER_PAGE})
+        found |= {record[id_field]: record for record in page["results"]}
     return found
 
 
@@ -437,8 +399,8 @@ def _choose_candidate_id(committee: dict) -> str:
 def _build_earmarked_row(committee_id: str, filed_name: str, committee: dict, candidate: dict) -> dict:
     return {
         "committee_id": committee_id,
-        "committee_name": filed_name or text_tools.uppercase_text(committee.get("name")),
-        "candidate_name": text_tools.uppercase_text(candidate.get("name")),
+        "committee_name": filed_name or text_tools.uppercase_text(committee.get("name") or ""),
+        "candidate_name": text_tools.uppercase_text(candidate.get("name") or ""),
         "party": candidate.get("party") or committee.get("party") or "",
         "office": candidate.get("office") or "",
         "state": candidate.get("state") or "",

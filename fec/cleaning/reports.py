@@ -12,7 +12,7 @@ import pandas as pd
 from rapidfuzz.distance import OSA
 
 from fec.cleaning import companies
-from fec.shared import files, filing_columns, paths, text_tools, word_lists
+from fec.shared import files, filing_columns, paths, word_lists
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +95,10 @@ def write_reports(
 # List occupations without a category row, most money first.
 def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    occupation = text_tools.fill_text(people["contributor_occupation"])
+    occupation = people["contributor_occupation"]
     shown_otherwise = people["_occupation_text"][people["_occupation_text"].ne(occupation)]
     read_otherwise = (set(people["_employer_text"]) | set(shown_otherwise)) - {""}
-    new = people[occupation.ne("") & text_tools.fill_text(people["occupation_category"]).eq("")]
+    new = people[occupation.ne("") & people["occupation_category"].eq("")]
     report = new.groupby("contributor_occupation").agg(
         filings=("sub_id", "size"), amount=("contribution_receipt_amount", "sum")
     )
@@ -110,7 +110,7 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
 def list_employer_spellings(
     output: pd.DataFrame, raw: pd.DataFrame, company_names: companies.CompanyNames
 ) -> pd.DataFrame:
-    people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].notna()]
+    people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].ne("")]
     everyone = _count_employer_filings(people)
     cut = _find_cut_employers(people, raw)
     rows = []
@@ -149,7 +149,7 @@ def _get_compared_key(name: str) -> str:
 
 # Find one donor's employer names that may be one.
 def _find_spelling_pairs(df: pd.DataFrame, company_names: companies.CompanyNames) -> list[tuple[str, str, str, str]]:
-    named = filing_columns.find_confirmed_people(df) & df["contributor_employer"].notna()
+    named = filing_columns.find_confirmed_people(df) & df["contributor_employer"].ne("")
     filed = df.loc[named, ["donor_key", "contributor_employer"]].drop_duplicates()
     apart_of = companies.find_donor_apart_rows(companies.map_anchors_to_donors(df), company_names)
     pairs = []
@@ -217,9 +217,8 @@ def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
 
 # Return the employers filed at the FEC's length limit.
 def _find_cut_employers(output: pd.DataFrame, raw: pd.DataFrame) -> set:
-    filed = text_tools.fill_text(raw.set_index("sub_id")["contributor_employer"])
-    long_enough = filed[filed.str.len() >= FEC_EMPLOYER_LENGTH]
-    return set(output.loc[output["sub_id"].isin(long_enough.index), "contributor_employer"].dropna())
+    long_enough = raw.loc[raw["contributor_employer"].str.len() >= FEC_EMPLOYER_LENGTH, "sub_id"]
+    return set(output.loc[output["sub_id"].isin(long_enough), "contributor_employer"]) - {""}
 
 
 # Return one row of the employer spellings report.
@@ -273,8 +272,7 @@ def _build_proposal_row(
     for side, filings in (("a", side_a), ("b", side_b)):
         row[f"donor_key_{side}"] = filings["donor_key"].iloc[0]
         for column, filed in _LISTED.items():
-            texts = filings[filed].dropna().str.strip()
-            row[f"{column}_{side}"] = " | ".join(sorted(set(texts[texts.ne("")])))
+            row[f"{column}_{side}"] = " | ".join(sorted(set(filings[filed]) - {""}))
         days = filings["contribution_receipt_date"]
         row[f"dates_{side}"] = f"{days.min():%Y-%m-%d} to {days.max():%Y-%m-%d}"
         row[f"filings_{side}"] = len(filings)

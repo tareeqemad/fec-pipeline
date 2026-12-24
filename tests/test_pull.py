@@ -36,11 +36,10 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
     monkeypatch.setattr(paths, "RULE_FILE_PATHS", (tmp_path / "rules" / "filing_corrections.csv",))
     monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
-    session = Mock(spec_set=["headers", "get"], headers={})
+    session = Mock(spec_set=["get"])
     session.get.return_value = Mock(spec=pull.requests.Response, status_code=200, text="")
     session.get.return_value.json.return_value = page
-    monkeypatch.setattr(pull.requests, "Session", lambda: session)
-    monkeypatch.setenv("FEC_API_KEY", "test")
+    monkeypatch.setattr(pull, "_open_session", lambda: session)
     monkeypatch.setenv("FEC_RPM", "600000")
 
     pull.pull_committee("C00000001", 2026, full=True)

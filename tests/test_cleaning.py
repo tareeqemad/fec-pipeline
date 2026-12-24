@@ -11,8 +11,8 @@ from tests import filings, rule_rows
 # Return one name filed in two cities of one state.
 def _two_cities():
     return [
-        filings.row("601", "QUILLBERG, ROCHELLE", "ENCINO", "CA", "91316", "1 ELM ST", None),
-        filings.row("602", "QUILLBERG, ROCHELLE", "WOODLAND HILLS", "CA", "91436", "2 OAK ST", None),
+        filings.row("601", "QUILLBERG, ROCHELLE", "ENCINO", "CA", "91316", "1 ELM ST", ""),
+        filings.row("602", "QUILLBERG, ROCHELLE", "WOODLAND HILLS", "CA", "91436", "2 OAK ST", ""),
     ]
 
 
@@ -32,9 +32,9 @@ def test_address_fixes_match_original_streets_and_explicit_filings():
 
 
 def test_a_filing_with_no_name_stops_at_a_gate():
-    nameless = filings.row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": None}
+    nameless = filings.row("2", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST") | {"contributor_last_name": ""}
     df = pd.DataFrame([filings.row("1", "DOE, JO", "CITY", "NY", "10001", "1 ELM ST"), nameless])
-    df["previous_employer"], df["donor_key"] = None, ["a", "b"]
+    df["previous_employer"], df["donor_key"] = "", ["a", "b"]
     assert gates.run_quality_gates(df) == ["every filing has a last name: 1 filing(s) do not, the first 2"]
 
 

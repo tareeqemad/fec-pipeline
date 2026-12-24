@@ -9,7 +9,7 @@ import pandas as pd
 from fec.cleaning import addresses
 from fec.geocoding import map_points
 from fec.matching import keys
-from fec.shared import files, filing_columns, paths, text_tools
+from fec.shared import files, filing_columns, paths
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +68,8 @@ def _get_census_result(entry: dict) -> dict:
 # List one donor's house filed under two places.
 def _find_split_houses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
     read = _read_house_pairs(df, left_as_filed)
-    house = text_tools.fill_text(df["contributor_street_1"]).map(addresses.get_house_number)
-    has_house = text_tools.fill_text(df["contributor_zip"]).ne("") & house.ne("")
+    house = df["contributor_street_1"].map(addresses.get_house_number)
+    has_house = df["contributor_zip"].ne("") & house.ne("")
     filings = df[has_house]
     by_state = ["donor_key", "contributor_state"]
     places_per_donor = filings.groupby(by_state)[["contributor_street_1", "contributor_zip"]].transform("nunique")

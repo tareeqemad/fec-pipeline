@@ -6,7 +6,6 @@ import pandas as pd
 
 from fec.cleaning import addresses, companies
 from fec.matching import filed_names, keys
-from fec.shared import text_tools
 
 STREET, ZIP5, EMPLOYER = range(3)
 
@@ -17,7 +16,6 @@ class Proof:
     streets: frozenset
     zip5s: frozenset
     employers: frozenset
-    typed_streets_bare: frozenset
     states: frozenset
     first_names: frozenset
     zip5s_with_street: frozenset
@@ -35,12 +33,12 @@ class Profile:
 
 # Build profiles by name, ZIP5 and generation suffix.
 def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Series]:
-    proof = _build_proof_columns(individuals, individuals["_company"])
-    name = text_tools.fill_text(individuals["contributor_name"])
+    proof = _build_proof_columns(individuals)
+    name = individuals["contributor_name"]
     suffix = individuals["_generational_suffix"]
     place = "@" + proof["zip5s"]
     no_zip = proof["zip5s"].eq("")
-    city = text_tools.fill_text(individuals.loc[no_zip, "contributor_city"])
+    city = individuals.loc[no_zip, "contributor_city"]
     place[no_zip] = city + "|" + proof.loc[no_zip, "states"] + "|" + proof.loc[no_zip, "streets"]
     profile_ids = name + "|" + place + ("|" + suffix).where(suffix.ne(""), "")
 
@@ -64,21 +62,16 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
 
 
 # Return each filing's facts as proof compares them.
-def _build_proof_columns(filings: pd.DataFrame, employers: pd.Series) -> pd.DataFrame:
-    streets = text_tools.fill_text(filings["contributor_street_1"])
+def _build_proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
+    streets, zip5s = filings["contributor_street_1"], filings["contributor_zip"]
     proof_streets = streets.map(addresses.get_street_reading)
-    bare = streets.map(addresses.get_street_reading, with_type=False)
-    zip5s = text_tools.fill_text(filings["contributor_zip"])
-    employers = text_tools.fill_text(employers)
-    names = text_tools.fill_text(filings["contributor_name"])
     return pd.DataFrame(
         {
             "streets": proof_streets,
             "zip5s": zip5s,
-            "employers": employers.map(companies.get_employer_key),
-            "typed_streets_bare": bare.where(bare.ne(proof_streets), ""),
-            "states": text_tools.fill_text(filings["contributor_state"]),
-            "first_names": names.map(lambda name: filed_names.read_name_parts(name).first),
+            "employers": filings["_company"].map(companies.get_employer_key),
+            "states": filings["contributor_state"],
+            "first_names": filings["contributor_name"].map(lambda name: filed_names.read_name_parts(name).first),
             "zip5s_with_street": zip5s.where(proof_streets.ne(""), ""),
         },
         index=filings.index,
@@ -97,8 +90,7 @@ def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
 
 # Say whether two sides share a street.
 def share_street(proof_a: Proof, proof_b: Proof) -> bool:
-    with_type_left_out = proof_a.streets & proof_b.typed_streets_bare or proof_b.streets & proof_a.typed_streets_bare
-    return bool(proof_a.streets & proof_b.streets or with_type_left_out)
+    return bool(proof_a.streets & proof_b.streets)
 
 
 # Tell whether a shared ZIP5 proves one person.

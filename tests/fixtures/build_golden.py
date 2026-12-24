@@ -66,8 +66,8 @@ def _stop_unless_whole(sub_ids: set, cleaned: pd.DataFrame, keys: pd.DataFrame) 
 
 # Write the raw rows and cached keys of chosen donors.
 def pick_sample() -> None:
-    raw = files.read_pipeline_csv(paths.RAW_FILINGS)
-    cleaned = files.read_pipeline_csv(paths.CLEANED_FILINGS)
+    raw = files.read_text_csv(paths.RAW_FILINGS)
+    cleaned = files.read_text_csv(paths.CLEANED_FILINGS)
     key_cache = files.read_text_csv(paths.DONOR_KEYS_CACHE)
     rule_rows = rules.read_rule_files()
     named = {sub_id for _, sub_id in rules.find_named_filings(rule_rows)}
@@ -92,7 +92,7 @@ def pick_sample() -> None:
 
 # Return the sampled raw filings and their earlier keys.
 def read_sample() -> tuple[pd.DataFrame, dict]:
-    return files.read_pipeline_csv(SAMPLE_RAW), filing_columns.map_donor_keys(files.read_text_csv(SAMPLE_KEYS))
+    return files.read_text_csv(SAMPLE_RAW), filing_columns.map_donor_keys(files.read_text_csv(SAMPLE_KEYS))
 
 
 # Run clean on these filings; return the written columns.

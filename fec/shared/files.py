@@ -14,22 +14,6 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Keep NULL, NA and n/a as text: real names.
-NA_VALUES = ["", "#N/A", "#NA", "N/A", "#N/A N/A", "NaN", "nan", "None"]
-# Read strings to preserve leading zeros and avoid scientific notation.
-ID_DTYPES = {
-    "sub_id": "string",
-    "transaction_id": "string",
-    "committee_id": "string",
-    "contributor_zip": "string",
-    "fec_contributor_id": "string",
-    "fec_image_number": "string",
-    "fec_line_number": "string",
-    "fec_memo_code": "string",
-    "fec_receipt_text": "string",
-    "fec_memo_text": "string",
-    "earmarked_committee_id": "string",
-}
 # Allow short Windows file locks to clear.
 REPLACE_ATTEMPTS = 10
 REPLACE_WAIT_SECONDS = 0.5
@@ -44,11 +28,6 @@ def read_rows(path: Path) -> list[dict]:
 # Read a CSV: every cell text, a blank cell ''.
 def read_text_csv(path: str | Path) -> pd.DataFrame:
     return pd.read_csv(path, dtype=str, keep_default_na=False)
-
-
-# Read a filings CSV: IDs text, blanks missing, numbers parsed.
-def read_pipeline_csv(path: str | Path) -> pd.DataFrame:
-    return pd.read_csv(path, dtype=ID_DTYPES, low_memory=False, keep_default_na=False, na_values=NA_VALUES)
 
 
 # Open a temporary file that replaces the target once whole.

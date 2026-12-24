@@ -40,7 +40,7 @@ REFERENCE_TABLES = {
 # Build every table's rows, in the order they are inserted.
 def build_tables(df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) -> dict[str, pd.DataFrame]:
     filings = df.copy(deep=False)
-    names = pd.DataFrame({"name": df["occupation_category"].dropna().unique()})
+    names = pd.DataFrame({"name": sorted(set(df["occupation_category"]) - {""})})
     categories = number_rows(names, ["name"], "occupation_category_id")
     committees = number_rows(pd.DataFrame(committee_list.read_committees()), ["committee_short"], "committee_id")
     donors = _build_donors(df)
@@ -75,7 +75,7 @@ def build_tables(df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) 
         "employers": employers,
         "donor_addresses": donor_addresses,
         "donor_employments": employments.rename(columns=EMPLOYMENT_COLUMNS),
-        "earmarked_committees": files.read_text_csv(paths.EARMARKED_COMMITTEES).replace("", None),
+        "earmarked_committees": files.read_text_csv(paths.EARMARKED_COMMITTEES),
         "contributions": _build_contributions(filings),
         **_read_reference_tables(),
         "leadership": _build_leadership(people, committees),
@@ -110,7 +110,6 @@ def _build_addresses(df: pd.DataFrame, offices: pd.DataFrame) -> pd.DataFrame:
     columns = [*address, *filing_columns.POINT_COLUMNS]
     filed = df[[*filing_columns.ADDRESS_COLUMNS, *filing_columns.POINT_COLUMNS]].set_axis(columns, axis=1)
     every = pd.concat([filed, offices[columns]])
-    every[list(filing_columns.POINT_COLUMNS)] = every[list(filing_columns.POINT_COLUMNS)].astype(float)
     distinct = every.drop_duplicates()
     two_points = distinct.duplicated(address, keep=False)
     if two_points.any():
@@ -130,9 +129,9 @@ def _build_employers(df: pd.DataFrame, offices: pd.DataFrame, addresses: pd.Data
 # List every filing with its linked IDs.
 def _build_contributions(filings: pd.DataFrame) -> pd.DataFrame:
     return filings[CONTRIBUTION_COLUMNS].assign(
-        amount=filings["contribution_receipt_amount"],
-        receipt_date=pd.to_datetime(filings["contribution_receipt_date"]).dt.date,
-        election_cycle=filings["two_year_transaction_period"],
+        amount=pd.to_numeric(filings["contribution_receipt_amount"]),
+        receipt_date=filings["contribution_receipt_date"],
+        election_cycle=pd.to_numeric(filings["two_year_transaction_period"]),
     )
 
 
@@ -140,7 +139,7 @@ def _build_contributions(filings: pd.DataFrame) -> pd.DataFrame:
 def _read_reference_tables() -> dict[str, pd.DataFrame]:
     built = {}
     for table, columns in REFERENCE_TABLES.items():
-        built[table] = files.read_text_csv(paths.REFERENCE_DIR / f"{table}.csv").replace("", None)[columns]
+        built[table] = files.read_text_csv(paths.REFERENCE_DIR / f"{table}.csv")[columns]
     counties = built["zcta_county_rel"]
     built["zcta_state_rel"] = counties[["zcta5"]].assign(state_fips=counties["county_fips"].str[:2])
     return built
@@ -149,7 +148,7 @@ def _read_reference_tables() -> dict[str, pd.DataFrame]:
 # List leadership.csv, one row per person and committee.
 def _build_leadership(people: pd.DataFrame, committees: pd.DataFrame) -> pd.DataFrame:
     committee_ids = committees.set_index("committee_short")["committee_id"]
-    rows = people.replace("", None).assign(
+    rows = people.assign(
         committee_id=people["committee"].map(committee_ids).astype("Int64"),
         is_leader=people["is_leader"].eq("true"),
         is_key_accomplice=people["is_key_accomplice"].eq("true"),
@@ -159,12 +158,12 @@ def _build_leadership(people: pd.DataFrame, committees: pd.DataFrame) -> pd.Data
     return rows[[*columns, "sign", "subtitle", "body_text", "image_path", "display_order"]]
 
 
-# Insert a frame into a table, names in normal capitals.
+# Insert a frame, blanks as NULL, names in normal capitals.
 def insert_rows(cursor: Any, table: str, frame: pd.DataFrame) -> None:
     rows = frame.copy(deep=False)
     for column in display_case.CASED_COLUMNS.get(table, ()):
         rows[column] = rows[column].map(display_case.get_display_case)
-    values = rows.astype(object).where(rows.notna(), None).itertuples(index=False, name=None)
+    values = rows.astype(object).where(rows.notna() & rows.ne(""), None).itertuples(index=False, name=None)
     sql = f"INSERT INTO {table} ({', '.join(rows.columns)}) VALUES %s"
     execute_values(cursor, sql, values, page_size=ROWS_PER_STATEMENT)
 

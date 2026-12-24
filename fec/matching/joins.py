@@ -89,10 +89,10 @@ def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple
 # Say whether two profiles file two different middle names.
 def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile) -> bool:
     middle_a, middle_b = profile_a.filed.middle, profile_b.filed.middle
-    if profile_a.filed.words == profile_b.filed.words or not middle_a or not middle_b:
+    if not middle_a or not middle_b:
         return False
-    if middle_a[0] == middle_b[0] and min(len(middle_a), len(middle_b)) == 1:
-        return False
+    if len(middle_a) == 1 or len(middle_b) == 1:
+        return middle_a[0] != middle_b[0]
     return middle_a != middle_b
 
 
@@ -202,14 +202,12 @@ class UnionFind:
     # Start with no items.
     def __init__(self) -> None:
         self.parent = {}
-        self.rank = {}
         self.members = {}
 
     # Return the root of an item's group.
     def find(self, item: str) -> str:
         if item not in self.parent:
             self.parent[item] = item
-            self.rank[item] = 0
             self.members[item] = {item}
         while self.parent[item] != item:
             self.parent[item] = self.parent[self.parent[item]]
@@ -221,9 +219,7 @@ class UnionFind:
         root_a, root_b = self.find(item_a), self.find(item_b)
         if root_a == root_b:
             return
-        if self.rank[root_a] < self.rank[root_b]:
+        if len(self.members[root_a]) < len(self.members[root_b]):
             root_a, root_b = root_b, root_a
         self.parent[root_b] = root_a
         self.members[root_a] |= self.members.pop(root_b)
-        if self.rank[root_a] == self.rank[root_b]:
-            self.rank[root_a] += 1

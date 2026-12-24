@@ -60,4 +60,4 @@ def is_abroad(df: pd.DataFrame) -> pd.Series:
 
 # Return the companies the filings name.
 def get_employer_names(df: pd.DataFrame) -> list[str]:
-    return sorted(set(df["contributor_employer"].dropna()) | set(df["previous_employer"].dropna()))
+    return sorted((set(df["contributor_employer"]) | set(df["previous_employer"])) - {""})
