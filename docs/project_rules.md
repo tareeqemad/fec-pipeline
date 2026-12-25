@@ -246,7 +246,7 @@ in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not
 `merge_keys` row joins it. `docs/decisions_archive.md`, "Branch 19: proof that proves".
 
 A `merge_keys` row nobody has read has the `review_status` `proposed` (2026-12-15): it joins nobody, the log counts
-it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The rows still proposed wait there (72 on 2026-12-24; the report lists 70 pairs, since the two filings of DUNKELMAN, DANIEL and of WAX, CHARLES now join on proof): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
+it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence and source. The rows still proposed wait there (111 on 2026-12-25; the report lists 109 pairs, since the two filings of DUNKELMAN, DANIEL and of WAX, CHARLES now join on proof): `verified_web` or `verified_fec` joins the pair, deleting the row leaves it apart. Only a
 `merge_keys` row may be proposed. `docs/decisions_archive.md`, "Proposed identity rows join nobody (2026-12-15)".
 
 ## First real run on the owner's machine: what to watch
@@ -265,10 +265,10 @@ it, and `identity_proposals.csv` lists it as `proposed_merge` with its evidence 
 6. Internal database IDs are the same on every load of the same cleaned file (2026-12-16, branch 25), but a new
    file can renumber them. Anything that points at a donor must use `donor_key`, a filing `sub_id`.
 
-## The 86 open filings
+## The 92 open filings
 
-86 filings ($81,619) are held on purpose, under 22 hold keys (2026-12-20): nothing proves whose they are. The rows
-are in `data/rules/identity_rules.csv`: 28 `hold` rows name a filing, 18 `hold_address` rows every filing of a name
+92 filings ($86,479) are held on purpose, under 28 hold keys (2026-12-25): nothing proves whose they are. The rows
+are in `data/rules/identity_rules.csv`: 28 `hold` rows name a filing, 24 `hold_address` rows every filing of a name
 at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Moved from the project rules (2026-12-19)".
 
 | Case | Filings | Why it is open |
@@ -277,10 +277,10 @@ at an address. How the count came to 84 is in `docs/decisions_archive.md`, "Move
 | GOLDSTEIN, RICHARD, retired, 200 SE Mizner Blvd, Boca Raton | 12 | Probably the Nixon Peabody attorney: his Boca filings stop in 2024-01 and these start in 2024-10 in the same ZIP, three of the same candidate committees, and he files as retired from Chevy Chase in 2025. Not proven: the name is common in Boca Raton. The closest case to proof, if the owner wants to restore one |
 | VIOLIN, JON | 1 | Filed once from the address of Joan and George Violin; maybe a slip for JOAN, not proven |
 | POLITICAL NETWORK, SEATTLE (held as filed, with RYAN SWANSON AND CLEVELAND PLLC, ATTORNEY) | 2 | No public trace of the name was found |
-| Joint filings of nine more households, each held by its address: RUB (9), BREIN (5), LERNER (4), BLECHER, DAITCH, GELLER, GOLDBERG, GROSS, HELLER (2: one filed as HELLLER, GAYLE, reported by Friends of Maria as HELLER, GAYLE DAVID) | 25 | The filing names two people of one household and no record says which of them gave |
+| Joint filings of 15 more households, each held by its address: RUB (9), BREIN (5), LERNER (4), BLECHER, DAITCH, GELLER, GOLDBERG, GROSS, HELLER (2: one filed as HELLLER, GAYLE, reported by Friends of Maria as HELLER, GAYLE DAVID), and since 2026-12-25 EDELSON, KULAK, MILLER, ROSENHAUS, SCHWARTZ, SPAETH | 31 | The filing names two people of one household and no record says which of them gave |
 | HABER, JAMES, 133 E 80th St, New York | 7 | A second James Haber after a move, in the first one's ZIP; no filing says which of the two gave |
 | TUCHIN, MICHAEL, Hackman Capital, 4060 Ince Blvd, Culver City | 1 | $10,000 to UDP, 2023-01-24. It had been joined to the KTBS Law attorney as a slip of UDP, but the same name files with Hackman Capital at three other committees in 2021, never with KTBS; nothing shows which Michael Tuchin gave (the random sample of 2026-12-19) |
-| Total | 86 | |
+| Total | 92 | |
 
 Do not look up private people's home addresses to settle these; use the filings themselves and professional or
 official pages.
@@ -309,7 +309,8 @@ official pages.
   `occupations.csv` is a job, a status or nothing, unless a row of `employer_rules.csv` names it (in the employer
   box any joining row, a donor's own too; in the occupation box a `rename` row); a text with no row is a company
   in the employer box and a job, as filed, in the occupation box; one or two characters, no letter or an email
-  name nothing; the filer's own name says self-employed; a status is read by
+  name nothing; the filer's own name says self-employed, and with a title or a legal form (JO DOE MD, JO DOE M.D.,
+  JO DOE, P.A.) it is the practice, as filed (2026-12-25); `&` reads AND in both boxes; a status is read by
   `_read_occupation` only as its own letters (SELF EMPLOYED, SELF-EMPLOYED); a slip (RETIERD) is a row (2026-12-20). The status is the first the boxes state of retired, not employed, self-employed (a row's status,
   or a wording or category that is one); else none. The occupation is the
   occupation box's job, else the employer box's. A text with no row has no category and is listed in
@@ -375,12 +376,13 @@ official pages.
   roster person, and `clean.py` does not read the file.
 - Addresses are aligned once, after matching, by donor key (2026-12-16, `align_donor_addresses` in
   `fec/cleaning/addresses.py`). Before matching each filing's address is read alone
-  (`clean_addresses`: standard form, ZIP5, the address rules, a ZIP of another state): nothing there compares two
+  (`clean_addresses`: standard form, where a direction glued to a number is split, W78 is W 78TH; ZIP5, the address
+  rules, a ZIP of another state): nothing there compares two
   filings, so an address spelling never decides who a donor is. The pass by donor, in order: the ZIP by city, the
   street spelling, the street type, a house number filed alone, the unit, the city. Every key starts with the
   donor key, so the pass cannot change one; it runs on every donor with a key, never on a filing abroad.
   One donor's house, in one ZIP, under spellings that read alike (`get_street_reading`: a direction moved, a number
-  written as a word, W78 for W 78TH, CIRCLE for CIR, SAINT for ST, SAW MILL for SAWMILL, 35-11 for 3511, 25A for
+  written as a word, CIRCLE for CIR, SAINT for ST, SAW MILL for SAWMILL, 35-11 for 3511, 25A for
   25 A) takes the spelling the donor files most, the longer at a tie, then the first in alphabetical order.
   The house number is read apart from the street: 200 E 83RD ST and 2008 E 3RD ST are two houses, and a number
   split by a space (10 17 GREENTREE DR) is not joined to 1017. The city is the one filed most at the house, a

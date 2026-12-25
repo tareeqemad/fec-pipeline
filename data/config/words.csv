@@ -1249,6 +1249,28 @@ nicknames,BURT,BURTON,a short form: reviewed 2026-12-16 (branch 23) for the show
 nicknames,PETE,PETER,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
 nicknames,LOU,LOUIS,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
 nicknames,LOU,LOUISE,a short form: reviewed 2026-12-16 (branch 23) for the shown first name that adds a short form to the full name the donor files
+nicknames,LARRY,LAURENCE,a short form: reviewed; both forms are filed from one house
+nicknames,JAKE,JACOB,a short form: reviewed; both forms are filed from one house
+nicknames,JUDY,JUDITH,a short form: reviewed; both forms are filed from one house
+nicknames,RANDY,RANDOLPH,a short form: reviewed; both forms are filed from one house
+nicknames,MARGIE,MARJORIE,a short form: reviewed; both forms are filed from one house
+nicknames,SUZIE,SUSAN,a short form: reviewed; both forms are filed from one house
+nicknames,HAL,HAROLD,a short form: reviewed; both forms are filed from one house
+nicknames,NATE,NATHANIEL,a short form: reviewed; both forms are filed from one house
+nicknames,ARNIE,ARNOLD,a short form: reviewed; both forms are filed from one house
+nicknames,ARNY,ARNOLD,a short form: reviewed; both forms are filed from one house
+nicknames,MANNY,EMANUEL,a short form: reviewed; both forms are filed from one house
+nicknames,RUDY,RUDOLPH,a short form: reviewed; both forms are filed from one house
+nicknames,LEX,ALEXANDER,a short form: reviewed; both forms are filed from one house
+nicknames,SASHA,ALEXANDER,a short form: reviewed; both forms are filed from one house
+nicknames,PIP,PHILIP,a short form: reviewed; both forms are filed from one house
+nicknames,AVI,ABRAHAM,a short form: reviewed; both forms are filed from one house
+nicknames,AVI,AVRAHAM,a short form: reviewed; both forms are filed from one house
+nicknames,AVI,AVRAM,a short form: reviewed; both forms are filed from one house
+nicknames,ABIE,ABRAHAM,a short form: reviewed; both forms are filed from one house
+nicknames,CONNIE,CORNELIA,a short form: reviewed; both forms are filed from one house
+nicknames,LIZZIE,ELIZABETH,a short form: reviewed; both forms are filed from one house
+nicknames,GENE,EUGENE,a short form: reviewed; both forms are filed from one house
 fec_entity_types,IND,INDIVIDUAL,
 fec_entity_types,CAN,INDIVIDUAL,
 fec_entity_types,ORG,ORGANIZATION,
@@ -1358,11 +1380,13 @@ city_spellings,LIS ANGELES,LOS ANGELES,"reviewed: filed at ZIP 90049, a USPS nam
 city_spellings,LOS ANGELSS,LOS ANGELES,"reviewed: filed at ZIP 90067, a USPS name of it; read so before by letters"
 city_spellings,LOS ANGLES,LOS ANGELES,"reviewed: filed at ZIP 90034, a USPS name of it; read so before by letters"
 city_spellings,LOXAHACHEE,LOXAHATCHEE,"reviewed: filed at ZIP 33470, a USPS name of it; read so before by letters"
+city_spellings,MANHATTAN,NEW YORK,"reviewed: the borough; the USPS name of its ZIPs is NEW YORK"
 city_spellings,MERION STA,MERION STATION,"reviewed: filed at ZIP 19066, a USPS name of it; read so before by letters"
 city_spellings,MIAMI BEAC,MIAMI BEACH,"reviewed: filed at ZIP 33141, a USPS name of it; read so before by letters"
 city_spellings,MPLS,MINNEAPOLIS,"reviewed: filed at ZIP 55410, a USPS name of it; read so before by letters"
 city_spellings,NPB,NORTH PALM BEACH,"reviewed: filed at ZIP 33408, a USPS name of it; read so before by letters"
 city_spellings,NY,NEW YORK,"reviewed: filed at ZIP 10004, 10018, 10023, 10024, 10028, 10069, 10075, a USPS name of it; read so before by letters"
+city_spellings,NYC,NEW YORK,"reviewed: short for NEW YORK"
 city_spellings,OWINS MILLS,OWINGS MILLS,"reviewed: filed at ZIP 21117, a USPS name of it; read so before by letters"
 city_spellings,PACIFIC PLSDS,PACIFIC PALISADES,"reviewed: filed at ZIP 90272, a USPS name of it; read so before by letters"
 city_spellings,PALM BCH GARDENS,PALM BEACH GARDENS,"reviewed: filed at ZIP 33418, a USPS name of it; read so before by letters"

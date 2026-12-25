@@ -16,8 +16,6 @@ _STATUS_OF_LETTERS = {text_tools.keep_letters(status): status for status in word
 # A box text this short or shorter names nothing.
 _LONGEST_EMPTY_TEXT = 2
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
-# A company of its owner's name: JOEL NEGRIN, P.C.
-_OWN_COMPANY_RE = re.compile(r"\bP\.[AC]\.?$")
 _NON_JOB_VALUES = word_lists.STATUS_WORDS | {""}
 
 
@@ -117,7 +115,7 @@ def _tidy_box_text(text: str) -> str:
     tidy = text.strip().upper()
     for filed, written in _WEB_FORM_TEXTS.items():
         tidy = tidy.replace(filed, written)
-    tidy = re.sub(r"&[A-Z]+;|[{}]", "", tidy)
+    tidy = re.sub(r"&[A-Z]+;|[{}]", "", tidy).replace("&", " AND ")
     tidy = re.sub(r"[.,;:/\\]+\s*$", "", tidy)
     tidy = " ".join(tidy.split())
     return "" if tidy in word_lists.MISSING_VALUES or tidy.replace(".", "") in word_lists.MISSING_VALUES else tidy
@@ -181,12 +179,13 @@ def _read_occupation(text: str, company: str, occupations: _Occupations) -> _Box
 def _names_the_filer(text: str, first: str, last: str) -> bool:
     given = _get_full_words(first)
     own = given | _get_full_words(last)
-    return bool(given) and _get_full_words(text) == own and not _OWN_COMPANY_RE.search(text)
+    return bool(given) and _get_full_words(text) == own
 
 
-# Return the words of a name, without initials.
+# Return a name's words without initials; M.D. is one word.
 def _get_full_words(text: str) -> frozenset[str]:
-    return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
+    words = re.sub(r"[^A-Z]", " ", text.upper().replace(".", "")).split()
+    return frozenset(word for word in words if len(word) > 1)
 
 
 # Rank: retired, any other status without work, self-employed.

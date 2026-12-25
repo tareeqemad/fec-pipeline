@@ -51,7 +51,7 @@ _PO_BOX_RE = re.compile(
     r"^(?:" + "|".join(word_lists.get_ordered_words("po_box_patterns")) + r")(?: ?BOX)? ?#? ?(\w*\d\w*|[A-Z])$"
 )
 _UNIT_DESIGNATOR_RE = re.compile(r"#|\b(?:" + "|".join(word_lists.get_ordered_words("unit_designators")) + r")\b\.?")
-# Letters glued to a number: W78.
+# Letters glued to a number: PH3.
 _GLUED_LETTER_RE = re.compile(r"\b[A-Z]+\d")
 _NOT_A_LETTER_OR_DIGIT_RE = re.compile(r"[^A-Z0-9]")
 
@@ -297,10 +297,11 @@ def _parse_line(line: str) -> _Line | None:
     return _Line(street, unit) if street or unit else None
 
 
-# Drop a mail recipient and repeated place from a line.
+# Drop a mail recipient; split words glued to numbers.
 def _strip_line_extras(text: str) -> str:
     text = re.sub(rf"^{_CARE_OF}\D*(?=\d+ \S)", "", text)
     text = re.sub(rf"^(\d+)(?!{word_lists.ORDINAL_ENDING}\b)([A-Z]{{3,}})\b", r"\1 \2", text)
+    text = re.sub(rf"^(\d+ )({'|'.join(_SHORT_DIRECTIONS)})(?=\d)", r"\1\2 ", text)
     text = re.sub(rf"^({_UNIT_FIRST} [\w-]+) (\d+ [A-Z].*)$", r"\2 \1", text)
     if text[:1].isdigit():
         text = re.sub(rf"(?<=\w) {_CARE_OF}.*$", "", text)
@@ -466,7 +467,7 @@ def get_street_reading(street: str, *, with_type: bool = True) -> str:
     number = _keep_letters_and_digits(first_word)
     digits = re.match(r"\d*", number).group()
     letter_after_number = number[len(digits) :]
-    read = [piece for word in filed_words for piece in _read_street_word(word)]
+    read = [_read_street_word(word) for word in filed_words]
     name_words = [word for word in read if word not in _DIRECTIONS]
     if not with_type and name_words and name_words[-1] in _TYPE_TOKENS:
         name_words = name_words[:-1]
@@ -476,12 +477,9 @@ def get_street_reading(street: str, *, with_type: bool = True) -> str:
 
 
 # Read one street word as get_street_reading compares it.
-def _read_street_word(word: str) -> list[str]:
-    glued = [short for short in _SHORT_DIRECTIONS if word.startswith(short) and word[len(short) :][:1].isdigit()]
-    if glued:
-        word = word.removeprefix(glued[0])
+def _read_street_word(word: str) -> str:
     word = _drop_ordinal_ending(_STREET_WORDS.get(word, word))
-    return [*glued[:1], STREET_TYPE_ABBREVIATIONS.get(word, word)]
+    return STREET_TYPE_ABBREVIATIONS.get(word, word)
 
 
 # Return only the capital letters and digits of a text.
