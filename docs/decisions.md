@@ -1702,7 +1702,8 @@ Left as found, for the owner:
 
 - The FEC lists 2,580 refunds of about $1.6M from the three committees to donors; this file holds receipts only.
   SCHLEIFER, HARRIET shows 1,101 gifts of 2023-10-15, $550,500, all refunded the next day.
-- `leadership.csv` calls Howard Kohr the CEO of AIPAC and Elliot Brandt its president; AIPAC names Brandt its CEO.
+- `leadership.csv` called Howard Kohr the CEO of AIPAC and Elliot Brandt its president. The owner decided on 2026-12-25:
+  Kohr is the former CEO (1996 to 2024) and Brandt the CEO (https://aipac.org/press-release/ceo-elliot-brandt).
 
 Measured: 3,089 receipts change a name, an address, a company or a job; no amount or date. 19,713 individual donors, 38
 fewer. 146,023 filings have a map point, 8 more.
