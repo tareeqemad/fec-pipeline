@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 from fec.shared import text_tools, word_lists
 
-GENERATION_SUFFIXES = word_lists.get_words("generation_suffixes")
+_GENERATION_SUFFIXES = word_lists.get_words("generation_suffixes")
 
 
 # A filed name read once, as matching compares it.
@@ -23,8 +23,8 @@ def read_name_parts(name: str) -> FiledName:
     last, comma, given = name.partition(",")
     if not comma:
         return FiledName(name, "", "")
-    last = " ".join(word for word in last.split() if word not in GENERATION_SUFFIXES).replace("'", "")
-    given_names = [word for word in given.split() if word not in GENERATION_SUFFIXES and not word.startswith("(")]
+    last = " ".join(word for word in last.split() if word not in _GENERATION_SUFFIXES).replace("'", "")
+    given_names = [word for word in given.split() if word not in _GENERATION_SUFFIXES and not word.startswith("(")]
     first, middle, *_ = [*given_names, "", ""]
     return FiledName(f"{last}|{first}", first, middle)
 
@@ -32,19 +32,19 @@ def read_name_parts(name: str) -> FiledName:
 # Return the generation suffix a name states, or empty.
 def read_generation_suffix(name: str) -> str:
     sides = [text_tools.WORD_TOKEN_RE.findall(side) for side in name.upper().split(",", 1)]
-    suffixes = {words[-1] for words in sides if words} & GENERATION_SUFFIXES
+    suffixes = {words[-1] for words in sides if words} & _GENERATION_SUFFIXES
     return suffixes.pop() if len(suffixes) == 1 else ""
 
 
 # Say whether two first names share a full name.
 def share_a_full_name(first_a: str, first_b: str) -> bool:
-    full_names = read_full_names()
+    full_names = _read_full_names()
     return bool(({first_a} | full_names.get(first_a, set())) & ({first_b} | full_names.get(first_b, set())))
 
 
 # Return the full names and other spellings of each name.
 @cache
-def read_full_names() -> dict[str, set]:
+def _read_full_names() -> dict[str, set[str]]:
     full_names = {word: set(names) for word, names in read_short_forms().items()}
     for spelling, other in _read_spelling_pairs():
         full_names.setdefault(spelling, set()).add(other)
@@ -53,7 +53,7 @@ def read_full_names() -> dict[str, set]:
 
 # Return the full names each short form stands for.
 @cache
-def read_short_forms() -> dict[str, set]:
+def read_short_forms() -> dict[str, set[str]]:
     short_forms = defaultdict(set)
     for row in word_lists.get_word_rows("nicknames"):
         short_forms[row["word"]].add(row["means"])

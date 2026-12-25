@@ -16,14 +16,13 @@ _STATUS_OF_LETTERS = {text_tools.keep_letters(status): status for status in word
 # A box text this short or shorter names nothing.
 _LONGEST_EMPTY_TEXT = 2
 _FILED_BOXES = ["contributor_employer", "contributor_occupation"]
-# A company of its owner's name: JOEL NEGRIN, P.C.
-_OWN_COMPANY_RE = re.compile(r"\bP\.[AC]\.?$")
 _NON_JOB_VALUES = word_lists.STATUS_WORDS | {""}
 
 
 # The rows of occupations.csv, by text.
 @dataclass(frozen=True)
-class Occupations:
+class _Occupations:
+    # The wording a text is shown as.
     readings: dict[str, str]
     # The work status a text states (MYSELF is SELF-EMPLOYED).
     statuses: dict[str, str]
@@ -35,12 +34,12 @@ class Occupations:
 @dataclass(frozen=True)
 class WorkRules:
     company_names: companies.CompanyNames
-    occupations: Occupations
+    occupations: _Occupations
 
 
 # What one box text names.
 @dataclass(frozen=True)
-class BoxReading:
+class _BoxReading:
     company: str = ""
     job: str = ""
     status: str = ""
@@ -48,9 +47,9 @@ class BoxReading:
 
 
 # Read occupations.csv; stop on a contradiction.
-def build_occupations(rows: list[dict]) -> Occupations:
+def build_occupations(rows: list[dict]) -> _Occupations:
     for row in rows:
-        if row["text"] != tidy_box_text(row["text"]):
+        if row["text"] != _tidy_box_text(row["text"]):
             raise ValueError(f"{row['where']} names {row['text']!r}, which no filed box keeps once tidied")
     readings = {
         row["text"]: ("" if row["occupation"] == rules.CLEAR else row["occupation"])
@@ -68,7 +67,7 @@ def build_occupations(rows: list[dict]) -> Occupations:
     two = sorted(job for job, categories in categories_of_job.items() if len(categories) > 1)
     if two:
         raise ValueError(f"occupations.csv: these jobs have two categories: {two[:5]}")
-    return Occupations(
+    return _Occupations(
         readings=readings,
         statuses={row["text"]: row["status"] for row in rows if row["status"]},
         categories={row["text"]: row["category"] for row in rows if row["category"]},
@@ -99,11 +98,11 @@ def get_reviewed_categories(corrections: pd.DataFrame) -> pd.Series:
 # Set every person's company, occupation, category and status.
 def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.Series) -> None:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
-    employers = people["contributor_employer"].map(tidy_box_text)
-    occupations = people["contributor_occupation"].map(tidy_box_text)
+    employers = people["contributor_employer"].map(_tidy_box_text)
+    occupations = people["contributor_occupation"].map(_tidy_box_text)
     first, last = people["contributor_first_name"], people["contributor_last_name"]
     filed = list(zip(employers, occupations, first, last, strict=True))
-    read = {boxes: read_filing_work(*boxes, work_rules) for boxes in set(filed)}
+    read = {boxes: _read_filing_work(*boxes, work_rules) for boxes in set(filed)}
     columns = ["_company", "contributor_occupation", "occupation_category", "_work_status"]
     work = pd.DataFrame([read[boxes] for boxes in filed], index=people.index, columns=columns)
     work["occupation_category"] = people["sub_id"].map(reviewed_categories).fillna(work["occupation_category"])
@@ -112,21 +111,23 @@ def read_work(df: pd.DataFrame, work_rules: WorkRules, reviewed_categories: pd.S
 
 
 # Return a box text tidied, or empty for no answer.
-def tidy_box_text(text: str) -> str:
+def _tidy_box_text(text: str) -> str:
     tidy = text.strip().upper()
     for filed, written in _WEB_FORM_TEXTS.items():
         tidy = tidy.replace(filed, written)
-    tidy = re.sub(r"&[A-Z]+;|[{}]", "", tidy)
+    tidy = re.sub(r"&[A-Z]+;|[{}]", "", tidy).replace("&", " AND ")
     tidy = re.sub(r"[.,;:/\\]+\s*$", "", tidy)
     tidy = " ".join(tidy.split())
     return "" if tidy in word_lists.MISSING_VALUES or tidy.replace(".", "") in word_lists.MISSING_VALUES else tidy
 
 
 # Return one filing's company, occupation, category and status.
-def read_filing_work(employer: str, occupation: str, first: str, last: str, work_rules: WorkRules) -> tuple:
+def _read_filing_work(
+    employer: str, occupation: str, first: str, last: str, work_rules: WorkRules
+) -> tuple[str, str, str, str]:
     filer = (first, last)
-    in_employer = read_box(employer, True, work_rules, filer)
-    in_occupation = read_box(occupation, False, work_rules, filer)
+    in_employer = _read_box(employer, True, work_rules, filer)
+    in_occupation = _read_box(occupation, False, work_rules, filer)
     status = _choose_status({in_employer.status, in_occupation.status})
     company = in_employer.company or in_occupation.company
     shown = in_occupation
@@ -138,9 +139,9 @@ def read_filing_work(employer: str, occupation: str, first: str, last: str, work
 
 
 # Read one tidied box text by lookup.
-def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str, str] = ("", "")) -> BoxReading:
+def _read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str, str] = ("", "")) -> _BoxReading:
     if not text:
-        return BoxReading()
+        return _BoxReading()
     key = companies.get_employer_key(text)
     names_nothing = len(text) <= _LONGEST_EMPTY_TEXT or not re.search(r"[A-Z]", text) or "@" in text
     names = work_rules.company_names
@@ -150,40 +151,41 @@ def read_box(text: str, employer: bool, work_rules: WorkRules, filer: tuple[str,
     if occupation is not None:
         return occupation
     if company or names_nothing:
-        return BoxReading(company)
+        return _BoxReading(company)
     if _names_the_filer(text, *filer):
-        return BoxReading(status="SELF-EMPLOYED")
+        return _BoxReading(status="SELF-EMPLOYED")
     if employer:
-        return BoxReading(companies.get_employer_spelling(text, names))
-    return BoxReading(job=text)
+        return _BoxReading(companies.get_employer_spelling(text, names))
+    return _BoxReading(job=text)
 
 
 # Read occupation rules before considering misspelled statuses.
-def _read_occupation(text: str, company: str, occupations: Occupations) -> BoxReading | None:
+def _read_occupation(text: str, company: str, occupations: _Occupations) -> _BoxReading | None:
     if text in occupations.readings or text in occupations.statuses or text in occupations.categories:
         job = occupations.readings.get(text, "" if company else text)
         category = occupations.categories.get(text, "")
         status = occupations.statuses.get(text) or next(
             (each for each in (job, category) if each in word_lists.STATUS_WORDS), ""
         )
-        return BoxReading(company, job, status, category)
+        return _BoxReading(company, job, status, category)
     status = _STATUS_OF_LETTERS.get(text_tools.keep_letters(text))
     if status is None:
         return None
     status = occupations.statuses.get(status, status)
-    return BoxReading(company, status, status, occupations.categories.get(status, ""))
+    return _BoxReading(company, status, status, occupations.categories.get(status, ""))
 
 
 # Say whether a text is the filer's own name.
 def _names_the_filer(text: str, first: str, last: str) -> bool:
     given = _get_full_words(first)
     own = given | _get_full_words(last)
-    return bool(given) and _get_full_words(text) == own and not _OWN_COMPANY_RE.search(text)
+    return bool(given) and _get_full_words(text) == own
 
 
-# Return the words of a name, without initials.
+# Return a name's words without initials; M.D. is one word.
 def _get_full_words(text: str) -> frozenset[str]:
-    return frozenset(word for word in re.sub(r"[^A-Z]", " ", text.upper()).split() if len(word) > 1)
+    words = re.sub(r"[^A-Z]", " ", text.upper().replace(".", "")).split()
+    return frozenset(word for word in words if len(word) > 1)
 
 
 # Rank: retired, any other status without work, self-employed.
@@ -229,10 +231,12 @@ def _find_earlier_company(df: pd.DataFrame, named: pd.Series) -> pd.Series:
 
 
 # Return the reviewed previous employer of each donor.
-def _map_reviewed_employers(reviewed_rows: tuple[dict, ...], donors: dict, work_rules: WorkRules) -> dict:
+def _map_reviewed_employers(
+    reviewed_rows: tuple[dict, ...], donor_of: dict[str, str], work_rules: WorkRules
+) -> dict[str, str]:
     reviewed = []
     for row in reviewed_rows:
-        text = tidy_box_text(row["previous_employer"])
-        company = "" if text == rules.CLEAR else read_box(text, True, work_rules).company
+        text = _tidy_box_text(row["previous_employer"])
+        company = "" if text == rules.CLEAR else _read_box(text, True, work_rules).company
         reviewed.append((row["sub_id"], company))
-    return rules.map_rules_to_donors(reviewed, donors, "previous employer")
+    return rules.map_rules_to_donors(reviewed, donor_of, "previous employer")

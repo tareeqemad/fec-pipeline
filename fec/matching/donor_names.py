@@ -49,7 +49,7 @@ def name_hold_groups(df: pd.DataFrame) -> None:
 
 
 # Return one donor's values of the shown columns.
-def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) -> tuple:
+def _name_donor(lasts: list[str], firsts: list[str], reviewed_name: str | None) -> tuple[str, str, str, str, bool]:
     surname, given, forms = choose_donor_name(lasts, firsts)
     if reviewed_name is None:
         return surname, given, f"{surname}, {given}" if given else surname, forms, False
@@ -64,7 +64,7 @@ def choose_donor_name(lasts: list[str], firsts: list[str]) -> tuple[str, str, st
     shown_name = _choose_given_name(given)
     if initial and initial not in shown_name.split():
         shown_name = f"{shown_name} {initial}".strip()
-    return surname, shown_name, list_unlinked_first_names([_get_first_word(name) for name in given])
+    return surname, shown_name, _list_unlinked_first_names([_get_first_word(name) for name in given])
 
 
 # Return the surname the donor files most.
@@ -78,7 +78,7 @@ def _choose_surname(lasts: list[str]) -> tuple[str, str]:
 
 
 # Return the form filed most; tie: the longer, then alphabetical.
-def _choose_most_filed(filed: Counter) -> str:
+def _choose_most_filed(filed: Counter[str] | Counter[tuple[str, ...]]) -> str | tuple[str, ...]:
     return min(filed, key=lambda form: (-filed[form], -len(form), form))
 
 
@@ -136,7 +136,7 @@ def _get_middle_names(name: str) -> tuple[str, ...]:
 
 
 # Return first names with counts when two are unlinked.
-def list_unlinked_first_names(first_words: list[str]) -> str:
+def _list_unlinked_first_names(first_words: list[str]) -> str:
     named = Counter(word for word in first_words if len(word) > 1)
     if all(filed_names.share_a_full_name(form, other) for form in named for other in named):
         return ""

@@ -51,6 +51,25 @@ def test_a_zip_with_letters_is_no_zip_and_no_proof():
     assert addresses.get_five_digit_zip("M5V 3L9") == ""
 
 
+def test_a_direction_glued_to_a_street_number_is_split():
+    street = addresses.standardize_office_address("201 W70TH ST", "NEW YORK", "NY", "10023")[0]
+    assert street == "201 W 70TH ST"
+
+
+def test_a_title_beside_the_filers_name_reads_the_same_with_or_without_periods():
+    boxes = ["JO DOE", "JO DOE M.D.", "JO DOE MD", "JO DOE, P.A."]
+    df = pd.DataFrame(
+        [filings.row(str(n), "DOE, JO", "CITY", "NY", "10001", "1 ELM ST", box) for n, box in enumerate(boxes)]
+    )
+    df["contributor_occupation"] = "SALES & MARKETING"
+    occupations = work.build_occupations(rule_rows.rule_rows("occupations.csv"))
+    work_rules = work.WorkRules(companies.build_company_names([]), occupations)
+    work.read_work(df, work_rules, pd.Series(dtype=str))
+    assert df["_company"].eq("").tolist() == [True, False, False, False]
+    assert df["_company"][1] == df["_company"][2]
+    assert df["contributor_occupation"].eq("SALES AND MARKETING").all()
+
+
 def test_two_rules_of_one_donor_that_differ_stop_the_run_and_never_overwrite():
     donor_of = {"1": "a", "2": "a", "3": "b"}
     same = rules.map_rules_to_donors([("1", "ACME"), ("2", "ACME"), ("3", "ZINC")], donor_of, "test")

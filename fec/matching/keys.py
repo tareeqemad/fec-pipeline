@@ -1,6 +1,7 @@
 """Identity rules, donor keys, held filings and donor checks."""
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import combinations, product
 
@@ -8,8 +9,9 @@ import pandas as pd
 
 from fec.shared import rules, text_tools
 
-KEY_LENGTH = 12  # hex characters of a donor key
-HOLD_ACTIONS = ("hold", "hold_address")
+# Hex characters of a donor key.
+_KEY_LENGTH = 12
+_HOLD_ACTIONS = ("hold", "hold_address")
 _PLACE_COLUMNS = ("contributor_name", "contributor_city", "contributor_state", "contributor_zip")
 _HELD_ADDRESS_COLUMNS = ("contributor_name", "contributor_street_1", "contributor_zip")
 
@@ -17,7 +19,7 @@ _HELD_ADDRESS_COLUMNS = ("contributor_name", "contributor_street_1", "contributo
 # The reviewed donor identity rules.
 @dataclass(frozen=True)
 class IdentityRules:
-    separations: frozenset[frozenset[tuple]]
+    separations: frozenset[frozenset[tuple[str, ...]]]
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
@@ -48,7 +50,7 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
 
 
 # Return the names and places separate rows keep apart.
-def _collect_separations(rows: list[dict]) -> frozenset:
+def _collect_separations(rows: list[dict]) -> frozenset[frozenset[tuple[str, ...]]]:
     separations = set()
     for row in rows:
         fields = ["name"]
@@ -79,7 +81,7 @@ def find_held_groups(df: pd.DataFrame, identity_rules: IdentityRules) -> pd.Seri
     groups = df["sub_id"].map(identity_rules.held_filings).fillna("")
     addresses = build_name_places(df, _HELD_ADDRESS_COLUMNS)
     by_address = addresses.map(lambda address: identity_rules.held_addresses.get(address, ""))
-    return groups.where(groups != "", by_address)
+    return groups.where(groups.ne(""), by_address)
 
 
 # Normalize name and place for separation or address holds.
@@ -90,7 +92,7 @@ def build_name_places(filings: pd.DataFrame, columns: tuple[str, ...] = _PLACE_C
 
 # Return the key of a group named by text.
 def build_group_key(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()[:KEY_LENGTH]
+    return hashlib.sha256(text.encode()).hexdigest()[:_KEY_LENGTH]
 
 
 # Return the donor key of a hold group.
@@ -104,7 +106,7 @@ def build_organization_keys(names: pd.Series) -> pd.Series:
 
 
 # Return each group's earlier key, and the unused keys.
-def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) -> tuple[pd.Series, list[str]]:
+def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict[str, str]) -> tuple[pd.Series, list[str]]:
     old_keys = sub_ids.map(earlier)
     pairs = pd.DataFrame({"new": new_keys, "old": old_keys}).dropna()
     counts = pairs.groupby(["old", "new"]).size().reset_index(name="rows")
@@ -121,7 +123,7 @@ def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict) ->
 
 # Return the donor keys the hold rows give.
 def find_held_keys(rows: list[dict]) -> set[str]:
-    return {build_hold_key(row["group"]) for row in rows if row["action"] in HOLD_ACTIONS}
+    return {build_hold_key(row["group"]) for row in rows if row["action"] in _HOLD_ACTIONS}
 
 
 # Mark the filings under a held donor key.
@@ -133,7 +135,7 @@ def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
 def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
     columns = ["donor_key", "_generational_suffix", *_PLACE_COLUMNS]
     people = df.loc[df["entity_type"].eq("INDIVIDUAL"), columns].drop_duplicates()
-    suffixes = people[people["_generational_suffix"] != ""].groupby("donor_key")["_generational_suffix"].nunique()
+    suffixes = people[people["_generational_suffix"].ne("")].groupby("donor_key")["_generational_suffix"].nunique()
     conflicts = suffixes[suffixes > 1]
     if not conflicts.empty:
         raise ValueError(f"JR/SR identity guard rejected donor(s): {', '.join(conflicts.index[:3])}")
@@ -145,7 +147,9 @@ def check_donors(df: pd.DataFrame, identity_rules: IdentityRules) -> None:
 
 
 # Compare names, names with city/state, then full ZIP5 places.
-def are_places_kept_apart(places_a: set, places_b: set, identity_rules: IdentityRules) -> bool:
+def are_places_kept_apart(
+    places_a: Iterable[tuple[str, ...]], places_b: Iterable[tuple[str, ...]], identity_rules: IdentityRules
+) -> bool:
     return any(
         frozenset((a[:size], b[:size])) in identity_rules.separations
         for a, b in product(places_a, places_b)

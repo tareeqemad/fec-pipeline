@@ -1,7 +1,5 @@
 """Write the reports clean.py leaves for a person to read."""
 
-from __future__ import annotations
-
 import logging
 import re
 from collections import defaultdict
@@ -16,7 +14,7 @@ from fec.shared import files, filing_columns, paths, word_lists
 
 logger = logging.getLogger(__name__)
 
-EMPLOYER_SPELLINGS_COLUMNS = [
+_EMPLOYER_SPELLINGS_COLUMNS = [
     "kind",
     "name_a",
     "name_b",
@@ -34,7 +32,8 @@ EMPLOYER_SPELLINGS_COLUMNS = [
     "donor_key",
     "anchor_sub_id",
 ]
-FEC_EMPLOYER_LENGTH = 38
+# The FEC cuts an employer at this many characters.
+_FEC_EMPLOYER_LENGTH = 38
 # Company name lengths that allow one slip, then two.
 _SHORTEST_NAME_WITH_A_SLIP = 7
 _SHORTEST_NAME_WITH_TWO_SLIPS = 12
@@ -54,7 +53,7 @@ _LISTED = {
 }
 _SIDE_COLUMNS = ["donor_key", *_LISTED, "dates", "filings", "money", "anchor_sub_id"]
 # geocode.py fills distance_km.
-PROPOSAL_COLUMNS = [
+_PROPOSAL_COLUMNS = [
     "kind",
     "money",
     "distance_km",
@@ -67,33 +66,33 @@ PROPOSAL_COLUMNS = [
 # Write each report and log its row count.
 def write_reports(
     output: pd.DataFrame,
-    left_apart: list,
+    left_apart: list[tuple[str, str, str, str]],
     raw: pd.DataFrame,
     company_names: companies.CompanyNames,
     proposed_merges: tuple[dict, ...],
 ) -> None:
     reports = (
-        (paths.NEW_OCCUPATIONS_REPORT, "New occupations", list_new_occupations(output)),
+        (paths.NEW_OCCUPATIONS_REPORT, "New occupations", _list_new_occupations(output)),
         (
             paths.EMPLOYER_SPELLINGS_REPORT,
             "Company names that may be one company",
-            list_employer_spellings(output, raw, company_names),
+            _list_employer_spellings(output, raw, company_names),
         ),
         (
             paths.IDENTITY_PROPOSALS_REPORT,
             "Donors that may be one person, not joined",
             list_identity_proposals(output, left_apart, proposed_merges),
         ),
-        (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", list_name_forms(output)),
+        (paths.NAME_FORMS_REPORT, "Donors filing two first names no nickname links", _list_name_forms(output)),
     )
     for path, what, report in reports:
-        files.write_csv_atomic(report, path)
+        files.write_csv_atomic(path, report)
         if len(report):
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
 
 
 # List occupations without a category row, most money first.
-def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
+def _list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
     people = df[df["entity_type"].eq("INDIVIDUAL")]
     occupation = people["contributor_occupation"]
     shown_otherwise = people["_occupation_text"][people["_occupation_text"].ne(occupation)]
@@ -107,7 +106,7 @@ def list_new_occupations(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # List employer name pairs that may be one company.
-def list_employer_spellings(
+def _list_employer_spellings(
     output: pd.DataFrame, raw: pd.DataFrame, company_names: companies.CompanyNames
 ) -> pd.DataFrame:
     people = output[output["entity_type"].eq("INDIVIDUAL") & output["contributor_employer"].ne("")]
@@ -127,7 +126,7 @@ def list_employer_spellings(
         own = _count_employer_filings(filings)
         pair = _build_pair_row(name, other, own, everyone, cut, company_names)
         rows.append({"kind": kind, **pair, "donor_key": donor, "anchor_sub_id": filings["sub_id"].min()})
-    report = pd.DataFrame(rows, columns=EMPLOYER_SPELLINGS_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
+    report = pd.DataFrame(rows, columns=_EMPLOYER_SPELLINGS_COLUMNS).fillna({"donor_key": "", "anchor_sub_id": ""})
     return report.sort_values(["kind", "name_a", "donor_key"], kind="stable")
 
 
@@ -216,14 +215,19 @@ def _count_employer_filings(people: pd.DataFrame) -> pd.DataFrame:
 
 
 # Return the employers filed at the FEC's length limit.
-def _find_cut_employers(output: pd.DataFrame, raw: pd.DataFrame) -> set:
-    long_enough = raw.loc[raw["contributor_employer"].str.len() >= FEC_EMPLOYER_LENGTH, "sub_id"]
+def _find_cut_employers(output: pd.DataFrame, raw: pd.DataFrame) -> set[str]:
+    long_enough = raw.loc[raw["contributor_employer"].str.len() >= _FEC_EMPLOYER_LENGTH, "sub_id"]
     return set(output.loc[output["sub_id"].isin(long_enough), "contributor_employer"]) - {""}
 
 
 # Return one row of the employer spellings report.
 def _build_pair_row(
-    name: str, other: str, own: pd.DataFrame, everyone: pd.DataFrame, cut: set, company_names: companies.CompanyNames
+    name: str,
+    other: str,
+    own: pd.DataFrame,
+    everyone: pd.DataFrame,
+    cut: set[str],
+    company_names: companies.CompanyNames,
 ) -> dict:
     row = {"name_a": name, "name_b": other}
     for side, text in (("a", name), ("b", other)):
@@ -260,7 +264,7 @@ def list_identity_proposals(
         listed.add(pair)
         sides = (by_key.get_group(key) for key in pair)
         rows.append(_build_proposal_row(kind, *sides, evidence))
-    report = pd.DataFrame(rows, columns=PROPOSAL_COLUMNS)
+    report = pd.DataFrame(rows, columns=_PROPOSAL_COLUMNS)
     return report.sort_values(["money", "donor_key_a", "donor_key_b"], ascending=[False, True, True])
 
 
@@ -283,7 +287,7 @@ def _build_proposal_row(
 
 
 # List donors filing unlinked first names, most money first.
-def list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
+def _list_name_forms(matched: pd.DataFrame) -> pd.DataFrame:
     listed = matched[matched["_first_name_forms"].ne("")]
     report = (
         listed.groupby("donor_key")

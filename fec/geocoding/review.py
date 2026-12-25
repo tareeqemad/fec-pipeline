@@ -13,32 +13,35 @@ from fec.shared import files, filing_columns, paths
 
 logger = logging.getLogger(__name__)
 
-CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
-REVIEW_PLACE = ["reason", "street", "city", "state", "zip", "lookup_status", "census_check", "census_address"]
-REVIEW_FILINGS = ["filings", "donor_keys", "sub_id", "other_street", "other_zip", "other_filings", "other_sub_id"]
-REVIEW_COLUMNS = [*REVIEW_PLACE, *REVIEW_FILINGS, "km_apart"]
+_CENSUS_MISSES = ("Non_Exact", "Tie", "No_Match")
+_REVIEW_PLACE = ["reason", "street", "city", "state", "zip", "lookup_status", "census_check", "census_address"]
+_REVIEW_FILINGS = ["filings", "donor_keys", "sub_id", "other_street", "other_zip", "other_filings", "other_sub_id"]
+_REVIEW_COLUMNS = [*_REVIEW_PLACE, *_REVIEW_FILINGS, "km_apart"]
 # The digits, spaces and hyphens a street starts with.
 _LEADING_NUMBER_RE = re.compile(r"[\d\s-]*")
 _NOT_A_DIGIT_RE = re.compile(r"\D")
 
 
 # Write the addresses a person must read.
-def write_address_review(df: pd.DataFrame, cache: dict, left_as_filed: list[dict], held_keys: set[str]) -> None:
+def write_address_review(
+    df: pd.DataFrame, cache: dict[str, dict], left_as_filed: list[dict], held_keys: set[str]
+) -> None:
     confirmed = ~keys.find_held_filings(df, held_keys)
     rows = [
         *_find_unmapped_addresses(df, cache, left_as_filed),
         *_find_split_houses(df[confirmed], cache, left_as_filed),
     ]
-    blank = dict.fromkeys(REVIEW_COLUMNS, "")
-    files.write_csv_atomic(
-        pd.DataFrame([blank | row for row in rows], columns=REVIEW_COLUMNS), paths.ADDRESS_REVIEW_REPORT
-    )
+    blank = dict.fromkeys(_REVIEW_COLUMNS, "")
+    report = pd.DataFrame([blank | row for row in rows], columns=_REVIEW_COLUMNS)
+    files.write_csv_atomic(paths.ADDRESS_REVIEW_REPORT, report)
     if rows:
-        logger.info("Addresses for review: %s (%s)", f"{len(rows):,}", paths.ADDRESS_REVIEW_REPORT.name)
+        logger.info(
+            "Addresses a person must read: %s (data/reports/%s)", f"{len(rows):,}", paths.ADDRESS_REVIEW_REPORT.name
+        )
 
 
 # List the addresses no map service placed.
-def _find_unmapped_addresses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
+def _find_unmapped_addresses(df: pd.DataFrame, cache: dict[str, dict], left_as_filed: list[dict]) -> list[dict]:
     filings = df["_address_key"].value_counts()
     read = {"|".join((row["street"], row["city"], row["state"], row["zip"])) for row in left_as_filed}
     by_key = df.groupby("_address_key")
@@ -46,7 +49,7 @@ def _find_unmapped_addresses(df: pd.DataFrame, cache: dict, left_as_filed: list[
     rows = []
     for key in filings.index:
         entry = cache.get(key, {})
-        missed = entry.get("lookup_status") == "not_found" or entry.get("census_check") in CENSUS_MISSES
+        missed = entry.get("lookup_status") == "not_found" or entry.get("census_check") in _CENSUS_MISSES
         if (
             missed
             and map_points.can_have_point(key)
@@ -66,7 +69,7 @@ def _get_census_result(entry: dict) -> dict:
 
 
 # List one donor's house filed under two places.
-def _find_split_houses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict]) -> list[dict]:
+def _find_split_houses(df: pd.DataFrame, cache: dict[str, dict], left_as_filed: list[dict]) -> list[dict]:
     read = _read_house_pairs(df, left_as_filed)
     house = df["contributor_street_1"].map(addresses.get_house_number)
     has_house = df["contributor_zip"].ne("") & house.ne("")
@@ -87,7 +90,7 @@ def _find_split_houses(df: pd.DataFrame, cache: dict, left_as_filed: list[dict])
 
 
 # Index reviewed house pairs regardless of filing order.
-def _read_house_pairs(df: pd.DataFrame, left_as_filed: list[dict]) -> set:
+def _read_house_pairs(df: pd.DataFrame, left_as_filed: list[dict]) -> set[tuple[str, frozenset[tuple[str, str]]]]:
     donor_of = filing_columns.map_donor_keys(df)
     read = set()
     for row in left_as_filed:
@@ -147,10 +150,10 @@ def fill_proposal_distances(df: pd.DataFrame) -> None:
         _find_nearest_km(homes.get(donor_a, set()), homes.get(donor_b, set()))
         for donor_a, donor_b in zip(*sides, strict=True)
     ]
-    files.write_csv_atomic(proposals, paths.IDENTITY_PROPOSALS_REPORT)
+    files.write_csv_atomic(paths.IDENTITY_PROPOSALS_REPORT, proposals)
 
 
 # Return the least distance between two donors' homes, or empty.
-def _find_nearest_km(homes_a: set, homes_b: set) -> float | str:
+def _find_nearest_km(homes_a: set[tuple[float, float]], homes_b: set[tuple[float, float]]) -> float | str:
     distances = [map_points.measure_distance_km(home_a, home_b) for home_a, home_b in product(homes_a, homes_b)]
     return round(min(distances), 1) if distances else ""

@@ -39,7 +39,7 @@ def test_a_new_campaign_is_listed_under_the_name_of_its_newest_gift(tmp_path, mo
         },
         "candidates": {"H6WY00159": {"name": "CHENEY, LIZ", "party": "REP", "office": "H", "state": "WY"}},
     }
-    monkeypatch.setattr(pull, "_look_up", lambda kind, id_field, ids: {key: found[kind][key] for key in ids})
+    monkeypatch.setattr(pull, "look_up", lambda kind, id_field, ids: {key: found[kind][key] for key in ids})
 
     pull.add_earmarked_committees()
 

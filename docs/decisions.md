@@ -1648,3 +1648,61 @@ The owner asked for the 75 proposed pairs to be checked logically, against every
   HOLZ LEWIS. The same $25,000 each spring: CARROLL.
 
 Measured: six donors fewer, 9 filings take another key; no name, address, company, job, amount or date changes.
+
+## The code written one way (2026-12-25)
+
+The owner asked for the whole code to be taken apart again and written one way. Every file was read anew; the same thing
+was written in several ways:
+
+- 124 functions, classes and constants that only their own file uses had no `_`, and 4 with a `_` were used by the tests.
+  Now the name says it, and `tests/test_names.py` keeps it so. `paths.py` is a list of names and is left out.
+- A command stopped in 15 places, in three ways. A step raises now, and `main` catches with `runs.stop_on`. A missing file
+  had four texts and has one (`runs.check_file`); a wrong `PG_PORT` or `FEC_RPM` ends in one line, not in a traceback.
+- The log had `[START]`, `[1/6]`, leading spaces and three endings. It reads the same for the five commands, and prints a
+  path from the project folder.
+- Type hints said `tuple` or `dict` beside `tuple[str, str]`; `from __future__ import annotations` stood in six files and
+  served one class, which now stands above its first use. The writers of `files.py` took the path first or last.
+
+Measured: the cleaned files, the caches and the reports are the same bytes.
+
+## The whole cleaned file read once more (2026-12-25)
+
+The owner asked for the whole cleaned file to be read again for anything that makes no sense. Every distinct company, job,
+name and address was read beside the raw filing and the donor's other filings. Slips are corrected by rows; what is only
+likely stays as filed.
+
+- Companies: 243 rows more, one spelling for one company. Two rows the owner had approved were wrong and are
+  corrected: WILLIAMS AND CONNOLLY LLC is LLP, SINGLETON AND SCHREIBER is SINGLETON SCHREIBER LLP.
+- Jobs: short forms are written out (VP, SVP, MGR, HR) and one job has one spelling. `&` reads AND in the occupation box
+  too, as it did for companies; R&D, FP&A and M&A keep their form by a row. A short form that can mean two things
+  (CRO, CAO, MC, CSSS) stays. HC, PA, SE, CIO and CMO are written out for single filings whose company or licence says which.
+- `JO DOE M.D.` was read as the filer (self-employed) and `JO DOE MD` as a practice. Both are the practice now (2 filings),
+  and the pattern for `P.C.` went with it.
+- Addresses: a direction glued to a street number (201 W70TH ST) is split in code, 177 filings; the reading that
+  compared streets no longer needs to know the form. The rest are 221 rows: units the FEC box cut at 34 characters and the
+  donor files whole elsewhere, a unit typed twice, a ZIP, a house number or the end of a street typed as a unit, ZIPs,
+  streets filed in part. NYC and MANHATTAN read NEW YORK.
+- A house number is now also corrected when the donor files the other number at the same street before and after, or on
+  the same days, though the Census finds both (until now only when it found one). Where two donors file the number, the
+  row names the filing.
+- Rows that wrote the wrong address: 24 RICHMOND D (D is the building, not DR), 212 S ISLAND RD (not DR),
+  3349 INDEPENDENCE DR (35209), 172 AVE NE (12519 172ND AVE NE), 8687 MELROSE AVE (STE G320).
+- The texts of a cut second line (NEW, PRIM AR, FALS, WIFE, DRFI), open in the archive, are emptied where the same donor
+  files the house without them. FALS and OLAC stay where no other filing shows the house.
+- Names: 30 slips (MYERE is MYERS, DHAW is SHAW, KADIIS is KADIS), each with the filing of the right name from the
+  same house, or a slip no name can be. Six joint names (EDELSON, CAROL STEVEN) are held like the others.
+- 22 `nicknames` rows (LARRY for LAURENCE, JAKE for JACOB, AVI for ABRAHAM) and 4 `merge_keys` rows. They join 38 pairs,
+  every one at one house, and split none. A first name or initial left out (`J TASHOF` beside `TASHOF`) and a Hebrew
+  name beside an English one (MOSHE and MORRIS) have no rule: 39 `proposed` rows, 35 at one house and 4 at one
+  employer, join nobody and wait for the owner in `identity_proposals.csv`.
+- Campaigns: MENENDEZ FOR CONGRESS named the father; it is the son, ROBERT J. RISCH had no party; two names were
+  written wrong by the FEC (GUTHRIE, LALOTA). `earmarked_committees.csv` is only added to, so the four rows stay.
+
+Left as found, for the owner:
+
+- The FEC lists 2,580 refunds of about $1.6M from the three committees to donors; this file holds receipts only.
+  SCHLEIFER, HARRIET shows 1,101 gifts of 2023-10-15, $550,500, all refunded the next day.
+- `leadership.csv` calls Howard Kohr the CEO of AIPAC and Elliot Brandt its president; AIPAC names Brandt its CEO.
+
+Measured: 3,089 receipts change a name, an address, a company or a job; no amount or date. 19,713 individual donors, 38
+fewer. 146,023 filings have a map point, 8 more.

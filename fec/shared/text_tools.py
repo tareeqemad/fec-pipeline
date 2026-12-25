@@ -6,7 +6,7 @@ import pandas as pd
 
 # The letter-and-digit words of uppercase text.
 WORD_TOKEN_RE = re.compile(r"[A-Z0-9]+")
-NOT_A_LETTER_RE = re.compile(r"[^A-Z]")
+_NOT_A_LETTER_RE = re.compile(r"[^A-Z]")
 
 
 # Uppercase text with single spaces.
@@ -16,7 +16,7 @@ def uppercase_text(text: str) -> str:
 
 # Return only the capital letters of a text.
 def keep_letters(text: str) -> str:
-    return NOT_A_LETTER_RE.sub("", text)
+    return _NOT_A_LETTER_RE.sub("", text)
 
 
 # Trim and uppercase a column.

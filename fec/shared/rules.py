@@ -16,8 +16,7 @@ logger = logging.getLogger(__name__)
 CLEAR = "[CLEAR]"
 RULE_SUB_ID_COLUMNS = ("sub_id", "anchor_sub_id", "match_sub_id", "sub_id_a", "sub_id_b")
 # Every category an occupation can take.
-VALID_CATEGORIES = word_lists.get_words("category_names")
-
+_VALID_CATEGORIES = word_lists.get_words("category_names")
 
 _IDENTITY_RULE_COLUMNS = (
     "action",
@@ -77,7 +76,7 @@ _CORRECTION_COLUMNS = (
 
 # The cells one action fills and those naming its case.
 @dataclass(frozen=True)
-class Action:
+class _Action:
     fills: tuple[str, ...]
     case: tuple[str, ...]
 
@@ -87,33 +86,33 @@ RULE_FILES = {
     "identity_rules.csv": (
         _IDENTITY_RULE_COLUMNS,
         {
-            "merge_keys": Action(("sub_id_a", "sub_id_b", *_REVIEWED), ("sub_id_a", "sub_id_b")),
-            "separate": Action(("name_a", "name_b", *_REVIEWED), _SEPARATE_CASE),
-            "hold": Action(("sub_id", "group", *_REVIEWED), ("sub_id",)),
-            "hold_address": Action(
+            "merge_keys": _Action(("sub_id_a", "sub_id_b", *_REVIEWED), ("sub_id_a", "sub_id_b")),
+            "separate": _Action(("name_a", "name_b", *_REVIEWED), _SEPARATE_CASE),
+            "hold": _Action(("sub_id", "group", *_REVIEWED), ("sub_id",)),
+            "hold_address": _Action(
                 ("name_a", "street_a", "zip_a", "group", *_REVIEWED), ("name_a", "street_a", "zip_a")
             ),
-            "donor_name": Action(("anchor_sub_id", "canonical_name", *_REVIEWED), ("anchor_sub_id",)),
-            "name_fix": Action(("canonical_name",), ("sub_id", "name_a")),
+            "donor_name": _Action(("anchor_sub_id", "canonical_name", *_REVIEWED), ("anchor_sub_id",)),
+            "name_fix": _Action(("canonical_name",), ("sub_id", "name_a")),
         },
     ),
     "address_rules.csv": (
         _ADDRESS_RULE_COLUMNS,
         {
-            "fix": Action(("match_street", "match_state"), _FIX_CASE),
-            "left_as_filed": Action(("street", "zip"), _LEFT_AS_FILED_CASE),
-            "foreign": Action(("match_sub_id",), ("match_sub_id",)),
+            "fix": _Action(("match_street", "match_state"), _FIX_CASE),
+            "left_as_filed": _Action(("street", "zip"), _LEFT_AS_FILED_CASE),
+            "foreign": _Action(("match_sub_id",), ("match_sub_id",)),
         },
     ),
     "employer_rules.csv": (
         ("variant", "canonical", "source", "action", "anchor_sub_id"),
         {
-            action: Action(("variant", "canonical"), ("variant", "canonical", "anchor_sub_id"))
+            action: _Action(("variant", "canonical"), ("variant", "canonical", "anchor_sub_id"))
             for action in ("rename", "spelling", "apart")
         },
     ),
-    "filing_corrections.csv": (_CORRECTION_COLUMNS, {"": Action(("sub_id",), ("sub_id",))}),
-    "occupations.csv": (("text", "occupation", "status", "category", "source"), {"": Action(("text",), ("text",))}),
+    "filing_corrections.csv": (_CORRECTION_COLUMNS, {"": _Action(("sub_id",), ("sub_id",))}),
+    "occupations.csv": (("text", "occupation", "status", "category", "source"), {"": _Action(("text",), ("text",))}),
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
@@ -121,8 +120,8 @@ _KNOWN_VALUES = {
         "review_status": {"verified_fec", "verified_web", "proposed"},
         "entity_type": {"ORGANIZATION", "COMMITTEE/PAC"},
     },
-    "filing_corrections.csv": {"occupation_category": VALID_CATEGORIES},
-    "occupations.csv": {"category": VALID_CATEGORIES, "status": word_lists.STATUS_WORDS},
+    "filing_corrections.csv": {"occupation_category": _VALID_CATEGORIES},
+    "occupations.csv": {"category": _VALID_CATEGORIES, "status": word_lists.STATUS_WORDS},
 }
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -156,7 +155,7 @@ def read_rule_rows(path: Path) -> list[dict]:
 
 
 # Stop on a rule row that is not valid.
-def _check_row(name: str, row: dict, actions: dict[str, Action]) -> Action:
+def _check_row(name: str, row: dict, actions: dict[str, _Action]) -> _Action:
     where = row["where"]
     action = actions.get(row.get("action", ""))
     if action is None:
@@ -201,9 +200,9 @@ def select_action_rows(rows: list[dict], action: str) -> list[dict]:
 
 
 # Give each donor their rule's value; stop when two differ.
-def map_rules_to_donors(rules: Iterable[tuple[str, str]], donor_of: dict[str, str], what: str) -> dict[str, str]:
+def map_rules_to_donors(decided: Iterable[tuple[str, str]], donor_of: dict[str, str], what: str) -> dict[str, str]:
     found, missing = {}, []
-    for sub_id, value in rules:
+    for sub_id, value in decided:
         donor = donor_of.get(sub_id)
         if not donor:
             missing.append(sub_id)

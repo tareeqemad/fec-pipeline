@@ -14,17 +14,17 @@ from fec.geocoding import services
 def test_nominatim_places_only_a_house_of_the_same_number():
     address = {"house_number": "12", "state_code": "US-NY", "postcode": "10001"}
     house = {"address": address, "lat": "40.7", "lon": "-74.0"}
-    point = services._read_nominatim_answer([house], "12 MAIN ST|NEW YORK|NY|10001")
+    point = services.read_nominatim_answer([house], "12 MAIN ST|NEW YORK|NY|10001")
     assert (point["lat"], point["lng"]) == (40.7, -74.0)
-    assert services._read_nominatim_answer([house], "13 MAIN ST|NEW YORK|NY|10001") is None
+    assert services.read_nominatim_answer([house], "13 MAIN ST|NEW YORK|NY|10001") is None
     area = {**house, "address": address | {"house_number": ""}}
-    assert services._read_nominatim_answer([area], "MAIN ST|NEW YORK|NY|10001") is None
+    assert services.read_nominatim_answer([area], "MAIN ST|NEW YORK|NY|10001") is None
 
 
 def test_a_house_number_reads_the_same_with_and_without_its_hyphen():
     answer = ["0", "", "Match", "Exact", "86-90 PALERMO ST, HOLLIS, NY, 11423", "-73.77,40.72"]
-    assert services._read_census_batch_row(answer, "8690 PALERMO ST|HOLLIS|NY|11423")["lat"] == 40.72
-    assert "lat" not in services._read_census_batch_row(answer, "8692 PALERMO ST|HOLLIS|NY|11423")
+    assert services.read_census_batch_row(answer, "8690 PALERMO ST|HOLLIS|NY|11423")["lat"] == 40.72
+    assert "lat" not in services.read_census_batch_row(answer, "8692 PALERMO ST|HOLLIS|NY|11423")
 
 
 def test_an_address_takes_the_maps_point_and_else_the_company_files():

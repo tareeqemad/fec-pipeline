@@ -5,7 +5,7 @@ import pandas as pd
 from fec.shared import committee_list, files, paths, word_lists
 
 # A filing dated further ahead than this stops the run.
-MOST_DAYS_DATED_AHEAD = 60
+_MOST_DAYS_DATED_AHEAD = 60
 
 
 # Run every quality check and return what broke.
@@ -41,7 +41,7 @@ def _find_bad_dates(df: pd.DataFrame) -> pd.Series:
 # Find filings dated further ahead than the gate allows.
 def _find_future_dates(df: pd.DataFrame) -> pd.Series:
     dates = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
-    return dates > pd.Timestamp.now() + pd.Timedelta(days=MOST_DAYS_DATED_AHEAD)
+    return dates > pd.Timestamp.now() + pd.Timedelta(days=_MOST_DAYS_DATED_AHEAD)
 
 
 # Find committees not in the committee list.
@@ -82,7 +82,7 @@ CHECKS = (
     ),
     ("every contribution has a readable amount", _find_bad_amounts),
     ("every contribution has a readable date", _find_bad_dates),
-    (f"no contribution is dated more than {MOST_DAYS_DATED_AHEAD} days ahead", _find_future_dates),
+    (f"no contribution is dated more than {_MOST_DAYS_DATED_AHEAD} days ahead", _find_future_dates),
     ("every two-year period is a number", _find_bad_periods),
     ("the recipient is a committee of data/reference/committees.csv", _find_bad_committees),
     ("no name holds ` ; [ ] or @", _find_bad_names),

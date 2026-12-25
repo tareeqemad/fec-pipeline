@@ -56,8 +56,8 @@ fec/
     schema.sql       tables, views and indexes
 ```
 
-In a file: constants, then `main` if it has one, then the functions in the order the run calls them, each private helper
-(`_name`) below its first caller.
+In a file: constants, then `main` if it has one, then the functions in the order the run calls them, each helper below
+its first caller. A name only its own file uses starts with `_`, a constant and a class too (`tests/test_names.py`).
 
 ## The commands
 
@@ -93,15 +93,16 @@ They live in memory and are never saved.
 | Add a word to a word list | A row of `data/config/words.csv` |
 | Add a committee to pull | A row of `data/reference/committees.csv`, then `python pull.py <id> --period <year>` |
 | Add a two-year period | Nothing in code: `--period` takes it |
-| Add a column to the cleaned file and the database | `filing_columns.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`EMPLOYMENT_COLUMNS`, `CONTRIBUTION_COLUMNS` or its `_build_` function), then `python tests/fixtures/build_golden.py --expected` |
+| Add a column to the cleaned file and the database | `filing_columns.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`_EMPLOYMENT_COLUMNS`, `_CONTRIBUTION_COLUMNS` or its `_build_` function), then `python tests/fixtures/build_golden.py --expected` |
 | Add a kind of reviewed row | Its action in `rules.RULE_FILES`, and the step that applies it |
 | Add a report | Its path in `paths.py`, and one entry in `reports.write_reports` |
 | Add a quality gate | One entry of `gates.CHECKS` |
-| Change a threshold | The constant at the top of its file. Pull: `pull.PER_PAGE`, `pull.MAX_TOTAL_WAIT`. Map: `geocode.CENSUS_BATCH_SIZE`. Model: `categorize.TEXTS_PER_REQUEST`. Gates: `gates.MOST_DAYS_DATED_AHEAD`. Matching: `keys.KEY_LENGTH`. Work boxes: `work._LONGEST_EMPTY_TEXT`. Shown names: `donor_names._SHORTEST_FULL_NAME`. Addresses: `addresses.MIN_STREET_WORDS`, `addresses.SHORTEST_ZIP_START`, `addresses.SHORTEST_STREET_NAME`. Reports: `reports.FEC_EMPLOYER_LENGTH`, `reports._SHORTEST_INITIALS`, `reports._SHORTEST_NAME_WITH_A_SLIP`, `reports._SHORTEST_NAME_WITH_TWO_SLIPS` |
+| Change a threshold | The constant at the top of its file. Pull: `pull.PER_PAGE`, `pull._MAX_TOTAL_WAIT`. Map: `geocode._CENSUS_BATCH_SIZE`. Model: `categorize._TEXTS_PER_REQUEST`. Gates: `gates._MOST_DAYS_DATED_AHEAD`. Matching: `keys._KEY_LENGTH`. Work boxes: `work._LONGEST_EMPTY_TEXT`. Shown names: `donor_names._SHORTEST_FULL_NAME`. Addresses: `addresses._MIN_STREET_WORDS`, `addresses._SHORTEST_ZIP_START`, `addresses._SHORTEST_STREET_NAME`. Reports: `reports._FEC_EMPLOYER_LENGTH`, `reports._SHORTEST_INITIALS`, `reports._SHORTEST_NAME_WITH_A_SLIP`, `reports._SHORTEST_NAME_WITH_TWO_SLIPS` |
 
 ## What stops a run
 
-A command stops one way: `logger.error`, then `raise SystemExit(1)`.
+A step raises what is wrong; `main` runs the steps under `runs.stop_on(...)`, which logs it and exits with 1. Two things
+stop by themselves: a bad `words.csv`, read at import, and a file another program holds open.
 
 | Command | Stops on |
 | --- | --- |

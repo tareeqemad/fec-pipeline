@@ -39,7 +39,7 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     session = Mock(spec_set=["get"])
     session.get.return_value = Mock(spec=pull.requests.Response, status_code=200, text="")
     session.get.return_value.json.return_value = page
-    monkeypatch.setattr(pull, "_open_session", lambda: session)
+    monkeypatch.setattr(pull, "open_session", lambda: session)
     monkeypatch.setenv("FEC_RPM", "600000")
 
     pull.pull_committee("C00000001", 2026, full=True)

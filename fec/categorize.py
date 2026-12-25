@@ -1,10 +1,9 @@
 """Ask Claude a category for new occupations, write rows."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import logging
+import time
 from collections.abc import Iterator
 from datetime import date
 
@@ -14,13 +13,13 @@ from fec.shared import files, paths, rules, runs, text_tools, word_lists
 
 logger = logging.getLogger(__name__)
 
-SONNET = "claude-sonnet-5-5"
-UNSURE = "UNSURE"
-TEXTS_PER_REQUEST = 120
-MAX_ANSWER_TOKENS = 16000
-SOURCE_MARK = "categorize.py"
+_SONNET = "claude-sonnet-5-5"
+_UNSURE = "UNSURE"
+_TEXTS_PER_REQUEST = 120
+_MAX_ANSWER_TOKENS = 16000
+_SOURCE_MARK = "categorize.py"
 
-INSTRUCTIONS = """You assign a category to the occupation a political donor wrote on a US FEC filing.
+_INSTRUCTIONS = """You assign a category to the occupation a political donor wrote on a US FEC filing.
 
 Answer with one category from the list for each text, following the conventions the reviewed examples show.
 Read only the text: do not guess a job or a field the text does not name. A rank or role without a field
@@ -37,43 +36,43 @@ def main() -> None:
     runs.set_up_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--try", dest="texts", nargs="+", help="show the answers for these texts; write nothing")
-    trial = parser.parse_args().texts
+    args = parser.parse_args()
+    start = time.perf_counter()
     runs.read_env_file()
-    with runs.stop_on_value_error():
-        table = rules.read_rule_rows(paths.OCCUPATIONS)
-    texts = sorted({text_tools.uppercase_text(text) for text in trial}) if trial else read_new_occupations(table)
+    with runs.stop_on(ValueError):
+        rows_added = _categorize(args.texts)
+    if rows_added:
+        logger.info("Completed in %s. Next: python clean.py", runs.get_elapsed_text(start))
+
+
+# Ask about --try or new texts; return the rows added.
+def _categorize(trial: list[str] | None) -> int:
+    table = rules.read_rule_rows(paths.OCCUPATIONS)
+    texts = sorted({text_tools.uppercase_text(text) for text in trial}) if trial else _read_new_occupations(table)
     if not texts:
-        logger.info("No new occupations: nothing to ask.")
-        return
+        logger.info("No new occupations: nothing to ask")
+        return 0
     logger.info("Asking Claude about %s occupations", len(texts))
-    categories = read_job_categories()
-    request = build_request(categories, read_reviewed_examples(table, categories))
+    categories = _read_job_categories()
+    request = _build_request(categories, _read_reviewed_examples(table, categories))
     client = anthropic.Anthropic(api_key=runs.get_env("ANTHROPIC_API_KEY", required=True))
-    source = f"{SOURCE_MARK} {date.today().isoformat()}; not read by the owner"
+    source = f"{_SOURCE_MARK} {date.today().isoformat()}; not read by the owner"
     answers = {}
-    try:
-        for batch_answers in ask_claude(client, texts, request):
-            answers |= batch_answers
-            if not trial:
-                append_table_rows(batch_answers, source)
-    except anthropic.APIError as error:
-        logger.error("The Claude API refused the request: %s", error)
-        raise SystemExit(1) from error
+    for batch_answers in _ask_claude(client, texts, request):
+        answers |= batch_answers
+        if not trial:
+            _append_table_rows(batch_answers, source)
     for text in texts:
         logger.info("  %-40s %s", text[:40], answers.get(text, "no row: unsure or no answer"))
     if trial:
-        return
-    logger.info(
-        "Added %s rows to %s; %s texts got none", len(answers), paths.OCCUPATIONS.name, len(texts) - len(answers)
-    )
-    logger.info("Next: python clean.py")
+        return 0
+    logger.info("Rows added: %s | texts without one: %s", len(answers), len(texts) - len(answers))
+    return len(answers)
 
 
 # Return listed occupations the table still lacks.
-def read_new_occupations(table: list[dict]) -> list[str]:
-    if not paths.NEW_OCCUPATIONS_REPORT.exists():
-        logger.error("%s is missing: run python clean.py first.", paths.NEW_OCCUPATIONS_REPORT)
-        raise SystemExit(1)
+def _read_new_occupations(table: list[dict]) -> list[str]:
+    runs.check_file(paths.NEW_OCCUPATIONS_REPORT, written_by="clean.py")
     listed = files.read_rows(paths.NEW_OCCUPATIONS_REPORT)
     in_table = {row["text"] for row in table}
     new = {row["contributor_occupation"] for row in listed} - in_table - {""}
@@ -84,7 +83,7 @@ def read_new_occupations(table: list[dict]) -> list[str]:
 
 
 # Return the job categories the model may give.
-def read_job_categories() -> list[tuple[str, str]]:
+def _read_job_categories() -> list[tuple[str, str]]:
     left_out = word_lists.STATUS_WORDS | {"NO OCCUPATION"}
     return [
         (row["word"], row["note"]) for row in word_lists.get_word_rows("category_names") if row["word"] not in left_out
@@ -92,14 +91,14 @@ def read_job_categories() -> list[tuple[str, str]]:
 
 
 # Return the system prompt and the answer format.
-def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, str]]) -> dict:
+def _build_request(categories: list[tuple[str, str]], examples: list[tuple[str, str]]) -> dict:
     listed = "\n".join(f"- {name}" + (f": {note}" if note else "") for name, note in categories)
     shown = "\n".join(f"{text} => {category}" for text, category in examples)
     answer = {
         "type": "object",
         "properties": {
             "id": {"type": "integer"},
-            "category": {"type": "string", "enum": [name for name, _ in categories] + [UNSURE]},
+            "category": {"type": "string", "enum": [name for name, _ in categories] + [_UNSURE]},
         },
         "required": ["id", "category"],
         "additionalProperties": False,
@@ -111,41 +110,44 @@ def build_request(categories: list[tuple[str, str]], examples: list[tuple[str, s
         "additionalProperties": False,
     }
     system = [
-        {"type": "text", "text": INSTRUCTIONS.format(categories=listed)},
+        {"type": "text", "text": _INSTRUCTIONS.format(categories=listed)},
         {"type": "text", "text": "Reviewed examples:\n" + shown, "cache_control": {"type": "ephemeral"}},
     ]
     return {"system": system, "format": {"type": "json_schema", "schema": schema}}
 
 
 # Return reviewed rows shown to the model as examples.
-def read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def _read_reviewed_examples(table: list[dict], categories: list[tuple[str, str]]) -> list[tuple[str, str]]:
     offered = {name for name, _ in categories}
     return sorted(
         (row["text"], row["category"])
         for row in table
-        if row["category"] in offered and not row["source"].startswith(SOURCE_MARK)
+        if row["category"] in offered and not row["source"].startswith(_SOURCE_MARK)
     )
 
 
 # Yield the categories the model gave each batch.
-def ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> Iterator[dict[str, str]]:
-    for start in range(0, len(texts), TEXTS_PER_REQUEST):
-        batch = texts[start : start + TEXTS_PER_REQUEST]
+def _ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) -> Iterator[dict[str, str]]:
+    for start in range(0, len(texts), _TEXTS_PER_REQUEST):
+        batch = texts[start : start + _TEXTS_PER_REQUEST]
         listed = "\n".join(f"{number}. {text}" for number, text in enumerate(batch))
-        message = client.messages.create(
-            model=SONNET,
-            max_tokens=MAX_ANSWER_TOKENS,
-            system=request["system"],
-            output_config={"effort": "low", "format": request["format"]},
-            messages=[{"role": "user", "content": "Categorize each occupation by its number:\n" + listed}],
-        )
+        try:
+            message = client.messages.create(
+                model=_SONNET,
+                max_tokens=_MAX_ANSWER_TOKENS,
+                system=request["system"],
+                output_config={"effort": "low", "format": request["format"]},
+                messages=[{"role": "user", "content": "Categorize each occupation by its number:\n" + listed}],
+            )
+        except anthropic.APIError as error:
+            raise ValueError(f"The Claude API refused the request: {error}") from error
         if message.stop_reason != "end_turn":
-            logger.warning("  %s gave no answer for %s texts (%s)", SONNET, len(batch), message.stop_reason)
+            logger.warning("%s gave no answer for %s texts (%s)", _SONNET, len(batch), message.stop_reason)
             continue
         try:
             yield _read_batch_answers(message, batch)
         except (KeyError, TypeError, ValueError) as error:
-            logger.warning("  %s gave an answer that is not the asked format: %s", SONNET, error)
+            logger.warning("%s gave an answer that is not the asked format: %s", _SONNET, error)
 
 
 # Return the categories one answer gives its batch.
@@ -154,12 +156,12 @@ def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> d
     return {
         batch[answer["id"]]: answer["category"]
         for answer in json.loads(text)["answers"]
-        if 0 <= answer["id"] < len(batch) and answer["category"] != UNSURE
+        if 0 <= answer["id"] < len(batch) and answer["category"] != _UNSURE
     }
 
 
 # Append one row per answered text to occupations.csv.
-def append_table_rows(answers: dict[str, str], source: str) -> None:
+def _append_table_rows(answers: dict[str, str], source: str) -> None:
     columns = list(rules.RULE_FILES[paths.OCCUPATIONS.name][0])
     added = [{"text": text, "category": category, "source": source} for text, category in answers.items()]
     files.write_rows_atomic(paths.OCCUPATIONS, columns, files.read_rows(paths.OCCUPATIONS) + added)

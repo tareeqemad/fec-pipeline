@@ -332,7 +332,6 @@ CREATE TABLE leadership (
     display_order       INTEGER
 );
 
-
 -- Database descriptions
 COMMENT ON TABLE occupation_categories IS 'Occupation groups.';
 COMMENT ON TABLE committees            IS 'Committees and related organizations.';

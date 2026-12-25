@@ -1,7 +1,5 @@
 """Read each contributor's name and entity type once."""
 
-from __future__ import annotations
-
 import re
 from dataclasses import dataclass, field
 from functools import cache
@@ -23,7 +21,7 @@ _NAME_COLUMNS = ("contributor_name", "contributor_first_name", "contributor_last
 
 # A reviewed name of a filing and its type.
 @dataclass(frozen=True)
-class NameRule:
+class _NameRule:
     name: str
     entity_type: str
 
@@ -31,8 +29,8 @@ class NameRule:
 # The name_fix rows, by filing and by name.
 @dataclass(frozen=True)
 class NameRules:
-    by_sub_id: dict[str, NameRule] = field(default_factory=dict)
-    by_name: dict[str, NameRule] = field(default_factory=dict)
+    by_sub_id: dict[str, _NameRule] = field(default_factory=dict)
+    by_name: dict[str, _NameRule] = field(default_factory=dict)
 
 
 # Read the name_fix rows.
@@ -42,7 +40,7 @@ def build_name_rules(rows: list[dict]) -> NameRules:
         if bool(row["sub_id"]) == bool(row["name_a"]):
             raise ValueError(f"{row['where']} names neither one filing (sub_id) nor one name (name_a)")
         found, key = (name_rules.by_sub_id, row["sub_id"]) if row["sub_id"] else (name_rules.by_name, row["name_a"])
-        found[key] = NameRule(row["canonical_name"], row["entity_type"])
+        found[key] = _NameRule(row["canonical_name"], row["entity_type"])
     return name_rules
 
 
@@ -71,13 +69,13 @@ def read_names(df: pd.DataFrame, name_rules: NameRules, company_names: companies
 @cache
 def _read_name_boxes(name: str, first: str, last: str, filed_type: str) -> tuple[str, str, str]:
     if filed_type == "INDIVIDUAL":
-        return read_name(name, first, last)
+        return _read_name(name, first, last)
     name = _tidy(name)
     return (_shorten_committee_name(name) if filed_type == "COMMITTEE/PAC" else name), first, last
 
 
 # Return a person's name and two name boxes.
-def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
+def _read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
     name, first, last = _tidy(name), _tidy(first), _tidy(last)
     given = first.split()
     while len(given) > 1 and given[0].replace(".", "") in _TITLES:
@@ -93,7 +91,7 @@ def read_name(name: str, first: str, last: str) -> tuple[str, str, str]:
 
 # Drop backticks and semicolons, and collapse spaces.
 def _tidy(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[`;]", "", text)).strip().replace("''", "'")
+    return " ".join(re.sub(r"[`;]", "", text).split()).replace("''", "'")
 
 
 # Drop a generation or credential ending from the surname.
