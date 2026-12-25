@@ -1714,3 +1714,16 @@ The owner read the 39 pairs proposed above (`J TASHOF` beside `TASHOF`, MOSHE be
 person. The rows are `verified_fec` now and say so in `source`. BERNTON stands in two of them, so 38 people came of it.
 
 Measured: 19,674 individual donors, 39 fewer; none split; no amount or date changes.
+
+## Refunds wait for a second phase (2026-12-25)
+
+A gift a committee gives back is no receipt: the FEC lists it in Schedule B, line 28A, which `pull.py` does not read. So a
+donor's total here is what came in, not what stayed. The owner put the refunds off to a second phase; nothing is built.
+
+- Size: 2,580 refunds of about $1.6M from the three committees. SCHLEIFER, HARRIET shows 1,119 gifts, $684,800; 1,101 of
+  them, $550,500, went back on 2023-10-16.
+- The FEC's columns: `disbursement_amount`, `disbursement_date`, `recipient_name`, `disbursement_description` (the
+  campaign of an earmarked gift) and `committee_id`.
+- Proposed: a file and a table of refunds of their own, one row per refund with the `donor_key`, and for each donor what
+  was given, what was refunded and what is left. `contribution_receipt_amount` does not change.
+- Its 858 negative amounts are voided fees but for a few, not these refunds.
