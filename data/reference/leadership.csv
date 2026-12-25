@@ -16,8 +16,8 @@ UDP,false,true,Jan,Koum,Burlingame,CA,Jack Hearts,Co-Founder of WhatsApp and maj
 ,false,true,Howard,Schultz,Seattle,WA,Jack Diamonds,Founder of Starbucks,,/images/people/howard-schultz.jpg,15
 DMFI,false,true,Ronald,Lauder,New York,NY,Jack Clubs,Beauty Industry Oligarch,,/images/people/ronald-lauder.jpg,16
 AIPAC,false,true,Paul,Singer,New York,NY,10 Spades,Founder of hedge fund Elliott Management. Major conservative donor and pro-Israel financier.,Elliott Management founder (~$6B) and major conservative donor who funds hawkish pro-Israel think tanks and gave $1M to AIPAC's Super PAC in 2022.,/images/people/paul-singer.jpg,17
-,false,true,Elliot,Brandt,Washington,DC,10 Hearts,President of AIPAC,,/images/people/eliot-brandt.jpg,18
-AIPAC,true,false,Elliot,Brandt,Washington,DC,10 Hearts,President of AIPAC,,/images/people/eliot-brandt.jpg,18
+,false,true,Elliot,Brandt,Washington,DC,10 Hearts,CEO of AIPAC,,/images/people/eliot-brandt.jpg,18
+AIPAC,true,false,Elliot,Brandt,Washington,DC,10 Hearts,CEO of AIPAC,,/images/people/eliot-brandt.jpg,18
 ,false,true,Mark,Penn,New York,NY,10 Diamonds,Stagwell Group (Israel-Focused Political Operative),,/images/people/mark-penn.jpg,19
 ,false,true,Tony,Ressler,Los Angeles,CA,Queen Spades,"Private Equity Oligarch, Owner Atlanta Hawks",,/images/people/antony-ressler.jpg,20
 ,false,true,John,Hagee,San Antonio,TX,9 Spades,Cornerstone Church and Christians United for Israel,,/images/people/john-hagee.jpg,21
@@ -56,7 +56,7 @@ UDP,false,true,Edward,Levy,Birmingham,MI,Joker,Former Head of AIPAC,,/images/peo
 DMFI,false,true,Gary,Lauder,Garden City,NY,Joker,Beauty Industry Oligarch,,/images/people/gary-lauder.png,52
 DMFI,false,true,Milton,Cooper,Old Westbury,NY,Joker,Chairman of Kimco Realty,,/images/people/milton-cooper.jpg,53
 AIPAC,false,true,Lloyd,Blankfein,Bridgehampton,NY,Joker,Former CEO of Goldman Sachs,,/images/people/lloyd-blankfein.jpg,54
-AIPAC,true,true,Howard,Kohr,Washington,DC,Joker,CEO of AIPAC since 1996 and longtime leader of its political operations.,"CEO of AIPAC since 1996, under whom the group aligned more closely with Israel's far right and planned a $100M campaign to block candidates critical of Israel.",/images/people/howard-kohr.jpg,55
+AIPAC,true,true,Howard,Kohr,Washington,DC,Joker,Former CEO of AIPAC (1996 to 2024) and longtime leader of its political operations.,"Former CEO of AIPAC (1996 to 2024), under whom the group aligned more closely with Israel's far right and planned a $100M campaign to block candidates critical of Israel.",/images/people/howard-kohr.jpg,55
 AIPAC,false,true,Nina,Rosenwald,East Hampton,NY,Joker,"Gatestone Institute, Former AIPAC Board",,/images/people/nina-rosenwald.jpg,56
 ,false,true,Antony,Blinken,Washington,DC,Joker,"Former Secretary of State, Now at Center for American Progress",,/images/people/antony-blinken.jpg,57
 ,false,true,Dana,Bash,Washington,DC,Joker,CNN,,/images/people/dana-bash.jpg,58
