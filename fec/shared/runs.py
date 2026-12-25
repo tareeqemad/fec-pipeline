@@ -7,8 +7,9 @@ import sys
 import time
 from collections.abc import Iterable, Iterator
 from functools import cache
+from pathlib import Path
 
-from fec.shared import filing_columns, paths
+from fec.shared import paths
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +33,12 @@ def set_up_logging() -> None:
     root.addHandler(console)
 
 
-# Log invalid input and exit the command.
+# Log an error of these kinds and exit the command.
 @contextlib.contextmanager
-def stop_on_value_error() -> Iterator[None]:
+def stop_on(*errors: type[Exception]) -> Iterator[None]:
     try:
         yield
-    except ValueError as error:
+    except errors as error:
         logger.error("%s", error)
         raise SystemExit(1) from error
 
@@ -49,7 +50,7 @@ def read_env_file() -> None:
         logger.warning(".env not found at %s - using environment variables only", path)
         return
 
-    with open(path) as handle:
+    with open(path, encoding="utf-8-sig") as handle:
         for line in handle:
             setting = line.strip()
             if not setting or setting.startswith("#") or "=" not in setting:
@@ -61,12 +62,11 @@ def read_env_file() -> None:
                 os.environ[key] = value
 
 
-# Read a setting and report missing required values.
+# Read a setting; stop when a required one is missing.
 def get_env(key: str, default: str | None = None, required: bool = False) -> str | None:
     value = os.environ.get(key, default)
     if required and not value:
-        logger.error("The setting %s is not set: add it to .env or export it.", key)
-        raise SystemExit(1)
+        raise ValueError(f"The setting {key} is not set: add it to .env or export it")
     return value
 
 
@@ -76,10 +76,20 @@ def get_elapsed_text(start: float) -> str:
     return f"{minutes}m {seconds:02d}s"
 
 
-# Stop the command when a column it reads is missing.
-def check_input(command: str, columns: Iterable[str], expected: Iterable[str] = filing_columns.CLEANED_COLUMNS) -> None:
+# Return a path from the project folder, for a message.
+def show_path(path: Path) -> str:
+    return path.relative_to(paths.PROJECT_ROOT).as_posix()
+
+
+# Stop when a file an earlier command writes is missing.
+def check_file(path: Path, written_by: str) -> None:
+    if not path.exists():
+        raise ValueError(f"{show_path(path)} is missing: run python {written_by} first")
+
+
+# Stop when a column the command reads is missing.
+def check_columns(path: Path, columns: Iterable[str], expected: Iterable[str]) -> None:
     found = set(columns)
     missing = [column for column in expected if column not in found]
     if missing:
-        logger.error("%s needs columns %s; run the steps before it again", command, ", ".join(missing))
-        raise SystemExit(1)
+        raise ValueError(f"{show_path(path)} lacks the columns {', '.join(missing)}: run the steps before again")

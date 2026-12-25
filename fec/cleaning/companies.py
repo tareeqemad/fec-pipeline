@@ -15,11 +15,12 @@ _PLAIN_DOT_RE = re.compile(r"\.(?!(?:" + "|".join(word_lists.get_ordered_words("
 _ADDRESS_TRUST = word_lists.get_word_map("address_trust")
 
 
-# The reviewed company names of employer_rules.csv, as build_company_names reads them.
+# The rows of employer_rules.csv.
 @dataclass(frozen=True)
 class CompanyNames:
-    # A spelling (get_employer_key) -> its reviewed name, for every donor.
+    # The reviewed name of each spelling, by get_employer_key.
     aliases: dict[str, str]
+    # The rows of one donor: anchor sub_id, spelling, name.
     donor_rows: tuple[tuple[str, str, str], ...]
     apart_for_everyone: frozenset[frozenset[str]]
     apart_for_one_donor: tuple[tuple[str, frozenset[str]], ...]
@@ -119,7 +120,7 @@ def find_reviewed_name(name: str, company_names: CompanyNames) -> str | None:
 
 
 # Say whether an apart row keeps two names apart.
-def are_kept_apart(name: str, other: str, apart: frozenset) -> bool:
+def are_kept_apart(name: str, other: str, apart: frozenset[frozenset[str]]) -> bool:
     return frozenset(map(get_employer_key, (name, other))) in apart
 
 
@@ -136,7 +137,7 @@ def apply_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> pd.Series
 
 
 # Return each donor's own rows, by donor and spelling.
-def _find_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> dict:
+def _find_donor_rows(df: pd.DataFrame, company_names: CompanyNames) -> dict[tuple[str, str], str]:
     anchors = map_anchors_to_donors(df)
     by_donor, missing = {}, []
     for anchor, variant, canonical in company_names.donor_rows:
@@ -161,7 +162,11 @@ def map_anchors_to_donors(df: pd.DataFrame) -> dict[str, str]:
 
 
 # Stop on donor rows that contradict other rows.
-def _check_donor_rows(by_donor: dict[tuple[str, str], str], apart_of: dict, company_names: CompanyNames) -> None:
+def _check_donor_rows(
+    by_donor: dict[tuple[str, str], str],
+    apart_of: dict[str, frozenset[frozenset[str]]],
+    company_names: CompanyNames,
+) -> None:
     for (donor, variant), name in by_donor.items():
         canonical = get_employer_key(name)
         if are_kept_apart(variant, name, apart_of.get(donor, company_names.apart_for_everyone)):
@@ -171,7 +176,7 @@ def _check_donor_rows(by_donor: dict[tuple[str, str], str], apart_of: dict, comp
 
 
 # Return the names kept apart for each donor with rows.
-def find_donor_apart_rows(anchors: dict[str, str], company_names: CompanyNames) -> dict[str, frozenset]:
+def find_donor_apart_rows(anchors: dict[str, str], company_names: CompanyNames) -> dict[str, frozenset[frozenset[str]]]:
     apart_of = {}
     for anchor, pair in company_names.apart_for_one_donor:
         if anchor in anchors:

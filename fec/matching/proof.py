@@ -12,13 +12,13 @@ STREET, ZIP5, EMPLOYER = range(3)
 
 # The facts that may prove two donors one person.
 @dataclass(frozen=True)
-class Proof:
-    streets: frozenset
-    zip5s: frozenset
-    employers: frozenset
-    states: frozenset
-    first_names: frozenset
-    zip5s_with_street: frozenset
+class _Proof:
+    streets: frozenset[str]
+    zip5s: frozenset[str]
+    employers: frozenset[str]
+    states: frozenset[str]
+    first_names: frozenset[str]
+    zip5s_with_street: frozenset[str]
 
 
 # One name in one ZIP5 and its proof.
@@ -27,8 +27,8 @@ class Profile:
     first_sub_id: str
     filed: filed_names.FiledName
     suffix: str
-    places: frozenset
-    proof: Proof
+    places: frozenset[tuple[str, ...]]
+    proof: _Proof
 
 
 # Build profiles by name, ZIP5 and generation suffix.
@@ -56,7 +56,7 @@ def build_profiles(individuals: pd.DataFrame) -> tuple[dict[str, Profile], pd.Se
             filed=filed_names.read_name_parts(filed_name),
             suffix=filed_suffix,
             places=places[profile_id],
-            proof=Proof(**{column: values.get(profile_id, frozenset()) for column, values in facts.items()}),
+            proof=_Proof(**{column: values.get(profile_id, frozenset()) for column, values in facts.items()}),
         )
     return profiles, profile_ids
 
@@ -79,22 +79,22 @@ def _build_proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
 
 
 # Rank shared proof: 0 street, 1 ZIP5, 2 employer, None.
-def rank_proof(proof_a: Proof, proof_b: Proof) -> int | None:
+def rank_proof(proof_a: _Proof, proof_b: _Proof) -> int | None:
     if share_street(proof_a, proof_b):
         return STREET
-    if share_zip5(proof_a, proof_b):
+    if _share_zip5(proof_a, proof_b):
         return ZIP5
     share_state = proof_a.states & proof_b.states
     return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None
 
 
 # Say whether two sides share a street.
-def share_street(proof_a: Proof, proof_b: Proof) -> bool:
+def share_street(proof_a: _Proof, proof_b: _Proof) -> bool:
     return bool(proof_a.streets & proof_b.streets)
 
 
-# Tell whether a shared ZIP5 proves one person.
-def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
+# Say whether a shared ZIP5 proves one person.
+def _share_zip5(proof_a: _Proof, proof_b: _Proof) -> bool:
     shared = proof_a.zip5s & proof_b.zip5s
     if proof_a.first_names & proof_b.first_names:
         return bool(shared)
@@ -103,7 +103,7 @@ def share_zip5(proof_a: Proof, proof_b: Proof) -> bool:
 
 
 # Name the shared fact that is not proof.
-def name_refused_proof(proof_a: Proof, proof_b: Proof) -> str:
+def name_refused_proof(proof_a: _Proof, proof_b: _Proof) -> str:
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""

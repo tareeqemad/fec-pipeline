@@ -14,11 +14,11 @@ from fec.shared import committee_list, files, filing_columns, gates, paths, runs
 
 logger = logging.getLogger(__name__)
 
-REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
-DATABASE_OWNER = "fec_owner"
-DATABASE_READER = "fec_app"
+_REQUIRED_EXTENSIONS = ["pg_trgm", "cube", "earthdistance"]
+_DATABASE_OWNER = "fec_owner"
+_DATABASE_READER = "fec_app"
 
-OBJECTS_SQL = """
+_OBJECTS_SQL = """
     SELECT matviewname, 'MATERIALIZED VIEW'
     FROM pg_matviews WHERE schemaname = 'public'
     UNION ALL
@@ -31,72 +31,55 @@ OBJECTS_SQL = """
 # Reset and reload the database from the cleaned CSV.
 def main() -> None:
     runs.set_up_logging()
-    total_start = time.perf_counter()
-    _require_reset_flag()
-    with runs.stop_on_value_error():
-        df, offices, people = read_load_input()
-        built = tables.build_tables(df, offices, people)
-
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reset", action="store_true", required=True, help="drop every table and view, then load")
+    parser.parse_args()
+    start = time.perf_counter()
     runs.read_env_file()
-    try:
-        connection = psycopg2.connect(**get_db_config())
-    except psycopg2.OperationalError as error:
-        logger.error("Cannot connect to PostgreSQL: %s", error)
-        raise SystemExit(1) from error
-    logger.info("Reading: %s (%s rows)", paths.CLEANED_FILINGS.name, f"{len(df):,}")
-    logger.info("Database: %s", connection.info.dbname)
-    try:
-        with connection:
-            _reload_tables(connection.cursor(), built)
-    except (RuntimeError, ValueError, psycopg2.Error) as error:
-        logger.error("%s", error)
-        raise SystemExit(1) from error
-    finally:
-        connection.close()
-
-    logger.info("Database load committed.")
-    logger.info("Input: %s rows | %s donor groups", f"{len(df):,}", f"{df['donor_key'].nunique():,}")
-    logger.info("Completed in %s.", runs.get_elapsed_text(total_start))
+    with runs.stop_on(ValueError, RuntimeError, psycopg2.Error):
+        df, offices, people = _read_load_input()
+        logger.info("Reading: %s (%s rows)", runs.show_path(paths.CLEANED_FILINGS), f"{len(df):,}")
+        built = tables.build_tables(df, offices, people)
+        connection = _open_connection()
+        logger.info("Database: %s", connection.info.dbname)
+        try:
+            with connection:
+                _reload_tables(connection.cursor(), built)
+        finally:
+            connection.close()
+    logger.info("Loaded: %s filings | %s donors", f"{len(df):,}", f"{len(built['donors']):,}")
+    logger.info("Completed in %s", runs.get_elapsed_text(start))
 
 
-# Build PostgreSQL connection settings from the environment.
-def get_db_config() -> dict:
-    return {
-        "host": runs.get_env("PG_HOST", "localhost"),
-        "port": int(runs.get_env("PG_PORT", "5432")),
-        "dbname": runs.get_env("PG_DBNAME", "fec_db"),
-        "user": runs.get_env("PG_USER", required=True),
-        "password": runs.get_env("PG_PASSWORD", required=True),
-    }
-
-
-# Stop unless the command was given --reset.
-def _require_reset_flag() -> None:
-    parser = argparse.ArgumentParser(description="Load FEC data into normalized PostgreSQL")
-    parser.add_argument("--reset", action="store_true", help="Drop all objects & reload")
-    if not parser.parse_args().reset:
-        parser.error("use --reset to reload the database")
+# Connect to PostgreSQL with the settings of .env.
+def _open_connection() -> psycopg2.extensions.connection:
+    return psycopg2.connect(
+        host=runs.get_env("PG_HOST", "localhost"),
+        port=runs.get_env("PG_PORT", "5432"),
+        dbname=runs.get_env("PG_DBNAME", "fec_db"),
+        user=runs.get_env("PG_USER", required=True),
+        password=runs.get_env("PG_PASSWORD", required=True),
+    )
 
 
 # Read and check the cleaned filings, offices and leadership.
-def read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    for path in (paths.CLEANED_FILINGS, paths.CLEANED_OFFICES, paths.LEADERSHIP):
-        if not path.exists():
-            raise ValueError(f"{path} not found; run the pipeline first")
+def _read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    runs.check_file(paths.CLEANED_FILINGS, written_by="clean.py")
+    runs.check_file(paths.CLEANED_OFFICES, written_by="clean.py")
     df = files.read_text_csv(paths.CLEANED_FILINGS)
-    runs.check_input("loader.py", df.columns, filing_columns.LOADED_COLUMNS)
+    runs.check_columns(paths.CLEANED_FILINGS, df.columns, filing_columns.LOADED_COLUMNS)
     issues = gates.run_quality_gates(df)
     if issues:
-        raise ValueError("cleaned data failed quality gates: " + "; ".join(issues))
+        raise ValueError(f"{runs.show_path(paths.CLEANED_FILINGS)} is not loaded:\n  " + "\n  ".join(issues))
     offices = files.read_text_csv(paths.CLEANED_OFFICES)
-    runs.check_input("loader.py", offices.columns, filing_columns.OFFICE_COLUMNS)
+    runs.check_columns(paths.CLEANED_OFFICES, offices.columns, filing_columns.OFFICE_COLUMNS)
     people = files.read_text_csv(paths.LEADERSHIP)
-    check_leadership(people)
+    _check_leadership(people)
     return df, offices, people
 
 
 # Stop on a leadership.csv row that breaks a check.
-def check_leadership(people: pd.DataFrame) -> None:
+def _check_leadership(people: pd.DataFrame) -> None:
     names = people["first_name"] + " " + people["last_name"]
     leader = people["is_leader"]
     accomplice = people["is_key_accomplice"]
@@ -110,19 +93,19 @@ def check_leadership(people: pd.DataFrame) -> None:
     )
     issues = [f"{message}: not for {names[invalid].tolist()}" for message, invalid in checks if invalid.any()]
     if issues:
-        raise ValueError("leadership.csv: " + "; ".join(issues))
+        raise ValueError(f"{paths.LEADERSHIP.name} breaks a check:\n  " + "\n  ".join(issues))
 
 
 # Rebuild the schema and load every table.
 def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame]) -> None:
     logger.info("[1/5] Checking database")
-    check_owner_role(cursor)
-    check_reader_role(cursor)
-    check_extensions(cursor)
+    _check_owner_role(cursor)
+    _check_reader_role(cursor)
+    _check_extensions(cursor)
 
     logger.info("[2/5] Resetting schema")
-    reset_schema(cursor)
-    create_schema(cursor)
+    _reset_schema(cursor)
+    _create_schema(cursor)
 
     logger.info("[3/5] Loading %s tables", len(built))
     for table, frame in built.items():
@@ -133,20 +116,20 @@ def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame]) -> None:
     check_loaded_totals(cursor, built["contributions"])
 
     logger.info("[5/5] Updating views and read access")
-    refresh_donor_profiles(cursor)
-    grant_read_access(cursor)
+    _refresh_donor_profiles(cursor)
+    _grant_read_access(cursor)
 
 
 # Require the login that owns the tables.
-def check_owner_role(cursor: Any) -> None:
+def _check_owner_role(cursor: Any) -> None:
     cursor.execute("SELECT current_user")
     current_user = cursor.fetchone()[0]
-    if current_user != DATABASE_OWNER:
-        raise RuntimeError(f"Loader must run as {DATABASE_OWNER}, not {current_user}. Set PG_USER={DATABASE_OWNER}.")
+    if current_user != _DATABASE_OWNER:
+        raise RuntimeError(f"Loader must run as {_DATABASE_OWNER}, not {current_user}. Set PG_USER={_DATABASE_OWNER}.")
 
 
 # Require a reader login without admin rights or inherited roles.
-def check_reader_role(cursor: Any) -> None:
+def _check_reader_role(cursor: Any) -> None:
     cursor.execute(
         """
         SELECT
@@ -155,22 +138,22 @@ def check_reader_role(cursor: Any) -> None:
         FROM pg_roles
         WHERE rolname = %s
         """,
-        (DATABASE_READER,),
+        (_DATABASE_READER,),
     )
     role = cursor.fetchone()
     if role is None:
-        raise RuntimeError(f"Database role {DATABASE_READER} does not exist")
+        raise RuntimeError(f"Database role {_DATABASE_READER} does not exist")
     if role[0]:
-        raise RuntimeError(f"{DATABASE_READER} must be unprivileged")
+        raise RuntimeError(f"{_DATABASE_READER} must be unprivileged")
     if role[1]:
-        raise RuntimeError(f"{DATABASE_READER} must not inherit another role")
+        raise RuntimeError(f"{_DATABASE_READER} must not inherit another role")
 
 
 # Require the extensions the schema uses.
-def check_extensions(cursor: Any) -> None:
+def _check_extensions(cursor: Any) -> None:
     cursor.execute("SELECT extname FROM pg_extension")
     present = {row[0] for row in cursor.fetchall()}
-    missing = [extension for extension in REQUIRED_EXTENSIONS if extension not in present]
+    missing = [extension for extension in _REQUIRED_EXTENSIONS if extension not in present]
     if missing:
         sql = " ".join(f"CREATE EXTENSION IF NOT EXISTS {extension};" for extension in missing)
         raise RuntimeError(
@@ -181,14 +164,14 @@ def check_extensions(cursor: Any) -> None:
 
 
 # Drop every public table and view.
-def reset_schema(cursor: Any) -> None:
-    cursor.execute(OBJECTS_SQL)
+def _reset_schema(cursor: Any) -> None:
+    cursor.execute(_OBJECTS_SQL)
     for name, kind in cursor.fetchall():
         cursor.execute(f"DROP {kind} IF EXISTS {quote_ident(name, cursor)} CASCADE")
 
 
 # Run schema.sql on the emptied database.
-def create_schema(cursor: Any) -> None:
+def _create_schema(cursor: Any) -> None:
     cursor.execute(paths.DATABASE_SCHEMA.read_text(encoding="utf-8"))
 
 
@@ -205,19 +188,19 @@ def check_loaded_totals(cursor: Any, contributions: pd.DataFrame) -> None:
 
 
 # Update the table statistics and fill the cached donor profiles.
-def refresh_donor_profiles(cursor: Any) -> None:
+def _refresh_donor_profiles(cursor: Any) -> None:
     cursor.execute("ANALYZE")
     cursor.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
     cursor.execute("ANALYZE mv_donor_profile")
 
 
 # Give the reader login SELECT on every table.
-def grant_read_access(cursor: Any) -> None:
+def _grant_read_access(cursor: Any) -> None:
     for statement in (
         "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC",
-        f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {DATABASE_READER}",
+        f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {_DATABASE_READER}",
         "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC",
-        f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {DATABASE_READER}",
-        f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {DATABASE_READER}",
+        f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {_DATABASE_READER}",
+        f"GRANT SELECT ON ALL TABLES IN SCHEMA public TO {_DATABASE_READER}",
     ):
         cursor.execute(statement)

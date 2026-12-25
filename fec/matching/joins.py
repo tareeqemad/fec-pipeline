@@ -1,7 +1,5 @@
 """Give every person one donor key, joining on proof."""
 
-from __future__ import annotations
-
 import copy
 import logging
 from collections import defaultdict
@@ -15,16 +13,44 @@ from fec.matching import filed_names, keys, proof
 logger = logging.getLogger(__name__)
 
 
+# Track connected items and the items of each group.
+class _UnionFind:
+    # Start with no items.
+    def __init__(self) -> None:
+        self.parent = {}
+        self.members = {}
+
+    # Return the root of an item's group.
+    def find(self, item: str) -> str:
+        if item not in self.parent:
+            self.parent[item] = item
+            self.members[item] = {item}
+        while self.parent[item] != item:
+            self.parent[item] = self.parent[self.parent[item]]
+            item = self.parent[item]
+        return item
+
+    # Join two items' groups.
+    def join(self, item_a: str, item_b: str) -> None:
+        root_a, root_b = self.find(item_a), self.find(item_b)
+        if root_a == root_b:
+            return
+        if len(self.members[root_a]) < len(self.members[root_b]):
+            root_a, root_b = root_b, root_a
+        self.parent[root_b] = root_a
+        self.members[root_a] |= self.members.pop(root_b)
+
+
 # Give each person one key; return the left_apart pairs.
 def identify_donors(
-    df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict
-) -> tuple[pd.DataFrame, list]:
+    df: pd.DataFrame, identity_rules: keys.IdentityRules, earlier_keys: dict[str, str]
+) -> tuple[pd.DataFrame, list[tuple[str, str, str, str]]]:
     df = df.reset_index(drop=True)
     hold_group = keys.find_held_groups(df, identity_rules)
     held = hold_group.ne("")
     individual = df["entity_type"].eq("INDIVIDUAL")
     people = df[individual & ~held]
-    match, left_apart = match_donors(people, identity_rules)
+    match, left_apart = _match_donors(people, identity_rules)
     person_keys, lost = keys.keep_earlier_keys(match, people["sub_id"], earlier_keys)
     if lost:
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
@@ -38,11 +64,13 @@ def identify_donors(
 
 
 # Return each filing's key and the left_apart pairs of filings.
-def match_donors(individuals: pd.DataFrame, identity_rules: keys.IdentityRules) -> tuple[pd.Series, list]:
+def _match_donors(
+    individuals: pd.DataFrame, identity_rules: keys.IdentityRules
+) -> tuple[pd.Series, list[tuple[str, str, str, str]]]:
     profiles, profile_ids = proof.build_profiles(individuals)
-    groups = UnionFind()
-    left_apart = join_on_proof(profiles, sorted(find_candidate_pairs(profiles)), groups, identity_rules)
-    apply_reviewed_merges(groups, dict(zip(individuals["sub_id"], profile_ids, strict=True)), identity_rules)
+    groups = _UnionFind()
+    left_apart = _join_on_proof(profiles, sorted(find_candidate_pairs(profiles)), groups, identity_rules)
+    _apply_reviewed_merges(groups, dict(zip(individuals["sub_id"], profile_ids, strict=True)), identity_rules)
 
     key_of_profile = {pid: keys.build_group_key(groups.find(pid)) for pid in profiles}
     return profile_ids.map(key_of_profile), left_apart
@@ -70,7 +98,9 @@ def find_candidate_pairs(profiles: dict[str, proof.Profile]) -> set[tuple[str, s
 
 
 # Pair a compound surname with the shorter one it holds.
-def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple[str, str]]:
+def _find_compound_surname_pairs(
+    ids_of_name: dict[str, list[str]], profiles: dict[str, proof.Profile]
+) -> set[tuple[str, str]]:
     surnames_of_first = defaultdict(list)
     for name in ids_of_name:
         last, _, first = name.partition("|")
@@ -87,7 +117,7 @@ def _find_compound_surname_pairs(ids_of_name: dict, profiles: dict) -> set[tuple
 
 
 # Say whether two profiles file two different middle names.
-def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile) -> bool:
+def _has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile) -> bool:
     middle_a, middle_b = profile_a.filed.middle, profile_b.filed.middle
     if not middle_a or not middle_b:
         return False
@@ -97,23 +127,26 @@ def has_middle_name_conflict(profile_a: proof.Profile, profile_b: proof.Profile)
 
 
 # Join pairs on proof, strongest first; return those left apart.
-def join_on_proof(
-    profiles: dict[str, proof.Profile], candidates: list, groups: UnionFind, identity_rules: keys.IdentityRules
+def _join_on_proof(
+    profiles: dict[str, proof.Profile],
+    candidates: list[tuple[str, str]],
+    groups: _UnionFind,
+    identity_rules: keys.IdentityRules,
 ) -> list[tuple[str, str, str, str]]:
     ranks = {
         (a, b): proof.rank_proof(profiles[a].proof, profiles[b].proof)
         for a, b in candidates
-        if not has_middle_name_conflict(profiles[a], profiles[b])
+        if not _has_middle_name_conflict(profiles[a], profiles[b])
     }
     blocked = {}
     for rank in (proof.STREET, proof.ZIP5, proof.EMPLOYER):
         ranked = [pair for pair, strength in ranks.items() if strength == rank]
-        wanted = [(a, b) for a, b in ranked if may_join(profiles, groups, a, b, rank, identity_rules)]
+        wanted = [(a, b) for a, b in ranked if _may_join(profiles, groups, a, b, rank, identity_rules)]
         trial = copy.deepcopy(groups)
         for a, b in wanted:
             trial.join(a, b)
         conflicts = {
-            root: find_conflict([profiles[pid] for pid in trial.members[root]], identity_rules)
+            root: _find_conflict([profiles[pid] for pid in trial.members[root]], identity_rules)
             for root in {trial.find(a) for a, _ in wanted}
         }
         for a, b in wanted:
@@ -122,15 +155,15 @@ def join_on_proof(
             else:
                 groups.join(a, b)
     still_apart = {
-        (a, b): rank for (a, b), rank in ranks.items() if may_join(profiles, groups, a, b, rank, identity_rules)
+        (a, b): rank for (a, b), rank in ranks.items() if _may_join(profiles, groups, a, b, rank, identity_rules)
     }
     return _list_left_apart(profiles, still_apart, blocked)
 
 
 # Say whether two profiles' groups may join.
-def may_join(
+def _may_join(
     profiles: dict[str, proof.Profile],
-    groups: UnionFind,
+    groups: _UnionFind,
     a: str,
     b: str,
     rank: int | None,
@@ -150,12 +183,12 @@ def may_join(
 
 
 # Explain why these profiles cannot all be one person.
-def find_conflict(profiles_of_group: list[proof.Profile], identity_rules: keys.IdentityRules) -> str:
+def _find_conflict(profiles_of_group: list[proof.Profile], identity_rules: keys.IdentityRules) -> str:
     if len(_get_suffixes(profiles_of_group)) > 1:
         return "conflicting generation suffixes"
     if _has_separated_pair(combinations(profiles_of_group, 2), identity_rules):
         return "reviewed separation"
-    if any(has_middle_name_conflict(a, b) for a, b in combinations(profiles_of_group, 2)):
+    if any(_has_middle_name_conflict(a, b) for a, b in combinations(profiles_of_group, 2)):
         return "indirect middle-name conflict"
     return ""
 
@@ -166,13 +199,17 @@ def _get_suffixes(profiles: list[proof.Profile]) -> set[str]:
 
 
 # Say whether a reviewed row keeps any pair apart.
-def _has_separated_pair(pairs: Iterable[tuple], identity_rules: keys.IdentityRules) -> bool:
+def _has_separated_pair(
+    pairs: Iterable[tuple[proof.Profile, proof.Profile]], identity_rules: keys.IdentityRules
+) -> bool:
     return any(keys.are_places_kept_apart(a.places, b.places, identity_rules) for a, b in pairs)
 
 
 # Explain each pair still apart, for review.
 def _list_left_apart(
-    profiles: dict[str, proof.Profile], still_apart: dict, blocked: dict
+    profiles: dict[str, proof.Profile],
+    still_apart: dict[tuple[str, str], int | None],
+    blocked: dict[tuple[str, str], str],
 ) -> list[tuple[str, str, str, str]]:
     left_apart = []
     for (a, b), rank in still_apart.items():
@@ -188,38 +225,10 @@ def _list_left_apart(
 
 
 # Join reviewed pairs whose filings both entered matching.
-def apply_reviewed_merges(groups: UnionFind, profile_of: dict[str, str], identity_rules: keys.IdentityRules) -> None:
+def _apply_reviewed_merges(groups: _UnionFind, profile_of: dict[str, str], identity_rules: keys.IdentityRules) -> None:
     merges = identity_rules.merges
     matched = [(profile_of[a], profile_of[b]) for a, b in merges if a in profile_of and b in profile_of]
     for a, b in matched:
         groups.join(a, b)
     if unmatched := len(merges) - len(matched):
-        logger.warning("%s donor merge rules name a filing that is not matched", unmatched)
-
-
-# Track connected items and the items of each group.
-class UnionFind:
-    # Start with no items.
-    def __init__(self) -> None:
-        self.parent = {}
-        self.members = {}
-
-    # Return the root of an item's group.
-    def find(self, item: str) -> str:
-        if item not in self.parent:
-            self.parent[item] = item
-            self.members[item] = {item}
-        while self.parent[item] != item:
-            self.parent[item] = self.parent[self.parent[item]]
-            item = self.parent[item]
-        return item
-
-    # Join two items' groups.
-    def join(self, item_a: str, item_b: str) -> None:
-        root_a, root_b = self.find(item_a), self.find(item_b)
-        if root_a == root_b:
-            return
-        if len(self.members[root_a]) < len(self.members[root_b]):
-            root_a, root_b = root_b, root_a
-        self.parent[root_b] = root_a
-        self.members[root_a] |= self.members.pop(root_b)
+        logger.warning("%s merge_keys rules name a filing that is not matched", unmatched)

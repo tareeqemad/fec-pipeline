@@ -1648,3 +1648,19 @@ The owner asked for the 75 proposed pairs to be checked logically, against every
   HOLZ LEWIS. The same $25,000 each spring: CARROLL.
 
 Measured: six donors fewer, 9 filings take another key; no name, address, company, job, amount or date changes.
+
+## The code written one way (2026-12-25)
+
+The owner asked for the whole code to be taken apart again and written one way. Every file was read anew; the same thing
+was written in several ways:
+
+- 124 functions, classes and constants that only their own file uses had no `_`, and 4 with a `_` were used by the tests.
+  Now the name says it, and `tests/test_names.py` keeps it so. `paths.py` is a list of names and is left out.
+- A command stopped in 15 places, in three ways. A step raises now, and `main` catches with `runs.stop_on`. A missing file
+  had four texts and has one (`runs.check_file`); a wrong `PG_PORT` or `FEC_RPM` ends in one line, not in a traceback.
+- The log had `[START]`, `[1/6]`, leading spaces and three endings. It reads the same for the five commands, and prints a
+  path from the project folder.
+- Type hints said `tuple` or `dict` beside `tuple[str, str]`; `from __future__ import annotations` stood in six files and
+  served one class, which now stands above its first use. The writers of `files.py` took the path first or last.
+
+Measured: the cleaned files, the caches and the reports are the same bytes.

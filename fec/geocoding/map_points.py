@@ -12,14 +12,14 @@ from fec.shared import files, paths, word_lists
 _NO_HOUSE_RE = re.compile(r"^(?:P ?O ?BOX\b|[^A-Z0-9\s]+\d)")
 # A cache key: the address without its unit.
 KEY_COLUMNS = ("contributor_street_1", "contributor_city", "contributor_state", "contributor_zip")
-EARTH_RADIUS_KM = 6371.0
+_EARTH_RADIUS_KM = 6371.0
 # Geocoding bounds: (lat_min, lat_max, lng_min, lng_max) per state.
 _BOUNDS = ("lat_min", "lat_max", "lng_min", "lng_max")
 _STATE_BOUNDS = {row["code"]: tuple(float(row[bound]) for bound in _BOUNDS) for row in files.read_rows(paths.STATES)}
 
 
 # Read the cache of earlier lookups by address.
-def read_geocode_cache() -> dict:
+def read_geocode_cache() -> dict[str, dict]:
     if not paths.GEOCODE_CACHE.exists():
         return {}
     return json.loads(paths.GEOCODE_CACHE.read_text(encoding="utf-8"))
@@ -60,4 +60,4 @@ def make_address_keys(df: pd.DataFrame, columns: tuple[str, ...] = KEY_COLUMNS) 
 def measure_distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
     lat1, lng1, lat2, lng2 = (math.radians(value) for value in (*first, *second))
     half = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(half))
+    return 2 * _EARTH_RADIUS_KM * math.asin(math.sqrt(half))

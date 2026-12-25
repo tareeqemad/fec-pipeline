@@ -80,16 +80,20 @@ file or a filed box, `insert_` writes to the database, `apply_` applies reviewed
 `list_` builds a report's rows, `find_` returns the rows or values that match, `get_` returns one value computed
 from its arguments, `build_` makes a new frame or object. A function that answers yes or no is the question:
 `is_`, `are_`, `has_`, `can_`, `may_`, `needs_`, `share_`, or a verb of the subject (`differ_`, `repeats_`).
-Only `main`, `__init__` and `format` (a `logging.Formatter` method) keep a name Python gives them. A name starting
-with `_` stays inside its file.
+Only `main`, `__init__` and `format` (a `logging.Formatter` method) keep a name Python gives them. A name of `fec/` that
+only its own file uses starts with `_`, be it a function, a class or a constant, and no other name does
+(2026-12-25; `tests/test_names.py` checks it; `paths.py` is a list of names and is left out).
 
 One style (2026-12-16, branch 22): a step that changes the frame in place returns nothing; a step that builds a new
-frame returns it. A command stops one way, `logger.error` then `raise SystemExit(1)`, and every `main` returns
-None (2026-12-16, branch 38): a `main` catches what its steps raise (a bad rule row, `PullError`, an API error of the
-model, a failed database connection; an answer of the model in another format only skips its batch, with a
-warning), and `fec/shared/` stops itself on a missing column,
-word list or required setting, a word filed twice in one list, and a file another program holds open; `clean.py`
-also on a missing raw file and on a failed gate. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
+frame returns it. A command stops one way (2026-12-25): a step raises, and `main` runs the steps under
+`runs.stop_on(ValueError, ...)`, which logs the error and exits with 1; every `main` returns None. An answer of the
+model in another format only skips its batch, with a warning. Two things stop by themselves with `logger.error` and
+`raise SystemExit(1)`: `words.csv` without a list or with a word twice (it is read at import), and a file another
+program holds open. A missing file is said one way (`runs.check_file`), a missing column too (`runs.check_columns`).
+The log says `Reading:` first, `[1/6]` for a step, `Saved:`, then `Completed in ... Next: ...`; a path is shown from the
+project folder (`runs.show_path`). A type hint says what a list, set, tuple or map holds; one row or record is `dict`.
+A writer of `files.py` takes the path first. An empty cell is tested with `.eq("")` and `.ne("")`. A constant's comment
+stands on the line above it. A warning goes through `logger.warning` (the log writes its level), never a typed `WARNING:`. Every setting
 is read with `get_env`. Constants, word lists and compiled patterns (named `*_RE`) sit at the top of their file;
 one cache style, `@cache`. A rule row carries `where` (`<file> line N`), and every rule error names it. `sub_id`
 is text as it is read. In memory a blank cell of text is always `''`, never NaN (2026-12-24): `read_text_csv`
@@ -144,7 +148,7 @@ has its reason beside it.
 | --- | --- |
 | Layout, names, imports, line breaks (`E`, `W`, `I`, `N`) | PEP 8: https://peps.python.org/pep-0008/ (an exception that is an error ends in `Error`: section "Exception Names") |
 | What a file, function or class does | The owner (2026-12-20): one comment above it, ten words at most; not PEP 257, so ruff's `D` is off |
-| Every `zip()` says `strict=` (`B905`) | PEP 618: https://peps.python.org/pep-0618/ . `strict=True` where both sides come from one frame; `strict=False` with its reason in the two places that pair unequal sides on purpose |
+| Every `zip()` says `strict=` (`B905`) | PEP 618: https://peps.python.org/pep-0618/ . Every one is `strict=True`: no two sides of the project differ in length |
 | Likely bugs, hidden built-ins, loop variables (`B`, `A`, `PLW2901`, `RUF`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ |
 | The plain form of a call: simpler `if`, comprehension, return, modern syntax, loop and pandas call (`SIM`, `C4`, `PIE`, `RET`, `UP` for Python 3.12, `FURB`, `PERF`, `PD`) | The rule pages of Ruff: https://docs.astral.sh/ruff/rules/ (2026-12-16, branch 28) |
 | One thing is written once | The owner's rule in this file ("no word list inside the code") and the rule of 2026-11-29: one CSV for one purpose |
@@ -214,7 +218,7 @@ Since 2026-12-16 a profile is one name in one ZIP5 with its generation suffix (`
 proof that joins its filings, so the same name in two ZIPs of one city is two donors until a street, a ZIP5 or an
 employer links them (183 earlier donors split, 2,521 filings, $15.25M; all 191 pairs are in the report, kind
 `no_shared_proof` since 2026-12-16). A filing with no ZIP5 is its name at its city, state and
-street. The phases only find candidate pairs; `join_on_proof` joins afterwards, the strongest proof first (street, ZIP5,
+street. The phases only find candidate pairs; `joins._join_on_proof` joins afterwards, the strongest proof first (street, ZIP5,
 employer), so no join depends on the row order, and a profile that proof links to both sides of a `separate` row
 goes with the stronger proof (WEINBERG, BARBARA ANNE). A `separate` row keeps whole groups apart; with two ZIPs it
 names the name at each ZIP5, without them every ZIP of each city. A donor's own company row (`anchor_sub_id`) is
@@ -324,7 +328,7 @@ official pages.
   committee or an organization: the employer column says whether a company is filed, `entity_type` what the filer
   is), moves a retired filing's company to `previous_employer` and keeps a company on every filing that is not
   retired or not employed. A committee or an organization has no occupation category.
-- A person's name holds no period, in the name and in its two boxes (`read_name`, 2026-12-14): PHILIP H. and
+- A person's name holds no period, in the name and in its two boxes (`names._read_name`, 2026-12-14): PHILIP H. and
   PHILIP H are one spelling. A reviewed name in `data/rules/` is written the same way, and a reviewed committee
   name has no legal form (DAVID TRONE FOR MARYLAND). The website may add a period when it shows a name.
 - The shown first name comes from the donor's own filings only (2026-12-16, branch 23, the judge's ruling the owner
@@ -396,7 +400,7 @@ official pages.
   (NONE, HOME) are emptied; anything else stays as filed, and only a reviewed row (`unit` `[CLEAR]`) empties it.
   A filed city is read as a USPS city of its ZIP only when its letters are that city's, or a `city_spellings` row of
   `words.csv` writes it so (PBG, STAMFOTD; 2026-12-20): no slip, initial or shortening is read in code. "Is this city in this ZIP" is `is_city_in_zip` in `fec/cleaning/addresses.py`, the one definition. The state is
-  settled against the ZIP inside `standardize_address`, before the rules (2026-12-16, branch 35): a ZIP of another
+  settled against the ZIP inside `addresses._standardize_address`, before the rules (2026-12-16, branch 35): a ZIP of another
   state gives its state when the city is in it, else the ZIP is cleared; a rule then has the last word, and
   matches the settled state and ZIP. The cleaned file holds five-digit ZIPs only (a quality gate), so no later
   step cuts a ZIP to five.

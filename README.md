@@ -135,7 +135,7 @@ The maps need no key. Never put `.env` in git.
 python loader.py --reset
 ```
 
-The end says `Database load committed.` Run it again each time the data changes.
+The end says `Loaded:` with the filings and donors now in the database. Run it again each time the data changes.
 
 ## 5. Get new data
 
