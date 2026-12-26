@@ -47,7 +47,7 @@ comments (2026-12-16)".
 | 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, the reports `identity_proposals.csv`, `name_forms.csv`, `new_occupations.csv` and `employer_spellings.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places), the distances of `identity_proposals.csv` |
-| 4 | `python loader.py --reset` | `fec/loader.py` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
+| 4 | `python loader.py --reset` | `fec/loader.py` | the two cleaned files, identity rules, donor key cache, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
 
 **The loader does not clean** (the owner, 2026-12-16): the cleaned files are the last stage of cleaning. The
 loader reads them, checks its input (the quality gates, the columns, `leadership.csv`), numbers the IDs, matches
@@ -57,8 +57,8 @@ display capitals (`display_case.get_display_case`, at insert), with its reason i
 
 `fec/cleaning/reports.py` writes the reports of step 2, through one writer (`write_reports`; 2026-12-20). `CLEANED_COLUMNS`
 (`fec/shared/filing_columns.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
-(2026-12-15). Every column of the cleaned file maps to a database column; `identity_status` and
-`contributor_name` are working columns inside `clean.py` only (branch 34); `geocode.py` knows a held filing by its key (`keys.find_held_keys`, from
+(2026-12-15). The cleaned CSV omits `identity_status` and `contributor_name`. Both `geocode.py` and
+`loader.py` recognize a held filing by its key (`keys.find_held_keys`, from
 the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
@@ -438,10 +438,11 @@ official pages.
   read back and must equal the cleaned file: donor, committee, date, amount, campaign, address, company and job
   (`check_loaded_filings`, 2026-12-26); an address or a job of another donor does not join, so it stops the load too.
   Else the load rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
-- The database is the owner's schema v1.3 (2026-12-16) with two tables added, `zcta_county_rel` and `earmarked_committees` (v1.4, 2026-12-23). No `donor_name_forms` table, no `previous_self_employed`
-  and no `identity_status` in the database or in the cleaned file: the held filings are
-  loaded as their own donors (22 keys on 2026-12-19, none shared with a confirmed donor), so they count toward no
-  one else. `zip_centroids.fetched_at` is the load time. `docs/decisions_archive.md`, "Schema v1.3 (2026-12-16)".
+- Schema v1.5 keeps `identity_status` on donors and in `giving`. The loader checks the confirmed individual
+  filing-to-key map against `donor_keys.csv`. Held receipts stay in the ledger and out of donor stats
+  and profiles. Before commit, the loader verifies previous employer and employment status for every
+  filing, then checks the refreshed profile totals and receipt coverage. The CSV format stays unchanged.
+  `zip_centroids.fetched_at` is the load time.
 - The Nominatim settings (`NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `NOMINATIM_DELAY_SECONDS`) are optional and
   documented in the README.
 

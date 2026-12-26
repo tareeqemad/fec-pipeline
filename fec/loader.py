@@ -11,7 +11,8 @@ import psycopg2
 from psycopg2.extensions import quote_ident
 
 from fec.database import tables
-from fec.shared import committee_list, files, filing_columns, gates, paths, runs, word_lists
+from fec.matching import keys
+from fec.shared import committee_list, files, filing_columns, gates, paths, rules, runs, word_lists
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,8 @@ LOADED_VALUES = {
     "sub_id": "c.sub_id::text",
     "transaction_id": "c.transaction_id",
     "donor_key": "d.donor_key",
+    "identity_status": "d.identity_status",
+    "entity_type": "d.entity_type",
     "recipient_committee": "cm.committee_short",
     "two_year_transaction_period": "c.election_cycle::text",
     "contribution_receipt_date": "c.receipt_date::text",
@@ -45,6 +48,8 @@ LOADED_VALUES = {
     "contributor_zip": "a.zip_code",
     "contributor_employer": "upper(e.name)",
     "contributor_occupation": "upper(de.occupation)",
+    "previous_employer": "upper(prev.name)",
+    "employer_status": "de.employer_status",
 }
 # Another donor's address or job does not join.
 _LOADED_FILINGS_SQL = f"""
@@ -56,6 +61,8 @@ _LOADED_FILINGS_SQL = f"""
     JOIN addresses a ON a.address_id = da.address_id
     LEFT JOIN donor_employments de ON de.donor_employment_id = c.donor_employment_id AND de.donor_id = c.donor_id
     LEFT JOIN employers e ON e.employer_id = de.employer_id
+    LEFT JOIN employers prev ON prev.employer_id = de.previous_employer_id
+    WHERE c.donor_employment_id IS NULL OR de.donor_employment_id IS NOT NULL
 """
 
 
@@ -78,7 +85,13 @@ def main() -> None:
                 _reload_tables(connection.cursor(), built, df)
         finally:
             connection.close()
-    logger.info("Loaded: %s filings | %s donors", f"{len(df):,}", f"{len(built['donors']):,}")
+    statuses = built["donors"]["identity_status"].value_counts()
+    logger.info(
+        "Loaded: %s filings | %s confirmed donors | %s held keys",
+        f"{len(df):,}",
+        f"{statuses.get('confirmed', 0):,}",
+        f"{statuses.get('held', 0):,}",
+    )
     logger.info("Completed in %s", runs.get_elapsed_text(start))
 
 
@@ -102,11 +115,22 @@ def _read_load_input() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     issues = gates.run_quality_gates(df)
     if issues:
         raise ValueError(f"{runs.show_path(paths.CLEANED_FILINGS)} is not loaded:\n  " + "\n  ".join(issues))
+    runs.check_file(paths.DONOR_KEYS_CACHE, written_by="clean.py")
+    held = keys.find_held_keys(rules.read_rule_rows(paths.IDENTITY_RULES))
+    restore_identity_status(df, held, files.read_text_csv(paths.DONOR_KEYS_CACHE))
     offices = files.read_text_csv(paths.CLEANED_OFFICES)
     runs.check_columns(paths.CLEANED_OFFICES, offices.columns, filing_columns.OFFICE_COLUMNS)
     people = files.read_text_csv(paths.LEADERSHIP)
     _check_leadership(people)
     return df, offices, people
+
+
+# Require the same confirmed filings as the cleaning run.
+def restore_identity_status(df: pd.DataFrame, held: set[str], cached: pd.DataFrame) -> None:
+    df["identity_status"] = keys.find_held_filings(df, held).map({True: "held", False: "confirmed"})
+    people = df.loc[filing_columns.find_confirmed_people(df)]
+    if len(people) != len(cached) or filing_columns.map_donor_keys(people) != filing_columns.map_donor_keys(cached):
+        raise ValueError("Confirmed donor keys disagree with filings or holds: run clean.py and geocode.py")
 
 
 # Stop on a leadership.csv row that breaks a check.
@@ -148,6 +172,7 @@ def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame], df: pd.DataFrame
 
     logger.info("[5/5] Updating views and read access")
     _refresh_donor_profiles(cursor)
+    check_views(cursor)
     _grant_read_access(cursor)
 
 
@@ -223,6 +248,31 @@ def _refresh_donor_profiles(cursor: Any) -> None:
     cursor.execute("ANALYZE")
     cursor.execute("REFRESH MATERIALIZED VIEW mv_donor_profile")
     cursor.execute("ANALYZE mv_donor_profile")
+
+
+# Verify ledger coverage and confirmed totals after refreshing profiles.
+def check_views(cursor: Any) -> None:
+    cursor.execute("""
+        SELECT count(*), count(DISTINCT receipt_id), (SELECT count(*) FROM contributions)
+        FROM giving
+    """)
+    rows, receipts, expected = cursor.fetchone()
+    if rows != expected or receipts != expected:
+        raise RuntimeError("giving must show every receipt exactly once")
+    cursor.execute("""
+        WITH confirmed AS (
+            SELECT donor_id, count(*) AS donations, sum(amount) AS total
+            FROM contributions JOIN donors USING (donor_id)
+            WHERE identity_status = 'confirmed'
+            GROUP BY donor_id
+        )
+        SELECT donor_id FROM confirmed FULL JOIN mv_donor_profile USING (donor_id)
+        WHERE donation_count IS DISTINCT FROM donations OR total_amount IS DISTINCT FROM total
+           OR identity_status IS DISTINCT FROM 'confirmed'
+        LIMIT 1
+    """)
+    if cursor.fetchone() is not None:
+        raise RuntimeError("Donor profiles differ from confirmed receipts")
 
 
 # Give the reader login SELECT on every table.

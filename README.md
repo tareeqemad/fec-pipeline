@@ -135,7 +135,28 @@ The maps need no key. Never put `.env` in git.
 python loader.py --reset
 ```
 
-The end says `Loaded:` with the filings and donors now in the database. Run it again each time the data changes.
+The loader rebuilds the database in one transaction. Run it only on the intended database.
+Keep the cleaned files, `data/rules/identity_rules.csv` and `data/cache/donor_keys.csv` from the same run.
+The loader checks the confirmed individual keys against that cache before resetting the schema.
+
+### Counting donors and receipts
+
+In schema v1.5, `donors.identity_status` and `giving.identity_status` distinguish `confirmed` from `held`.
+A held key groups receipts with unresolved ownership. It does not identify a person.
+Use `v_donor_stats`, `v_donor_profile` or `mv_donor_profile` for confirmed donors.
+Use `giving` for the full ledger, including held receipts exactly once. When grouping people
+directly from `giving`, filter on `identity_status = 'confirmed'` and `entity_type = 'INDIVIDUAL'`.
+
+```sql
+SELECT count(*) FROM mv_donor_profile
+WHERE entity_type = 'INDIVIDUAL' AND total_amount >= 500;
+
+SELECT identity_status, count(*) AS receipts, sum(amount) AS amount
+FROM giving GROUP BY identity_status;
+```
+
+Before commit, every receipt is checked against the cleaned file, including previous employer
+and work status. The loader also checks receipt coverage and confirmed profile totals after refresh.
 
 ## 5. Get new data
 

@@ -1,4 +1,4 @@
--- FEC database, schema v1.4 (2026-12-23) with earmarked_committees
+-- FEC database, schema v1.5 with donor identity status
 -- PostgreSQL 18 or later; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -23,6 +23,7 @@ CREATE TABLE committees (
 CREATE TABLE donors (
     donor_id        SERIAL  PRIMARY KEY,
     donor_key       TEXT    NOT NULL UNIQUE,
+    identity_status TEXT    NOT NULL CHECK (identity_status IN ('confirmed', 'held')),
     entity_type     TEXT    NOT NULL CHECK (entity_type IN ('INDIVIDUAL', 'ORGANIZATION', 'COMMITTEE/PAC')),
     first_name      TEXT,
     last_name       TEXT
@@ -196,7 +197,7 @@ ORDER BY
     latest.sub_id       DESC NULLS LAST,
     e.donor_employment_id DESC;
 
--- Donor totals
+-- Confirmed donor totals. The full ledger remains in giving.
 CREATE OR REPLACE VIEW v_donor_stats AS
 SELECT
     c.donor_id,
@@ -207,6 +208,8 @@ SELECT
     MAX(c.receipt_date)              AS last_donation,
     COUNT(DISTINCT c.election_cycle) AS election_cycles
 FROM contributions c
+JOIN donors d ON d.donor_id = c.donor_id
+WHERE d.identity_status = 'confirmed'
 GROUP BY c.donor_id;
 
 -- Donor profiles
@@ -235,9 +238,10 @@ SELECT
     e.occupation    AS current_occupation,
     oc.name         AS current_occ_category,
     e.employer_status,
-    prev.name       AS previous_employer
+    prev.name       AS previous_employer,
+    d.identity_status
 FROM donors d
-LEFT JOIN v_donor_stats              s    ON s.donor_id   = d.donor_id
+JOIN v_donor_stats                   s    ON s.donor_id   = d.donor_id
 LEFT JOIN v_donor_current_address    a    ON a.donor_id   = d.donor_id
 LEFT JOIN zip_centroids              zc   ON zc.zip       = a.zip_code
 LEFT JOIN v_donor_current_employment e    ON e.donor_id   = d.donor_id
@@ -290,7 +294,8 @@ SELECT
     ec.candidate_name   AS earmarked_candidate,
     ec.party            AS earmarked_party,
     ec.office           AS earmarked_office,
-    ec.state            AS earmarked_state
+    ec.state            AS earmarked_state,
+    d.identity_status
 FROM contributions c
 JOIN donors                     d  ON d.donor_id   = c.donor_id
 JOIN committees                 cm ON cm.committee_id = c.committee_id

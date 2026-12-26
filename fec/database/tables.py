@@ -100,7 +100,7 @@ def _find_ids(key_columns: pd.DataFrame, table: pd.DataFrame) -> pd.arrays.Integ
 # List every donor once.
 def _build_donors(df: pd.DataFrame) -> pd.DataFrame:
     names = {"contributor_first_name": "first_name", "contributor_last_name": "last_name"}
-    filed = df[["donor_key", "entity_type", *names]].rename(columns=names)
+    filed = df[["donor_key", "entity_type", "identity_status", *names]].rename(columns=names)
     return _number_rows(filed.drop_duplicates(), ["donor_key"], "donor_id")
 
 

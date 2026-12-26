@@ -58,3 +58,56 @@ def test_the_load_stops_when_a_filing_is_not_loaded_as_cleaned():
         cursor.fetchall.return_value = rows
         with pytest.raises(RuntimeError, match="not loaded as the cleaned file has them"):
             loader.check_loaded_filings(cursor, df)
+
+
+def test_holds_are_checked_against_confirmed_filings_before_loading():
+    df = pd.DataFrame(
+        {
+            "sub_id": ["1", "2", "3"],
+            "donor_key": ["known", "joint", "pac"],
+            "entity_type": ["INDIVIDUAL", "INDIVIDUAL", "COMMITTEE/PAC"],
+        }
+    )
+    cache = df.loc[[0], ["sub_id", "donor_key"]]
+    loader.restore_identity_status(df, {"joint"}, cache)
+    assert df["identity_status"].tolist() == ["confirmed", "held", "confirmed"]
+    with pytest.raises(ValueError, match="Confirmed donor keys"):
+        loader.restore_identity_status(df, set(), cache)
+    with pytest.raises(ValueError, match="Confirmed donor keys"):
+        loader.restore_identity_status(df, {"joint"}, cache.assign(donor_key="different"))
+
+
+@pytest.mark.parametrize("column", ["previous_employer", "employer_status", "identity_status"])
+def test_readback_detects_status_or_previous_employer_loss_without_a_current_job(column):
+    filing = dict.fromkeys(loader.LOADED_VALUES, "") | {
+        "sub_id": "1",
+        "contribution_receipt_amount": "100.01",
+        "entity_type": "INDIVIDUAL",
+        "identity_status": "confirmed",
+        "previous_employer": "ACME",
+        "employer_status": "retired",
+    }
+    df = pd.DataFrame([filing])
+    cursor = Mock(spec_set=["execute", "fetchall"])
+    loaded = filing | {"contribution_receipt_amount": Decimal("100.01")}
+    cursor.fetchall.return_value = [tuple(value or None for value in loaded.values())]
+    loader.check_loaded_filings(cursor, df)
+    loaded[column] = "held" if column == "identity_status" else None
+    cursor.fetchall.return_value = [tuple(value or None for value in loaded.values())]
+    with pytest.raises(RuntimeError, match="not loaded"):
+        loader.check_loaded_filings(cursor, df)
+
+
+@pytest.mark.parametrize("counts", [(1, 1, 2), (2, 1, 2)])
+def test_giving_cannot_omit_or_duplicate_a_receipt(counts):
+    cursor = Mock()
+    cursor.fetchone.return_value = counts
+    with pytest.raises(RuntimeError, match="giving"):
+        loader.check_views(cursor)
+
+
+def test_profile_mismatch_stops_the_load():
+    cursor = Mock()
+    cursor.fetchone.side_effect = [(2, 2, 2), (42,)]
+    with pytest.raises(RuntimeError, match="confirmed receipts"):
+        loader.check_views(cursor)
