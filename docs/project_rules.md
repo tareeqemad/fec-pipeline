@@ -28,6 +28,17 @@ Read this file before changing anything.
   (`categorize.py`, decided by the owner on 2026-12-13). A model never merges or separates donors, never reads a
   name or an address, and never changes the text a donor filed.
 
+## Committee roles
+
+- A committee payer uses its own verified FEC ID. An unresolved payer keeps the isolated key `held-<sub_id>`.
+  Campaign names and dates are checked against `data/reference/committee_history.csv` for the filing cycle.
+- Keep the filed contributor ID, line, memo code and earmark ID alongside resolved roles.
+  An unresolved destination never changes the payer key. A blank destination alone cannot establish direct giving.
+- A committee review cites a unique counterpart and the original filing facts in `committee_rules.csv`.
+  Reissued receipts need a fresh check. The pull does not carry these decisions to another sub-ID.
+- Preserve every receipt in `giving`. Committee profiles count only confirmed payers on non-memo 11C.
+  [Committee reconciliation](committee-audit/results.md) documents the views and hold counts.
+
 ## Independent filings
 
 A reviewed `standalone` row counts one individual filing under its explicit group outside automatic matching.
@@ -39,7 +50,7 @@ Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its
 The steps are in the stage folders `fec/cleaning/`, `fec/matching/`, `fec/geocoding/` and `fec/database/`;
 `fec/shared/` holds what several stages use: `paths.py` (every file and folder), `runs.py`
 (settings, log, input checks), `files.py` (CSV and JSON), `text_tools.py`, `word_lists.py`, `filing_columns.py`,
-`committee_list.py`, `receipts.py` (the campaign a gift is for), `rules.py` (the five rule files) and `gates.py` (the quality gates).
+`committee_list.py`, `receipts.py` (the campaign a gift is for), `rules.py` (the six rule files) and `gates.py` (the quality gates).
 Only `geocode.py` reads the geocode cache (2026-12-23). Imports go down only: a stage folder imports `shared` and the stages before
 it, `database` imports `shared` alone, and nothing imports a command (`tests/test_imports.py` checks it). So the loader
 loads no cleaning code, and `clean.py` does not import `geocode.py`. `docs/code_map.md` lists every file, and where a
@@ -49,7 +60,7 @@ comments (2026-12-16)".
 | Order | Command | Stage | Reads | Writes |
 | --- | --- | --- | --- | --- |
 | 1 | `python pull.py C00797670 --period 2026` | `fec/pull.py` | FEC API | `data/raw/contributions.csv` (reads on from the last saved date, oldest first, and compares the count with the FEC's; `--full` reads the whole period and drops the filings the FEC replaced, 2026-12-19) |
-| 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, the reports `identity_proposals.csv`, `name_forms.csv`, `new_occupations.csv` and `employer_spellings.csv` |
+| 2 | `python clean.py` | `fec/clean.py` | the raw file, `data/rules`, `data/config`, `employer_locations.csv` | `data/output/contributions_cleaned.csv` (with `employer_status` and previous employers), `data/output/employer_offices_cleaned.csv`, `data/cache/donor_keys.csv`, the reports `identity_proposals.csv`, `name_forms.csv`, `new_occupations.csv`, `employer_spellings.csv` and `committee_review.csv` |
 | 2b | `python categorize.py`, then `clean.py` again | `fec/categorize.py` | `data/reports/new_occupations.csv` (its `read_otherwise` column), the Claude API | rows of `data/rules/occupations.csv` |
 | 3 | `python geocode.py` | `fec/geocode.py` | the cleaned file, `data/cache/geocode_cache.json`, the `left_as_filed` rows of `address_rules.csv`, the `hold` rows of `identity_rules.csv` | latitude and longitude columns, `data/reports/address_review.csv` (addresses no map found, and one donor's house under two places), the distances of `identity_proposals.csv` |
 | 4 | `python loader.py --reset` | `fec/loader.py` | the two cleaned files, identity rules, donor key cache, `data/reference` | PostgreSQL, rebuilt from scratch in one transaction |
@@ -64,11 +75,11 @@ display capitals (`display_case.get_display_case`, at insert), with its reason i
 (`fec/shared/filing_columns.py`) is what `clean.py` writes, `employer_status` included; no stage spells the columns by hand
 (2026-12-15). The cleaned CSV omits `identity_status` and `contributor_name`. Both `geocode.py` and
 `loader.py` recognize a held filing by its key (`keys.find_held_keys`, from
-the `hold` and `hold_address` rows alone, and `keys.find_held_filings`); only `clean.py` builds the whole identity
+the `hold` and `hold_address` rows, plus `keys.find_held_filings` for isolated committee holds). Only `clean.py` builds the whole identity
 rules and logs the proposals it skips. `LOADED_COLUMNS` is `CLEANED_COLUMNS` with the two coordinates after `previous_employer`.
 
 The steps of `clean.py` are listed once, in `fec/clean.py` (2026-12-16): read, corrections, names,
-addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
+committee roles, addresses, work, match, the by-donor pass, gates, save, reports. A name and its entity type are read once
 (`read_names`, `fec/cleaning/names.py`): a reviewed row wins, else the FEC's code of that filing; no name classifier
 (2026-12-16, branch 30: every filing carries the FEC's code; the one-time fill of the older ones went with branch 34),
 and a filing with neither stops `clean.py` at a gate that names it. SUNPAC, SUNPAC (4062420241962022358, $5,000), coded IND by the
@@ -205,7 +216,7 @@ with one name in one state and 214 joined groups. 15 of the 135 were one person 
 the matcher leans to keeping people apart, not what its error rate is over all donors. A random sample read by
 hand would give that figure.
 
-The matcher is the five files of `fec/matching`: `filed_names.py` reads names (one reader, `read_name_parts`:
+The matcher includes `committees.py` for receipt roles and five other files in `fec/matching`: `filed_names.py` reads names (one reader, `read_name_parts`:
 key, last, first, middle, generation suffix and words; a name with no comma is its own key), `proof.py` builds the
 profiles and says what proof is, `joins.py` finds the candidate pairs and joins them
 (`match_donors`, `identify_donors`), `keys.py` reads the identity rows, names the groups, holds filings and runs

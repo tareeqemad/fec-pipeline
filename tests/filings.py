@@ -27,5 +27,13 @@ def row(sub_id, name, city, state, zip5, street, employer="ACME LLP"):
         "contribution_receipt_date": pd.Timestamp("2024-03-05"),
         "contribution_receipt_amount": 100.0,
         "earmarked_committee_id": "",
+        "reported_committee_id": "",
+        "contributor_committee_id": "",
+        "fec_line_number": "11AI",
+        "fec_memo_code": "",
+        "fec_contributor_id": "",
+        "payer_evidence_id": "",
+        "destination_evidence_id": "",
+        "resolution_status": "none",
         "_generational_suffix": "",
     }

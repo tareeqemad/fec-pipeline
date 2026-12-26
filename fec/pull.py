@@ -3,6 +3,7 @@
 import argparse
 import csv
 import logging
+import re
 import time
 from collections.abc import Iterable, Iterator
 from datetime import date
@@ -85,11 +86,13 @@ class PullError(RuntimeError):
 def main() -> None:
     runs.set_up_logging()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("committee_id", help="committee ID of committees.csv")
+    parser.add_argument("committee_id", help="FEC committee ID")
     period_help = "two-year transaction period; an odd year means the period it ends in (default: the current one)"
     parser.add_argument("--period", type=int, default=date.today().year, help=period_help)
     full_help = "read the whole period, to find filings the FEC re-issued or added late (default: from the last date)"
-    parser.add_argument("--full", action="store_true", help=full_help)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--full", action="store_true", help=full_help)
+    mode.add_argument("--history-only", action="store_true", help="update only this committee's registry, no receipts")
     args = parser.parse_args()
     start = time.perf_counter()
     runs.read_env_file()
@@ -97,6 +100,9 @@ def main() -> None:
     period = args.period + args.period % 2
     scan = "full scan" if args.full else "new filings only"
     with runs.stop_on(PullError, ValueError):
+        if args.history_only:
+            refresh_committee_history(committee_id, period)
+            return
         if committee_id not in committee_list.map_committee_names():
             raise PullError(f"{committee_id} is not in {runs.show_path(paths.COMMITTEES)}")
         logger.info("Pulling: %s, period %s, %s", committee_id, period, scan)
@@ -335,7 +341,7 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
 # Point rows at replacing filings; a renamed one joins nobody.
 def _move_anchors(new_id_of: dict[str, str], amended: set[str], renamed: set[str]) -> None:
     for path in [*paths.RULE_FILE_PATHS, paths.DONOR_KEYS_CACHE]:
-        if not path.exists():
+        if path == paths.COMMITTEE_RULES or not path.exists():
             continue
         rows = files.read_rows(path)
         moved = [
@@ -413,7 +419,8 @@ def look_up(kind: str, id_field: str, ids: list[str]) -> dict[str, dict]:
 def _choose_candidate_id(committee: dict) -> str:
     ids = [] if committee.get("committee_type") in _PARTY_COMMITTEE_TYPES else committee.get("candidate_ids") or []
     of_office = [each for each in ids if each[0] == committee.get("committee_type")]
-    return (of_office or ids or [""])[-1]
+    candidates = of_office or ids
+    return candidates[0] if len(candidates) == 1 else ""
 
 
 # Build the row of one earmarked committee.
@@ -426,4 +433,66 @@ def _build_earmarked_row(committee_id: str, filed_name: str, committee: dict, ca
         "office": candidate.get("office") or "",
         "state": candidate.get("state") or "",
         "district": candidate.get("district") or "",
+    }
+
+
+# Refresh one committee cycle without touching raw receipts.
+def refresh_committee_history(number: str, cycle: int) -> None:
+    if not re.fullmatch(r"C[0-9]{8}", number):
+        raise PullError("Expected a registered committee ID")
+    url = f"{_API_URL}committee/{number}/history/"
+    response = fetch_page(url, {"per_page": PER_PAGE})
+    history = response["results"]
+    if response.get("pagination", {}).get("pages", 1) > 1 or any(item["committee_id"] != number for item in history):
+        raise PullError(f"Unexpected committee in history for {number}")
+    existing = files.read_rows(paths.COMMITTEE_HISTORY)
+    names = {r["payer_name"] for r in existing if r["committee_id"] == number and r["payer_name"]}
+    if len(names) > 1:
+        raise PullError(f"Review inconsistent payer names for {number}")
+    period = [entry for entry in history if entry["cycle"] == cycle]
+    if len(period) != 1:
+        raise PullError(f"No unique registry entry for {number} in {cycle}")
+    entry = period[0]
+    candidates = look_up("candidates", "candidate_id", entry.get("candidate_ids") or [])
+    payer_name = next(iter(names), "")
+    new = build_history_row(entry, history, candidates, payer_name)
+    retained = [r for r in existing if (r["committee_id"], r["election_cycle"]) != (number, str(cycle))]
+    rows = sorted([*retained, new], key=lambda r: (r["committee_id"], r["election_cycle"]))
+    files.write_rows_atomic(paths.COMMITTEE_HISTORY, list(new), rows)
+    logger.info("Updated committee history for %s in %s", number, cycle)
+
+
+# Link one candidate only within their office and cycle.
+def build_history_row(entry: dict, history: list[dict], candidates: dict[str, dict], payer_name: str) -> dict:
+    number, cycle = entry["committee_id"], entry["cycle"]
+    office = entry["committee_type"]
+    linked = [key for key in entry.get("candidate_ids") or [] if key[0] == office and office in ("H", "S", "P")]
+    eligible = [key for key in linked if cycle in (candidates.get(key, {}).get("cycles") or [])]
+    candidate_id = eligible[0] if len(eligible) == 1 and all(key in candidates for key in linked) else ""
+    candidate = candidates.get(candidate_id, {})
+    years, codes = candidate.get("election_years") or [], candidate.get("election_districts") or []
+    districts = (
+        {code for year, code in zip(years, codes, strict=False) if year == cycle} if len(years) == len(codes) else set()
+    )
+    party = entry.get("party") if office in ("H", "S", "P", *_PARTY_COMMITTEE_TYPES) else ""
+    if candidate.get("party") not in (party, "UNK", None):
+        party = ""
+    if not entry.get("first_file_date") or not entry.get("last_file_date") or not entry.get("name"):
+        raise PullError(f"Incomplete committee record for {number} in {cycle}")
+    return {
+        "committee_id": number,
+        "election_cycle": str(cycle),
+        "committee_name": entry["name"],
+        "payer_name": payer_name,
+        "known_names": "|".join(sorted({item["name"] for item in history if item.get("name")})),
+        "first_filing": entry["first_file_date"],
+        "last_filing": entry["last_file_date"],
+        "candidate_id": candidate_id,
+        "candidate_name": candidate.get("name", ""),
+        "party": party or "",
+        "office": candidate.get("office", ""),
+        "state": candidate.get("state", ""),
+        "district": next(iter(districts)) if len(districts) == 1 else "",
+        "source": f"https://www.fec.gov/data/committee/{number}/?cycle={cycle}",
+        "registry_basis": "history",
     }

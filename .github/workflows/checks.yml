@@ -37,7 +37,7 @@ jobs:
       - run: >-
           git diff --exit-code data/output data/cache/donor_keys.csv data/reports/new_occupations.csv
           data/reports/employer_spellings.csv data/reports/identity_proposals.csv data/reports/name_forms.csv
-          data/reports/address_review.csv
+          data/reports/address_review.csv data/reports/committee_review.csv
 
   # The loader on the committed output, into an empty PostgreSQL set up as the README says: the quality gates run
   # again and every table loads in one transaction. The golden sample cannot be loaded as it is: it has no

@@ -41,6 +41,7 @@ LOADED_VALUES = {
     "contribution_receipt_date": "c.receipt_date::text",
     "contribution_receipt_amount": "c.amount",
     "earmarked_committee_id": "c.earmarked_committee_id",
+    **{column: f"c.{column}" for column in filing_columns.COMMITTEE_COLUMNS},
     "contributor_street_1": "upper(a.street_1)",
     "contributor_street_2": "upper(a.street_2)",
     "contributor_city": "upper(a.city)",
@@ -264,6 +265,7 @@ def check_views(cursor: Any) -> None:
             SELECT donor_id, count(*) AS donations, sum(amount) AS total
             FROM contributions JOIN donors USING (donor_id)
             WHERE identity_status = 'confirmed'
+              AND (entity_type <> 'COMMITTEE/PAC' OR (fec_line_number = '11C' AND fec_memo_code IS NULL))
             GROUP BY donor_id
         )
         SELECT donor_id FROM confirmed FULL JOIN mv_donor_profile USING (donor_id)
@@ -273,6 +275,17 @@ def check_views(cursor: Any) -> None:
     """)
     if cursor.fetchone() is not None:
         raise RuntimeError("Donor profiles differ from confirmed receipts")
+    cursor.execute("""
+        WITH receipts AS (
+            SELECT contributor_committee_id, count(*) AS n, sum(amount) AS amount
+            FROM v_committee_contributions GROUP BY contributor_committee_id
+        )
+        SELECT contributor_committee_id FROM receipts FULL JOIN v_committee_stats USING (contributor_committee_id)
+        WHERE n IS DISTINCT FROM donation_count OR amount IS DISTINCT FROM total_amount
+        LIMIT 1
+    """)
+    if cursor.fetchone() is not None:
+        raise RuntimeError("Committee contributions disagree with their profiles")
 
 
 # Give the reader login SELECT on every table.

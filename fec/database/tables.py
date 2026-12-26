@@ -27,6 +27,7 @@ _CONTRIBUTION_COLUMNS = [
     "donor_address_id",
     "donor_employment_id",
     "earmarked_committee_id",
+    *filing_columns.COMMITTEE_COLUMNS,
 ]
 
 # Each table is loaded from <table>.csv with these columns.
@@ -76,6 +77,7 @@ def build_tables(df: pd.DataFrame, offices: pd.DataFrame, people: pd.DataFrame) 
         "donor_addresses": donor_addresses,
         "donor_employments": employments.rename(columns=_EMPLOYMENT_COLUMNS),
         "earmarked_committees": files.read_text_csv(paths.EARMARKED_COMMITTEES),
+        "committee_history": files.read_text_csv(paths.COMMITTEE_HISTORY),
         "contributions": _build_contributions(filings),
         **_read_reference_tables(),
         "leadership": _build_leadership(people, committees),

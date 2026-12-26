@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import pandas as pd
 
 from fec.cleaning import addresses, companies, names, reports, work
-from fec.matching import donor_names, filed_names, joins, keys
-from fec.shared import committee_list, files, filing_columns, gates, paths, receipts, rules, runs
+from fec.matching import committees, donor_names, filed_names, joins, keys
+from fec.shared import committee_list, files, filing_columns, gates, paths, rules, runs
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ def _read_raw_filings() -> pd.DataFrame:
 class _Rules:
     # identity_rules.csv: who a filer is
     identity: keys.IdentityRules
+    committees: committees.CommitteeRules
     # identity_rules.csv: the name_fix rows
     name_fixes: names.NameRules
     # address_rules.csv: the fix rows
@@ -79,6 +80,7 @@ def read_rules() -> _Rules:
     work_rules = work.WorkRules(company_names, work.build_occupations(rows[paths.OCCUPATIONS.name]))
     return _Rules(
         identity=keys.build_identity_rules(identity_rows),
+        committees=committees.read_committees(rows[paths.COMMITTEE_RULES.name]),
         name_fixes=names.build_name_rules(identity_rows),
         address_fixes=addresses.build_address_fixes(rules.select_action_rows(address_rows, "fix")),
         abroad_filings=frozenset(row["match_sub_id"] for row in rules.select_action_rows(address_rows, "foreign")),
@@ -98,6 +100,7 @@ def clean_filings(
     work.apply_filing_corrections(df, reviewed_rules.filing_corrections)
     logger.info("[2/6] Reading names")
     names.read_names(df, reviewed_rules.name_fixes, reviewed_rules.work_rules.company_names)
+    committees.resolve_committees(df, reviewed_rules.committees)
     logger.info("[3/6] Cleaning addresses")
     addresses.clean_addresses(df, reviewed_rules.address_fixes, reviewed_rules.abroad_filings)
     logger.info("[4/6] Reading the work fields")
@@ -109,13 +112,12 @@ def clean_filings(
     return df, left_apart
 
 
-# Read the suffix, amount, date, committee name and earmark.
+# Read the suffix, amount, date and recipient.
 def _read_filings(df: pd.DataFrame) -> pd.DataFrame:
     df["_generational_suffix"] = df["contributor_name"].map(filed_names.read_generation_suffix)
     df["contribution_receipt_amount"] = pd.to_numeric(df["contribution_receipt_amount"], errors="coerce")
     df["contribution_receipt_date"] = pd.to_datetime(df["contribution_receipt_date"], errors="coerce")
     df["recipient_committee"] = df["committee_id"].replace(committee_list.map_committee_names())
-    df["earmarked_committee_id"] = [receipts.read_earmark(text)[0] for text in df["fec_receipt_text"]]
     return df
 
 

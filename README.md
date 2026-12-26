@@ -136,12 +136,38 @@ python loader.py --reset
 ```
 
 The loader rebuilds the database in one transaction. Run it only on the intended database.
-Keep the cleaned files, `data/rules/identity_rules.csv` and `data/cache/donor_keys.csv` from the same run.
+Keep the cleaned files, rules, committee history and `data/cache/donor_keys.csv` from the same run.
 The loader checks the confirmed individual keys against that cache before resetting the schema.
+
+### Committee contributions
+
+Use [the committee reconciliation](docs/committee-audit/results.md) to compare the full ledger with confirmed contributions.
+A payer, the committee filing the receipt and the earmarked beneficiary can have three distinct FEC IDs.
+Committee donor keys now use the registered payer ID. Refresh any stored committee links by receipt ID.
+
+| View | Coverage |
+| --- | --- |
+| `v_committee_receipts` | Every committee movement, including holds, memo lines, refunds and operating offsets |
+| `v_committee_contributions` | Confirmed committee payers on non-memo line 11C, one row per receipt |
+| `v_committee_stats` | The same contributions grouped by payer ID, also used for committee profile totals |
+| `v_earmarked_contributions` | Non-memo contribution lines with a resolved destination, across all entity types |
+
+```sql
+SELECT count(*) FROM v_committee_stats WHERE total_amount >= 500;
+
+SELECT receipt_id, contributor_committee_id, reported_committee_id, resolved_committee_id, amount
+FROM giving WHERE resolution_status = 'held'
+OR (entity_type = 'COMMITTEE/PAC' AND identity_status = 'held');
+```
+
+To refresh the FEC registry for a single committee and cycle, run
+`python pull.py C00573949 --period 2024 --history-only`. This command reads committee and candidate metadata only.
+Review the registry diff before cleaning. A missing cycle, an unreviewed payer name or a date outside the
+registered filing window leaves that role open. Use the same output and references through geocoding and loading.
 
 ### Counting donors and receipts
 
-In schema v1.5, `donors.identity_status` and `giving.identity_status` distinguish `confirmed` from `held`.
+In schema v1.6, `donors.identity_status` and `giving.identity_status` distinguish `confirmed` from `held`.
 A held key groups receipts with unresolved ownership. It does not identify a person.
 Use `v_receipt_group_stats` for totals per key including held groups. See the [28-case audit](docs/held-review.md).
 A standalone filing counts under its own reviewed group. Its real-world relationship to namesakes remains unknown.
@@ -229,6 +255,7 @@ They are in `data/reports/`. Nothing is joined or changed until you write a row.
 | Report | Made by | What it shows | What you do |
 | --- | --- | --- | --- |
 | `new_occupations.csv` | `clean.py` | Jobs with no category | **First.** Run `python categorize.py`, then `python clean.py`. If some stay, write them in `occupations.csv` |
+| `committee_review.csv` | `clean.py` | Open payer or beneficiary with a link to the filing | Check the registered ID, cycle and counterpart filing |
 | `identity_proposals.csv` | `clean.py` | Two donors who may be one person | Sure and you have proof: write a row in `identity_rules.csv`. Not sure: leave them apart |
 | `address_review.csv` | `geocode.py` | Addresses not found on the map, or one house written in two ways | Write the right address in `address_rules.csv` |
 | `employer_spellings.csv` | `clean.py` | Two company names that may be one | Write `spelling` (one company) or `apart` (two) in `employer_rules.csv` |
@@ -242,6 +269,7 @@ They are in `data/rules/`. One row is one decision. After you write, run `clean.
 
 | File | Write here to |
 | --- | --- |
+| `committee_rules.csv` | Verify one receipt role against a unique counterpart filing |
 | `identity_rules.csv` | Join two donors, keep two apart, fix a name |
 | `address_rules.csv` | Fix an address |
 | `employer_rules.csv` | Join two spellings of a company, or keep them apart |
@@ -258,7 +286,8 @@ The columns of each file, with examples: [`docs/review_guide.md`](docs/review_gu
 | File | What it is |
 | --- | --- |
 | `data/reference/committees.csv` | The committees. Add a new one here |
-| `data/reference/earmarked_committees.csv` | The campaigns donors send money to through AIPAC, with the candidate, party and state. `pull.py` adds new ones |
+| `data/reference/earmarked_committees.csv` | Legacy list of campaigns discovered by the receipt pull |
+| `data/reference/committee_history.csv` | Cycle-specific FEC IDs, historical names, date bounds, candidate links and sources for cleaning and SQL |
 | `data/reference/leadership.csv` | The leaders the website shows |
 | `data/reference/employer_locations.csv` | Company addresses |
 | `data/reference/us_states.csv`, `zip_centroids.csv`, `zcta_county_rel.csv` | States, ZIP codes and counties |

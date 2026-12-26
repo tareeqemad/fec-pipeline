@@ -20,8 +20,14 @@ def test_sample_output_is_the_accepted_one():
     assert not report, f"{int(changed.to_numpy().sum())} cells differ:\n" + "\n".join(report)
 
 
-def test_the_four_reports_are_written_from_the_sample(tmp_path, monkeypatch):
-    written = {"NEW_OCCUPATIONS_REPORT", "EMPLOYER_SPELLINGS_REPORT", "IDENTITY_PROPOSALS_REPORT", "NAME_FORMS_REPORT"}
+def test_the_five_reports_are_written_from_the_sample(tmp_path, monkeypatch):
+    written = {
+        "NEW_OCCUPATIONS_REPORT",
+        "EMPLOYER_SPELLINGS_REPORT",
+        "IDENTITY_PROPOSALS_REPORT",
+        "NAME_FORMS_REPORT",
+        "COMMITTEE_REVIEW_REPORT",
+    }
     for report in written:
         monkeypatch.setattr(paths, report, tmp_path / f"{report}.csv")
     raw, earlier_keys = build_golden.read_sample()

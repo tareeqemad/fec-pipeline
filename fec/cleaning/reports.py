@@ -72,6 +72,7 @@ def write_reports(
     proposed_merges: tuple[dict, ...],
 ) -> None:
     reports = (
+        (paths.COMMITTEE_REVIEW_REPORT, "Receipts with unresolved committee roles", _list_committee_holds(output)),
         (paths.NEW_OCCUPATIONS_REPORT, "New occupations", _list_new_occupations(output)),
         (
             paths.EMPLOYER_SPELLINGS_REPORT,
@@ -89,6 +90,33 @@ def write_reports(
         files.write_csv_atomic(path, report)
         if len(report):
             logger.info("%s: %s (data/reports/%s)", what, f"{len(report):,}", path.name)
+
+
+# Keep one row even when both roles need review.
+def _list_committee_holds(df: pd.DataFrame) -> pd.DataFrame:
+    payer = df["entity_type"].eq("COMMITTEE/PAC") & df["contributor_committee_id"].eq("")
+    destination = df["resolution_status"].eq("held")
+    columns = [
+        "sub_id",
+        "transaction_id",
+        "recipient_committee",
+        "two_year_transaction_period",
+        "contribution_receipt_date",
+        "contribution_receipt_amount",
+        "fec_line_number",
+        "fec_memo_code",
+        "fec_contributor_id",
+        "contributor_committee_id",
+        "reported_committee_id",
+        "earmarked_committee_id",
+        "resolution_status",
+    ]
+    pending = df.loc[payer | destination, columns].copy()
+    pending["payer_held"] = payer.loc[pending.index]
+    pending["payer_name"] = df["contributor_last_name"].where(payer, "")
+    pending["fec_receipt_text"] = df["fec_receipt_text"]
+    pending["source"] = "https://docquery.fec.gov/cgi-bin/fecimg/?" + df["fec_image_number"]
+    return pending.sort_values(["contribution_receipt_amount", "sub_id"], ascending=[False, True])
 
 
 # List occupations without a category row, most money first.

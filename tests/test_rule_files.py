@@ -1,4 +1,4 @@
-"""Tests of the five rule files and their one reader."""
+"""Tests of the rule files and their one reader."""
 
 import re
 from pathlib import Path
@@ -12,7 +12,7 @@ from tests import rule_rows
 FEC_INDIVIDUAL_CONTRIBUTIONS = "fec.gov/data/receipts/individual-contributions/"
 
 
-def test_data_rules_holds_the_five_files_and_each_reads_without_an_invalid_row():
+def test_data_rules_holds_the_expected_files_and_each_reads_without_an_invalid_row():
     assert sorted(path.name for path in Path(paths.RULES_DIR).glob("*.csv")) == sorted(rules.RULE_FILES)
     assert [path.name for path in paths.RULE_FILE_PATHS] == list(rules.RULE_FILES)
     reviewed_rules = clean.read_rules()
@@ -60,6 +60,19 @@ WHOLE_ROWS = {
     ],
     "employer_rules.csv": [{"action": "spelling", "variant": "GOOGLE LLC", "canonical": "GOOGLE"}],
     "filing_corrections.csv": [{"sub_id": "7", "previous_employer": "ACME"}],
+    "committee_rules.csv": [
+        {
+            "action": role,
+            "sub_id": "1",
+            "transaction_id": "A",
+            "recipient_id": "C00123456",
+            "date": "2022-02-10",
+            "amount": "1.00",
+            "committee_id": "C00000001",
+            "evidence_id": "2",
+        }
+        for role in ("payer", "destination")
+    ],
     "occupations.csv": [{"text": "LAWYER", "category": "LEGAL"}],
 }
 

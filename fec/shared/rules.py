@@ -1,11 +1,13 @@
-"""Read and check the five files of reviewed decisions."""
+"""Read and check the files of reviewed decisions."""
 
 import csv
 import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -82,6 +84,7 @@ class _Action:
 
 
 _REVIEWED = ("review_status", "reviewed_at")
+_COMMITTEE_FIELDS = ("sub_id", "transaction_id", "recipient_id", "date", "amount", "committee_id", "evidence_id")
 RULE_FILES = {
     "identity_rules.csv": (
         _IDENTITY_RULE_COLUMNS,
@@ -114,6 +117,10 @@ RULE_FILES = {
     ),
     "filing_corrections.csv": (_CORRECTION_COLUMNS, {"": _Action(("sub_id",), ("sub_id",))}),
     "occupations.csv": (("text", "occupation", "status", "category", "source"), {"": _Action(("text",), ("text",))}),
+    "committee_rules.csv": (
+        ("action", *_COMMITTEE_FIELDS, "contributor_id", "reported_id", "source"),
+        {role: _Action(_COMMITTEE_FIELDS, ("action", "sub_id")) for role in ("payer", "destination")},
+    ),
 }
 # The values a cell may hold when it is filled.
 _KNOWN_VALUES = {
@@ -174,6 +181,22 @@ def _check_row(name: str, row: dict, actions: dict[str, _Action]) -> _Action:
     if row.get("reviewed_at") and not _DATE_RE.fullmatch(row["reviewed_at"]):
         raise ValueError(f"{where} has a reviewed_at that is not YYYY-MM-DD")
     return action
+
+
+# Bind committee evidence to the original transaction.
+def matches_committee_review(decision: dict, row: Any, recipient: str, reported: str) -> bool:
+    try:
+        amount = Decimal(str(row.contribution_receipt_amount))
+        return (
+            decision["transaction_id"] == row.transaction_id
+            and decision["recipient_id"] == recipient
+            and decision["contributor_id"] == row.fec_contributor_id
+            and decision["reported_id"] == reported
+            and decision["date"] == str(row.contribution_receipt_date)[:10]
+            and Decimal(decision["amount"]) == amount
+        )
+    except InvalidOperation:
+        return False
 
 
 # Return where each row names a sub_id, and that sub_id.

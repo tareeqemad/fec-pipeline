@@ -110,6 +110,12 @@ def build_organization_keys(names: pd.Series) -> pd.Series:
     return names.str.upper().str.replace(".", "").str.replace(" ", "").map(build_group_key)
 
 
+# Key verified committees by ID and isolate unresolved receipts.
+def build_committee_keys(filings: pd.DataFrame) -> pd.Series:
+    ids = filings["contributor_committee_id"]
+    return ids.where(ids.ne(""), "held-" + filings["sub_id"])
+
+
 # Return each group's earlier key, and the unused keys.
 def keep_earlier_keys(new_keys: pd.Series, sub_ids: pd.Series, earlier: dict[str, str]) -> tuple[pd.Series, list[str]]:
     old_keys = sub_ids.map(earlier)
@@ -133,7 +139,7 @@ def find_held_keys(rows: list[dict]) -> set[str]:
 
 # Mark the filings under a held donor key.
 def find_held_filings(df: pd.DataFrame, held_keys: set[str]) -> pd.Series:
-    return df["donor_key"].isin(held_keys)
+    return df["donor_key"].isin(held_keys) | df["donor_key"].str.startswith("held-")
 
 
 # Stop on a donor with JR and SR, or separated.

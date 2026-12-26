@@ -58,10 +58,15 @@ def identify_donors(
     person_keys, lost = keys.keep_earlier_keys(match, people["sub_id"], earlier_keys)
     if lost:
         logger.warning("%s earlier donor keys no longer used (split or merged): %s", len(lost), ", ".join(lost[:5]))
-    organization = ~individual & ~held
+    committee = df["entity_type"].eq("COMMITTEE/PAC")
+    if (committee & held).any():
+        raise ValueError("Resolve committee holds through the committee registry")
+    committee_keys = keys.build_committee_keys(df.loc[committee])
+    held |= committee & df["contributor_committee_id"].eq("")
+    organization = ~individual & ~held & ~committee
     organization_keys = keys.build_organization_keys(df.loc[organization, "contributor_name"])
-    held_keys = hold_group[held].map(keys.build_hold_key)
-    df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys, standalone])
+    held_keys = hold_group[held & ~committee].map(keys.build_hold_key)
+    df["donor_key"] = pd.concat([person_keys, organization_keys, committee_keys, held_keys, standalone])
     df["identity_status"] = held.map({True: "held", False: "confirmed"})
     keys.check_donors(df, identity_rules)
     return df, left_apart

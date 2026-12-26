@@ -20,6 +20,7 @@ CASED_COLUMNS = {
     "employers": ("name",),
     "donor_employments": ("occupation",),
     "occupation_categories": ("name",),
+    "committee_history": ("committee_name", "candidate_name"),
     "earmarked_committees": ("committee_name", "candidate_name"),
 }
 

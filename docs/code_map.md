@@ -19,7 +19,7 @@ Two rules place every file:
 ```text
 fec/
   pull.py            FEC API to the raw file
-  clean.py           raw file to the cleaned files, the key cache and four reports
+  clean.py           raw file to the cleaned files, the key cache and five reports
   categorize.py      new occupations to proposed rows
   geocode.py         the lookup loop, the cache entries, the points on filings and offices
   loader.py          input checks, connection, one transaction, totals, grants
@@ -31,7 +31,7 @@ fec/
     word_lists.py    the lists of words.csv, legal forms, states
     filing_columns.py  the columns of the cleaned files
     committee_list.py  the committees of committees.csv
-    rules.py         the five rule files: their columns, their actions, reading them
+    rules.py         the six rule files: their columns, their actions, reading them
     receipts.py      the campaign an earmarked gift is for
     gates.py         the quality gates of the cleaned filings
   cleaning/
@@ -39,8 +39,9 @@ fec/
     addresses.py     standard form, reviewed fixes, one house spelling per donor
     companies.py     reviewed company names, and each company's one office
     work.py          the two work boxes, occupations, status, previous employer
-    reports.py       the four reports of clean.py
+    reports.py       the five reports of clean.py
   matching/
+    committees.py    verified payer IDs, reported and resolved destinations, receipt evidence
     filed_names.py   a name as matching reads it: parts, generation suffix, nicknames
     proof.py         profiles, and what proves one person
     joins.py         candidate pairs, joins on proof, one key per donor
@@ -64,7 +65,7 @@ its first caller. A name only its own file uses starts with `_`, a constant and 
 | Command | Reads | Writes |
 | --- | --- | --- |
 | `pull.py` | the FEC API, `committees.csv` | `data/raw/contributions.csv`, new campaigns in `earmarked_committees.csv`; with `--full` also `replaced_filings.csv`, and the new sub_id in `data/rules` and `donor_keys.csv` |
-| `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv` | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv` |
+| `clean.py` | the raw file, `data/rules`, `data/config`, `data/reference`, `donor_keys.csv` | `contributions_cleaned.csv`, `employer_offices_cleaned.csv`, `donor_keys.csv`, and the reports `new_occupations.csv`, `employer_spellings.csv`, `identity_proposals.csv`, `name_forms.csv`, `committee_review.csv` |
 | `categorize.py` | `new_occupations.csv`, `occupations.csv`, the Claude API | rows of `occupations.csv` |
 | `geocode.py` | the two cleaned files, `identity_proposals.csv`, the geocode cache, `address_rules.csv`, `identity_rules.csv`, the map services (none with `--cache-only`) | the map points in the two cleaned files, the geocode cache, `address_review.csv`, the distances of `identity_proposals.csv` |
 | `loader.py --reset` | the two cleaned files, `data/reference` | PostgreSQL, rebuilt in one transaction |
@@ -91,6 +92,7 @@ They live in memory and are never saved.
 | --- | --- |
 | Fix a reading of one text, address, name or person | A row of `data/rules/` with its `source`, never code |
 | Add a word to a word list | A row of `data/config/words.csv` |
+| Refresh one registry cycle | `python pull.py <id> --period <year> --history-only` updates only `committee_history.csv` |
 | Add a committee to pull | A row of `data/reference/committees.csv`, then `python pull.py <id> --period <year>` |
 | Add a two-year period | Nothing in code: `--period` takes it |
 | Add a column to the cleaned file and the database | `filing_columns.CLEANED_COLUMNS`, the cleaning step that fills it, the table and views of `schema.sql`, the column list in `tables.py` (`_EMPLOYMENT_COLUMNS`, `_CONTRIBUTION_COLUMNS` or its `_build_` function), then `python tests/fixtures/build_golden.py --expected` |

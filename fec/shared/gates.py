@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from fec.shared import committee_list, files, paths, word_lists
+from fec.shared import committee_list, files, paths, rules, word_lists
 
 # A filing dated further ahead than this stops the run.
 _MOST_DAYS_DATED_AHEAD = 60
@@ -67,10 +67,70 @@ def _find_bad_employers(df: pd.DataFrame) -> pd.Series:
     return df["entity_type"].eq("INDIVIDUAL") & named
 
 
-# Find earmarks for a campaign nobody looked up.
-def _find_unlisted_campaigns(df: pd.DataFrame) -> pd.Series:
-    listed = {row["committee_id"] for row in files.read_rows(paths.EARMARKED_COMMITTEES)}
-    return ~df["earmarked_committee_id"].isin(listed | {""})
+# Detect inconsistent committee keys or reassigned beneficiary IDs.
+def _find_bad_payers(df: pd.DataFrame) -> pd.Series:
+    committee = df["entity_type"].eq("COMMITTEE/PAC")
+    payer = df["contributor_committee_id"]
+    expected = payer.where(payer.ne(""), "held-" + df["sub_id"])
+    same_role = payer.eq(df["reported_committee_id"]) | payer.eq(df["earmarked_committee_id"])
+    unexplained = payer.ne(df["fec_contributor_id"]) & df["payer_evidence_id"].eq("")
+    return (
+        (committee & df["donor_key"].ne(expected))
+        | (payer.ne("") & (~committee | same_role | unexplained))
+        | (payer.eq("") & df["payer_evidence_id"].ne(""))
+        | (~committee & df["donor_key"].str.startswith("held-"))
+    )
+
+
+# Require coherent destination status even for incomplete earmarks.
+def _find_bad_destinations(df: pd.DataFrame) -> pd.Series:
+    status = df["resolution_status"]
+    target = df["earmarked_committee_id"]
+    reported = df["reported_committee_id"]
+    return (
+        ~status.isin(["none", "held", "verified", "reported"])
+        | (status.isin(["reported", "verified"]) != target.ne(""))
+        | (status.eq("reported") & target.ne(reported))
+        | (status.eq("none") & reported.ne(""))
+        | (status.eq("verified") != df["destination_evidence_id"].ne(""))
+    )
+
+
+# Reject assignments outside the registered cycle or filing dates.
+def _find_inactive_committees(df: pd.DataFrame) -> pd.Series:
+    history = {(r["committee_id"], r["election_cycle"]): r for r in files.read_rows(paths.COMMITTEE_HISTORY)}
+    day = df["contribution_receipt_date"].astype(str).str[:10]
+    cycle = df["two_year_transaction_period"].astype(str)
+    invalid = pd.Series(False, index=df.index)
+    for column in ("contributor_committee_id", "earmarked_committee_id"):
+        for i, number, period, date in zip(df.index, df[column], cycle, day, strict=True):
+            if number:
+                record = history.get((number, period))
+                if not record or not record["first_filing"] <= date <= record["last_filing"]:
+                    invalid.at[i] = True
+    return invalid
+
+
+# Require each decision to match its reviewed receipt.
+def _find_bad_evidence(df: pd.DataFrame) -> pd.Series:
+    rows = rules.read_rule_rows(paths.COMMITTEE_RULES)
+    recipients = {name: number for number, name in committee_list.map_committee_names().items()}
+    invalid = pd.Series(False, index=df.index)
+    for role, column in (("payer", "contributor_committee_id"), ("destination", "earmarked_committee_id")):
+        reviews = {row["sub_id"]: row for row in rules.select_action_rows(rows, role)}
+        evidence = df[role + "_evidence_id"]
+        for i in df.index[evidence.ne("") | df["sub_id"].isin(reviews)]:
+            review = reviews.get(df.at[i, "sub_id"])
+            row = df.loc[i]
+            recipient = recipients.get(row.recipient_committee, "")
+            if (
+                not review
+                or evidence.at[i] != review["evidence_id"]
+                or row[column] != review["committee_id"]
+                or not rules.matches_committee_review(review, row, recipient, row.reported_committee_id)
+            ):
+                invalid.at[i] = True
+    return invalid
 
 
 # What must hold, and the filings that break it.
@@ -91,8 +151,9 @@ CHECKS = (
     ("every ZIP is five digits or empty", lambda df: ~df["contributor_zip"].str.fullmatch(r"\d{5}|")),
     ("every filing has an entity type, the FEC's code or a reviewed row's", lambda df: df["entity_type"].eq("")),
     ("an employer or previous employer is not a work status or no answer", _find_bad_employers),
-    (
-        "an earmarked campaign is in data/reference/earmarked_committees.csv (run python pull.py)",
-        _find_unlisted_campaigns,
-    ),
+    ("every filing retains its FEC line", lambda df: df["fec_line_number"].eq("")),
+    ("committee keys match the resolved payer", _find_bad_payers),
+    ("earmarks carry consistent destination status", _find_bad_destinations),
+    ("registered committees cover the receipt date and cycle", _find_inactive_committees),
+    ("committee assignments match reviewed evidence", _find_bad_evidence),
 )

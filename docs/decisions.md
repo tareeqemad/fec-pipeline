@@ -38,6 +38,18 @@ Parts: [The rules every part follows](#the-rules-every-part-follows), [Pull](#pu
   [Review files decided by the reviewer](decisions_archive.md#review-files-decided-by-the-reviewer-2026-12-16),
   [The owner's reading of the reviewer's review](decisions_archive.md#the-owners-reading-of-the-reviewers-review-2026-12-16).
 
+## Committee accounting
+
+The [committee audit](committee-audit/results.md) separates payer identity, beneficiary and financial purpose.
+A payer ID is eligible only with a matching registration, spelling and filing period. The payer label is
+stable across renames. Candidate links use the committee office and cycle. Ambiguous links stay empty.
+The FEC filing dates serve as a conservative review trigger. They cannot prove a different identity.
+A counterpart filing may resolve one role of one receipt. Every review records the source and original facts.
+The original receipt and the counterparty remain auditable without adding that counterparty to the ledger.
+The legacy campaign list remains readable by older consumers. The cycle registry supplies the metadata in `giving`.
+For confirmed committees only non-memo 11C enters donor profiles. All movements are available in
+`v_committee_receipts`. Holding a beneficiary leaves payer identity and receipt amounts intact.
+
 ## Pull
 
 What holds:
@@ -46,7 +58,7 @@ What holds:
   FEC's (2026-12-19, 2026-12-23): a pull cut half way goes on where it stopped. With `--full` it reads the whole period and, after a scan that saw every filing the FEC counts, drops the
   saved filings the FEC no longer lists, as the FEC does when an amended report re-issues filings under new
   sub_ids. The dropped ones are recorded in `data/raw/replaced_filings.csv` first, the rule columns that name a
-  filing (`sub_id`, `anchor_sub_id`, `match_sub_id`, the five files `fec/shared/rules.py` knows) move to the successor,
+  filing (`sub_id`, `anchor_sub_id`, `match_sub_id`, the original five rule files, excluding receipt-specific committee reviews) move to the successor,
   and the raw file is replaced last, through a temporary file, so a stop half way leaves it as it was
   (2026-12-15). A source keeps the filing that was read. Every writer writes LF line endings through the csv
   module (2026-12-15): CR LF rows once stopped the drop after the append.
@@ -84,7 +96,7 @@ What holds:
   `PHILIP H.` and `PHILIP H` for one spelling. A reviewed name is written the same way, and a reviewed committee
   name has no legal form. [One form for a name](decisions_archive.md#one-form-for-a-name-2026-12-14).
 - A committee the FEC registers under two names is one `name_fix` row per older name, read before matching
-  (2026-12-15): the two names give one key without a merge, and no `merge_keys` row names a committee.
+  (2026-12-15): the spellings share a display label. The registered payer ID now determines the committee key.
   [Branch 6: one file for one kind of decision](decisions_archive.md#branch-6-one-file-for-one-kind-of-decision-2026-12-15).
 - One donor, one shown name (2026-12-14, 2026-12-16, `fec/matching/donor_names.py`): a reviewed `donor_name` row
   wins; else the first name the donor files most, a short form counted for the full name a `nicknames` row links

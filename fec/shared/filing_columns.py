@@ -11,6 +11,17 @@ ADDRESS_COLUMNS = (
     "contributor_state",
     "contributor_zip",
 )
+# Keep financial codes separate from committee assignments.
+COMMITTEE_COLUMNS = (
+    "fec_line_number",
+    "fec_memo_code",
+    "fec_contributor_id",
+    "contributor_committee_id",
+    "reported_committee_id",
+    "resolution_status",
+    "payer_evidence_id",
+    "destination_evidence_id",
+)
 # The cleaned columns, in this order: what clean.py writes.
 CLEANED_COLUMNS = (
     "sub_id",
@@ -32,6 +43,7 @@ CLEANED_COLUMNS = (
     "employer_status",
     # the campaign an earmarked gift is for
     "earmarked_committee_id",
+    *COMMITTEE_COLUMNS,
 )
 POINT_COLUMNS = ("latitude", "longitude")
 # What geocode.py writes: the map point after previous_employer.

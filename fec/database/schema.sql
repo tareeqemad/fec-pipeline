@@ -1,4 +1,4 @@
--- FEC database, schema v1.5 with donor identity status
+-- FEC database, schema v1.6 with cycle-specific committee roles
 -- PostgreSQL 18 or later; pg_trgm, cube, earthdistance.
 
 -- Occupation categories
@@ -85,6 +85,29 @@ CREATE TABLE earmarked_committees (
     district        TEXT
 );
 
+-- One registered committee per cycle, independent of each receipt's role.
+CREATE TABLE committee_history (
+    committee_id    TEXT NOT NULL CHECK (committee_id ~ '^C[0-9]{8}$'),
+    election_cycle  INTEGER NOT NULL,
+    committee_name  TEXT NOT NULL,
+    payer_name      TEXT,
+    known_names     TEXT NOT NULL,
+    first_filing    DATE NOT NULL,
+    last_filing     DATE NOT NULL CHECK (last_filing >= first_filing),
+    candidate_id    TEXT,
+    candidate_name  TEXT,
+    party           TEXT,
+    office          TEXT,
+    state           TEXT,
+    district        TEXT,
+    source          TEXT NOT NULL,
+    registry_basis  TEXT NOT NULL CHECK (registry_basis IN ('history', 'latest', 'cycle_list')),
+    CHECK (registry_basis <> 'cycle_list' OR
+           (candidate_id IS NULL AND candidate_name IS NULL AND party IS NULL
+            AND office IS NULL AND state IS NULL AND district IS NULL)),
+    PRIMARY KEY (committee_id, election_cycle)
+);
+
 -- Contributions: every receipt the FEC lists for the committees
 CREATE TABLE contributions (
     sub_id              BIGINT          PRIMARY KEY,
@@ -96,8 +119,30 @@ CREATE TABLE contributions (
     amount              NUMERIC(15, 2)  NOT NULL,
     receipt_date        DATE            NOT NULL,
     election_cycle      INTEGER         NOT NULL,
-    -- NULL when the gift is for the recipient itself.
-    earmarked_committee_id TEXT         REFERENCES earmarked_committees(committee_id)
+    fec_line_number         TEXT NOT NULL,
+    fec_memo_code           TEXT,
+    fec_contributor_id      TEXT,
+    contributor_committee_id TEXT,
+    reported_committee_id   TEXT,
+    earmarked_committee_id  TEXT,
+    resolution_status       TEXT NOT NULL,
+    payer_evidence_id       TEXT UNIQUE,
+    destination_evidence_id TEXT UNIQUE,
+    FOREIGN KEY (earmarked_committee_id, election_cycle)
+        REFERENCES committee_history (committee_id, election_cycle),
+    FOREIGN KEY (contributor_committee_id, election_cycle)
+        REFERENCES committee_history (committee_id, election_cycle),
+    CHECK ((resolution_status = 'verified') = (destination_evidence_id IS NOT NULL)),
+    CHECK ((resolution_status = 'verified' AND earmarked_committee_id IS NOT NULL)
+        OR (resolution_status = 'reported' AND reported_committee_id IS NOT NULL
+            AND earmarked_committee_id IS NOT DISTINCT FROM reported_committee_id)
+        OR (resolution_status = 'held' AND earmarked_committee_id IS NULL)
+        OR (resolution_status = 'none' AND earmarked_committee_id IS NULL AND reported_committee_id IS NULL)),
+    CHECK (payer_evidence_id IS NULL OR contributor_committee_id IS NOT NULL),
+    CHECK (contributor_committee_id IS NULL OR
+        (contributor_committee_id IS DISTINCT FROM reported_committee_id
+         AND contributor_committee_id IS DISTINCT FROM earmarked_committee_id
+         AND (payer_evidence_id IS NOT NULL OR contributor_committee_id IS NOT DISTINCT FROM fec_contributor_id)))
 );
 
 -- Indexes
@@ -212,11 +257,26 @@ FROM contributions c
 JOIN donors d ON d.donor_id = c.donor_id
 GROUP BY c.donor_id, d.donor_id;
 
--- Only counted donors have profiles.
+-- Profiles retain the established scope for people and organizations.
+CREATE OR REPLACE VIEW v_profile_receipts AS
+SELECT c.*
+FROM contributions c
+JOIN donors d USING (donor_id)
+WHERE d.identity_status = 'confirmed'
+  AND (d.entity_type <> 'COMMITTEE/PAC'
+       OR (c.contributor_committee_id = d.donor_key AND c.fec_line_number = '11C' AND c.fec_memo_code IS NULL));
+
 CREATE OR REPLACE VIEW v_donor_stats AS
-SELECT donor_id, donation_count, total_amount, avg_amount, first_donation, last_donation, election_cycles
-FROM v_receipt_group_stats
-WHERE identity_status = 'confirmed';
+SELECT donor_id, count(*) AS donation_count, sum(amount) AS total_amount, avg(amount) AS avg_amount,
+       min(receipt_date) AS first_donation, max(receipt_date) AS last_donation,
+       count(DISTINCT election_cycle) AS election_cycles
+FROM v_profile_receipts
+GROUP BY donor_id;
+
+CREATE OR REPLACE VIEW v_committee_stats AS
+SELECT d.donor_key AS contributor_committee_id, d.last_name AS committee_name, s.*
+FROM v_donor_stats s JOIN donors d USING (donor_id)
+WHERE d.entity_type = 'COMMITTEE/PAC';
 
 -- Donor profiles
 CREATE OR REPLACE VIEW v_donor_profile AS
@@ -295,13 +355,19 @@ SELECT
     oc.name             AS occupation_category,
     de.employer_status,
     pe.name             AS previous_employer,
-    -- Whom an earmarked gift is for; NULL when it is for the committee itself.
+    -- Only resolved earmarks have campaign metadata.
     ec.committee_name   AS earmarked_committee,
     ec.candidate_name   AS earmarked_candidate,
     ec.party            AS earmarked_party,
     ec.office           AS earmarked_office,
     ec.state            AS earmarked_state,
-    d.identity_status
+    d.identity_status,
+    cm.committee_number AS recipient_committee_id,
+    c.fec_line_number, c.fec_memo_code, c.fec_contributor_id, c.contributor_committee_id,
+    c.reported_committee_id, c.earmarked_committee_id AS resolved_committee_id,
+    c.resolution_status, c.payer_evidence_id, c.destination_evidence_id,
+    ec.candidate_id AS earmarked_candidate_id, ec.district AS earmarked_district,
+    ec.registry_basis AS earmarked_registry_basis
 FROM contributions c
 JOIN donors                     d  ON d.donor_id   = c.donor_id
 JOIN committees                 cm ON cm.committee_id = c.committee_id
@@ -312,7 +378,23 @@ LEFT JOIN employers             e  ON e.employer_id  = de.employer_id
 LEFT JOIN employers             pe ON pe.employer_id = de.previous_employer_id
 LEFT JOIN occupation_categories oc ON oc.occupation_category_id = de.occupation_category_id
 LEFT JOIN zcta_county_rel       zc ON zc.zcta5 = a.zip_code
-LEFT JOIN earmarked_committees  ec ON ec.committee_id = c.earmarked_committee_id;
+LEFT JOIN committee_history     ec ON ec.committee_id = c.earmarked_committee_id
+                                  AND ec.election_cycle = c.election_cycle;
+
+-- Keep offsets, refunds, other receipts, memo lines and holds accessible.
+CREATE OR REPLACE VIEW v_committee_receipts AS
+SELECT * FROM giving WHERE entity_type = 'COMMITTEE/PAC';
+
+-- A payer can be known even when its destination is held.
+CREATE OR REPLACE VIEW v_committee_contributions AS
+SELECT g.* FROM v_committee_receipts g
+JOIN v_profile_receipts c ON c.sub_id = g.receipt_id;
+
+-- A resolved destination does not identify the payer.
+CREATE OR REPLACE VIEW v_earmarked_contributions AS
+SELECT * FROM giving
+WHERE resolved_committee_id IS NOT NULL AND fec_memo_code IS NULL
+  AND fec_line_number IN ('11AI', '11B', '11C');
 
 -- Reference tables
 CREATE TABLE us_states (
