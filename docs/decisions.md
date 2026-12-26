@@ -236,7 +236,7 @@ What holds:
   [No join without proof](decisions_archive.md#no-join-without-proof-2026-12-14),
   [How rare a name is](decisions_archive.md#how-rare-a-name-is-the-census-not-this-file-2026-12-15).
 - **Proof proves one person** (`rank_proof`, 2026-12-16, branch 19, the one definition matching and the proposals
-  read): a street is proof (read by `get_street_reading`; a street without its type is the street
+  read): a street is proof when the sides share a state or an employer (2026-12-26; read by `get_street_reading`; a street without its type is the street
   with it; a house number alone is not); a ZIP5 is proof unless the sides file two different first names and each
   files a street in that ZIP5 the other does not; an employer is proof only when the sides also share a state (a
   large bank or a short name is many people). That split 180 donors (2,833 filings, $14.05M), 173 of them joined
@@ -326,8 +326,8 @@ What holds:
   text, and the geocode cache is keyed by it (3 of 19,308 keys would still be found cased).
   [Branch 26: the loader does not clean](decisions_archive.md#branch-26-the-loader-does-not-clean-2026-12-16).
 - One transaction, no staging table, `insert_rows` for every table; each ID is the row number after sorting by the
-  natural key, so the same file gives the same IDs; before COMMIT the count and sum per committee and cycle must
-  equal the cleaned file (2026-12-16; the owner: a night load of under 3 minutes needs nothing more).
+  natural key, so the same file gives the same IDs; before COMMIT every filing read back must
+  equal the cleaned file (2026-12-26; counts and sums until then; the owner: a night load of under 3 minutes needs nothing more).
   [Branch 25: a simpler load](decisions_archive.md#branch-25-a-simpler-load-2026-12-16),
   [Branch 15: the loader, one insert](decisions_archive.md#branch-15-the-loader-one-insert-2026-12-16).
 - The schema is the owner's v1.3 (2026-12-16) apart from `zcta_county_rel`: no `donor_name_forms`, no
@@ -1727,3 +1727,34 @@ donor's total here is what came in, not what stayed. The owner put the refunds o
 - Proposed: a file and a table of refunds of their own, one row per refund with the `donor_key`, and for each donor what
   was given, what was refunded and what is left. `contribution_receipt_amount` does not change.
 - Its 858 negative amounts are voided fees but for a few, not these refunds.
+
+## Seventeen findings of another session (2026-12-26)
+
+The owner sent the findings of a second session's review. Each was checked against the code and the whole file. None is an
+error in today's data. Five changed the code; the output stays byte for byte the same.
+
+- **The loader reads every filing back** (`check_loaded_filings`, for the count and sum per committee and cycle). A gift
+  given to another donor of the same committee passed the old check; so did an address of another donor, and a filing
+  without an address, which the view `giving` would drop. Tried on the real database: each stops the load now. All 228,100
+  filings read back equal, and the load takes 20 s instead of 18.
+- **A street in two states is proof only with one employer.** Three candidate pairs share a street and no state: EPSTEIN,
+  NANCY (one employer) and FISCH, SHERI (VT typed for NY) are one person, SASSOON, LILY is kept apart by a row. A slip and
+  a namesake look the same, so code does not decide it: FISCH is a `merge_keys` row, and the next such pair is listed as
+  `proof_refused`. The rule of 2026-12-20 stayed only because it had no way to keep the first two.
+- **A join waits when the FEC renames its filing.** `pull.py --full` moves a rule row to the amended filing and warns; a
+  `merge_keys` row whose filing took another name now becomes `proposed` too.
+- **An occupation the model gives two categories gets none**, where the last one won.
+- **The log counts held keys apart**: 19,646 individual donors and 28 held, where it said 19,674. The database still holds
+  the 28 as donors of their own, without a mark (schema v1.3).
+
+Checked and left:
+
+- A quick pull cannot see an old filing re-issued one for one. That is why the README asks for `--full` once a month.
+- Two filings with one `transaction_id`: none in 228,100 within a committee and period.
+- Memory and speed: `pull.py` peaks at 523 MB for a second, `clean.py` at 602 MB; copying the groups takes 0.02 s of 16 s.
+  All reading of company keys, once or twice, is 0.5 s of 43 s under the profiler, and of first words 0.4 s.
+- Map points: the 83 addresses with an inexact Census answer were read. Each has the house number and the ZIP asked, and
+  the street under another spelling, type or direction. An OpenStreetMap answer without the house number is refused already.
+- The address columns stand in `pull.py` and in `filing_columns.py` because one list is the FEC's and the other is ours.
+- The comparison with the last version went on 2026-12-23 and `employer_types.csv` is for reading only: both the owner's
+  decisions.

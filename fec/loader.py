@@ -3,6 +3,7 @@
 import argparse
 import logging
 import time
+from decimal import Decimal
 from typing import Any
 
 import pandas as pd
@@ -27,6 +28,36 @@ _OBJECTS_SQL = """
     SELECT tablename, 'TABLE' FROM pg_tables WHERE schemaname = 'public'
 """
 
+# Where the database holds each cleaned column of a filing.
+LOADED_VALUES = {
+    "sub_id": "c.sub_id::text",
+    "transaction_id": "c.transaction_id",
+    "donor_key": "d.donor_key",
+    "recipient_committee": "cm.committee_short",
+    "two_year_transaction_period": "c.election_cycle::text",
+    "contribution_receipt_date": "c.receipt_date::text",
+    "contribution_receipt_amount": "c.amount",
+    "earmarked_committee_id": "c.earmarked_committee_id",
+    "contributor_street_1": "upper(a.street_1)",
+    "contributor_street_2": "upper(a.street_2)",
+    "contributor_city": "upper(a.city)",
+    "contributor_state": "a.state_code",
+    "contributor_zip": "a.zip_code",
+    "contributor_employer": "upper(e.name)",
+    "contributor_occupation": "upper(de.occupation)",
+}
+# Another donor's address or job does not join.
+_LOADED_FILINGS_SQL = f"""
+    SELECT {", ".join(LOADED_VALUES.values())}
+    FROM contributions c
+    JOIN donors d ON d.donor_id = c.donor_id
+    JOIN committees cm ON cm.committee_id = c.committee_id
+    JOIN donor_addresses da ON da.donor_address_id = c.donor_address_id AND da.donor_id = c.donor_id
+    JOIN addresses a ON a.address_id = da.address_id
+    LEFT JOIN donor_employments de ON de.donor_employment_id = c.donor_employment_id AND de.donor_id = c.donor_id
+    LEFT JOIN employers e ON e.employer_id = de.employer_id
+"""
+
 
 # Reset and reload the database from the cleaned CSV.
 def main() -> None:
@@ -44,7 +75,7 @@ def main() -> None:
         logger.info("Database: %s", connection.info.dbname)
         try:
             with connection:
-                _reload_tables(connection.cursor(), built)
+                _reload_tables(connection.cursor(), built, df)
         finally:
             connection.close()
     logger.info("Loaded: %s filings | %s donors", f"{len(df):,}", f"{len(built['donors']):,}")
@@ -97,7 +128,7 @@ def _check_leadership(people: pd.DataFrame) -> None:
 
 
 # Rebuild the schema and load every table.
-def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame]) -> None:
+def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame], df: pd.DataFrame) -> None:
     logger.info("[1/5] Checking database")
     _check_owner_role(cursor)
     _check_reader_role(cursor)
@@ -112,8 +143,8 @@ def _reload_tables(cursor: Any, built: dict[str, pd.DataFrame]) -> None:
         tables.insert_rows(cursor, table, frame)
     tables.set_id_sequences(cursor)
 
-    logger.info("[4/5] Checking totals")
-    check_loaded_totals(cursor, built["contributions"])
+    logger.info("[4/5] Checking every filing")
+    check_loaded_filings(cursor, df)
 
     logger.info("[5/5] Updating views and read access")
     _refresh_donor_profiles(cursor)
@@ -175,16 +206,16 @@ def _create_schema(cursor: Any) -> None:
     cursor.execute(paths.DATABASE_SCHEMA.read_text(encoding="utf-8"))
 
 
-# Stop unless counts and sums per committee and cycle match.
-def check_loaded_totals(cursor: Any, contributions: pd.DataFrame) -> None:
-    cursor.execute(
-        "SELECT committee_id, election_cycle, count(*), sum(amount) FROM contributions GROUP BY 1, 2 ORDER BY 1, 2"
-    )
-    loaded = [(committee, cycle, count, round(float(total), 2)) for committee, cycle, count, total in cursor.fetchall()]
-    totals = contributions.groupby(["committee_id", "election_cycle"])["amount"].agg(["count", "sum"])
-    filed = [(*group, count, round(total, 2)) for group, count, total in totals.itertuples(name=None)]
-    if loaded != filed:
-        raise RuntimeError(f"Loaded totals {loaded} differ from the cleaned file {filed}")
+# Stop unless every filing reads back as it was cleaned.
+def check_loaded_filings(cursor: Any, df: pd.DataFrame) -> None:
+    cursor.execute(_LOADED_FILINGS_SQL)
+    loaded = {row[0]: row for row in cursor.fetchall()}
+    cleaned = df[list(LOADED_VALUES)].astype(object)
+    cleaned["contribution_receipt_amount"] = cleaned["contribution_receipt_amount"].map(Decimal)
+    filings = cleaned.where(cleaned.ne(""), None).itertuples(index=False, name=None)
+    wrong = [filing[0] for filing in filings if loaded.get(filing[0]) != filing]
+    if wrong or len(loaded) != len(df):
+        raise RuntimeError(f"{len(wrong)} filings are not loaded as the cleaned file has them: {', '.join(wrong[:5])}")
 
 
 # Update the table statistics and fill the cached donor profiles.

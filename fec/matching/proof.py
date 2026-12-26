@@ -80,12 +80,13 @@ def _build_proof_columns(filings: pd.DataFrame) -> pd.DataFrame:
 
 # Rank shared proof: 0 street, 1 ZIP5, 2 employer, None.
 def rank_proof(proof_a: _Proof, proof_b: _Proof) -> int | None:
-    if share_street(proof_a, proof_b):
+    share_state = proof_a.states & proof_b.states
+    share_employer = proof_a.employers & proof_b.employers
+    if share_street(proof_a, proof_b) and (share_state or share_employer):
         return STREET
     if _share_zip5(proof_a, proof_b):
         return ZIP5
-    share_state = proof_a.states & proof_b.states
-    return EMPLOYER if proof_a.employers & proof_b.employers and share_state else None
+    return EMPLOYER if share_employer and share_state else None
 
 
 # Say whether two sides share a street.
@@ -106,4 +107,6 @@ def _share_zip5(proof_a: _Proof, proof_b: _Proof) -> bool:
 def name_refused_proof(proof_a: _Proof, proof_b: _Proof) -> str:
     if proof_a.zip5s & proof_b.zip5s:
         return "one ZIP5, two first names at two streets"
+    if share_street(proof_a, proof_b):
+        return "one street, no state or employer in common"
     return "one employer, no state in common" if proof_a.employers & proof_b.employers else ""

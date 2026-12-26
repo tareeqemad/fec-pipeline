@@ -30,8 +30,11 @@ def main() -> None:
         _stop_on_issues(gates.run_quality_gates(output))
     _save_cleaned_files(output, offices)
     reports.write_reports(output, left_apart, raw, company_names, reviewed_rules.identity.proposed_merges)
-    donors = output.loc[output["entity_type"].eq("INDIVIDUAL"), "donor_key"].nunique()
-    logger.info("Rows: %s | Individual donors: %s", f"{len(output):,}", f"{donors:,}")
+    donors = output.loc[filing_columns.find_confirmed_people(output), "donor_key"].nunique()
+    held = output.loc[output["identity_status"].eq("held"), "donor_key"].nunique()
+    logger.info(
+        "Rows: %s | Individual donors: %s | Held, owner not proven: %s", f"{len(output):,}", f"{donors:,}", held
+    )
     logger.info("Saved: %s", runs.show_path(paths.CLEANED_FILINGS))
     logger.info("Reports: %s", runs.show_path(paths.REPORTS_DIR))
     logger.info("Completed in %s. Next: python geocode.py", runs.get_elapsed_text(start))

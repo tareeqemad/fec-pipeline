@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Iterator
 from datetime import date
 
@@ -145,18 +146,20 @@ def _ask_claude(client: anthropic.Anthropic, texts: list[str], request: dict) ->
             logger.warning("%s gave no answer for %s texts (%s)", _SONNET, len(batch), message.stop_reason)
             continue
         try:
-            yield _read_batch_answers(message, batch)
+            yield read_batch_answers(message, batch)
         except (KeyError, TypeError, ValueError) as error:
             logger.warning("%s gave an answer that is not the asked format: %s", _SONNET, error)
 
 
-# Return the categories one answer gives its batch.
-def _read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> dict[str, str]:
+# Return the one category given each text of a batch.
+def read_batch_answers(message: anthropic.types.Message, batch: list[str]) -> dict[str, str]:
     text = next((block.text for block in message.content if block.type == "text"), "")
+    answers = dict.fromkeys((answer["id"], answer["category"]) for answer in json.loads(text)["answers"])
+    times = Counter(number for number, _ in answers)
     return {
-        batch[answer["id"]]: answer["category"]
-        for answer in json.loads(text)["answers"]
-        if 0 <= answer["id"] < len(batch) and answer["category"] != _UNSURE
+        batch[number]: category
+        for number, category in answers
+        if 0 <= number < len(batch) and times[number] == 1 and category != _UNSURE
     }
 
 

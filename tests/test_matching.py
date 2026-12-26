@@ -48,6 +48,18 @@ def test_a_shared_street_zip5_or_employer_joins_two_cities(shared):
     assert donor_keys["601"] == donor_keys["602"]
 
 
+def test_one_street_in_two_states_joins_only_with_one_employer():
+    places = ("SPRINGFIELD", "IL", "62701"), ("SALEM", "OR", "97301")
+    for employers, joined in ((("ACME LLP", "APEX INC"), False), (("ACME LLP", "ACME LLP"), True)):
+        rows = [
+            filings.row(str(number), "SMITH, JOHN", *place, "1 ELM ST", employer)
+            for number, place, employer in zip((721, 722), places, employers, strict=True)
+        ]
+        donor_keys, _ = _keys(rows)
+        assert (donor_keys["721"] == donor_keys["722"]) is joined
+        assert _proposal_kinds(rows) == ([] if joined else ["proof_refused"])
+
+
 def test_a_shared_fact_that_is_not_proof_stays_apart_until_a_reviewed_row_joins_it():
     rows = [
         filings.row("711", "ROSEN, DAVID", "CARMEL", "IN", "46032", "1 ELM ST", "AMI"),

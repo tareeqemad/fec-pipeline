@@ -239,7 +239,8 @@ or a slip such as JEFREY, stay two donors until a reviewed row joins them (a `me
 by counting the other first names of the surname in the file. A surname is read the same way (2026-12-20): two
 surnames a letter or two apart (EPSTIEN and EPSTEIN, ADER and ADLER) join only by a reviewed `merge_keys` row. `docs/decisions_archive.md`, "Redesign, branch 9: proof alone".
 
-Since 2026-12-16 (branch 19) proof proves one person (`rank_proof` in `fec/matching/proof.py`): a street is proof;
+Since 2026-12-16 (branch 19) proof proves one person (`rank_proof` in `fec/matching/proof.py`): a street is proof
+when the two sides also share a state or an employer (2026-12-26);
 a ZIP5 is proof unless the two sides file two different first-name forms and each files a street in that ZIP5 the
 other does not; an employer is proof only when the two sides also share a state. A pair refused on that is listed
 in `identity_proposals.csv` as `proof_refused`, with the shared fact that is not proof, until a reviewed
@@ -433,9 +434,10 @@ official pages.
   its natural key (`number_rows`), set in pandas before the insert; foreign keys are matched in pandas (`find_ids`);
   names, places and work are written in normal capitals as they are inserted. Each address carries one map point, set by
   `geocode.py` with one rule for homes and offices: the maps' point, else the first point `employer_locations.csv` gives
-  that address (2026-12-24); the loader stops on an address with two (2026-12-20). Before COMMIT the count and sum of
-  the contributions per committee and cycle must equal the cleaned file (`check_loaded_totals`), else the load
-  rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
+  that address (2026-12-24); the loader stops on an address with two (2026-12-20). Before COMMIT every filing is
+  read back and must equal the cleaned file: donor, committee, date, amount, campaign, address, company and job
+  (`check_loaded_filings`, 2026-12-26); an address or a job of another donor does not join, so it stops the load too.
+  Else the load rolls back. One transaction, no staging table (the owner, 2026-12-16: a night load of under 3 minutes).
 - The database is the owner's schema v1.3 (2026-12-16) with two tables added, `zcta_county_rel` and `earmarked_committees` (v1.4, 2026-12-23). No `donor_name_forms` table, no `previous_self_employed`
   and no `identity_status` in the database or in the cleaned file: the held filings are
   loaded as their own donors (22 keys on 2026-12-19, none shared with a confirmed donor), so they count toward no
