@@ -13,7 +13,7 @@ lines to act on, in the order of the run (README, section 5). `N` is a count and
 | --- | --- |
 | `WARNING: <failure>; retrying in Xs (waited Y min)` | Nothing: the FEC was busy or refused for a moment. The pull waits and asks again; after 65 minutes of waiting for one page it stops with `ERROR: <failure>: the FEC did not answer after N minutes of waiting`. Run the same line again later |
 | `WARNING: The FEC lists N filings and M are saved: run the same command with --full` | The FEC added or re-issued a filing with an older date. Run the same line with `--full` |
-| `WARNING: <file>: the FEC changed the text of filing <sub_id>; read its row again` | The reviewed row of that filing now stands on an amended one. Read the filing, then keep, change or delete the row |
+| `WARNING: <file>: the FEC changed the text of filing <sub_id>; read its row again` | The reviewed row of that filing now stands on an amended one. Read the filing, then keep, change or delete the row. A `merge_keys` row whose filing took another name is `proposed` now and joins nobody: write `verified_fec` again if both filings are still one person |
 | `ERROR: ... was cut by an interrupted run: delete ... and pull again` (the run stops) | Delete the row it names at the end of `data/raw/contributions.csv`, then run the same line |
 | `WARNING: Scan saw N of M filings; no saved filing was removed` | The scan did not see as many filings as the FEC counts for the period, so the filings it replaced were not dropped this time. The new ones were saved. Run the same line again later |
 

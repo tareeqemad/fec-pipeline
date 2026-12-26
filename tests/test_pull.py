@@ -29,12 +29,14 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
         writer.writerows(pull.build_raw_row(sub_id, _filing(sub_id)) for sub_id in "123")
     (tmp_path / "rules").mkdir()
     (tmp_path / "rules" / "filing_corrections.csv").write_text("sub_id,note\n2,kept as reviewed\n", encoding="utf-8")
+    merges = "action,sub_id_a,sub_id_b,review_status\nmerge_keys,1,2,verified_fec\n"
+    (tmp_path / "rules" / "identity_rules.csv").write_text(merges, encoding="utf-8")
     (tmp_path / "donor_keys.csv").write_text("sub_id,donor_key\n2,abc\n", encoding="utf-8")
     page = {"results": [_filing("1"), _filing("9", transaction_id="T2", contributor_name="FIXED, NAME")]}
     page["pagination"] = {"count": 2}
     monkeypatch.setattr(paths, "RAW_FILINGS", tmp_path / "contributions.csv")
     monkeypatch.setattr(paths, "REPLACED_FILINGS", tmp_path / "replaced_filings.csv")
-    monkeypatch.setattr(paths, "RULE_FILE_PATHS", (tmp_path / "rules" / "filing_corrections.csv",))
+    monkeypatch.setattr(paths, "RULE_FILE_PATHS", tuple((tmp_path / "rules").iterdir()))
     monkeypatch.setattr(paths, "DONOR_KEYS_CACHE", tmp_path / "donor_keys.csv")
     session = Mock(spec_set=["get"])
     session.get.return_value = Mock(spec=pull.requests.Response, status_code=200, text="")
@@ -51,6 +53,8 @@ def test_pull_replaces_an_amended_filing_and_moves_the_rule_anchors(tmp_path, mo
     assert [(row["old_sub_id"], row["new_sub_id"]) for row in replaced] == [("2", "9"), ("3", "")]
     corrections = (tmp_path / "rules" / "filing_corrections.csv").read_text(encoding="utf-8")
     assert corrections == "sub_id,note\n9,kept as reviewed\n"
+    (join,) = files.read_rows(tmp_path / "rules" / "identity_rules.csv")
+    assert (join["sub_id_b"], join["review_status"]) == ("9", "proposed")
     assert (tmp_path / "donor_keys.csv").read_text(encoding="utf-8") == "sub_id,donor_key\n9,abc\n"
     assert "filing_corrections.csv: the FEC changed the text of filing 9" in caplog.text
 

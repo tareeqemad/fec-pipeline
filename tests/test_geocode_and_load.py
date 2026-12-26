@@ -46,18 +46,15 @@ def test_insert_preserves_source_values_and_sends_sql_nulls(monkeypatch):
     assert frame.at[0, "first_name"] == "JANE"
 
 
-def test_the_load_stops_when_the_totals_differ():
-    df = pd.DataFrame(
-        {
-            "committee_id": pd.array([1, 1, 2], dtype="Int64"),
-            "election_cycle": [2024, 2024, 2026],
-            "amount": [10.5, 4.5, 100.0],
-        }
-    )
+def test_the_load_stops_when_a_filing_is_not_loaded_as_cleaned():
+    filing = dict.fromkeys(loader.LOADED_VALUES, "") | {"sub_id": "1", "donor_key": "abc"}
+    df = pd.DataFrame([filing | {"contribution_receipt_amount": "10.5"}])
+    loaded = tuple({**filing, "contribution_receipt_amount": Decimal("10.50")}[column] or None for column in df)
+    of_another_donor = tuple("xyz" if value == "abc" else value for value in loaded)
     cursor = Mock(spec_set=["execute", "fetchall"])
-    totals = [(1, 2024, 2, Decimal("15.00")), (2, 2026, 1, Decimal("100.00"))]
-    cursor.fetchall.return_value = totals
-    loader.check_loaded_totals(cursor, df)
-    cursor.fetchall.return_value = totals[:1]
-    with pytest.raises(RuntimeError, match="differ from the cleaned file"):
-        loader.check_loaded_totals(cursor, df)
+    cursor.fetchall.return_value = [loaded]
+    loader.check_loaded_filings(cursor, df)
+    for rows in ([of_another_donor], [], [loaded, ("2", *loaded[1:])]):
+        cursor.fetchall.return_value = rows
+        with pytest.raises(RuntimeError, match="not loaded as the cleaned file has them"):
+            loader.check_loaded_filings(cursor, df)

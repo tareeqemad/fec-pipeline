@@ -322,17 +322,18 @@ def drop_replaced(committee_id: str, period: int, current_ids: set[str]) -> None
         return
     new_id_of = {row["sub_id"]: successor.get(row["transaction_id"], "") for row in gone}
 
-    filed = {row["sub_id"]: [row[column] for column in _DONOR_BOXES] for row in in_period}
+    filed = {row["sub_id"]: {column: row[column] for column in _DONOR_BOXES} for row in in_period}
     amended = {old for old, new in new_id_of.items() if new and filed[old] != filed[new]}
-    _move_anchors({old: new for old, new in new_id_of.items() if new}, amended)
+    renamed = {old for old in amended if filed[old]["contributor_name"] != filed[new_id_of[old]]["contributor_name"]}
+    _move_anchors({old: new for old, new in new_id_of.items() if new}, amended, renamed)
     _record_replaced(gone, new_id_of)
     files.write_rows_atomic(paths.RAW_FILINGS, RAW_COLUMNS, [row for row in saved if row["sub_id"] not in new_id_of])
     withdrawn = sum(1 for new in new_id_of.values() if not new)
     logger.info("Removed: %s filings the FEC re-issued, %s it no longer lists", len(gone) - withdrawn, withdrawn)
 
 
-# Point rule rows and key cache at replacing filings.
-def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
+# Point rows at replacing filings; a renamed one joins nobody.
+def _move_anchors(new_id_of: dict[str, str], amended: set[str], renamed: set[str]) -> None:
     for path in [*paths.RULE_FILE_PATHS, paths.DONOR_KEYS_CACHE]:
         if not path.exists():
             continue
@@ -343,6 +344,8 @@ def _move_anchors(new_id_of: dict[str, str], amended: set[str]) -> None:
         for row, column in moved:
             old = row[column]
             row[column] = new_id_of[old]
+            if old in renamed and row.get("action") == "merge_keys":
+                row["review_status"] = "proposed"
             if old in amended and path != paths.DONOR_KEYS_CACHE:
                 logger.warning("%s: the FEC changed the text of filing %s; read its row again", path.name, row[column])
         if moved:
