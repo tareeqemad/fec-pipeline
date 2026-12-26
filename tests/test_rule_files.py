@@ -48,6 +48,7 @@ WHOLE_ROWS = {
         {"action": "merge_keys", "sub_id_a": "1", "sub_id_b": "2"},
         {"action": "separate", "name_a": "KATZ, DAVID", "name_b": "SHATZ, DAVID"},
         {"action": "hold", "sub_id": "3", "group": "JOINT"},
+        {"action": "standalone", "sub_id": "9", "group": "SOLO"},
         {"action": "hold_address", "name_a": "DOE, JO", "street_a": "1 MAIN ST", "zip_a": "10001", "group": "G"},
         {"action": "donor_name", "anchor_sub_id": "4", "canonical_name": "DOE, JOHN"},
         {"action": "name_fix", "sub_id": "5", "canonical_name": "DOE, JANE"},

@@ -1,0 +1,93 @@
+case,sub_id,fec_image,amount,old_key,new_key,status,recipient_query,same_amount_surname_candidates
+1,4092220251291772817,https://docquery.fec.gov/cgi-bin/fecimg/?202509199790181299,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN STU"
+1,4092420251292198970,https://docquery.fec.gov/cgi-bin/fecimg/?202509239790381554,1000.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN STU"
+1,4092420251292198095,https://docquery.fec.gov/cgi-bin/fecimg/?202509239790381263,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN STU"
+1,4042820231745858673,https://docquery.fec.gov/cgi-bin/fecimg/?202304209581208986,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+1,4050520251188622083,https://docquery.fec.gov/cgi-bin/fecimg/?202505029758922262,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN STU"
+1,4072120251209629111,https://docquery.fec.gov/cgi-bin/fecimg/?202507159763450700,1500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+1,4030320251179410552,https://docquery.fec.gov/cgi-bin/fecimg/?202503039754017268,1200.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+1,4052620261511336845,https://docquery.fec.gov/cgi-bin/fecimg/?202604209866598420,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN STUN"
+1,4061720261521510236,https://docquery.fec.gov/cgi-bin/fecimg/?202605209870176367,1000.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+1,4070720261523713683,https://docquery.fec.gov/cgi-bin/fecimg/?202606199870842545,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+1,4082720261585276624,https://docquery.fec.gov/cgi-bin/fecimg/?202608209903329614,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN STU"
+1,4060820261520444624,https://docquery.fec.gov/cgi-bin/fecimg/?202605139866954343,500.00,76843528cdd6,76843528cdd6,held,queried,
+1,4033120261434803886,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886669,500.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+1,4033120261434803649,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886590,1000.00,76843528cdd6,76843528cdd6,held,queried,"MORRIS, ELLEN"
+2,4012120261303039427,https://docquery.fec.gov/cgi-bin/fecimg/?202512199793683071,1300.00,a594f1d60fb7,a594f1d60fb7,held,queried,"TAUBER, KENNETH"
+3,4062420241962023289,https://docquery.fec.gov/cgi-bin/fecimg/?202406209652024209,500.00,5af45d8926c9,5af45d8926c9,held,queried,"SANDERSON, STEVEN PENNY"
+4,4082220242014748700,https://docquery.fec.gov/cgi-bin/fecimg/?202408209666624486,5.00,13b58c8002d5,13b58c8002d5,held,queried,
+4,4082220242014748629,https://docquery.fec.gov/cgi-bin/fecimg/?202408209666624462,5.00,13b58c8002d5,13b58c8002d5,held,queried,
+4,4082220242014748699,https://docquery.fec.gov/cgi-bin/fecimg/?202408209666624486,5.00,13b58c8002d5,13b58c8002d5,held,queried,
+5,4080620251215492559,https://docquery.fec.gov/cgi-bin/fecimg/?202507209763731313,250.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4030320251179410955,https://docquery.fec.gov/cgi-bin/fecimg/?202503039754017402,500.00,e3475648a00c,285820fcc50c,confirmed,queried,
+5,4032020251180457357,https://docquery.fec.gov/cgi-bin/fecimg/?202503209754258031,2000.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4052620261511336617,https://docquery.fec.gov/cgi-bin/fecimg/?202604209866598344,500.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4052620261511335230,https://docquery.fec.gov/cgi-bin/fecimg/?202604209866597882,2000.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4070720261523713709,https://docquery.fec.gov/cgi-bin/fecimg/?202606199870842553,500.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4070720261523713694,https://docquery.fec.gov/cgi-bin/fecimg/?202606199870842548,500.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4082720261585276093,https://docquery.fec.gov/cgi-bin/fecimg/?202608209903329437,500.00,e3475648a00c,285820fcc50c,confirmed,queried,
+5,4092220261599305382,https://docquery.fec.gov/cgi-bin/fecimg/?202609199904430739,1000.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4060820261520444116,https://docquery.fec.gov/cgi-bin/fecimg/?202605139866954174,2000.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4033120261434812225,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884818,500.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+5,4033120261434812008,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884746,1000.00,e3475648a00c,285820fcc50c,confirmed,queried,"GOLDSTEIN, RICHARD"
+6,4011420251130091238,https://docquery.fec.gov/cgi-bin/fecimg/?202412059720968047,500.00,10cd78828159,12e675f10ef3,confirmed,queried,"VIOLIN, JON"
+7,4060420241953436866,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648570424,18.00,734f47f5be1e,734f47f5be1e,held,queried,
+7,4060420241953436987,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648570464,18.00,734f47f5be1e,734f47f5be1e,held,queried,
+8,4062320251206917892,https://docquery.fec.gov/cgi-bin/fecimg/?202506209762394419,3500.00,24c8e3783bd3,24c8e3783bd3,held,queried,
+9,4122920221645231618,https://docquery.fec.gov/cgi-bin/fecimg/?202212079547190738,250.00,bcb5feb441dd,bcb5feb441dd,held,queried,"ZELDIN, STANFORD"
+9,4122920221645227880,https://docquery.fec.gov/cgi-bin/fecimg/?202212079547188118,250.00,bcb5feb441dd,bcb5feb441dd,held,queried,
+10,4060420241953435625,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648570010,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4052120241949842235,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648574455,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4082520251233303935,https://docquery.fec.gov/cgi-bin/fecimg/?202508209789614203,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART"
+10,4102420231807009454,https://docquery.fec.gov/cgi-bin/fecimg/?202310179598481137,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART"
+10,4032520241885655800,https://docquery.fec.gov/cgi-bin/fecimg/?202403209624796099,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4092320242041366901,https://docquery.fec.gov/cgi-bin/fecimg/?202409209675685387,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4102420231807009203,https://docquery.fec.gov/cgi-bin/fecimg/?202310179598481054,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4082220242014748412,https://docquery.fec.gov/cgi-bin/fecimg/?202408209666624390,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART"
+10,4102420231807055198,https://docquery.fec.gov/cgi-bin/fecimg/?202310179598480469,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4092320242041367550,https://docquery.fec.gov/cgi-bin/fecimg/?202409209675685603,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, SARA"
+10,4033120261434803390,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886504,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4033120261434803387,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886503,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART SARA"
+10,4033120261434811464,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884564,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART"
+10,4033120261434811458,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856884562,1000.00,6b54dd744b28,6b54dd744b28,held,queried,"MEYERS, STUART"
+11,4032020251180457466,https://docquery.fec.gov/cgi-bin/fecimg/?202503209754258067,500.00,fccfbd399aff,c271acaa79c6,confirmed,queried,"HABER, JIMMY"
+11,4060420241953437159,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648570522,1000.00,fccfbd399aff,c271acaa79c6,confirmed,queried,"HABER, JIMMY"
+11,4062420241962022474,https://docquery.fec.gov/cgi-bin/fecimg/?202406209652023938,500.00,fccfbd399aff,c271acaa79c6,confirmed,queried,"HABER, JIMMY"
+11,4062320251206917333,https://docquery.fec.gov/cgi-bin/fecimg/?202506209762394233,750.00,fccfbd399aff,3a2081d201d2,confirmed,queried,"HABER, JAMES"
+11,4082220242014751040,https://docquery.fec.gov/cgi-bin/fecimg/?202408209666625266,500.00,fccfbd399aff,c271acaa79c6,confirmed,queried,"HABER, JIMMY"
+11,4082720261585274960,https://docquery.fec.gov/cgi-bin/fecimg/?202608209903329059,1000.00,fccfbd399aff,c271acaa79c6,confirmed,queried,"HABER, JIMMY"
+11,4033120261434804450,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886857,500.00,fccfbd399aff,c271acaa79c6,confirmed,queried,"HABER, JIMMY"
+12,4072420241978928743,https://docquery.fec.gov/cgi-bin/fecimg/?202407199661384250,50.00,f7e7a028fe43,f7e7a028fe43,held,queried,
+13,4112220231811444825,https://docquery.fec.gov/cgi-bin/fecimg/?202311209599244028,250.00,5e8dc94c129c,5e8dc94c129c,held,queried,"LERNER, HARRY GLORIA"
+13,4112220231811444824,https://docquery.fec.gov/cgi-bin/fecimg/?202311209599244028,250.00,5e8dc94c129c,5e8dc94c129c,held,queried,"LERNER, HARRYGLORIA"
+13,4112220231811444827,https://docquery.fec.gov/cgi-bin/fecimg/?202311209599244029,250.00,5e8dc94c129c,5e8dc94c129c,held,queried,"LERNER, HARRY"
+13,4112220231811444826,https://docquery.fec.gov/cgi-bin/fecimg/?202311209599244028,250.00,5e8dc94c129c,5e8dc94c129c,held,queried,"LERNER, HARRY"
+14,4012120261303039198,https://docquery.fec.gov/cgi-bin/fecimg/?202512199793682995,2000.00,15c56bc32eb3,15c56bc32eb3,held,queried,"HELLER, GAYLEDAVID"
+14,4060420241953433536,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648569314,1000.00,15c56bc32eb3,15c56bc32eb3,held,queried,"HELLER, GAYLE DAVID"
+15,4032320261425016494,https://docquery.fec.gov/cgi-bin/fecimg/?202603209853730396,500.00,415932aaccb4,415932aaccb4,held,queried,"DAITCH, LOREN"
+16,4011420251130090711,https://docquery.fec.gov/cgi-bin/fecimg/?202412059720967872,1018.00,780ce6e93e18,780ce6e93e18,held,queried,"GOLDBERG, AMIRA"
+17,4052120241949843901,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648575010,1000.00,100add950049,100add950049,held,queried,"BREIN, DAVID RENEE"
+17,4052120241949843845,https://docquery.fec.gov/cgi-bin/fecimg/?202405209648574992,1000.00,100add950049,100add950049,held,queried,"BREIN, DAVID RENEE"
+17,4082220242014749262,https://docquery.fec.gov/cgi-bin/fecimg/?202408209666624673,2500.00,100add950049,100add950049,held,queried,"BREIN, DAVID"
+17,4092320242041365879,https://docquery.fec.gov/cgi-bin/fecimg/?202409209675685046,2000.00,100add950049,100add950049,held,queried,
+17,4033120261434804419,https://docquery.fec.gov/cgi-bin/fecimg/?202603309856886847,3500.00,100add950049,100add950049,held,queried,
+18,4072120251209630010,https://docquery.fec.gov/cgi-bin/fecimg/?202507159763451000,1000.00,b567998be5c1,b567998be5c1,held,queried,"BLECHER, LEE"
+19,4080120261540165096,https://docquery.fec.gov/cgi-bin/fecimg/?202607209890954266,500.00,2fa5dd0ad9fb,2fa5dd0ad9fb,held,queried,"GELLER, MINDYMIKE"
+20,4012120261303038717,https://docquery.fec.gov/cgi-bin/fecimg/?202512199793682835,500.00,efc33a57d5fb,efc33a57d5fb,held,queried,
+20,4092420251292198530,https://docquery.fec.gov/cgi-bin/fecimg/?202509239790381408,1000.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY MARTA"
+20,4072420241978923058,https://docquery.fec.gov/cgi-bin/fecimg/?202407199661382355,500.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY MARTA"
+20,4011420251130090277,https://docquery.fec.gov/cgi-bin/fecimg/?202412059720967727,1000.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY"
+20,4110120231808000419,https://docquery.fec.gov/cgi-bin/fecimg/?202310209598697857,1000.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY MARTA"
+20,4011420251130090278,https://docquery.fec.gov/cgi-bin/fecimg/?202412059720967727,1000.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY MARTA"
+20,4011420251130090237,https://docquery.fec.gov/cgi-bin/fecimg/?202412059720967714,500.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY MARTA"
+20,4032020251180457573,https://docquery.fec.gov/cgi-bin/fecimg/?202503209754258103,1000.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENNY"
+20,4092220261599305361,https://docquery.fec.gov/cgi-bin/fecimg/?202609199904430732,500.00,efc33a57d5fb,efc33a57d5fb,held,queried,"RUB, BENY MARTA"
+21,4012120261303040381,https://docquery.fec.gov/cgi-bin/fecimg/?202512199793683389,500.00,f42e25880947,f42e25880947,held,queried,SEATTLE POLITICAL NETWORK
+21,4082520251233304498,https://docquery.fec.gov/cgi-bin/fecimg/?202508209789614391,500.00,f42e25880947,f42e25880947,held,queried,
+22,4080220231759311394,https://docquery.fec.gov/cgi-bin/fecimg/?202307319584253236,10000.00,f163d4a94c76,fa1b0c01d336,confirmed,no target,
+23,4072420241978922487,https://docquery.fec.gov/cgi-bin/fecimg/?202407199661382165,180.00,28f37bde6a12,28f37bde6a12,held,queried,
+24,4110120231808000707,https://docquery.fec.gov/cgi-bin/fecimg/?202310209598697953,180.00,e94b7bd67797,e94b7bd67797,held,queried,
+25,4042420261483445643,https://docquery.fec.gov/cgi-bin/fecimg/?202604149857195217,500.00,b8e1fc89982f,b8e1fc89982f,held,no target,
+26,4092220261599304879,https://docquery.fec.gov/cgi-bin/fecimg/?202609199904430571,1000.00,c501d92a9d92,c501d92a9d92,held,no target,
+27,4080120261540164924,https://docquery.fec.gov/cgi-bin/fecimg/?202607209890954209,2500.00,5ed3a27610bf,5ed3a27610bf,held,no target,
+28,4062420241962022431,https://docquery.fec.gov/cgi-bin/fecimg/?202406209652023923,500.00,236088b563be,236088b563be,held,queried,"SPAETH, STEVEN"

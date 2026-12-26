@@ -23,6 +23,7 @@ class IdentityRules:
     merges: tuple[tuple[str, str], ...]
     proposed_merges: tuple[dict, ...]
     donor_names: dict[str, str]
+    standalone: dict[str, str]
     held_filings: dict[str, str]
     held_addresses: dict[tuple[str, str, str], str]
 
@@ -41,6 +42,10 @@ def build_identity_rules(rows: list[dict]) -> IdentityRules:
         merges=tuple((row["sub_id_a"], row["sub_id_b"]) for row in merges if row["review_status"] != "proposed"),
         proposed_merges=tuple(proposed),
         donor_names=_collect_donor_names(rules.select_action_rows(rows, "donor_name")),
+        standalone={
+            row["sub_id"]: build_group_key("SOLO|" + row["group"])
+            for row in rules.select_action_rows(rows, "standalone")
+        },
         held_filings={row["sub_id"]: row["group"] for row in rules.select_action_rows(rows, "hold")},
         held_addresses={
             tuple(text_tools.uppercase_text(row[field]) for field in address_fields): row["group"]

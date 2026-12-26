@@ -197,8 +197,8 @@ ORDER BY
     latest.sub_id       DESC NULLS LAST,
     e.donor_employment_id DESC;
 
--- Confirmed donor totals. The full ledger remains in giving.
-CREATE OR REPLACE VIEW v_donor_stats AS
+-- Receipt totals for every key, including unresolved groups.
+CREATE OR REPLACE VIEW v_receipt_group_stats AS
 SELECT
     c.donor_id,
     COUNT(c.sub_id)                  AS donation_count,
@@ -206,11 +206,17 @@ SELECT
     AVG(c.amount)                    AS avg_amount,
     MIN(c.receipt_date)              AS first_donation,
     MAX(c.receipt_date)              AS last_donation,
-    COUNT(DISTINCT c.election_cycle) AS election_cycles
+    COUNT(DISTINCT c.election_cycle) AS election_cycles,
+    d.identity_status, d.entity_type, d.donor_key
 FROM contributions c
 JOIN donors d ON d.donor_id = c.donor_id
-WHERE d.identity_status = 'confirmed'
-GROUP BY c.donor_id;
+GROUP BY c.donor_id, d.donor_id;
+
+-- Only counted donors have profiles.
+CREATE OR REPLACE VIEW v_donor_stats AS
+SELECT donor_id, donation_count, total_amount, avg_amount, first_donation, last_donation, election_cycles
+FROM v_receipt_group_stats
+WHERE identity_status = 'confirmed';
 
 -- Donor profiles
 CREATE OR REPLACE VIEW v_donor_profile AS

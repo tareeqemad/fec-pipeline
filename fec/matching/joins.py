@@ -47,9 +47,13 @@ def identify_donors(
 ) -> tuple[pd.DataFrame, list[tuple[str, str, str, str]]]:
     df = df.reset_index(drop=True)
     hold_group = keys.find_held_groups(df, identity_rules)
-    held = hold_group.ne("")
     individual = df["entity_type"].eq("INDIVIDUAL")
-    people = df[individual & ~held]
+    standalone = df["sub_id"].map(identity_rules.standalone).dropna()
+    isolated = df.index.isin(standalone.index)
+    if (isolated & ~individual).any():
+        raise ValueError("Only individual filings can be standalone")
+    held = hold_group.ne("") & ~isolated
+    people = df[individual & ~held & ~isolated]
     match, left_apart = _match_donors(people, identity_rules)
     person_keys, lost = keys.keep_earlier_keys(match, people["sub_id"], earlier_keys)
     if lost:
@@ -57,7 +61,7 @@ def identify_donors(
     organization = ~individual & ~held
     organization_keys = keys.build_organization_keys(df.loc[organization, "contributor_name"])
     held_keys = hold_group[held].map(keys.build_hold_key)
-    df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys])
+    df["donor_key"] = pd.concat([person_keys, organization_keys, held_keys, standalone])
     df["identity_status"] = held.map({True: "held", False: "confirmed"})
     keys.check_donors(df, identity_rules)
     return df, left_apart

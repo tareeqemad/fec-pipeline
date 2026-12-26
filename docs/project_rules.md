@@ -28,6 +28,11 @@ Read this file before changing anything.
   (`categorize.py`, decided by the owner on 2026-12-13). A model never merges or separates donors, never reads a
   name or an address, and never changes the text a donor filed.
 
+## Independent filings
+
+A reviewed `standalone` row counts one individual filing under its explicit group outside automatic matching.
+It overrides an address hold only for that sub-ID. Other receipts there remain subject to the hold.
+
 ## How the project runs
 
 Each command `X.py` at the root only calls `main` of `fec/X.py`, which calls its steps in order: start reading there.

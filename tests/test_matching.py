@@ -311,3 +311,17 @@ def test_a_reviewed_name_still_shows_another_first_name():
     donor_names.name_donors(df, pd.Series("k", index=df.index), {"1": "JONES, JESSE"})
     assert set(df["contributor_first_name"]) == {"JESSE"}
     assert "MARGARET" in df.loc[0, "_first_name_forms"]
+
+
+def test_standalone_filing_overrides_address_hold_without_releasing_neighbors():
+    rows = [filings.row(i, "DOE, JO", "BOSTON", "MA", "02110", "1 MAIN ST") for i in "1234"]
+    address = {"action": "hold_address", "name_a": "DOE, JO", "street_a": "1 MAIN ST", "zip_a": "02110", "group": "G"}
+    solo = {"action": "standalone", "sub_id": "1", "group": "A"}
+    rules = [address, solo, solo | {"sub_id": "2"}, solo | {"sub_id": "3", "group": "B"}]
+    assigned, status = _keys(rows, *rules)
+    assert assigned["1"] == assigned["2"]
+    assert len(set(assigned.values())) == 3
+    assert status == {"1": "confirmed", "2": "confirmed", "3": "confirmed", "4": "held"}
+    assert _keys(rows[::-1], *rules) == (assigned, status)
+    with pytest.raises(ValueError, match="one decision"):
+        _keys(rows, solo, {"action": "hold", "sub_id": "1", "group": "A"})

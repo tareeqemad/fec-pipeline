@@ -88,6 +88,7 @@ RULE_FILES = {
         {
             "merge_keys": _Action(("sub_id_a", "sub_id_b", *_REVIEWED), ("sub_id_a", "sub_id_b")),
             "separate": _Action(("name_a", "name_b", *_REVIEWED), _SEPARATE_CASE),
+            "standalone": _Action(("sub_id", "group", *_REVIEWED), ("sub_id",)),
             "hold": _Action(("sub_id", "group", *_REVIEWED), ("sub_id",)),
             "hold_address": _Action(
                 ("name_a", "street_a", "zip_a", "group", *_REVIEWED), ("name_a", "street_a", "zip_a")

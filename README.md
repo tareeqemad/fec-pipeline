@@ -143,6 +143,8 @@ The loader checks the confirmed individual keys against that cache before resett
 
 In schema v1.5, `donors.identity_status` and `giving.identity_status` distinguish `confirmed` from `held`.
 A held key groups receipts with unresolved ownership. It does not identify a person.
+Use `v_receipt_group_stats` for totals per key including held groups. See the [28-case audit](docs/held-review.md).
+A standalone filing counts under its own reviewed group. Its real-world relationship to namesakes remains unknown.
 Use `v_donor_stats`, `v_donor_profile` or `mv_donor_profile` for confirmed donors.
 Use `giving` for the full ledger, including held receipts exactly once. When grouping people
 directly from `giving`, filter on `identity_status = 'confirmed'` and `entity_type = 'INDIVIDUAL'`.
